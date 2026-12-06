@@ -7,21 +7,20 @@
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
-  SYSTEM_INFO system_info{};
-  ::GetSystemInfo(&system_info);
-  constexpr SIZE_T working_set_bytes = 360000000;
-  const SIZE_T page_size = system_info.dwPageSize;
-  const SIZE_T max_working_set = working_set_bytes / page_size * page_size;
-  SIZE_T min_working_set, previous_max;
-  DWORD flags;
-  HANDLE process = ::GetCurrentProcess();
-  if (!::GetProcessWorkingSetSizeEx(process, &min_working_set, &previous_max,
-                                    &flags) ||
-      !::SetProcessWorkingSetSizeEx(process, min_working_set, max_working_set,
-                                    QUOTA_LIMITS_HARDWS_MAX_ENABLE)) {
-    ::MessageBoxW(nullptr, L"Windows could not apply the 384 MB memory limit.",
-                  L"ArcadiaPlus", MB_OK | MB_ICONERROR);
-    return EXIT_FAILURE;
+#ifdef ARCADIA_MEMORY_BENCHMARK
+  constexpr wchar_t instance_name[] = L"Local\\ArcadiaPlus.MemoryBenchmark";
+#else
+  constexpr wchar_t instance_name[] = L"Local\\ArcadiaPlus.Desktop";
+#endif
+  const HANDLE app_instance = ::CreateMutexW(nullptr, FALSE, instance_name);
+  const DWORD instance_error = ::GetLastError();
+  if (!app_instance || instance_error == ERROR_ALREADY_EXISTS) {
+    if (app_instance) ::CloseHandle(app_instance);
+    if (auto window = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"ArcadiaPlus")) {
+      ::ShowWindow(window, SW_RESTORE);
+      ::SetForegroundWindow(window);
+    }
+    return instance_error == ERROR_ALREADY_EXISTS ? EXIT_SUCCESS : EXIT_FAILURE;
   }
 
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {

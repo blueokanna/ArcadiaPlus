@@ -92,7 +92,11 @@ Android notifications request standard Live Updates promotion. ColorOS Fluid Clo
 3. Select a routing mode, then enable the system proxy or VPN/TUN appropriate to your platform.
 4. Confirm routing in connection details. Retain sanitized logs and reproduction steps when reporting a problem.
 
-System proxy settings affect applications that honor them. Rule mode does not send every connection through a remote proxy: DIRECT rules, groups selecting DIRECT and rules that do not cover the actual destination can result in direct connections.
+On Windows, ArcadiaPlus checks that the local HTTP listener is reachable before it applies and verifies the Windows system proxy. Stopping the service or closing the app restores the settings it took over. After an unexpected exit, the next launch restores settings that are still managed by ArcadiaPlus. The UWP loopback tool shows app names supplied by Windows and manages exemptions by package family. LAN proxy listeners require inbound credentials.
+
+Subscriptions with automatic updates enabled are checked at launch and then on their configured intervals. While the app is running, it checks for due rule set updates every 15 minutes. The maximum rule set interval is one day. If a source is unavailable, the most recent validated cache stays in use. A missing required rule set is reported when it cannot be downloaded. Routine checks reload the service when profile or rule contents change.
+
+System proxy settings affect applications that honor them. Rule mode honors DIRECT rules and groups that select DIRECT. In global mode, the GLOBAL group's current selection determines the outbound.
 
 For HLS downloads, inspect both playlist and media-segment domains. Fake-IP helps retain domain identity behind shared CDN addresses; it cannot recover names hidden by an application's own DoH or cached real IPs. See the [routing validation notes](docs/routing-and-android-validation.md) for limitations and testing instructions.
 

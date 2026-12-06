@@ -15,14 +15,16 @@ abstract final class ProfileDownload {
     int byteLimit = maxBytes,
     Duration deadline = timeout,
   }) async {
-    if (!{'http', 'https'}.contains(uri.scheme) || uri.host.isEmpty) {
-      throw const FormatException('Subscription URL must use HTTP or HTTPS');
+    if (!_validUrl(uri)) {
+      throw const FormatException(
+        'Subscription URL must use HTTP or HTTPS without embedded credentials',
+      );
     }
     if (byteLimit <= 0) throw ArgumentError.value(byteLimit, 'byteLimit');
     final client = (clientFactory ?? http.Client.new)();
     try {
       return await (() async {
-        final response = await client.send(http.Request('GET', uri));
+        final response = await _getFollowingRedirects(client, uri);
         if (response.statusCode != 200) {
           throw http.ClientException(
             'Subscription request failed (${response.statusCode})',
@@ -47,5 +49,34 @@ abstract final class ProfileDownload {
     } finally {
       client.close();
     }
+  }
+
+  static bool _validUrl(Uri uri) =>
+      (uri.scheme == 'https' || uri.scheme == 'http') &&
+      uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty &&
+      !uri.authority.contains('@');
+
+  static Future<http.StreamedResponse> _getFollowingRedirects(
+    http.Client client,
+    Uri uri,
+  ) async {
+    for (var redirects = 0; redirects <= 5; redirects++) {
+      final request = http.Request('GET', uri)..followRedirects = false;
+      final response = await client.send(request);
+      if (!const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
+        return response;
+      }
+      await response.stream.listen((_) {}).cancel();
+      final location = response.headers['location'];
+      if (location == null || redirects == 5) break;
+      final next = uri.resolve(location);
+      if (!_validUrl(next) ||
+          (uri.scheme == 'https' && next.scheme != 'https')) {
+        throw const FormatException('Subscription redirect is unsafe');
+      }
+      uri = next;
+    }
+    throw const FormatException('Subscription redirect could not be resolved');
   }
 }

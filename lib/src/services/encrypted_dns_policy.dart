@@ -57,18 +57,18 @@ abstract final class EncryptedDnsPolicy {
     void Function(String)? onWarning,
   }) {
     final unsupported = <String>{};
+    final plaintextRoles = <String>{};
     List<String> encrypted(Object? raw, String role, {bool literal = false}) {
       final source = (raw as List?)?.cast<String>() ?? const <String>[];
       final accepted = <String>{};
+      var keptPlaintext = false;
       for (final entry in source) {
         final value = entry.trim();
         final upgraded = _upgrades[value] ?? value;
         if (!accepts(upgraded, literal: literal)) {
           if (!strict) {
             accepted.add(value);
-            onWarning?.call(
-              'DNS preference kept a subscription endpoint in $role; this path may be plaintext.',
-            );
+            keptPlaintext = true;
             continue;
           }
           // Collect every incompatible role in one pass. Never return a
@@ -82,12 +82,10 @@ abstract final class EncryptedDnsPolicy {
           );
           continue;
         }
-        if (upgraded != value) {
-          onWarning?.call(
-            'Encrypted DNS upgraded $role using the same operator with certificate verification.',
-          );
-        }
         accepted.add(upgraded);
+      }
+      if (keptPlaintext) {
+        plaintextRoles.add(role);
       }
       return accepted.toList(growable: false);
     }
@@ -108,6 +106,11 @@ abstract final class EncryptedDnsPolicy {
         entry.key as String: encrypted(entry.value, 'nameserver-policy'),
     };
     if (!strict) {
+      if (plaintextRoles.isNotEmpty) {
+        onWarning?.call(
+          'Subscription DNS may use plaintext for ${plaintextRoles.join(', ')}.',
+        );
+      }
       return {
         ...config,
         'nameservers': selected,

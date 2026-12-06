@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:arcadiaplus/src/rust/api.dart' as api;
@@ -51,7 +52,21 @@ class _UwpLoopbackDialogState extends State<UwpLoopbackDialog> {
       _error = null;
     });
     try {
-      final entries = await api.listUwpLoopback();
+      final apps = await const MethodChannel('com.arcadiaplus/windows_proxy')
+          .invokeMapMethod<String, List<Object?>>('appNames');
+      final names = {
+        for (final entry
+            in apps?.entries ?? const <MapEntry<String, List<Object?>>>[])
+          entry.key.toLowerCase(): entry.value.whereType<String>().join(' / '),
+      };
+      final entries = [
+        for (final entry in await api.listUwpLoopback())
+          UwpLoopbackEntry(
+            name: names[entry.family.toLowerCase()] ?? entry.name,
+            family: entry.family,
+            exempt: entry.exempt,
+          ),
+      ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       if (!mounted) return;
       setState(() => _entries = entries);
     } catch (e) {
@@ -88,6 +103,7 @@ class _UwpLoopbackDialogState extends State<UwpLoopbackDialog> {
         ),
       );
     } catch (e) {
+      if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(
           content: Text(
@@ -115,7 +131,9 @@ class _UwpLoopbackDialogState extends State<UwpLoopbackDialog> {
           Expanded(child: Text(l10n?.uwpLoopback ?? 'UWP Loopback')),
           IconButton(
             tooltip: l10n?.refresh ?? 'Refresh',
-            onPressed: _entries == null && _error == null ? null : _load,
+            onPressed: _busy.isNotEmpty || (_entries == null && _error == null)
+                ? null
+                : _load,
             icon: const Icon(Icons.refresh),
           ),
         ],

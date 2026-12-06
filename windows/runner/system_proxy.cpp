@@ -2,8 +2,13 @@
 
 #include <windows.h>
 #include <wininet.h>
+#include <shlobj.h>
+#include <propsys.h>
+#include <wrl/client.h>
 #include <flutter/standard_method_codec.h>
 #include <array>
+#include <map>
+#include <set>
 #include <string>
 
 namespace {
@@ -19,6 +24,50 @@ std::string Utf8(const wchar_t* text) {
   WideCharToMultiByte(CP_UTF8, 0, text, length, result.data(), size, nullptr,
                       nullptr);
   return result;
+}
+
+HRESULT ReadAppNames(Map& names) {
+  using Microsoft::WRL::ComPtr;
+  ComPtr<IShellItem> folder;
+  HRESULT hr = SHGetKnownFolderItem(FOLDERID_AppsFolder, KF_FLAG_DEFAULT,
+                                   nullptr, IID_PPV_ARGS(&folder));
+  if (FAILED(hr)) return hr;
+  ComPtr<IEnumShellItems> items;
+  hr = folder->BindToHandler(nullptr, BHID_EnumItems, IID_PPV_ARGS(&items));
+  if (FAILED(hr)) return hr;
+  PROPERTYKEY app_id{};
+  hr = PSGetPropertyKeyFromName(L"System.AppUserModel.ID", &app_id);
+  if (FAILED(hr)) return hr;
+
+  std::map<std::string, std::set<std::string>> by_family;
+  for (;;) {
+    ComPtr<IShellItem> item;
+    hr = items->Next(1, item.GetAddressOf(), nullptr);
+    if (hr != S_OK) break;
+    ComPtr<IShellItem2> app;
+    if (FAILED(item.As(&app))) continue;
+    PWSTR id = nullptr;
+    const HRESULT id_result = app->GetString(app_id, &id);
+    std::string application_id = SUCCEEDED(id_result) ? Utf8(id) : "";
+    CoTaskMemFree(id);
+    const auto separator = application_id.find('!');
+    if (separator == std::string::npos || separator == 0) continue;
+
+    PWSTR label = nullptr;
+    const HRESULT label_result = app->GetDisplayName(SIGDN_NORMALDISPLAY, &label);
+    std::string display_name = SUCCEEDED(label_result) ? Utf8(label) : "";
+    CoTaskMemFree(label);
+    if (!display_name.empty()) {
+      by_family[application_id.substr(0, separator)].insert(std::move(display_name));
+    }
+  }
+  if (FAILED(hr)) return hr;
+  for (const auto& [family, labels] : by_family) {
+    flutter::EncodableList values;
+    for (const auto& label : labels) values.emplace_back(label);
+    names.emplace(Value(family), Value(std::move(values)));
+  }
+  return S_OK;
 }
 
 bool Wide(const Map& map, const char* key, std::wstring& result) {
@@ -121,6 +170,15 @@ std::unique_ptr<flutter::MethodChannel<Value>> CreateSystemProxyChannel(
     Map state;
     if (call.method_name() == "read") {
       if (Read(state, error)) { result->Success(Value(state)); return; }
+    } else if (call.method_name() == "appNames") {
+      const HRESULT hr = ReadAppNames(state);
+      if (SUCCEEDED(hr)) {
+        result->Success(Value(std::move(state)));
+      } else {
+        result->Error("apps_folder", "Windows app names could not be read",
+                      Value(static_cast<int64_t>(hr)));
+      }
+      return;
     } else if (call.method_name() == "apply") {
       const auto args = call.arguments();
       const auto map = args ? std::get_if<Map>(args) : nullptr;

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show InternetAddress;
 
 import 'package:yaml/yaml.dart';
 import 'package:arcadiaplus/src/services/encrypted_dns_policy.dart';
@@ -118,6 +119,18 @@ class ConfigConverter {
       dns: const {},
       rules: const [],
     );
+  }
+
+  static void validateSubscription(String yamlContent) {
+    final document = loadYaml(yamlContent);
+    if (document is! Map ||
+        !['proxies', 'proxy-groups', 'rules'].any(
+          (key) => document[key] is List && (document[key] as List).isNotEmpty,
+        )) {
+      throw const FormatException(
+        'Subscription did not return a Clash profile',
+      );
+    }
   }
 
   /// Checks only DNS, using the same boundary as runtime conversion. This can
@@ -325,12 +338,13 @@ class ConfigConverter {
       RuleCatalog.requireAvailable(clash, availableRuleSets);
     }
 
+    final general = _extractGeneralConfig(
+      clash,
+      generalSettings: generalSettings,
+      onWarning: onWarning,
+    );
     return {
-      'general': _extractGeneralConfig(
-        clash,
-        generalSettings: generalSettings,
-        onWarning: onWarning,
-      ),
+      'general': general,
       'dns': _extractDnsConfig(
         clash,
         strict: requireCompleteRules,
@@ -339,7 +353,11 @@ class ConfigConverter {
         systemDnsServers: systemDnsServers,
         onWarning: onWarning,
       ),
-      'inbounds': _extractInbounds(clash, generalSettings: generalSettings),
+      'inbounds': _extractInbounds(
+        clash,
+        general['bind_address'] as String,
+        generalSettings: generalSettings,
+      ),
       'outbounds': outbounds,
       'rules': _extractRules(
         clash,
@@ -448,35 +466,37 @@ class ConfigConverter {
     final ipv6 = generalSettings?.ipv6 ?? clash['ipv6'] ?? false;
     final tcpConcurrent =
         generalSettings?.tcpConcurrent ?? clash['tcp-concurrent'] ?? false;
-    final authentication = clash['authentication'] is List
-        ? (clash['authentication'] as List).map((auth) {
-            final parts = auth.toString().split(':');
-            return {
-              'username': parts.isNotEmpty ? parts[0] : '',
-              'password': parts.length > 1 ? parts[1] : '',
-            };
-          }).toList()
-        : null;
-    var bindAddress =
-        generalSettings?.bindAddress ?? clash['bind-address'] ?? '*';
-
-    // Convert '*' or invalid addresses to proper IP format
-    if (bindAddress == '*') {
-      if (allowLan) {
-        bindAddress = ipv6 ? '::' : '0.0.0.0';
-      } else {
-        bindAddress = ipv6 ? '::1' : '127.0.0.1';
+    final authentication = <Map<String, String>>[];
+    for (final credential in (clash['authentication'] as List? ?? const [])) {
+      if (credential is! String) {
+        throw const FormatException('Invalid inbound proxy credential');
       }
+      final separator = credential.indexOf(':');
+      if (separator <= 0 || separator == credential.length - 1) {
+        throw const FormatException(
+          'Inbound proxy authentication needs a username and password',
+        );
+      }
+      authentication.add({
+        'username': credential.substring(0, separator),
+        'password': credential.substring(separator + 1),
+      });
     }
-
-    if (allowLan && bindAddress != '127.0.0.1' && bindAddress != '::1') {
-      onWarning?.call(
-        authentication == null || authentication.isEmpty
-            ? 'allow-lan is on and no inbound authentication is configured: '
-                  'every host that can reach this machine may use the proxy.'
-            : 'allow-lan is on: the proxy listens on $bindAddress and is '
-                  'reachable from the local network.',
-      );
+    final loopback = ipv6 ? '::1' : '127.0.0.1';
+    var bindAddress =
+        (generalSettings?.bindAddress ?? clash['bind-address'] ?? '*')
+            as String;
+    if (bindAddress == '*') {
+      bindAddress = allowLan ? (ipv6 ? '::' : '0.0.0.0') : loopback;
+    }
+    if (InternetAddress.tryParse(bindAddress)?.isLoopback != true &&
+        (!allowLan || authentication.isEmpty)) {
+      if (allowLan) {
+        onWarning?.call(
+          'LAN proxy access requires inbound authentication. The listener is limited to loopback.',
+        );
+      }
+      bindAddress = loopback;
     }
 
     final mode = _normaliseMode(
@@ -504,7 +524,7 @@ class ConfigConverter {
     return {
       'socks_port': socksPort,
       'mixed_port': mixedPort,
-      'authentication': authentication,
+      'authentication': authentication.isEmpty ? null : authentication,
       'allow_lan': allowLan,
       'bind_address': bindAddress,
       'mode': mode,
@@ -812,28 +832,15 @@ class ConfigConverter {
   }
 
   static List<Map<String, dynamic>> _extractInbounds(
-    Map<String, dynamic> clash, {
+    Map<String, dynamic> clash,
+    String bindAddress, {
     GeneralSettings? generalSettings,
   }) {
     final inbounds = <Map<String, dynamic>>[];
 
-    // Use generalSettings if provided, otherwise fall back to YAML values
     final httpPort = generalSettings?.httpPort ?? clash['port'];
     final socksPort = generalSettings?.socksPort ?? clash['socks-port'];
     final mixedPort = generalSettings?.mixedPort ?? clash['mixed-port'];
-    final allowLan = generalSettings?.allowLan ?? clash['allow-lan'] ?? false;
-    final ipv6 = generalSettings?.ipv6 ?? clash['ipv6'] ?? false;
-    var bindAddress =
-        generalSettings?.bindAddress ?? clash['bind-address'] ?? '127.0.0.1';
-
-    // Convert '*' or invalid addresses to proper IP format
-    if (bindAddress == '*') {
-      if (allowLan) {
-        bindAddress = ipv6 ? '::' : '0.0.0.0';
-      } else {
-        bindAddress = ipv6 ? '::1' : '127.0.0.1';
-      }
-    }
 
     // HTTP inbound
     if (httpPort != null) {

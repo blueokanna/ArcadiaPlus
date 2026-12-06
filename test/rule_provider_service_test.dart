@@ -392,6 +392,35 @@ void main() {
     expect(calls, 2);
   });
 
+  test(
+    'startup can reuse an overdue rule set and maintenance updates it daily',
+    () async {
+      var requests = 0;
+      final service = serviceWith(
+        MockClient((_) async {
+          requests++;
+          return http.Response('example.com', 200);
+        }),
+      );
+      final profile = httpProfile().replaceFirst('86400', '604800');
+      final initial = await service.prepare('daily', profile);
+      final metadata = File(
+        '${File(initial.paths['reject']!).parent.path}/reject.meta.json',
+      );
+      final saved = jsonDecode(await metadata.readAsString()) as Map;
+      saved['updatedAt'] = DateTime.now()
+          .subtract(const Duration(days: 2))
+          .toIso8601String();
+      await metadata.writeAsString(jsonEncode(saved));
+
+      final cached = await service.prepare('daily', profile, preferCache: true);
+      expect(cached.paths, initial.paths);
+      expect(requests, 1);
+      await service.prepare('daily', profile);
+      expect(requests, 2);
+    },
+  );
+
   test('invalid cache metadata is isolated and can be refreshed', () async {
     var requests = 0;
     final service = serviceWith(

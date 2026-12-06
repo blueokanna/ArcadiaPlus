@@ -1,20 +1,35 @@
 import 'dart:convert';
+import 'dart:io' show GZipCodec;
 
 import 'package:crypto/crypto.dart';
 
 import '../services/ip_probe_client.dart';
 
-/// Remembers config identity without keeping a second routing document alive.
-/// HarmonyOS alone needs the source for its separate extension and rollback.
+/// Keeps configuration identity and the local probe endpoint.
 final class AppliedConfiguration {
-  AppliedConfiguration(String source, {bool retainSource = false})
-    : _fingerprint = fingerprint(source),
+  AppliedConfiguration(
+    String source, {
+    bool retainSource = false,
+    bool keepRollback = false,
+  }) : this._(source, utf8.encode(source), retainSource, keepRollback);
+
+  AppliedConfiguration._(
+    String source,
+    List<int> bytes,
+    bool retainSource,
+    bool keepRollback,
+  ) : _fingerprint = sha256.convert(bytes).toString(),
       retainedSource = retainSource ? source : null,
+      _rollback = keepRollback ? GZipCodec(level: 1).encode(bytes) : null,
       probeListener = _listener(jsonDecode(source));
 
   final String _fingerprint;
   final String? retainedSource;
+  final List<int>? _rollback;
   final ProbeListener? probeListener;
+
+  String? get rollbackSource =>
+      _rollback == null ? null : utf8.decode(GZipCodec().decode(_rollback));
 
   static ProbeListener? _listener(Map config) {
     final inbounds = (config['inbounds'] as List? ?? const []).whereType<Map>();

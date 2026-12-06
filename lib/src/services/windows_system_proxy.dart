@@ -6,7 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../utils/serial_task_queue.dart';
 
-/// Owns one LAN proxy transaction, including PAC/WPAD restoration after a crash.
+/// Applies and restores the user's WinINET LAN configuration.
 class WindowsSystemProxy {
   WindowsSystemProxy({
     this.channel = const MethodChannel('com.arcadiaplus/windows_proxy'),
@@ -64,64 +64,95 @@ class WindowsSystemProxy {
             expected['autoConfigUrl'] == actual['autoConfigUrl']);
   }
 
+  Future<void> _apply(Map<String, Object> state) async {
+    await channel.invokeMethod<void>('apply', state);
+    if (!_matches(state, await read())) {
+      throw const FileSystemException(
+        'Windows did not retain the proxy settings',
+      );
+    }
+  }
+
+  static Map _readSnapshot(String source) {
+    final saved = jsonDecode(source);
+    _validate(saved);
+    if (saved is Map &&
+        saved.containsKey('managed') &&
+        saved['managed'] is! List) {
+      throw const FormatException('Invalid Windows proxy recovery state');
+    }
+    return saved as Map;
+  }
+
+  static bool _owns(Map saved, Map<String, Object> current, int? legacyPort) {
+    if (saved['managed'] case final List configurations) {
+      return configurations.any((state) => _matches(_validate(state), current));
+    }
+    return legacyPort == null || _targets(current, legacyPort);
+  }
+
   Future<void> enable(String endpoint, String bypass) => _changes.run(() async {
     final previous = await read();
     final file = await _snapshotFile();
-    if (!await file.exists()) {
-      await file.parent.create(recursive: true);
-      final temporary = File('${file.path}.tmp');
-      await temporary.writeAsString(jsonEncode(previous), flush: true);
-      await temporary.rename(file.path);
-    } else {
-      // Do not replace a valid crash-recovery snapshot or apply over corrupt data.
-      _validate(jsonDecode(await file.readAsString()));
-    }
+    final Map? saved = await file.exists()
+        ? _readSnapshot(await file.readAsString())
+        : null;
+    final original = saved == null ? previous : _validate(saved);
+    final port = Uri.parse('http://$endpoint').port;
+    final alreadyOwned = saved is Map && _owns(saved, previous, port);
     final desired = <String, Object>{
-      'flags': 3, // DIRECT | PROXY; PAC and auto-detect cannot supersede this endpoint.
+      'flags': 3,
       'server': endpoint,
       'bypass': bypass,
       'autoConfigUrl': '',
     };
-    await channel.invokeMethod<void>('apply', desired);
+    // Keep both owned states until Windows has committed the new endpoint.
+    await file.parent.create(recursive: true);
+    final temporary = File('${file.path}.tmp');
+    await temporary.writeAsString(
+      jsonEncode({
+        ...(alreadyOwned ? original : previous),
+        'managed': [desired, if (alreadyOwned) previous],
+      }),
+      flush: true,
+    );
+    await temporary.rename(file.path);
     try {
-      if (!_matches(desired, await read())) {
-        throw const FileSystemException(
-          'Windows did not retain the proxy settings',
-        );
-      }
+      await _apply(desired);
     } catch (_) {
-      // A failed read-back is also a failed transaction, even if the write worked.
-      await channel.invokeMethod<void>('apply', previous);
+      await _apply(previous);
       rethrow;
     }
   });
 
-  Future<void> disable() => _changes.run(() async {
+  Future<void> restoreOwned(int legacyPort) =>
+      _changes.run(() => _disable(legacyPort: legacyPort));
+
+  Future<void> disable() => _changes.run(_disable);
+
+  Future<void> _disable({int? legacyPort}) async {
     final file = await _snapshotFile();
+    if (!await file.exists() && legacyPort != null) return;
+    final current = await read();
     if (await file.exists()) {
-      final saved = _validate(jsonDecode(await file.readAsString()));
-      await channel.invokeMethod<void>('apply', saved);
-      final actual = await read();
-      if (!_matches(saved, actual)) {
-        throw const FileSystemException(
-          'Windows did not restore the proxy settings',
-        );
+      final saved = _readSnapshot(await file.readAsString());
+      final original = _validate(saved);
+      if (_owns(saved, current, legacyPort)) {
+        await _apply(original);
+        await file.delete();
+        return;
       }
       await file.delete();
-    } else {
-      final current = await read();
-      await channel.invokeMethod<void>('apply', {
-        ...current,
-        'flags': ((current['flags'] as int) & ~2) | 1,
-      });
-      if (enabled(await read())) {
-        throw const FileSystemException('Windows did not disable the proxy');
-      }
+      if (legacyPort != null) return;
     }
-  });
+    if (enabled(current)) {
+      await _apply({...current, 'flags': ((current['flags'] as int) & ~2) | 1});
+    }
+  }
 
-  Future<bool> targets(int port) async {
-    final state = await read();
+  Future<bool> targets(int port) async => _targets(await read(), port);
+
+  static bool _targets(Map<String, Object> state, int port) {
     if (!enabled(state)) return false;
     return (state['server'] as String).split(';').any((entry) {
       final endpoint = entry.split('=').last.trim();

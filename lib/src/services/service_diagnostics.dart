@@ -9,6 +9,9 @@ abstract final class ServiceDiagnostics {
 
   static void warning(String detail) => _record('WARN', 'DNS', detail);
 
+  static void maintenance(String detail) =>
+      _record('WARN', 'Profile refresh', detail);
+
   static void _record(String level, String source, String detail) {
     final timestamp = DateTime.now()
         .toUtc()

@@ -227,7 +227,7 @@ class RuleProviderReport {
 /// line format shared with the engine for `domain` / `ipcidr` / `classical`, and
 /// hands the engine a `file` provider — so a provider that cannot be reached
 /// degrades to the last good copy instead of blocking the proxy.
-class RuleProviderService extends ChangeNotifier {
+class RuleProviderService {
   RuleProviderService({
     http.Client? client,
     Future<Directory> Function()? storageRoot,
@@ -249,10 +249,7 @@ class RuleProviderService extends ChangeNotifier {
   final _updates = SerialTaskQueue();
   final _decodes = SerialTaskQueue();
 
-  /// Profile the last [prepare] call belonged to, so a listener can tell
-  /// whether the refresh concerns the config it owns.
-  String? _lastProfileId;
-  String? get lastProfileId => _lastProfileId;
+  void dispose() => _client.close();
 
   Future<Directory> _rootDirectory() async {
     final existing = _root;
@@ -279,60 +276,75 @@ class RuleProviderService extends ChangeNotifier {
     String yamlContent, {
     bool force = false,
     bool allowNetwork = true,
-    Duration budget = const Duration(seconds: 30),
+    bool preferCache = false,
+    Duration? budget = const Duration(seconds: 30),
     void Function(String message)? onWarning,
-  }) => _updates.run(
-    () => _prepare(
-      profileId,
-      yamlContent,
-      force: force,
-      allowNetwork: allowNetwork,
-      budget: budget,
-      onWarning: onWarning,
-    ),
-  );
+  }) async {
+    List<RuleProviderSpec>? specs;
+    if (preferCache && !force) {
+      specs = await _readSpecs(yamlContent, onWarning);
+      if (specs.isEmpty) return const RuleProviderReport.empty();
+      final directory = _profileDirectory(await _rootDirectory(), profileId);
+      final states = <RuleProviderState>[];
+      for (final spec in specs) {
+        if (spec.type != 'http') break;
+        final state = await _cachedState(spec, directory, migrate: false);
+        if (state == null) break;
+        states.add(state);
+      }
+      if (states.length == specs.length) {
+        return RuleProviderReport(
+          paths: {for (final state in states) state.name: state.path!},
+          states: states,
+        );
+      }
+    }
+    return _updates.run(
+      () async => _prepare(
+        profileId,
+        specs ?? await _readSpecs(yamlContent, onWarning),
+        force: force,
+        allowNetwork: allowNetwork,
+        preferCache: preferCache,
+        budget: budget,
+        onWarning: onWarning,
+      ),
+    );
+  }
+
+  static Future<List<RuleProviderSpec>> _readSpecs(
+    String yamlContent,
+    void Function(String)? onWarning,
+  ) async {
+    final section = await compute(_ruleProviderSection, yamlContent);
+    return RuleProviderSpec.parse(section, onWarning: onWarning);
+  }
 
   Future<RuleProviderReport> _prepare(
     String profileId,
-    String yamlContent, {
+    List<RuleProviderSpec> specs, {
     required bool force,
     required bool allowNetwork,
-    required Duration budget,
+    required bool preferCache,
+    required Duration? budget,
     void Function(String message)? onWarning,
   }) async {
-    final Object? section = _ruleProviderSection(yamlContent);
-    final specs = RuleProviderSpec.parse(section, onWarning: onWarning);
     if (specs.isEmpty) return const RuleProviderReport.empty();
     final root = await _rootDirectory();
     final directory = _profileDirectory(root, profileId);
     await directory.create(recursive: true);
 
-    final deadline = DateTime.now().add(budget);
+    final deadline = budget == null ? null : DateTime.now().add(budget);
     final states = <RuleProviderState>[];
-    Future<RuleProviderState> prepareOne(RuleProviderSpec spec) async {
-      if (spec.type == 'http' && DateTime.now().isAfter(deadline)) {
-        onWarning?.call(
-          'Rule provider "${spec.name}" was skipped: refresh budget exhausted.',
-        );
-        return await _cachedState(spec, directory) ??
-            RuleProviderState(
-              name: spec.name,
-              behavior: spec.behavior,
-              entries: 0,
-              skipped: 0,
-              updatedAt: null,
-              error: 'not downloaded yet',
-            );
-      }
-      return _materialise(
-        spec,
-        directory,
-        force: force,
-        allowNetwork: allowNetwork,
-        timeout: deadline.difference(DateTime.now()),
-        onWarning: onWarning,
-      );
-    }
+    Future<RuleProviderState> prepareOne(RuleProviderSpec spec) => _materialise(
+      spec,
+      directory,
+      force: force,
+      allowNetwork: allowNetwork,
+      preferCache: preferCache,
+      deadline: deadline,
+      onWarning: onWarning,
+    );
 
     // Bound network concurrency and preserve declaration order. A slow first
     // provider must not consume the entire refresh budget for every other set.
@@ -359,8 +371,6 @@ class RuleProviderService extends ChangeNotifier {
         );
       }
     }
-    _lastProfileId = profileId;
-    notifyListeners();
     return RuleProviderReport(paths: paths, states: states);
   }
 
@@ -369,7 +379,8 @@ class RuleProviderService extends ChangeNotifier {
     Directory directory, {
     required bool force,
     required bool allowNetwork,
-    required Duration timeout,
+    required bool preferCache,
+    required DateTime? deadline,
     void Function(String message)? onWarning,
   }) async {
     if (spec.type == 'inline') {
@@ -394,16 +405,21 @@ class RuleProviderService extends ChangeNotifier {
     final meta = await _sourceMeta(directory, spec);
     final cachedPath = meta?['path'] as String?;
     final updatedAt = DateTime.tryParse(meta?['updatedAt'] as String? ?? '');
-    final interval = spec.intervalSeconds > 0
-        ? Duration(seconds: spec.intervalSeconds)
+    final seconds = spec.intervalSeconds;
+    final interval = seconds > 0 && seconds < _defaultInterval.inSeconds
+        ? Duration(seconds: seconds)
         : _defaultInterval;
+    final now = DateTime.now();
     final due =
-        updatedAt == null || DateTime.now().difference(updatedAt) >= interval;
+        updatedAt == null ||
+        updatedAt.isAfter(now) ||
+        now.difference(updatedAt) >= interval;
 
     if (spec.type == 'file') {
       return _fromLocalFile(spec, directory, onWarning: onWarning);
     }
-    if (!force && !due && cachedPath != null && File(cachedPath).existsSync()) {
+    final hasCache = cachedPath != null && await File(cachedPath).exists();
+    if (!force && (!due || preferCache || !allowNetwork) && hasCache) {
       final entries = meta?['entries'] as int? ?? 0;
       return RuleProviderState(
         name: spec.name,
@@ -414,32 +430,23 @@ class RuleProviderService extends ChangeNotifier {
         path: cachedPath,
       );
     }
-    if (!allowNetwork) {
-      if (cachedPath != null && File(cachedPath).existsSync()) {
-        return RuleProviderState(
-          name: spec.name,
-          behavior: spec.behavior,
-          entries: meta?['entries'] as int? ?? 0,
-          skipped: meta?['skipped'] as int? ?? 0,
-          updatedAt: updatedAt,
-          path: cachedPath,
-        );
-      }
-      return RuleProviderState(
-        name: spec.name,
-        behavior: spec.behavior,
-        entries: 0,
-        skipped: 0,
-        updatedAt: null,
-        error: 'network refresh disabled',
+    final remaining = deadline?.difference(now) ?? _requestTimeout;
+    if (!allowNetwork || remaining <= Duration.zero) {
+      return _fallback(
+        spec,
+        cachedPath: cachedPath,
+        cachedUpdatedAt: updatedAt,
+        cachedEntries: meta?['entries'] as int? ?? 0,
+        cachedSkipped: meta?['skipped'] as int? ?? 0,
+        error: allowNetwork
+            ? 'refresh budget exhausted'
+            : 'network refresh disabled',
       );
     }
-
-    final hasCache = cachedPath != null && await File(cachedPath).exists();
     return _fromNetwork(
       spec,
       directory,
-      timeout: timeout < _requestTimeout ? timeout : _requestTimeout,
+      timeout: remaining < _requestTimeout ? remaining : _requestTimeout,
       etag: hasCache ? (meta?['etag'] as String?) : null,
       lastModified: hasCache ? (meta?['lastModified'] as String?) : null,
       cachedPath: cachedPath,
@@ -1109,9 +1116,10 @@ class RuleProviderService extends ChangeNotifier {
 
   Future<RuleProviderState?> _cachedState(
     RuleProviderSpec spec,
-    Directory directory,
-  ) async {
-    final meta = await _sourceMeta(directory, spec);
+    Directory directory, {
+    bool migrate = true,
+  }) async {
+    final meta = await _sourceMeta(directory, spec, migrate: migrate);
     final path = meta?['path'] as String?;
     if (path == null || !File(path).existsSync()) return null;
     return RuleProviderState(
@@ -1126,8 +1134,9 @@ class RuleProviderService extends ChangeNotifier {
 
   Future<Map<String, dynamic>?> _sourceMeta(
     Directory directory,
-    RuleProviderSpec spec,
-  ) async {
+    RuleProviderSpec spec, {
+    bool migrate = true,
+  }) async {
     final meta = await _readMeta(directory, spec.name);
     if (meta == null) return null;
     final path = meta['path'];
@@ -1168,6 +1177,7 @@ class RuleProviderService extends ChangeNotifier {
       }
       return meta;
     }
+    if (!migrate) return null;
     // Revalidate old normalized files offline. Their recorded source entry
     // count detects a scalar which an older writer split across two rules.
     try {
@@ -1233,7 +1243,7 @@ class RuleProviderService extends ChangeNotifier {
     await tmp.rename(file.path);
   }
 
-  Object? _ruleProviderSection(String yamlContent) {
+  static Object? _ruleProviderSection(String yamlContent) {
     final document = loadYaml(yamlContent);
     if (document is! Map) return null;
     return RuleCatalog.expand(document)['rule-providers'];

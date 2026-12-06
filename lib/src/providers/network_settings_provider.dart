@@ -34,7 +34,9 @@ class NetworkSettingsProvider extends ChangeNotifier {
   bool get supportsSystemProxy =>
       !Platform.isAndroid && !Platform.isIOS && !PlatformUtils.isOHOS;
 
-  NetworkSettingsProvider() {
+  final Future<bool> Function(List<String>)? enableWindowsProxy;
+
+  NetworkSettingsProvider({this.enableWindowsProxy}) {
     PlatformProxyService.instance.addListener(_mirrorPlatformState);
     _loadSettings();
   }
@@ -94,9 +96,6 @@ class NetworkSettingsProvider extends ChangeNotifier {
 
     try {
       _settings = await StorageService.instance.getNetworkSettings();
-      // The stored flags describe the last run; the platform is asked what it
-      // is doing now. A restart must not leave a stale "on" behind — the
-      // settings screen is reachable before the engine is ever started.
       await refresh();
     } catch (e) {
       debugPrint('Failed to load network settings: $e');
@@ -129,7 +128,10 @@ class NetworkSettingsProvider extends ChangeNotifier {
     if (value) {
       final applied = await _applySystemProxy();
       if (!applied) {
-        throw StateError('The platform refused the proxy settings');
+        throw StateError(
+          service.lastSystemProxyError ??
+              'The platform refused the proxy settings',
+        );
       }
     } else {
       final applied = await service.disableSystemProxy();
@@ -148,8 +150,6 @@ class NetworkSettingsProvider extends ChangeNotifier {
   Future<void> setBypassDomains(List<String> domains) async {
     _settings = _settings.copyWith(bypassDomains: domains);
     await _saveSettings();
-    // The bypass list is part of the platform proxy configuration, so it only
-    // reaches the OS by writing the settings again.
     if (_settings.systemProxy) {
       if (!await _applySystemProxy()) {
         debugPrint('Failed to re-apply the system proxy after a bypass change');
@@ -211,9 +211,14 @@ class NetworkSettingsProvider extends ChangeNotifier {
   }
 
   Future<bool> _applySystemProxy() async {
+    final service = PlatformProxyService.instance;
+    if (Platform.isWindows) {
+      return enableWindowsProxy?.call(_settings.bypassDomains) ??
+          Future.value(false);
+    }
     final general = await StorageService.instance.getGeneralSettings();
     final host = general.bindAddress.contains(':') ? '::1' : '127.0.0.1';
-    return PlatformProxyService.instance.enableSystemProxy(
+    return service.enableSystemProxy(
       host: host,
       httpPort: general.mixedPort,
       bypass: _settings.bypassDomains,

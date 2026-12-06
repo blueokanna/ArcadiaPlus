@@ -8,6 +8,7 @@ import 'package:arcadiaplus/src/rust/api.dart' as rust_api;
 import 'package:arcadiaplus/src/utils/platform_utils.dart';
 import 'package:arcadiaplus/src/utils/serial_task_queue.dart';
 
+import 'ip_probe_client.dart';
 import 'windows_system_proxy.dart';
 
 enum ProxyMode { global, rule, direct }
@@ -297,15 +298,44 @@ class PlatformProxyService extends ChangeNotifier {
     }
   }
 
-  /// Points WinINET at the local mixed port.
-  ///
-  /// The previous values are snapshotted first: disabling the proxy restores
-  /// the user's own settings instead of clearing them. WinHTTP is deliberately
-  /// left alone — it is machine-wide configuration that services and system
-  /// components depend on, and hijacking it is not this app's business.
-  ///
-  /// The bypass list uses WinINET's dialect. The native connection API
-  /// updates the settings and notifies WinINET before read-back verification.
+  String? lastSystemProxyError;
+
+  Future<void> restoreWindowsSystemProxy(int legacyPort) async {
+    await _windowsProxy.restoreOwned(legacyPort);
+    _publish(systemProxy: await _readWindowsProxyEnabled());
+  }
+
+  /// Windows clients use the current HTTP-capable listener. Confirm it is
+  /// reachable before redirecting any of the user's traffic to it.
+  Future<bool> useWindowsProxyListener(
+    ProbeListener? listener,
+    List<String> bypass,
+  ) async {
+    if (listener == null) {
+      lastSystemProxyError = 'The proxy service has no running HTTP listener.';
+      return false;
+    }
+    final host = localProxyHost(listener.host);
+    try {
+      final socket = await Socket.connect(
+        host,
+        listener.port,
+        timeout: const Duration(seconds: 2),
+      );
+      socket.destroy();
+      return await enableSystemProxy(
+        host: host,
+        httpPort: listener.port,
+        bypass: bypass,
+      );
+    } catch (e) {
+      lastSystemProxyError =
+          'Cannot reach the local proxy at $host:${listener.port}: $e';
+      return false;
+    }
+  }
+
+  /// Points WinINET at a verified local HTTP-capable listener.
   Future<bool> _enableWindowsSystemProxy(
     String host,
     int port,
@@ -324,10 +354,12 @@ class PlatformProxyService extends ChangeNotifier {
 
     try {
       await _windowsProxy.enable(endpoint, override);
+      lastSystemProxyError = null;
       _publish(systemProxy: true);
       return true;
     } catch (e) {
-      debugPrint('Windows proxy error: $e');
+      lastSystemProxyError = 'Windows could not apply the system proxy: $e';
+      debugPrint(lastSystemProxyError);
       return false;
     }
   }

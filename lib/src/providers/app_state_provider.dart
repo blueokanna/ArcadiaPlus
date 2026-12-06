@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
-import 'package:flutter/foundation.dart' show listEquals, compute;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals, compute;
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -48,6 +49,7 @@ class AppStateProvider extends ChangeNotifier {
   bool _autoSystemProxy = true;
   bool _autoVpnClose = true;
   bool _systemProxyEnabledByUs = false;
+  AppLifecycleListener? _windowsExitListener;
 
   // Connection stats from tracker
   BigInt _totalConnections = BigInt.zero;
@@ -59,8 +61,6 @@ class AppStateProvider extends ChangeNotifier {
   Timer? _systemInfoTimer;
   // Timer for periodic status/traffic/connection refresh
   Timer? _statusTimer;
-  // Timer that refreshes rule sets once their interval elapses
-  Timer? _ruleSetTimer;
 
   // Address of the running RecurseX recursive resolver, when enabled
   String? _recursiveDnsAddress;
@@ -80,7 +80,8 @@ class AppStateProvider extends ChangeNotifier {
   String? _activeProfileId;
   AppliedConfiguration? _appliedConfig;
   DnsSettings? _appliedDnsSettings;
-  bool _isInitializingProfile = false;
+  GeneralSettings? _appliedGeneralSettings;
+  bool _reloadPending = false;
 
   // Tick counter that paces the slower per-second polls
   int _statusTicks = 0;
@@ -122,9 +123,19 @@ class AppStateProvider extends ChangeNotifier {
   bool get isRefreshingRuleSets => _isRefreshingRuleSets;
 
   AppStateProvider() {
-    RuleProviderService.instance.addListener(_onRuleProviderRefresh);
     AppLifecycle.instance.active.addListener(_onLifecycleChanged);
     _initialization = _loadSettings();
+    if (Platform.isWindows) {
+      _windowsExitListener = AppLifecycleListener(
+        onExitRequested: () async {
+          await _operations.run(() async {
+            await _initialization;
+            await _restoreWindowsProxy();
+          });
+          return AppExitResponse.exit;
+        },
+      );
+    }
     _loadSystemInfo();
     _loadVersionInfo();
     _syncTimers();
@@ -135,12 +146,28 @@ class AppStateProvider extends ChangeNotifier {
     unawaited(_initialization.then((_) => _consumeQuickConnect()));
   }
 
-  void _onRuleProviderRefresh() {
-    if (_isInitializingProfile || _isRefreshingRuleSets || _disposed) return;
-    final profileId = RuleProviderService.instance.lastProfileId;
-    if (profileId == null || profileId != _activeProfileId) return;
-    refreshRuleSets();
-  }
+  Future<void> applyProfileRefresh(
+    String profileId,
+    RuleProviderReport report,
+    List<String> warnings,
+    bool contentChanged,
+  ) => _operations.run(() async {
+    if (_disposed || profileId != _activeProfileId) return;
+    if (contentChanged && !_isServiceRunning) _isInitialized = false;
+    if (_isServiceRunning &&
+        (contentChanged ||
+            _reloadPending ||
+            !mapEquals(report.paths, _ruleSetReport.paths))) {
+      if (!await _refreshRuleSets(prepared: (report, warnings))) {
+        ServiceDiagnostics.maintenance(
+          'Live reload failed for profile $profileId.',
+        );
+      }
+    } else if (_isServiceRunning) {
+      _ruleSetReport = report;
+      notifyListeners();
+    }
+  });
 
   void _initializePlatformProxyService() {
     debugPrint('=== AppStateProvider: Initializing PlatformProxyService ===');
@@ -155,11 +182,10 @@ class AppStateProvider extends ChangeNotifier {
     _disposed = true;
     PlatformProxyService.instance.onQuickConnectRequested = null;
     PlatformProxyService.instance.onVpnStatusChanged = null;
-    RuleProviderService.instance.removeListener(_onRuleProviderRefresh);
     AppLifecycle.instance.active.removeListener(_onLifecycleChanged);
     _systemInfoTimer?.cancel();
     _statusTimer?.cancel();
-    _ruleSetTimer?.cancel();
+    _windowsExitListener?.dispose();
     super.dispose();
   }
 
@@ -185,10 +211,6 @@ class AppStateProvider extends ChangeNotifier {
   /// move over minutes, and re-reading them is not free on Android; polling
   /// this every five seconds bought nothing but heat.
   static const Duration _systemInfoInterval = Duration(seconds: 30);
-
-  /// How often rule sets are re-checked. Only the providers whose declared
-  /// interval has elapsed actually hit the network.
-  static const Duration _ruleSetInterval = Duration(minutes: 15);
 
   /// Screens that display live traffic hold a claim; the fast refresh runs
   /// only while at least one is held. Without this the app would poll at 1 Hz
@@ -304,21 +326,9 @@ class AppStateProvider extends ChangeNotifier {
       _systemInfoTimer?.cancel();
       _systemInfoTimer = null;
     }
-    if (isActive && _isServiceRunning) {
-      _ruleSetTimer ??= Timer.periodic(
-        _ruleSetInterval,
-        (_) => refreshRuleSets(),
-      );
-    } else {
-      _ruleSetTimer?.cancel();
-      _ruleSetTimer = null;
-    }
-
     if (refreshOnReturn && isActive) {
-      // Whatever is on screen is stale by however long the app was away.
       if (wantsStatus) unawaited(_refreshStatus());
       if (_liveStatsClaims > 0) unawaited(_loadSystemInfo());
-      if (_isServiceRunning) unawaited(refreshRuleSets());
     }
   }
 
@@ -338,7 +348,6 @@ class AppStateProvider extends ChangeNotifier {
     }
 
     try {
-      _isInitializingProfile = true;
       _configWarnings = const [];
       final activeProfileId = await StorageService.instance
           .getActiveProfileId();
@@ -370,6 +379,7 @@ class AppStateProvider extends ChangeNotifier {
         configContent,
         generalSettings,
         dnsSettings: dnsSettings,
+        preferCachedRules: startResolver,
       );
 
       debugPrint('Calling initializeCorduit...');
@@ -380,11 +390,10 @@ class AppStateProvider extends ChangeNotifier {
         await ProfileSelections.restore(activeProfileId, jsonConfig, engine);
       });
       _activeProfileId = activeProfileId;
-      _appliedConfig = AppliedConfiguration(
-        jsonConfig,
-        retainSource: PlatformUtils.isOHOS,
-      );
+      _appliedConfig = await _rememberApplied(jsonConfig);
       _appliedDnsSettings = dnsSettings;
+      _appliedGeneralSettings = generalSettings;
+      _reloadPending = false;
       _ruleSetReport = report;
       _isInitialized = true;
       _syncTimers();
@@ -398,8 +407,6 @@ class AppStateProvider extends ChangeNotifier {
       _configWarnings = List.unmodifiable([..._configWarnings, e.toString()]);
       debugPrint('Stack trace: $stackTrace');
       _isInitialized = false;
-    } finally {
-      _isInitializingProfile = false;
     }
   }
 
@@ -422,9 +429,11 @@ class AppStateProvider extends ChangeNotifier {
     String configContent,
     GeneralSettings generalSettings, {
     bool forceRuleSets = false,
+    bool preferCachedRules = false,
     DnsSettings? dnsSettings,
+    (RuleProviderReport, List<String>)? prepared,
   }) async {
-    final warnings = <String>[?_recursiveDnsWarning];
+    final warnings = <String>[?_recursiveDnsWarning, ...?prepared?.$2];
     if (PlatformUtils.isMobile && generalSettings.mode == 'direct') {
       generalSettings = generalSettings.copyWith(mode: 'rule');
     }
@@ -433,12 +442,15 @@ class AppStateProvider extends ChangeNotifier {
         generalSettings.appendSystemDns && !dnsSettings.requireEncryptedDns
         ? await SystemDnsService.instance.read()
         : const <String>[];
-    final report = await RuleProviderService.instance.prepare(
-      profileId,
-      configContent,
-      force: forceRuleSets,
-      onWarning: warnings.add,
-    );
+    final report =
+        prepared?.$1 ??
+        await RuleProviderService.instance.prepare(
+          profileId,
+          configContent,
+          force: forceRuleSets,
+          preferCache: preferCachedRules,
+          onWarning: warnings.add,
+        );
     final converted = await compute(_convertProfile, (
       configContent,
       generalSettings,
@@ -454,7 +466,7 @@ class AppStateProvider extends ChangeNotifier {
         debugPrint('Rule provider ${state.name}: ${state.error}');
       }
     }
-    _configWarnings = List.unmodifiable(warnings);
+    _configWarnings = List.unmodifiable(warnings.toSet());
     return (jsonConfig, report);
   }
 
@@ -465,7 +477,10 @@ class AppStateProvider extends ChangeNotifier {
   Future<bool> refreshRuleSets({bool force = false}) =>
       _operations.run(() => _refreshRuleSets(force: force));
 
-  Future<bool> _refreshRuleSets({bool force = false}) async {
+  Future<bool> _refreshRuleSets({
+    bool force = false,
+    (RuleProviderReport, List<String>)? prepared,
+  }) async {
     await _initialization;
     if (_isRefreshingRuleSets) return false;
 
@@ -481,24 +496,26 @@ class AppStateProvider extends ChangeNotifier {
       );
       if (configContent == null) return false;
 
-      final generalSettings = await StorageService.instance
-          .getGeneralSettings();
+      final generalSettings =
+          (_isServiceRunning ? _appliedGeneralSettings : null) ??
+          await StorageService.instance.getGeneralSettings();
       final (jsonConfig, report) = await _generateConfig(
         profileId,
         configContent,
-        generalSettings,
+        generalSettings.copyWith(mode: _proxyMode.name),
         forceRuleSets: force,
-        // A rule refresh must not apply DNS preferences promised for next start.
         dnsSettings: _isServiceRunning ? _appliedDnsSettings : null,
+        prepared: prepared,
       );
-      _ruleSetReport = report;
-
       if (_isServiceRunning &&
           !(_appliedConfig?.matches(jsonConfig) ?? false)) {
         await _applyReload(jsonConfig);
       }
+      _ruleSetReport = report;
+      _reloadPending = false;
       return true;
     } catch (e) {
+      _reloadPending = _isServiceRunning;
       debugPrint('Failed to refresh rule sets: $e');
       return false;
     } finally {
@@ -507,23 +524,49 @@ class AppStateProvider extends ChangeNotifier {
     }
   }
 
-  /// Bring the RecurseX front-end up when the DNS settings ask for local
-  /// recursion, and remember the bound address so the next config
-  /// conversion can point corduit at it.
+  Future<AppliedConfiguration> _rememberApplied(String config) => compute(
+    _snapshotApplied,
+    (config, PlatformUtils.isOHOS, Platform.isWindows),
+  );
+
   Future<void> _applyReload(String config) async {
     if (!PlatformUtils.isOHOS) {
-      await ConfiguredProxyEngine.instance.configure(_activeProfileId, (
-        engine,
-      ) async {
-        await reloadCorduit(configJson: config);
-        if (_activeProfileId != null) {
-          await ProfileSelections.restore(_activeProfileId!, config, engine);
+      final next = await _rememberApplied(config);
+      Object? rejected;
+      StackTrace? rejectedAt;
+      try {
+        await ConfiguredProxyEngine.instance.configure(_activeProfileId, (
+          engine,
+        ) async {
+          Future<void> install(String source) async {
+            await reloadCorduit(configJson: source);
+            if (_activeProfileId case final id?) {
+              await ProfileSelections.restore(id, source, engine);
+            }
+          }
+
+          try {
+            await install(config);
+          } catch (error, stack) {
+            final previous = _appliedConfig?.rollbackSource;
+            if (previous == null || !_isServiceRunning) rethrow;
+            await install(previous);
+            rejected = error;
+            rejectedAt = stack;
+          }
+        });
+      } catch (_) {
+        if (Platform.isWindows && _isServiceRunning) {
+          _serviceError = 'Proxy reload failed and the previous configuration could not be restored.';
+          ServiceDiagnostics.failure(_serviceError!);
+          await _stopService();
         }
-      });
-      _appliedConfig = AppliedConfiguration(
-        config,
-        retainSource: PlatformUtils.isOHOS,
-      );
+        rethrow;
+      }
+      if (rejected case final error?) {
+        Error.throwWithStackTrace(error, rejectedAt!);
+      }
+      _appliedConfig = next;
       ProxySelectionEvents.applied('profile-reloaded');
       return;
     }
@@ -632,11 +675,24 @@ class AppStateProvider extends ChangeNotifier {
         generalSettings.copyWith(mode: restoredMode.name),
       );
     }
+    if (Platform.isWindows) await _restoreWindowsProxy();
     await _adoptAndroidVpn();
     if (NativeCoreService.instance.isReady && !_isServiceRunning) {
       await PlatformProxyService.instance.configureProxyMode(_proxyMode);
     }
     notifyListeners();
+  }
+
+  Future<void> _restoreWindowsProxy() async {
+    try {
+      final settings = await StorageService.instance.getGeneralSettings();
+      await PlatformProxyService.instance.restoreWindowsSystemProxy(
+        settings.mixedPort,
+      );
+    } catch (e) {
+      _serviceError = 'Windows system proxy restoration failed: $e';
+      ServiceDiagnostics.failure(_serviceError!);
+    }
   }
 
   // Save settings to SharedPreferences
@@ -724,6 +780,12 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   // Service management
+  Future<bool> enableWindowsSystemProxy(List<String> bypass) =>
+      _operations.run(() => PlatformProxyService.instance.useWindowsProxyListener(
+        _isServiceRunning ? probeListener : null,
+        bypass,
+      ));
+
   Future<bool> startService() => _operations.run(_startService);
 
   Future<bool> _startService() async {
@@ -775,7 +837,19 @@ class AppStateProvider extends ChangeNotifier {
         _proxyStatus = status;
       }
 
-      if (PlatformUtils.isDesktop && _autoSystemProxy) {
+      if (Platform.isWindows && _autoSystemProxy) {
+        final network = await StorageService.instance.getNetworkSettings();
+        final platform = PlatformProxyService.instance;
+        if (!await platform.useWindowsProxyListener(
+          probeListener,
+          network.bypassDomains,
+        )) {
+          throw StateError(
+            platform.lastSystemProxyError ??
+                'Cannot enable the Windows system proxy',
+          );
+        }
+      } else if (PlatformUtils.isDesktop && _autoSystemProxy) {
         final generalSettings = await StorageService.instance
             .getGeneralSettings();
         final networkSettings = await StorageService.instance
@@ -851,7 +925,12 @@ class AppStateProvider extends ChangeNotifier {
         // Wait for VPN to fully disconnect
         await Future.delayed(const Duration(milliseconds: 500));
       }
-      if (PlatformUtils.isDesktop) {
+      if (Platform.isWindows) {
+        final port =
+            probeListener?.port ??
+            (await StorageService.instance.getGeneralSettings()).mixedPort;
+        await PlatformProxyService.instance.restoreWindowsSystemProxy(port);
+      } else if (PlatformUtils.isDesktop) {
         final generalSettings = await StorageService.instance
             .getGeneralSettings();
         final platformProxy = PlatformProxyService.instance;
@@ -872,6 +951,8 @@ class AppStateProvider extends ChangeNotifier {
       await _stopRecursiveDns();
       _isServiceRunning = false;
       _appliedDnsSettings = null;
+      _appliedGeneralSettings = null;
+      _appliedConfig = null;
       _isInitialized = false;
       _proxyStatus = null;
       _trafficStats = null;
@@ -1171,10 +1252,7 @@ class AppStateProvider extends ChangeNotifier {
           await initializeCorduit(configJson: configJson);
         });
         _isInitialized = true;
-        _appliedConfig = AppliedConfiguration(
-          configJson,
-          retainSource: PlatformUtils.isOHOS,
-        );
+        _appliedConfig = await _rememberApplied(configJson);
       }
       await _refreshStatus();
     } finally {
@@ -1284,6 +1362,13 @@ class AppStateProvider extends ChangeNotifier {
     }
   }
 }
+
+AppliedConfiguration _snapshotApplied((String, bool, bool) input) =>
+    AppliedConfiguration(
+      input.$1,
+      retainSource: input.$2,
+      keepRollback: input.$3,
+    );
 
 // Parsing large subscriptions must not compete with gestures and frame layout.
 (String, List<String>) _convertProfile(

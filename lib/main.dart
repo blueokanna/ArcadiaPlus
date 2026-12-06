@@ -304,8 +304,17 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
       providers: [
         ChangeNotifierProvider(create: (_) => AppStateProvider()),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
-        ChangeNotifierProvider(create: (_) => ProfilesProvider()),
-        ChangeNotifierProvider(create: (_) => NetworkSettingsProvider()),
+        ChangeNotifierProvider(
+          lazy: false,
+          create: (context) => ProfilesProvider(
+            onPrepared: context.read<AppStateProvider>().applyProfileRefresh,
+          ),
+        ),
+        ChangeNotifierProvider(
+          create: (context) => NetworkSettingsProvider(
+            enableWindowsProxy: context.read<AppStateProvider>().enableWindowsSystemProxy,
+          ),
+        ),
         ChangeNotifierProvider(create: (_) => LocaleProvider()),
         ChangeNotifierProvider(
           create: (context) => ProxiesProvider(

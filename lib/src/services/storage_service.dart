@@ -730,7 +730,14 @@ class StorageService {
 
   Future<void> saveProfileConfig(String profileId, String configContent) async {
     final configFile = File('$_dataDir/profiles/$profileId.yaml');
-    await configFile.writeAsString(configContent);
+    final staging = await configFile.parent.createTemp('.profile-');
+    try {
+      final candidate = File('${staging.path}/profile.yaml');
+      await candidate.writeAsString(configContent, flush: true);
+      await candidate.rename(configFile.path);
+    } finally {
+      await staging.delete(recursive: true);
+    }
   }
 
   Future<int?> getProfileConfigSize(String profileId) async {

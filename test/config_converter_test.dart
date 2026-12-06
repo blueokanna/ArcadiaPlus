@@ -28,6 +28,26 @@ Map<String, dynamic> optionsOf(Object? raw) =>
     jsonDecode(raw! as String) as Map<String, dynamic>;
 
 void main() {
+  test('LAN listeners require complete inbound credentials', () {
+    const yaml = 'mixed-port: 7897\nallow-lan: true\nbind-address: "*"\n';
+    final warnings = <String>[];
+    final local = convert(yaml, onWarning: warnings.add);
+    expect(local['general']['bind_address'], '127.0.0.1');
+    expect(local['inbounds'].single['listen'], '127.0.0.1');
+    expect(warnings.single, contains('requires inbound authentication'));
+
+    final lan = convert('$yaml\nauthentication: ["user:secret:part"]');
+    expect(lan['inbounds'].single['listen'], '0.0.0.0');
+    expect(lan['general']['authentication'].single['password'], 'secret:part');
+  });
+
+  test('a successful error document is not a subscription profile', () {
+    expect(
+      () =>
+          ConfigConverter.validateSubscription('message: Subscription expired'),
+      throwsFormatException,
+    );
+  });
   test(
     'a provider with a local copy becomes a file provider for the engine',
     () {

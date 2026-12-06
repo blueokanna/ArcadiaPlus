@@ -7,6 +7,25 @@ import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('preferred encryption reports only affected DNS roles once', () {
+    final warnings = <String>[];
+    final config = EncryptedDnsPolicy.apply(
+      {
+        'nameservers': ['223.5.5.5', '223.6.6.6'],
+        'default_nameserver': ['192.168.1.1', '192.168.1.2'],
+        'nameserver_policy': {
+          'a.example': ['192.168.1.1'],
+          'b.example': ['192.168.1.2'],
+        },
+      },
+      strict: false,
+      onWarning: warnings.add,
+    );
+    expect(config['nameservers'], EncryptedDnsPolicy.defaults);
+    expect(warnings, hasLength(1));
+    expect(warnings.single, contains('default-nameserver, nameserver-policy'));
+  });
+
   test(
     'subscription DNS remains intact after explicitly disabling protection',
     () {

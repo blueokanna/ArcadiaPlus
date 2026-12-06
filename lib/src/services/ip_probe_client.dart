@@ -12,6 +12,12 @@ typedef ProbeListener = ({
   String? password,
 });
 
+String localProxyHost(String? listen) => switch (listen) {
+  '::' => '::1',
+  null || '*' || '0.0.0.0' => '127.0.0.1',
+  final host => host,
+};
+
 /// One-shot clients are owned and closed by the requesting screen.
 Dio createIpProbeClient(
   bool useProxy,
@@ -28,11 +34,7 @@ Dio createIpProbeClient(
   dio.httpClientAdapter = IOHttpClientAdapter(
     createHttpClient: () {
       final client = HttpClient();
-      final host = switch (listener?.host) {
-        '::' => '::1',
-        null || '*' || '0.0.0.0' => '127.0.0.1',
-        final host => host,
-      };
+      final host = localProxyHost(listener?.host);
       final port = listener?.port ?? proxyPort;
       final authority = Uri(host: host, port: port).authority;
       client.findProxy = (_) => useProxy ? 'PROXY $authority' : 'DIRECT';

@@ -51,14 +51,41 @@ void main() {
       expect(state['flags'], 3);
       expect(state['autoConfigUrl'], isEmpty);
       await proxy.enable('127.0.0.1:7891', '<local>');
-      expect(jsonDecode(await snapshot.readAsString()), original);
+      final saved = jsonDecode(await snapshot.readAsString()) as Map;
+      expect(saved, containsPair('server', original['server']));
       final restarted = WindowsSystemProxy(
         channel: channel,
         snapshotFile: () async => snapshot,
       );
-      await restarted.disable();
+      await restarted.restoreOwned(7890);
       expect(state, original);
       expect(await snapshot.exists(), isFalse);
+    },
+  );
+
+  test(
+    'automatic cleanup preserves a proxy selected outside ArcadiaPlus',
+    () async {
+      await proxy.enable('127.0.0.1:7890', '<local>');
+      final external = {
+        ...original,
+        'flags': 3,
+        'server': 'corporate.example:8080',
+      };
+      state = external;
+      await proxy.restoreOwned(7890);
+      expect(state, external);
+      expect(await snapshot.exists(), isFalse);
+    },
+  );
+
+  test(
+    'automatic cleanup without an ownership record leaves WinINET alone',
+    () async {
+      state = {...original, 'flags': 3, 'server': '127.0.0.1:7890'};
+      final external = state;
+      await proxy.restoreOwned(7890);
+      expect(state, external);
     },
   );
 
