@@ -21,7 +21,14 @@ void main() {
       strict: false,
       onWarning: warnings.add,
     );
-    expect(config['nameservers'], EncryptedDnsPolicy.defaults);
+    expect(config['nameservers'], [
+      'https://223.5.5.5/dns-query',
+      'https://223.6.6.6/dns-query',
+    ]);
+    expect(config['nameserver_policy'], {
+      'a.example': ['192.168.1.1'],
+      'b.example': ['192.168.1.2'],
+    });
     expect(warnings, hasLength(1));
     expect(warnings.single, contains('default-nameserver, nameserver-policy'));
   });
@@ -122,6 +129,44 @@ rules: ['MATCH,DIRECT']
 ''');
       expect(dns['nameservers'], ['tls://private.test']);
       expect(dns['fallback_filter']['domain'], ['+.fallback.test']);
+    },
+  );
+
+  test('strict conversion can bootstrap from a literal IPv6 DoQ fallback', () {
+    final dns = convert('''
+  nameserver: [quic://dns.adguard-dns.com]
+  fallback: ['quic://[2400:3200::1]:853#dns.alidns.com']
+''');
+    expect(dns['nameservers'], ['quic://dns.adguard-dns.com']);
+    expect(dns['default_nameserver'], [
+      'quic://[2400:3200::1]:853#dns.alidns.com',
+    ]);
+  });
+
+  test(
+    'public upgrades keep filtering profiles and reject unverified routes',
+    () {
+      final dns = convert('''
+  nameserver: [9.9.9.9, 94.140.14.14]
+  default-nameserver: ['2400:3200::1']
+''');
+      expect(dns['nameservers'], [
+        'tls://9.9.9.9:853#dns.quad9.net',
+        'tls://94.140.14.14:853#dns.adguard-dns.com',
+      ]);
+      expect(dns['default_nameserver'], [
+        'tls://[2400:3200::1]:853#dns.alidns.com',
+      ]);
+      for (final address in ['104.26.4.67', '62.192.153.242']) {
+        expect(
+          () => convert('  nameserver: [$address]'),
+          throwsA(
+            predicate(
+              (error) => error.toString().contains('nameservers: $address'),
+            ),
+          ),
+        );
+      }
     },
   );
 

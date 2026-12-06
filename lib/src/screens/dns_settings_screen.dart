@@ -42,7 +42,8 @@ String _presetTagLabel(AppLocalizations? l10n, DnsPresetTag tag) =>
     switch (tag) {
       DnsPresetTag.recommended => l10n?.dnsPresetRecommended ?? 'Recommended',
       DnsPresetTag.privacy => l10n?.dnsPresetPrivacy ?? 'Privacy',
-      DnsPresetTag.family => l10n?.dnsPresetFamily ?? 'Family filter',
+      DnsPresetTag.protection =>
+        l10n?.dnsPresetProtection ?? 'Threat protection',
       DnsPresetTag.domestic => l10n?.dnsPresetDomestic ?? 'Mainland China',
     };
 
@@ -317,9 +318,7 @@ class DnsSettingsScreen extends StatelessWidget {
                     AdaptiveListTile(
                       title: Text(l10n?.dnsBootstrap ?? 'Bootstrap resolvers'),
                       subtitle: Text(
-                        l10n?.dnsBootstrapDesc ??
-                            'Plain-IP resolvers used to look up the host names '
-                                'of the other servers',
+                        l10n?.dnsBootstrapDesc ?? 'IPv4 or IPv6 endpoints used to resolve upstream host names',
                       ),
                       isThreeLine: false,
                       leading: _leadingIcon(context, Icons.foundation_outlined),
@@ -758,7 +757,7 @@ class _UpstreamEditorSheetState extends State<_UpstreamEditorSheet> {
                     controller: _controller,
                     decoration: InputDecoration(
                       hintText: widget.literalOnly
-                          ? '223.5.5.5 · 119.29.29.29'
+                          ? '223.5.5.5 · https://223.5.5.5/dns-query'
                           : (l10n?.dnsUpstreamHint ??
                                 '1.1.1.1 · tls://1.1.1.1'),
                       border: OutlineInputBorder(
@@ -869,15 +868,16 @@ class _UpstreamEditorSheetState extends State<_UpstreamEditorSheet> {
     );
   }
 
-  /// The presets, grouped by what they are for.
-  ///
-  /// A row of a dozen chips in one alphabet tells a reader nothing; four short
-  /// rows tell them which one they want. A preset already in the list is shown
-  /// checked and cannot be added twice, because adding it would do nothing.
   Widget _buildPresets(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final l10n = AppLocalizations.of(context);
+    final groups = <DnsPresetTag, List<DnsPreset>>{};
+    for (final preset in dnsPresets) {
+      if (!widget.literalOnly || isBootstrapUpstream(preset.address)) {
+        (groups[preset.tag] ??= []).add(preset);
+      }
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -903,39 +903,30 @@ class _UpstreamEditorSheetState extends State<_UpstreamEditorSheet> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
-              for (final tag in DnsPresetTag.values)
-                if (!widget.literalOnly ||
-                    dnsPresets.any(
-                      (preset) =>
-                          preset.tag == tag &&
-                          preset.kind == DnsUpstreamKind.plain,
-                    ))
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _presetTagLabel(l10n, tag),
-                          style: textTheme.labelSmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
+              for (final group in groups.entries)
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _presetTagLabel(l10n, group.key),
+                        style: textTheme.labelSmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
                         ),
-                        const SizedBox(height: 4),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final preset in dnsPresets)
-                              if (preset.tag == tag &&
-                                  (!widget.literalOnly ||
-                                      preset.kind == DnsUpstreamKind.plain))
-                                _presetChip(context, preset),
-                          ],
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final preset in group.value)
+                            _presetChip(context, preset),
+                        ],
+                      ),
+                    ],
                   ),
+                ),
             ],
           ),
         ),
@@ -972,7 +963,7 @@ class _UpstreamEditorSheetState extends State<_UpstreamEditorSheet> {
     final unrecognised =
         trimmed.isNotEmpty &&
         (widget.literalOnly
-            ? !isAddressLiteral(trimmed)
+            ? !isBootstrapUpstream(trimmed)
             : classifyUpstream(trimmed) == DnsUpstreamKind.unknown);
     if (unrecognised != _unrecognisedEntry) {
       setState(() => _unrecognisedEntry = unrecognised);
@@ -981,7 +972,9 @@ class _UpstreamEditorSheetState extends State<_UpstreamEditorSheet> {
 
   void _addFromField() {
     final value = _controller.text.trim();
-    if (value.isEmpty) return;
+    if (value.isEmpty || (widget.literalOnly && !isBootstrapUpstream(value))) {
+      return;
+    }
     _addItems([value]);
     _controller.clear();
     _onFieldChanged('');

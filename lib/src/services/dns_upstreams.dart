@@ -1,3 +1,8 @@
+import 'dart:io';
+
+import 'dns_transport_compatibility.dart';
+import 'encrypted_dns_policy.dart';
+
 /// How the engine reaches an upstream resolver.
 ///
 /// The badges are protocol names (`DoH`, `DoT`, `DoQ`, `UDP`), which are the
@@ -37,8 +42,9 @@ enum DnsUpstreamKind {
   final String badge;
 }
 
-final RegExp _ipv4Literal = RegExp(r'^\d{1,3}(?:\.\d{1,3}){3}$');
-final RegExp _ipv6Literal = RegExp(r'^[0-9a-f:]+$');
+final _addressWithPort = RegExp(
+  r'^(?:\[([^\]]+)\](?:[:@]([0-9]+))?|([^:@]+)[:@]([0-9]+))$',
+);
 
 /// Classifies an upstream address the way the engine would read it.
 ///
@@ -68,14 +74,19 @@ DnsUpstreamKind classifyUpstream(String address) {
 }
 
 /// Whether [value] is a bare IPv4/IPv6 literal, with or without a port.
-bool isAddressLiteral(String value) {
-  final host = _hostOf(value.trim().toLowerCase());
-  if (host.isEmpty) return false;
-  if (_ipv4Literal.hasMatch(host)) {
-    return host.split('.').every((part) => (int.tryParse(part) ?? 256) <= 255);
+bool isAddressLiteral(String value) => _literalAddress(value) != null;
+
+/// A bootstrap resolver must be reachable without resolving its own host.
+bool isBootstrapUpstream(String value) {
+  final address = value.trim();
+  if (isAddressLiteral(address)) return true;
+  if (!EncryptedDnsPolicy.accepts(address, literal: true)) return false;
+  try {
+    DnsTransportCompatibility.upstream(address);
+    return true;
+  } on FormatException {
+    return false;
   }
-  // An IPv6 literal needs a colon, so a bare `abcd` is not mistaken for one.
-  return host.contains(':') && _ipv6Literal.hasMatch(host);
 }
 
 /// Whether [address] points back at this machine.
@@ -84,25 +95,23 @@ bool isAddressLiteral(String value) {
 /// systems where the OS resolver is the proxy's own DNS listener (systemd's
 /// `127.0.0.53` stub, or this app's `dns.listen`), appending it would make the
 /// engine query itself.
-bool isLoopbackLiteral(String address) {
-  final host = _hostOf(address.trim().toLowerCase());
-  if (host == '::1') return true;
-  if (!_ipv4Literal.hasMatch(host)) return false;
-  return host.startsWith('127.');
-}
+bool isLoopbackLiteral(String address) =>
+    _literalAddress(address)?.isLoopback ?? false;
 
-/// Strips a port (and the brackets around an IPv6 host) from [value].
-String _hostOf(String value) {
-  if (value.startsWith('[')) {
-    final end = value.indexOf(']');
-    if (end > 0) return value.substring(1, end);
+InternetAddress? _literalAddress(String address) {
+  final value = address.trim();
+  if (value.contains('%')) return null;
+  final literal = InternetAddress.tryParse(value);
+  if (literal != null) return literal;
+
+  final match = _addressWithPort.firstMatch(value);
+  if (match == null) return null;
+  final portText = match[2] ?? match[4];
+  if (portText != null) {
+    final port = int.tryParse(portText);
+    if (port == null || port < 1 || port > 65535) return null;
   }
-  final colon = value.indexOf(':');
-  // More than one colon means an unbracketed IPv6 literal, not `host:port`.
-  if (colon > 0 && value.indexOf(':', colon + 1) == -1) {
-    return value.substring(0, colon);
-  }
-  return value;
+  return InternetAddress.tryParse((match[1] ?? match[3])!);
 }
 
 /// What kind of resolver a preset is, for the badge shown on its chip.
@@ -113,8 +122,8 @@ enum DnsPresetTag {
   /// Picked for a no-logging policy.
   privacy,
 
-  /// Filters adult content, ads, or both at the resolver.
-  family,
+  /// Blocks malicious domains. Some operators also block ads or trackers.
+  protection,
 
   /// Reachable from mainland China without a proxy in front of it.
   domestic,
@@ -127,7 +136,7 @@ class DnsPreset {
   /// Exactly what is written into `nameservers` / `fallback`.
   final String address;
 
-  /// Brand name of the operator. A proper noun, so it stays untranslated.
+  /// Provider, with the service profile or address family when relevant.
   final String label;
 
   final DnsPresetTag tag;
@@ -153,14 +162,48 @@ const List<DnsPreset> dnsPresets = [
     DnsPresetTag.recommended,
   ),
   DnsPreset('tls://1.1.1.1', 'Cloudflare', DnsPresetTag.privacy),
-  DnsPreset('tls://dns.quad9.net', 'Quad9', DnsPresetTag.privacy),
-  DnsPreset('tls://family.adguard-dns.com', 'AdGuard DNS', DnsPresetTag.family),
-  DnsPreset('tls://dot.pub', 'DNSPod', DnsPresetTag.domestic),
+  DnsPreset(EncryptedDnsPolicy.quad9Tls, 'Quad9 IPv4', DnsPresetTag.protection),
   DnsPreset(
-    'https://223.5.5.5/dns-query',
-    'Alibaba Public DNS',
+    EncryptedDnsPolicy.quad9TlsIpv6,
+    'Quad9 IPv6',
+    DnsPresetTag.protection,
+  ),
+  DnsPreset(
+    EncryptedDnsPolicy.adGuardTls,
+    'AdGuard DNS',
+    DnsPresetTag.protection,
+  ),
+  DnsPreset(
+    'quic://dns.adguard-dns.com',
+    'AdGuard DNS',
+    DnsPresetTag.protection,
+  ),
+  DnsPreset(
+    'quic://p1.freedns.controld.com',
+    'Control D Malware',
+    DnsPresetTag.protection,
+  ),
+  DnsPreset(
+    EncryptedDnsPolicy.aliDnsHttps,
+    'AliDNS IPv4',
     DnsPresetTag.domestic,
   ),
+  DnsPreset(
+    EncryptedDnsPolicy.aliDnsTlsIpv6,
+    'AliDNS IPv6',
+    DnsPresetTag.domestic,
+  ),
+  DnsPreset(
+    'quic://223.5.5.5:853#dns.alidns.com',
+    'AliDNS IPv4',
+    DnsPresetTag.domestic,
+  ),
+  DnsPreset(
+    'quic://[2400:3200::1]:853#dns.alidns.com',
+    'AliDNS IPv6',
+    DnsPresetTag.domestic,
+  ),
+  DnsPreset('tls://dot.pub', 'DNSPod', DnsPresetTag.domestic),
   DnsPreset('119.29.29.29', 'DNSPod', DnsPresetTag.domestic),
-  DnsPreset('223.5.5.5', 'Alibaba Public DNS', DnsPresetTag.domestic),
+  DnsPreset('223.5.5.5', 'AliDNS IPv4', DnsPresetTag.domestic),
 ];

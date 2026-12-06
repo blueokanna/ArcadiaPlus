@@ -33,6 +33,14 @@ The project provides a client and its source code, not proxy servers, nodes or s
 | Interface | English and Chinese, light and dark themes, dynamic colors, custom backgrounds and responsive layouts |
 | Native integration | Android VPN, Windows system proxy and Wintun, Linux and macOS system proxy; limits are listed below |
 
+### Encrypted DNS
+
+Profiles without DNS settings and the default DNS override use AliDNS over IPv4 DoH and IPv6 DoT. Quick add offers AliDNS DoQ over both address families (UDP 853), Quad9 threat blocking, Control D Malware, and AdGuard Standard, which also blocks ads and trackers. These presets have no adult-content category filter. To keep threat blocking consistent, use the same filtering policy for primary and fallback resolvers.
+
+Bootstrap resolvers support encrypted endpoints with IPv4 or IPv6 addresses. DoT and DoQ can connect to an IP and verify the hostname in `tls://[2400:3200::1]:853#dns.alidns.com` or `quic://[2400:3200::1]:853#dns.alidns.com`. The current engine requires the DoH or DoH3 certificate to match the destination IP.
+
+See the [Encrypted DNS directory](https://encrypteddns.pages.dev/) and the endpoint documentation from [AliDNS](https://www.alidns.com/), [Quad9](https://quad9.net/service/service-addresses-and-features/), [Control D](https://docs.controld.com/docs/free-dns), and [AdGuard DNS](https://adguard-dns.io/kb/general/dns-providers/).
+
 ## Interface preview
 
 These images were rendered on **2026-11-15** from the actual Flutter pages in the current source tree, in both languages and both themes. They show an idle client with no profile and zero traffic, without fabricated speed tests or active nodes. They are **test-rendered layout previews, not native device screenshots or proof of VPN operation**. See [image provenance and regeneration](docs/images/README.md) for the full gallery.

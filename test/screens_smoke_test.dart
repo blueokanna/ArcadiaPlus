@@ -153,6 +153,43 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('DNS bootstrap editor saves literal IPv6 DoQ endpoints', (
+    tester,
+  ) async {
+    final dns = DnsSettingsProvider(
+      read: () async => DnsSettings(overrideDns: true),
+      write: (_) async {},
+    );
+    await pumpScreen(tester, const DnsSettingsScreen(), dnsProvider: dns);
+    final tile = find.text('Bootstrap resolvers').hitTestable();
+    await tester.scrollUntilVisible(
+      tile,
+      250,
+      scrollable: find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          )
+          .first,
+    );
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+
+    final field = find.byType(TextField).hitTestable();
+    final add = find.byIcon(Icons.add).hitTestable();
+    await tester.enterText(field, 'quic://dns.alidns.com');
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(dns.bootstrap, isEmpty);
+
+    const address = 'quic://[2400:3200::1]:853#dns.alidns.com';
+    await tester.enterText(field, address);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(dns.bootstrap, [address]);
+  });
+
   testWidgets('the wallpaper screen draws its preview and controls', (
     tester,
   ) async {

@@ -161,7 +161,7 @@ rules: [MATCH,DIRECT]
       expect(dns['enable'], true);
       expect(dns['nameservers'], ['https://dns.example/dns-query']);
       expect(dns['fallback'], ['https://8.8.8.8/dns-query', 'tls://1.1.1.1']);
-      expect(dns['default_nameserver'], [EncryptedDnsPolicy.defaults.first]);
+      expect(dns['default_nameserver'], ['https://223.5.5.5/dns-query']);
       expect(dns['nameserver_policy']['+.example.com'], [
         'tls://private.example',
       ]);

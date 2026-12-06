@@ -654,7 +654,7 @@ class AppLocalizations {
   String get dnsPresetRecommended =>
       _getLocalizedString('dnsPresetRecommended');
   String get dnsPresetPrivacy => _getLocalizedString('dnsPresetPrivacy');
-  String get dnsPresetFamily => _getLocalizedString('dnsPresetFamily');
+  String get dnsPresetProtection => _getLocalizedString('dnsPresetProtection');
   String get dnsPresetDomestic => _getLocalizedString('dnsPresetDomestic');
   String get dnsPresetAdded => _getLocalizedString('dnsPresetAdded');
   String get dnsUpstreamHint => _getLocalizedString('dnsUpstreamHint');
@@ -4964,7 +4964,7 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
     'dnsQuickAdd': 'Schnell hinzufügen',
     'dnsPresetRecommended': 'Empfohlen',
     'dnsPresetPrivacy': 'Datenschutz',
-    'dnsPresetFamily': 'Familienfilter',
+    'dnsPresetProtection': 'Schutz vor Bedrohungen',
     'dnsPresetDomestic': 'Festlandchina',
     'listenAddressDesc':
         'Adresse, auf der der DNS-Dienst der Engine lauscht; TUN-Abfragen '
@@ -4977,11 +4977,9 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
         'übergeben, die entscheidet, was sie akzeptiert.',
     'dnsBootstrap': 'Bootstrap-Resolver',
     'dnsBootstrapDesc':
-        'Resolver mit reiner IP-Adresse, die die Hostnamen der übrigen Server '
-        'auflösen',
+        'IPv4- oder IPv6-Endpunkte zum Auflösen der Namen anderer DNS-Server',
     'dnsBootstrapLiteralOnly':
-        'Ein Bootstrap-Resolver muss eine reine IP-Adresse sein: er muss '
-        'antworten, bevor irgendein Name aufgelöst werden kann',
+        'Gib einen DNS-Endpunkt mit einer IPv4- oder IPv6-Adresse ein.',
   },
   'en': {
     'dnsBehaviour': 'DNS Behaviour',
@@ -4998,7 +4996,7 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
     'dnsQuickAdd': 'Quick add',
     'dnsPresetRecommended': 'Recommended',
     'dnsPresetPrivacy': 'Privacy',
-    'dnsPresetFamily': 'Family filter',
+    'dnsPresetProtection': 'Threat protection',
     'dnsPresetDomestic': 'Mainland China',
     'listenAddressDesc':
         'Where the engine’s own DNS service listens. Queries captured by TUN '
@@ -5011,11 +5009,9 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
         'which has the final say on what it accepts.',
     'dnsBootstrap': 'Bootstrap resolvers',
     'dnsBootstrapDesc':
-        'Plain-IP resolvers used to look up the host names of the other '
-        'servers',
+        'IPv4 or IPv6 endpoints used to resolve upstream host names',
     'dnsBootstrapLiteralOnly':
-        'A bootstrap resolver must be a plain IP address: it has to answer '
-        'before any name can be resolved',
+        'Enter a DNS endpoint with an IPv4 or IPv6 address.',
   },
   'es': {
     'dnsBehaviour': 'Comportamiento de DNS',
@@ -5033,7 +5029,7 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
     'dnsQuickAdd': 'Añadir rápido',
     'dnsPresetRecommended': 'Recomendado',
     'dnsPresetPrivacy': 'Privacidad',
-    'dnsPresetFamily': 'Filtro familiar',
+    'dnsPresetProtection': 'Protección contra amenazas',
     'dnsPresetDomestic': 'China continental',
     'listenAddressDesc':
         'Dirección donde escucha el servicio DNS del motor. Las consultas de '
@@ -5045,12 +5041,9 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
         'Formato no reconocido: se guarda tal cual y se entrega al motor, que '
         'decide qué acepta.',
     'dnsBootstrap': 'Resolutores de arranque',
-    'dnsBootstrapDesc':
-        'Resolutores con IP simple para resolver los nombres de los demás '
-        'servidores',
+    'dnsBootstrapDesc': 'Servidores con dirección IPv4 o IPv6 para resolver los nombres de otros servidores DNS',
     'dnsBootstrapLiteralOnly':
-        'Un resolutor de arranque debe ser una IP simple: tiene que responder '
-        'antes de que se resuelva cualquier nombre',
+        'Introduce un servidor DNS con una dirección IPv4 o IPv6.',
   },
   'fr': {
     'dnsBehaviour': 'Comportement DNS',
@@ -5068,7 +5061,7 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
     'dnsQuickAdd': 'Ajout rapide',
     'dnsPresetRecommended': 'Recommandé',
     'dnsPresetPrivacy': 'Confidentialité',
-    'dnsPresetFamily': 'Filtrage familial',
+    'dnsPresetProtection': 'Protection contre les menaces',
     'dnsPresetDomestic': 'Chine continentale',
     'listenAddressDesc':
         'Adresse d’écoute du service DNS du moteur. Les requêtes interceptées '
@@ -5080,11 +5073,9 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
         'Format non reconnu : conservé tel quel et transmis au moteur, qui '
         'décide de ce qu’il accepte.',
     'dnsBootstrap': 'Résolveurs d’amorçage',
-    'dnsBootstrapDesc':
-        'Résolveurs en IP simple pour résoudre les noms des autres serveurs',
+    'dnsBootstrapDesc': 'Points de terminaison IPv4 ou IPv6 pour résoudre les noms des autres serveurs DNS',
     'dnsBootstrapLiteralOnly':
-        'Un résolveur d’amorçage doit être une IP simple : il doit répondre '
-        'avant que tout nom puisse être résolu',
+        'Saisissez un point de terminaison DNS avec une adresse IPv4 ou IPv6.',
   },
   'it': {
     'dnsBehaviour': 'Comportamento DNS',
@@ -5102,7 +5093,7 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
     'dnsQuickAdd': 'Aggiunta rapida',
     'dnsPresetRecommended': 'Consigliati',
     'dnsPresetPrivacy': 'Privacy',
-    'dnsPresetFamily': 'Filtro famiglia',
+    'dnsPresetProtection': 'Protezione dalle minacce',
     'dnsPresetDomestic': 'Cina continentale',
     'listenAddressDesc':
         'Indirizzo su cui resta in ascolto il servizio DNS del motore. Le '
@@ -5115,10 +5106,9 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
         'motore, che decide cosa accettare.',
     'dnsBootstrap': 'Resolver di bootstrap',
     'dnsBootstrapDesc':
-        'Resolver con IP semplice per risolvere i nomi degli altri server',
+        'Endpoint IPv4 o IPv6 per risolvere i nomi degli altri server DNS',
     'dnsBootstrapLiteralOnly':
-        'Un resolver di bootstrap deve essere un IP semplice: deve rispondere '
-        'prima che qualsiasi nome sia risolto',
+        'Inserisci un endpoint DNS con un indirizzo IPv4 o IPv6.',
   },
   'ja': {
     'dnsBehaviour': 'DNS の動作',
@@ -5133,7 +5123,7 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
     'dnsQuickAdd': 'クイック追加',
     'dnsPresetRecommended': 'おすすめ',
     'dnsPresetPrivacy': 'プライバシー',
-    'dnsPresetFamily': 'ファミリーフィルター',
+    'dnsPresetProtection': '脅威対策',
     'dnsPresetDomestic': '中国本土',
     'listenAddressDesc':
         'エンジン自身の DNS サービスが待ち受けるアドレスです。TUN が捕捉したクエリはトンネル内で応答します。',
@@ -5142,9 +5132,8 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
         '1.1.1.1 · 1.1.1.1:53 · tls://1.1.1.1 · https://dns.example/dns-query',
     'dnsUpstreamUnknown': '形式を判別できません。入力どおりに保存してエンジンに渡し、採用可否はエンジンが判断します。',
     'dnsBootstrap': 'ブートストラップリゾルバー',
-    'dnsBootstrapDesc': '他のサーバーのホスト名を解決するための IP 直指定リゾルバー',
-    'dnsBootstrapLiteralOnly':
-        'ブートストラップリゾルバーは IP 直指定である必要があります。名前を解決する前に応答しなければならないためです',
+    'dnsBootstrapDesc': '他の DNS サーバーの名前を解決するための IPv4 または IPv6 エンドポイント',
+    'dnsBootstrapLiteralOnly': 'IPv4 または IPv6 アドレスを指定した DNS エンドポイントを入力してください。',
   },
   'ko': {
     'dnsBehaviour': 'DNS 동작',
@@ -5159,7 +5148,7 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
     'dnsQuickAdd': '빠른 추가',
     'dnsPresetRecommended': '추천',
     'dnsPresetPrivacy': '개인정보 보호',
-    'dnsPresetFamily': '자녀 보호 필터',
+    'dnsPresetProtection': '위협 차단',
     'dnsPresetDomestic': '중국 본토',
     'listenAddressDesc':
         '엔진 자체 DNS 서비스가 수신 대기하는 주소입니다. TUN이 가로챈 쿼리는 터널 안에서 응답합니다.',
@@ -5169,9 +5158,8 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
     'dnsUpstreamUnknown':
         '형식을 인식하지 못했습니다. 입력한 그대로 저장해 엔진에 전달하며, 허용 여부는 엔진이 판단합니다.',
     'dnsBootstrap': '부트스트랩 리졸버',
-    'dnsBootstrapDesc': '다른 서버의 호스트 이름을 조회하는 IP 기반 리졸버',
-    'dnsBootstrapLiteralOnly':
-        '부트스트랩 리졸버는 IP 주소여야 합니다. 어떤 이름이든 해석되기 전에 응답해야 하기 때문입니다',
+    'dnsBootstrapDesc': '다른 DNS 서버의 이름을 확인하는 IPv4 또는 IPv6 엔드포인트',
+    'dnsBootstrapLiteralOnly': 'IPv4 또는 IPv6 주소가 있는 DNS 엔드포인트를 입력하세요.',
   },
   'pt': {
     'dnsBehaviour': 'Comportamento do DNS',
@@ -5189,7 +5177,7 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
     'dnsQuickAdd': 'Adição rápida',
     'dnsPresetRecommended': 'Recomendado',
     'dnsPresetPrivacy': 'Privacidade',
-    'dnsPresetFamily': 'Filtro familiar',
+    'dnsPresetProtection': 'Proteção contra ameaças',
     'dnsPresetDomestic': 'China continental',
     'listenAddressDesc':
         'Endereço onde o serviço DNS do motor escuta. Os pedidos capturados '
@@ -5201,12 +5189,9 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
         'Formato não reconhecido: é guardado tal como escrito e entregue ao '
         'motor, que decide o que aceita.',
     'dnsBootstrap': 'Resolvedores de bootstrap',
-    'dnsBootstrapDesc':
-        'Resolvedores de IP simples para resolver os nomes dos outros '
-        'servidores',
+    'dnsBootstrapDesc': 'Endpoints IPv4 ou IPv6 para resolver os nomes dos outros servidores DNS',
     'dnsBootstrapLiteralOnly':
-        'Um resolvedor de bootstrap tem de ser um IP simples: tem de responder '
-        'antes de qualquer nome ser resolvido',
+        'Introduza um endpoint DNS com um endereço IPv4 ou IPv6.',
   },
   'ru': {
     'dnsBehaviour': 'Поведение DNS',
@@ -5223,7 +5208,7 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
     'dnsQuickAdd': 'Быстрое добавление',
     'dnsPresetRecommended': 'Рекомендуемые',
     'dnsPresetPrivacy': 'Приватность',
-    'dnsPresetFamily': 'Семейный фильтр',
+    'dnsPresetProtection': 'Защита от угроз',
     'dnsPresetDomestic': 'Материковый Китай',
     'listenAddressDesc':
         'Адрес, на котором слушает DNS-служба движка. Запросы, перехваченные '
@@ -5235,10 +5220,9 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
         'Формат не распознан: значение сохраняется как есть и передаётся '
         'движку — он решает, что принимает.',
     'dnsBootstrap': 'Bootstrap-резолверы',
-    'dnsBootstrapDesc': 'Резолверы по чистому IP для имён остальных серверов',
-    'dnsBootstrapLiteralOnly':
-        'Bootstrap-резолвер должен быть чистым IP: он обязан ответить раньше, '
-        'чем разрешится любое имя',
+    'dnsBootstrapDesc':
+        'Узлы с адресом IPv4 или IPv6 для разрешения имён других DNS-серверов',
+    'dnsBootstrapLiteralOnly': 'Введите адрес DNS-сервера с IPv4 или IPv6.',
   },
   'zh_CN': {
     'dnsBehaviour': 'DNS 行为',
@@ -5250,7 +5234,7 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
     'dnsQuickAdd': '快捷添加',
     'dnsPresetRecommended': '推荐',
     'dnsPresetPrivacy': '隐私',
-    'dnsPresetFamily': '家庭过滤',
+    'dnsPresetProtection': '威胁防护',
     'dnsPresetDomestic': '中国大陆',
     'listenAddressDesc': '引擎自带 DNS 服务的监听地址；被 TUN 截获的查询由隧道内部应答，不走这个地址。',
     'dnsPresetAdded': '已在列表中',
@@ -5258,8 +5242,8 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
         '1.1.1.1 · 1.1.1.1:53 · tls://1.1.1.1 · https://dns.example/dns-query',
     'dnsUpstreamUnknown': '格式无法识别：按原样保存并交给引擎，由引擎判断是否接受。',
     'dnsBootstrap': '引导解析器',
-    'dnsBootstrapDesc': '用纯 IP 解析其他服务器的域名（例如 DoH 地址）',
-    'dnsBootstrapLiteralOnly': '引导解析器必须是纯 IP 地址：它要在任何域名被解析之前就能响应',
+    'dnsBootstrapDesc': '通过 IPv4 或 IPv6 端点解析其他 DNS 服务器的域名',
+    'dnsBootstrapLiteralOnly': '请输入使用 IPv4 或 IPv6 地址的 DNS 端点。',
   },
   'zh_TW': {
     'dnsBehaviour': 'DNS 行為',
@@ -5271,7 +5255,7 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
     'dnsQuickAdd': '快速新增',
     'dnsPresetRecommended': '推薦',
     'dnsPresetPrivacy': '隱私',
-    'dnsPresetFamily': '家庭過濾',
+    'dnsPresetProtection': '威脅防護',
     'dnsPresetDomestic': '中國大陸',
     'listenAddressDesc': '引擎內建 DNS 服務的監聽位址；被 TUN 攔截的查詢由通道內部回應，不走這個位址。',
     'dnsPresetAdded': '已在清單中',
@@ -5279,8 +5263,8 @@ const Map<String, Map<String, String>> _dnsScreenStrings = {
         '1.1.1.1 · 1.1.1.1:53 · tls://1.1.1.1 · https://dns.example/dns-query',
     'dnsUpstreamUnknown': '格式無法識別：依原樣保存並交給引擎，由引擎判斷是否接受。',
     'dnsBootstrap': '引導解析器',
-    'dnsBootstrapDesc': '用純 IP 解析其他伺服器的網域（例如 DoH 位址）',
-    'dnsBootstrapLiteralOnly': '引導解析器必須是純 IP 位址：它要在任何網域被解析之前就能回應',
+    'dnsBootstrapDesc': '透過 IPv4 或 IPv6 端點解析其他 DNS 伺服器的網域',
+    'dnsBootstrapLiteralOnly': '請輸入使用 IPv4 或 IPv6 位址的 DNS 端點。',
   },
 };
 

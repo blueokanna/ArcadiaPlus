@@ -3,20 +3,36 @@ import 'dart:io';
 /// One transport boundary for primary, fallback, domain and bootstrap queries.
 /// Encryption does not grant permission to send a private name to a new operator.
 abstract final class EncryptedDnsPolicy {
+  static const aliDnsHttps = 'https://223.5.5.5/dns-query';
+  static const aliDnsTlsIpv6 = 'tls://[2400:3200::1]:853#dns.alidns.com';
+  static const quad9Tls = 'tls://9.9.9.9:853#dns.quad9.net';
+  static const quad9TlsIpv6 = 'tls://[2620:fe::fe]:853#dns.quad9.net';
+  static const adGuardTls = 'tls://94.140.14.14:853#dns.adguard-dns.com';
+
   static const defaults = [
-    'https://223.5.5.5/dns-query',
+    aliDnsHttps,
+    aliDnsTlsIpv6,
     'https://223.6.6.6/dns-query',
+    'tls://[2400:3200:baba::1]:853#dns.alidns.com',
   ];
 
-  // Same-operator upgrades only. DNSPod documents dot.pub as its TLS identity:
-  // https://cloud.tencent.com/document/product/302/110784
-  // The literal dial address avoids an unencrypted hostname bootstrap.
-  static const _upgrades = {
+  // Preserve the operator and its filtering profile when upgrading a literal.
+  static const dnsUpgrades = {
     '119.29.29.29': 'tls://1.12.12.12#dot.pub',
-    '223.5.5.5': 'https://223.5.5.5/dns-query',
+    '223.5.5.5': aliDnsHttps,
     '223.6.6.6': 'https://223.6.6.6/dns-query',
+    '2400:3200::1': aliDnsTlsIpv6,
+    '2400:3200:baba::1': 'tls://[2400:3200:baba::1]:853#dns.alidns.com',
     '1.1.1.1': 'https://1.1.1.1/dns-query',
     '8.8.8.8': 'https://8.8.8.8/dns-query',
+    '9.9.9.9': quad9Tls,
+    '149.112.112.112': 'tls://149.112.112.112:853#dns.quad9.net',
+    '2620:fe::fe': quad9TlsIpv6,
+    '2620:fe::9': 'tls://[2620:fe::9]:853#dns.quad9.net',
+    '94.140.14.14': adGuardTls,
+    '94.140.15.15': 'tls://94.140.15.15:853#dns.adguard-dns.com',
+    '2a10:50c0::ad1:ff': 'tls://[2a10:50c0::ad1:ff]:853#dns.adguard-dns.com',
+    '2a10:50c0::ad2:ff': 'tls://[2a10:50c0::ad2:ff]:853#dns.adguard-dns.com',
   };
 
   static bool accepts(String value, {bool literal = false}) {
@@ -64,15 +80,13 @@ abstract final class EncryptedDnsPolicy {
       var keptPlaintext = false;
       for (final entry in source) {
         final value = entry.trim();
-        final upgraded = _upgrades[value] ?? value;
+        final upgraded = dnsUpgrades[value] ?? value;
         if (!accepts(upgraded, literal: literal)) {
           if (!strict) {
             accepted.add(value);
             keptPlaintext = true;
             continue;
           }
-          // Collect every incompatible role in one pass. Never return a
-          // partially filtered configuration or include URI credentials in logs.
           final uri = Uri.tryParse(value);
           final label = uri != null && uri.userInfo.isNotEmpty
               ? '${uri.scheme}://${uri.host}'
@@ -98,9 +112,6 @@ abstract final class EncryptedDnsPolicy {
       'default-nameserver',
       literal: true,
     );
-    final ownLiterals = selected
-        .where((s) => accepts(s, literal: true))
-        .toList();
     final policy = <String, List<String>>{
       for (final entry in (config['nameserver_policy'] as Map).entries)
         entry.key as String: encrypted(entry.value, 'nameserver-policy'),
@@ -128,7 +139,12 @@ abstract final class EncryptedDnsPolicy {
         'or turn off encrypted DNS protection to use subscription DNS.',
       );
     }
-    if (bootstrap.isEmpty && ownLiterals.isEmpty) {
+    final bootstrapServers = bootstrap.isNotEmpty
+        ? bootstrap
+        : {...selected, ...fallback}
+              .where((server) => accepts(server, literal: true))
+              .toList(growable: false);
+    if (bootstrapServers.isEmpty) {
       throw const FormatException(
         'Encrypted DNS: hostname-only resolvers need an explicit encrypted '
         'IP-literal bootstrap endpoint. System DNS is not used.',
@@ -139,7 +155,7 @@ abstract final class EncryptedDnsPolicy {
       'enable': true,
       'nameservers': selected,
       'fallback': fallback,
-      'default_nameserver': bootstrap.isEmpty ? ownLiterals : bootstrap,
+      'default_nameserver': bootstrapServers,
       'nameserver_policy': policy,
     };
   }

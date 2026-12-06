@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'encrypted_dns_policy.dart';
 import 'profile_metadata_migration.dart';
 
 /// DNS settings model.
@@ -40,9 +41,10 @@ class DnsSettings {
 
   /// The upstreams a fresh install starts with.
   ///
-  /// Encrypted literal endpoints avoid hostname bootstrap delays. Domestic
-  /// resolvers lead so direct traffic receives nearby CDN answers.
-  static const List<String> defaultNameservers = [
+  /// The same encrypted IPv4 and IPv6 endpoints used by profiles without DNS.
+  static const List<String> defaultNameservers = EncryptedDnsPolicy.defaults;
+
+  static const _revisionFourNameservers = [
     'https://223.5.5.5/dns-query',
     'https://223.6.6.6/dns-query',
     'tls://dot.pub',
@@ -68,9 +70,8 @@ class DnsSettings {
     'https://cloudflare-dns.com/dns-query',
   ];
 
-  /// Bumped when [defaultNameservers] grows. Records on disk carry the value
-  /// they were written with, so the migration below runs once per install.
-  static const int nameserverDefaultsRevision = 4;
+  /// Bumped when [defaultNameservers] changes so the migration runs once.
+  static const int nameserverDefaultsRevision = 5;
 
   /// The revision this record was written with.
   final int nameserversRevision;
@@ -85,7 +86,7 @@ class DnsSettings {
   final List<String> nameservers;
   final List<String> fallback;
 
-  /// Plain-IP resolvers used only to look up the host names of the other
+  /// Resolvers with literal dial addresses used to look up the names of other
   /// servers — the `default-nameserver` entry of the engine's DNS section.
   ///
   /// Without one, a server named by a host name (a DoH endpoint, or a
@@ -151,7 +152,7 @@ class DnsSettings {
   static String normaliseMode(Object? stored) =>
       stored is String && modes.contains(stored) ? stored : defaultMode;
 
-  /// Grows an untouched nameserver list to the current default set and stamps
+  /// Updates an untouched nameserver list to the current defaults and stamps
   /// the record, so this happens once rather than on every load.
   ///
   /// A list that no longer matches the old default is the user's own choice —
@@ -165,6 +166,7 @@ class DnsSettings {
           _legacyDefaultNameservers,
           _revisionTwoNameservers,
           _revisionThreeNameservers,
+          _revisionFourNameservers,
         ].any(
           (previous) =>
               nameservers.length == previous.length &&

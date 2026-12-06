@@ -47,6 +47,28 @@ void main() {
     });
   });
 
+  test(
+    'bootstrap accepts IPv6 dial addresses with an authenticated hostname',
+    () {
+      for (final address in [
+        '[2400:3200::1]:53',
+        'tls://[2400:3200::1]:853#dns.alidns.com',
+        'quic://[2400:3200::1]:853#dns.alidns.com',
+        'https://223.5.5.5/dns-query',
+      ]) {
+        expect(isBootstrapUpstream(address), isTrue, reason: address);
+      }
+      for (final address in [
+        '2400::::1',
+        '[2400:3200::1]:invalid',
+        'quic://dns.alidns.com',
+        'https://[2400:3200::1]/dns-query#dns.alidns.com',
+      ]) {
+        expect(isBootstrapUpstream(address), isFalse, reason: address);
+      }
+    },
+  );
+
   group('loopback detection', () {
     test('covers the whole 127/8 block and IPv6 loopback', () {
       expect(isLoopbackLiteral('127.0.0.1'), isTrue);

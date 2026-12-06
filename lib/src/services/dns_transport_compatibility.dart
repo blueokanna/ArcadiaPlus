@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'encrypted_dns_policy.dart';
+
 /// RecurseX 0.2.6 pins HTTP DNS to an IP certificate identity. DoT/DoQ still
 /// support a separate dial address and hostname. Never disable verification
 /// or replace an unknown private resolver with a public service to work around it.
@@ -8,12 +10,14 @@ abstract final class DnsTransportCompatibility {
     'https://dns.cloudflare.com/dns-query': 'https://1.1.1.1/dns-query',
     'https://cloudflare-dns.com/dns-query': 'https://1.1.1.1/dns-query',
     'https://dns.google/dns-query': 'https://8.8.8.8/dns-query',
-    'https://dns.alidns.com/dns-query': 'https://223.5.5.5/dns-query',
-    'https://223.5.5.5/dns-query#dns.alidns.com': 'https://223.5.5.5/dns-query',
+    'https://dns.alidns.com/dns-query': EncryptedDnsPolicy.aliDnsHttps,
+    'https://223.5.5.5/dns-query#dns.alidns.com':
+        EncryptedDnsPolicy.aliDnsHttps,
     'https://223.6.6.6/dns-query#dns.alidns.com': 'https://223.6.6.6/dns-query',
     'https://doh.pub/dns-query': 'tls://dot.pub',
-    'https://dns.quad9.net/dns-query': 'tls://dns.quad9.net',
-    'https://dns.adguard-dns.com/dns-query': 'tls://dns.adguard-dns.com',
+    'https://dns.quad9.net/dns-query': EncryptedDnsPolicy.quad9Tls,
+    'https://dns.adguard-dns.com/dns-query': EncryptedDnsPolicy.adGuardTls,
+    'https://freedns.controld.com/p1': 'tls://p1.freedns.controld.com',
   };
 
   static String upstream(String value, {void Function(String)? onWarning}) {

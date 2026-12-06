@@ -33,6 +33,14 @@ ArcadiaPlus 是面向桌面与移动设备的代理客户端，将配置管理�
 | 界面 | 中英文、明暗主题、动态配色、自定义背景，以及手机、平板和桌面的响应式布局 |
 | 系统集成 | Android VPN、Windows 系统代理与 Wintun、Linux 与 macOS 系统代理；具体限制见平台表 |
 
+### 加密 DNS
+
+订阅未配置 DNS，或启用「覆盖 DNS」并使用默认列表时，客户端使用阿里云公网 DNS 的 IPv4 DoH 和 IPv6 DoT。快捷添加提供阿里云 IPv4／IPv6 DoQ（UDP 853）、Quad9 恶意域名拦截、Control D Malware 和 AdGuard 标准版（同时拦截广告与跟踪）。这些预设均未启用成人内容分类过滤。需要恶意域名拦截时，主用和备用列表应选用同一过滤策略。
+
+引导解析器支持带 IPv4 或 IPv6 地址的加密端点。DoT 和 DoQ 可用 `tls://[2400:3200::1]:853#dns.alidns.com` 和 `quic://[2400:3200::1]:853#dns.alidns.com` 这类写法，以 IP 建立连接、以域名校验证书。当前内核要求 DoH／DoH3 的证书与目标 IP 匹配。
+
+端点资料见 [Encrypted DNS 目录](https://encrypteddns.pages.dev/)、[阿里云公网 DNS](https://www.alidns.com/)、[Quad9](https://quad9.net/service/service-addresses-and-features/)、[Control D](https://docs.controld.com/docs/free-dns) 和 [AdGuard DNS](https://adguard-dns.io/kb/general/dns-providers/)。
+
 ## 界面预览
 
 以下图片于 **2026-11-15** 从当前源码的实际 Flutter 页面生成，覆盖两种语言与明暗主题。展示状态为服务停止、无配置、零流量，没有填充模拟测速或在线节点数据。图片是测试渲染器生成的布局预览，**不代表对应平台的真机运行或 VPN 验收**。生成方式与完整图集见[图片说明](docs/images/README.md)。

@@ -28,9 +28,28 @@ void main() {
         ],
       ).withCurrentNameserverDefaults();
       expect(migrated.nameservers, DnsSettings.defaultNameservers);
-      final custom = DnsSettings(
-        nameserversRevision: 3,
-        nameservers: ['https://private.example/dns-query'],
+      final revisionFour = DnsSettings(
+        nameserversRevision: 4,
+        nameservers: [
+          'https://223.5.5.5/dns-query',
+          'https://223.6.6.6/dns-query',
+          'tls://dot.pub',
+        ],
+        bootstrap: ['tls://[fd00::53]:853#private.example'],
+        overrideDns: true,
+      );
+      final updated = revisionFour.withCurrentNameserverDefaults();
+      expect(updated.nameservers, EncryptedDnsPolicy.defaults);
+      expect(
+        updated.nameserversRevision,
+        DnsSettings.nameserverDefaultsRevision,
+      );
+      expect(updated.bootstrap, revisionFour.bootstrap);
+      expect(updated.overrideDns, isTrue);
+      expect(updated.withCurrentNameserverDefaults(), same(updated));
+
+      final custom = revisionFour.copyWith(
+        nameservers: ['tls://private.example'],
       );
       expect(
         custom.withCurrentNameserverDefaults().nameservers,
@@ -44,15 +63,17 @@ void main() {
     final result = DnsTransportCompatibility.apply({
       'nameservers': ['https://dns.google/dns-query'],
       'fallback': ['https://doh.pub/dns-query'],
-      'default_nameserver': ['https://223.5.5.5/dns-query#dns.alidns.com'],
+      'default_nameserver': ['https://dns.quad9.net/dns-query'],
       'nameserver_policy': {
-        '+.example': ['https://dns.quad9.net/dns-query'],
+        '+.example': ['https://223.5.5.5/dns-query#dns.alidns.com'],
       },
     }, onWarning: warnings.add);
     expect(result['nameservers'], ['https://8.8.8.8/dns-query']);
     expect(result['fallback'], ['tls://dot.pub']);
-    expect(result['default_nameserver'], [EncryptedDnsPolicy.defaults.first]);
-    expect(result['nameserver_policy']['+.example'], ['tls://dns.quad9.net']);
+    expect(result['default_nameserver'], ['tls://9.9.9.9:853#dns.quad9.net']);
+    expect(result['nameserver_policy']['+.example'], [
+      'https://223.5.5.5/dns-query',
+    ]);
     expect(warnings, hasLength(4));
   });
 
