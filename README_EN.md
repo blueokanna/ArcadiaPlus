@@ -130,6 +130,8 @@ Install Flutter's native build prerequisites on the appropriate host before buil
 | macOS | `flutter build macos --release` |
 | Linux | `flutter build linux --release` |
 
+Windows builds require Visual Studio's Desktop development with C++ workload and permission to create Flutter plugin symlinks. CargoKit uses `--locked` in every build mode. Commit the Rust lockfile with dependency updates.
+
 Before distributing Android builds, also run `python scripts/check_android_page_sizes.py build/app/outputs/flutter-apk/app-release.apk`. The [release workflow](.github/workflows/release.yml) records signing, packaging and dependency setup. A successful local build is not necessarily a signed distribution artifact.
 
 ### Repository map

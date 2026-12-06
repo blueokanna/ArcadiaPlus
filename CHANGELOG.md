@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.2
+
+- Upgrade the native engine to Corduit 0.4.3 and replace the yanked `pin-project-lite` 0.2.17 with 0.2.19. Keep the Rust and Flutter lockfiles aligned with their manifests.
+- Let startup refresh continue after a subscription finishes so each enabled subscription gets a turn.
+- Use IPv4 DoH and IPv6 DoT in the default DNS list. Add IPv4 and IPv6 DoQ presets and accept encrypted IP endpoints for DNS bootstrap.
+- Offer optional threat-blocking DNS presets without adult-content filtering. Preserve subscription DNS policies and saved custom resolvers.
+
 ## 1.1.1+3
 
 - Upgrade to Corduit 0.4.2, including its HTTP authentication and Wintun archive verification fixes.

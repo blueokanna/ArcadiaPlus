@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/services/log_source.dart';
 import 'package:arcadiaplus/src/services/service_diagnostics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,6 +17,25 @@ void main() {
   test(
     'failure before native initialization is visible in state and logs',
     () async {
+      if (Platform.isWindows) {
+        final directory = await Directory.systemTemp.createTemp(
+          'arcadia-diagnostics-',
+        );
+        addTearDown(() => directory.delete(recursive: true));
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        const paths = MethodChannel('plugins.flutter.io/path_provider');
+        const windowsProxy = MethodChannel('com.arcadiaplus/windows_proxy');
+        messenger.setMockMethodCallHandler(paths, (_) async => directory.path);
+        messenger.setMockMethodCallHandler(windowsProxy, (call) async {
+          expect(call.method, 'read');
+          return {'flags': 1, 'server': '', 'bypass': '', 'autoConfigUrl': ''};
+        });
+        addTearDown(() {
+          messenger.setMockMethodCallHandler(paths, null);
+          messenger.setMockMethodCallHandler(windowsProxy, null);
+        });
+      }
       final state = AppStateProvider();
       addTearDown(state.dispose);
       expect(await state.startService(), isFalse);

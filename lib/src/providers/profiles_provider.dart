@@ -288,11 +288,10 @@ class ProfilesProvider extends ChangeNotifier {
   }) {
     return _downloads.putIfAbsent(
       id,
-      () => _downloadProfile(
-        id,
-        automatic: automatic,
-        forceRules: forceRules,
-      ).whenComplete(() => _downloads.remove(id)),
+      () => _downloadProfile(id, automatic: automatic, forceRules: forceRules)
+          .whenComplete(() {
+            _downloads.remove(id);
+          }),
     );
   }
 

@@ -19,6 +19,12 @@ class _Client extends http.BaseClient {
   void close() => closed = true;
 }
 
+class _LoopbackHttpOverrides extends HttpOverrides {
+  @override
+  String findProxyFromEnvironment(Uri url, Map<String, String>? environment) =>
+      'DIRECT';
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final uri = Uri.parse('https://example.invalid/subscription');
@@ -66,11 +72,14 @@ void main() {
     }
     final completed = Completer<void>();
     final prepared = <String, bool>{};
-    final provider = ProfilesProvider(
-      onPrepared: (id, _, _, changed) async {
-        prepared[id] = changed;
-        if (prepared.length == 3) completed.complete();
-      },
+    final provider = HttpOverrides.runWithHttpOverrides(
+      () => ProfilesProvider(
+        onPrepared: (id, _, _, changed) async {
+          prepared[id] = changed;
+          if (prepared.length == 3) completed.complete();
+        },
+      ),
+      _LoopbackHttpOverrides(),
     );
     addTearDown(provider.dispose);
     await completed.future.timeout(const Duration(seconds: 10));

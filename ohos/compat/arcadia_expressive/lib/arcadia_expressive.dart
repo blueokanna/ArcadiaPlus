@@ -1,3 +1,5 @@
+// The OHOS Flutter SDK carries Material in the framework package.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// Expressive action on the OHOS SDK, which predates the standalone Material

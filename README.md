@@ -130,6 +130,8 @@ cargo test --manifest-path rust/Cargo.toml --locked
 | macOS | `flutter build macos --release` |
 | Linux | `flutter build linux --release` |
 
+Windows 构建需要 Visual Studio 的 C++ 桌面开发工具，以及创建 Flutter 插件符号链接的权限。CargoKit 在各构建模式中都使用 `--locked`，Rust 依赖升级时需一并提交锁文件。
+
 Android 发布前还应运行 `python scripts/check_android_page_sizes.py build/app/outputs/flutter-apk/app-release.apk`。签名、打包与依赖准备以[发行工作流](.github/workflows/release.yml)为准；本地构建成功不等于生成了可公开分发的签名产物。
 
 ### 代码导航

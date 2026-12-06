@@ -780,11 +780,12 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   // Service management
-  Future<bool> enableWindowsSystemProxy(List<String> bypass) =>
-      _operations.run(() => PlatformProxyService.instance.useWindowsProxyListener(
-        _isServiceRunning ? probeListener : null,
-        bypass,
-      ));
+  Future<bool> enableWindowsSystemProxy(List<String> bypass) => _operations.run(
+    () => PlatformProxyService.instance.useWindowsProxyListener(
+      _isServiceRunning ? probeListener : null,
+      bypass,
+    ),
+  );
 
   Future<bool> startService() => _operations.run(_startService);
 
