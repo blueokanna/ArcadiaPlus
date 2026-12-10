@@ -1,12 +1,13 @@
-import 'dart:ui' as ui;
-
-import 'package:flutter/material.dart';
-import 'package:flutter/physics.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:arcadiaplus/src/utils/platform_utils.dart';
 import 'package:arcadiaplus/src/utils/animation_utils.dart';
-import 'package:arcadiaplus/src/theme/app_motion.dart';
+
+import '../utils/navigation.dart';
+import 'spring_motion.dart';
+import 'motion_translation.dart';
+
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 
 typedef _Destination = ({
@@ -31,38 +32,38 @@ class AppNavigationBar extends StatelessWidget {
     };
     final destinations = <_Destination>[
       (
-        path: '/',
+        path: AppDestination.home.path,
         label: l10n?.home ?? 'Home',
         icon: Icons.space_dashboard_outlined,
         selected: Icons.space_dashboard_rounded,
       ),
       (
-        path: '/proxies',
+        path: AppDestination.proxies.path,
         label: l10n?.proxies ?? 'Proxies',
         icon: Icons.public_outlined,
         selected: Icons.public_rounded,
       ),
       (
-        path: '/profiles',
+        path: AppDestination.profiles.path,
         label: l10n?.profiles ?? 'Profiles',
         icon: Icons.folder_outlined,
         selected: Icons.folder_rounded,
       ),
       (
-        path: '/connections',
+        path: AppDestination.connections.path,
         label: l10n?.connectionsShort ?? 'Conns',
         icon: Icons.hub_outlined,
         selected: Icons.hub_rounded,
       ),
       if (!mobile)
         (
-          path: '/logs',
+          path: AppDestination.logs.path,
           label: l10n?.logs ?? 'Logs',
           icon: Icons.article_outlined,
           selected: Icons.article_rounded,
         ),
       (
-        path: '/settings',
+        path: AppDestination.settings.path,
         label: l10n?.settings ?? 'Settings',
         icon: Icons.tune_outlined,
         selected: Icons.tune_rounded,
@@ -153,25 +154,19 @@ class AppNavigationBar extends StatelessWidget {
         heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(36),
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-              child: Material(
-                key: const ValueKey('floating-navigation'),
-                color: colors.surfaceContainerLow.withValues(alpha: .72),
-                elevation: 0,
-                shadowColor: colors.shadow.withValues(alpha: 0.18),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(36),
-                  side: BorderSide(
-                    color: colors.outlineVariant.withValues(alpha: 0.35),
-                  ),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Padding(padding: const EdgeInsets.all(6), child: strip),
+          child: Material(
+            key: const ValueKey('floating-navigation'),
+            color: colors.surfaceContainerLow,
+            elevation: 0,
+            shadowColor: colors.shadow.withValues(alpha: 0.18),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(36),
+              side: BorderSide(
+                color: colors.outlineVariant.withValues(alpha: 0.35),
               ),
             ),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(padding: const EdgeInsets.all(6), child: strip),
           ),
         ),
       ),
@@ -181,7 +176,7 @@ class AppNavigationBar extends StatelessWidget {
 
 /// Only the indicator moves each frame. Destination buttons and routed content
 /// remain outside the animation builder, including during an interrupted spring.
-class _DestinationStrip extends StatefulWidget {
+class _DestinationStrip extends StatelessWidget {
   const _DestinationStrip({
     required this.destinations,
     required this.selected,
@@ -196,99 +191,42 @@ class _DestinationStrip extends StatefulWidget {
   final bool expanded;
   final double extent;
   final ValueChanged<int> onSelected;
-  @override
-  State<_DestinationStrip> createState() => _DestinationStripState();
-}
-
-class _DestinationStripState extends State<_DestinationStrip>
-    with SingleTickerProviderStateMixin {
-  late final _position = AnimationController.unbounded(
-    vsync: this,
-    value: widget.selected.toDouble(),
-  );
-
-  @override
-  void didUpdateWidget(_DestinationStrip oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.selected != widget.selected) {
-      if (MediaQuery.disableAnimationsOf(context) ||
-          !TickerMode.valuesOf(context).enabled) {
-        _position.value = widget.selected.toDouble();
-      } else {
-        _position.animateWith(
-          SpringSimulation(
-            AppMotion.spatialSpring,
-            _position.value,
-            widget.selected.toDouble(),
-            _position.velocity,
-            tolerance: const Tolerance(distance: 0.001, velocity: 0.001),
-          ),
-        );
-      }
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context) ||
-        !TickerMode.valuesOf(context).enabled) {
-      _position.value = widget.selected.toDouble();
-    }
-  }
-
-  @override
-  void dispose() {
-    _position.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final buttons = [
-      for (var i = 0; i < widget.destinations.length; i++) _button(context, i),
+      for (var i = 0; i < destinations.length; i++) _button(context, i),
     ];
-    void step(int delta) => widget.onSelected(
-      (widget.selected + delta) % widget.destinations.length,
-    );
+    void step(int delta) =>
+        onSelected((selected + delta) % destinations.length);
     return CallbackShortcuts(
       bindings: {
         SingleActivator(
-          widget.vertical
+          vertical
               ? LogicalKeyboardKey.arrowDown
               : LogicalKeyboardKey.arrowRight,
         ): () => step(
-          Directionality.of(context) == TextDirection.rtl && !widget.vertical
-              ? -1
-              : 1,
+          Directionality.of(context) == TextDirection.rtl && !vertical ? -1 : 1,
         ),
         SingleActivator(
-          widget.vertical
-              ? LogicalKeyboardKey.arrowUp
-              : LogicalKeyboardKey.arrowLeft,
+          vertical ? LogicalKeyboardKey.arrowUp : LogicalKeyboardKey.arrowLeft,
         ): () => step(
-          Directionality.of(context) == TextDirection.rtl && !widget.vertical
-              ? 1
-              : -1,
+          Directionality.of(context) == TextDirection.rtl && !vertical ? 1 : -1,
         ),
-        const SingleActivator(LogicalKeyboardKey.home): () =>
-            widget.onSelected(0),
+        const SingleActivator(LogicalKeyboardKey.home): () => onSelected(0),
         const SingleActivator(LogicalKeyboardKey.end): () =>
-            widget.onSelected(widget.destinations.length - 1),
+            onSelected(destinations.length - 1),
       },
       child: SizedBox(
-        height: widget.vertical
-            ? widget.extent * buttons.length
-            : widget.extent,
+        height: vertical ? extent * buttons.length : extent,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final cellWidth = widget.vertical
+            final cellWidth = vertical
                 ? constraints.maxWidth
                 : constraints.maxWidth / buttons.length;
             final reverse =
-                !widget.vertical &&
-                Directionality.of(context) == TextDirection.rtl;
+                !vertical && Directionality.of(context) == TextDirection.rtl;
             return RepaintBoundary(
               child: Stack(
                 children: [
@@ -296,29 +234,30 @@ class _DestinationStripState extends State<_DestinationStrip>
                     left: 0,
                     top: 0,
                     width: cellWidth,
-                    height: widget.extent,
-                    child: AnimatedBuilder(
-                      animation: _position,
-                      builder: (context, child) {
-                        final position = _position.value.clamp(
-                          0.0,
-                          buttons.length - 1.0,
-                        );
-                        return Transform.translate(
-                          offset: Offset(
-                            widget.vertical
-                                ? 0
-                                : (reverse
-                                          ? buttons.length - 1 - position
-                                          : position) *
-                                      cellWidth,
-                            widget.vertical ? position * widget.extent : 0,
-                          ),
-                          child: child!,
-                        );
-                      },
+                    height: extent,
+                    child: SpringMotion(
+                      target: selected.toDouble(),
+                      builder: (motion, indicator) => MotionTranslation(
+                        fractional: true,
+                        position: motion.drive(
+                          Animatable<Offset>.fromCallback((value) {
+                            final position = value.clamp(
+                              0.0,
+                              buttons.length - 1.0,
+                            );
+                            if (vertical) return Offset(0, position);
+                            return Offset(
+                              reverse
+                                  ? buttons.length - 1 - position
+                                  : position,
+                              0,
+                            );
+                          }),
+                        ),
+                        child: indicator,
+                      ),
                       child: Padding(
-                        padding: widget.expanded
+                        padding: expanded
                             ? const EdgeInsets.symmetric(vertical: 4)
                             : const EdgeInsets.symmetric(horizontal: 2),
                         child: DecoratedBox(
@@ -326,14 +265,14 @@ class _DestinationStripState extends State<_DestinationStrip>
                           decoration: BoxDecoration(
                             color: colors.secondaryContainer,
                             borderRadius: BorderRadius.circular(
-                              widget.expanded ? 18 : 30,
+                              expanded ? 18 : 30,
                             ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                  if (widget.vertical)
+                  if (vertical)
                     Column(children: buttons)
                   else
                     Row(
@@ -351,54 +290,54 @@ class _DestinationStripState extends State<_DestinationStrip>
   }
 
   Widget _button(BuildContext context, int index) {
-    final item = widget.destinations[index];
-    final selected = index == widget.selected;
+    final item = destinations[index];
+    final isSelected = index == selected;
     final colors = Theme.of(context).colorScheme;
     final label = Text(
       item.label,
-      maxLines: widget.expanded ? 2 : 1,
+      maxLines: expanded ? 2 : 1,
       overflow: TextOverflow.ellipsis,
-      textAlign: widget.expanded ? TextAlign.start : TextAlign.center,
+      textAlign: expanded ? TextAlign.start : TextAlign.center,
     );
     final icon = Icon(
-      selected ? item.selected : item.icon,
-      size: widget.expanded ? 22 : 24,
+      isSelected ? item.selected : item.icon,
+      size: expanded ? 22 : 24,
     );
     return Semantics(
-      selected: selected,
+      selected: isSelected,
       child: Tooltip(
         message: item.label,
         excludeFromSemantics: true,
         child: SizedBox(
-          height: widget.extent,
+          height: extent,
           width: double.infinity,
           child: TextButton(
             key: ValueKey('nav-${item.path}'),
-            onPressed: () => widget.onSelected(index),
+            onPressed: () => onSelected(index),
             style: TextButton.styleFrom(
-              foregroundColor: selected
+              foregroundColor: isSelected
                   ? colors.onSecondaryContainer
                   : colors.onSurfaceVariant,
               textStyle:
-                  (widget.expanded
+                  (expanded
                           ? Theme.of(context).textTheme.labelLarge
                           : Theme.of(context).textTheme.labelSmall)
                       ?.copyWith(
-                        fontWeight: selected
+                        fontWeight: isSelected
                             ? FontWeight.w700
                             : FontWeight.w500,
                       ),
               padding: EdgeInsets.symmetric(
-                horizontal: widget.expanded ? 16 : 2,
+                horizontal: expanded ? 16 : 2,
                 vertical: 4,
               ),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(widget.expanded ? 18 : 30),
+                borderRadius: BorderRadius.circular(expanded ? 18 : 30),
               ),
               minimumSize: const Size(48, 48),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: widget.expanded
+            child: expanded
                 ? Row(
                     children: [
                       icon,

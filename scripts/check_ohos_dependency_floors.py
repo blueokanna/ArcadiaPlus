@@ -1,30 +1,16 @@
 #!/usr/bin/env python3
 """Hold the declared dependencies to the Flutter OHOS line's SDK floor.
 
-The HAP build runs on the Flutter OHOS fork — Dart 3.11.5, Flutter 3.41.9 — and
-`prepare_ohos_pubspec.py` rewrites only the root `environment` bounds, so every
-dependency has to resolve against those versions too. When one does not, pub
-reports `version solving failed` inside the HAP job, minutes after that job has
-downloaded the HarmonyOS toolchain and the Flutter fork.
+The HAP build uses Dart 3.11.5 and the Flutter 3.41.10 OHOS fork. The build
+profile selects the SDK bounds, component adapter and compatible package majors.
+This check reads the resolved package manifests. The mainline checkout checks
+shared dependencies. The prepared OHOS checkout also checks its alternate majors.
 
-The question has an offline answer on the stable line. Pub ignores the *upper*
-bound of a dependency's `environment.sdk` — an old footgun, and the reason
-`provider`'s `nested 1.0.0`, which asks for `<3.0.0`, still resolves on Dart 3 —
-and enforces the *lower* bound. A dependency whose floor is above 3.11.5 can
-therefore never be used there. That is what this checks, on the constraints this
-repository declares: a bump that raises a floor fails here in a second instead of
-in the HAP job in an hour.
-
-Transitive packages are deliberately out of scope. Pub downgrades them inside
-their parents' ranges when it has to, and only the fork's own resolver knows
-whether it can. That boundary has a price, and it was paid once: `ffigen` 23
-demands `code_assets` 2, whose `hooks` asks for a `meta` the fork's own
-`flutter_test` contradicts. That is a version conflict, not a floor, so this
-check stayed green while the HAP job's `pub get` died. Reproduce that class of
-failure offline rather than in CI, with the pinned fork's own tool:
+Run the following commands in a build copy to verify the complete transitive
+dependency graph with the fork's resolver.
 
     python scripts/prepare_ohos_pubspec.py --root <copy of the checkout> \\
-        --dart-version 3.11.5 --flutter-version 3.41.9
+        --dart-version 3.11.5 --flutter-version 3.41.10-ohos-1.0.0
     <fork>/bin/flutter pub get
     <fork>/bin/flutter analyze --no-pub lib test && <fork>/bin/flutter test --no-pub
 """
@@ -41,7 +27,7 @@ from urllib.parse import unquote, urlparse
 # cannot disagree.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from prepare_ohos_pubspec import OHOS_DART_FLOOR, OHOS_FLUTTER_FLOOR  # noqa: E402
+from prepare_ohos_pubspec import OHOS_DART_FLOOR, OHOS_FLUTTER_FLOOR, OHOS_PACKAGES  # noqa: E402
 
 
 def parse_version(text: str) -> tuple[int, int, int]:
@@ -117,7 +103,7 @@ def environment_of(pubspec: str) -> dict[str, str]:
 def lock_versions(lock: str) -> dict[str, str]:
     """`name -> version` from a `pubspec.lock`."""
     versions = {}
-    for block in lock.split("\n\n"):
+    for block in re.split(r"(?=^  [a-z0-9_]+:$)", lock, flags=re.MULTILINE):
         name = re.search(r"^  ([a-z0-9_]+):\s*$", block, re.MULTILINE)
         version = re.search(r"^    version:\s*\"?([^\"\n]+?)\"?\s*$", block, re.MULTILINE)
         if name is not None and version is not None:
@@ -184,7 +170,12 @@ def main() -> int:
     lockfile = args.root / "pubspec.lock"
     locked = lock_versions(lockfile.read_text(encoding="utf-8")) if lockfile.is_file() else {}
 
-    dependencies = declared(manifest.read_text(encoding="utf-8"))
+    profile = manifest.read_text(encoding="utf-8")
+    dependencies = declared(profile)
+    # The fork's own solve checks its alternate majors. On the stable SDK the
+    # installed manifests for those versions describe a different dependency.
+    if 'packages/arcadia_expressive' in profile:
+        dependencies = [entry for entry in dependencies if entry[1] not in OHOS_PACKAGES]
     manifests = {}
     unresolved = []
     for _, name, _ in dependencies:

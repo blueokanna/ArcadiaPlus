@@ -38,7 +38,7 @@ flutter_rust_bridge = { version = "2.13.0", default-features = false, features =
 nextjson = "0.1.5"
 parking_lot = "0.13.0"
 recurse-x = "0.2.6"
-tokio = { version = "1.54.1", features = ["rt"] }
+tokio = { version = "1.54.1", features = ["rt", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "registry"] }
 

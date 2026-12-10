@@ -591,6 +591,21 @@ class ConfigConverter {
 
     final policy = <String, List<String>>{};
     final rawPolicy = profileDns['nameserver-policy'];
+    if (clash['_defaultCnProvider'] != null &&
+        profileDns.isEmpty &&
+        !override &&
+        !recursive) {
+      const publicResolvers = [
+        'https://1.1.1.1/dns-query',
+        'https://8.8.8.8/dns-query',
+      ];
+      for (final site in RuleCatalog.proxySites) {
+        policy['+.$site'] = publicResolvers;
+      }
+      for (final host in RuleCatalog.proxyHosts) {
+        policy[host] = publicResolvers;
+      }
+    }
     if (rawPolicy is Map) {
       rawPolicy.forEach((key, value) {
         final servers = _toStringList(value);
@@ -1482,15 +1497,33 @@ class ConfigConverter {
       return 'DIRECT';
     }
 
-    // Node-only subscriptions supply no routing policy. Use the bundled CN
-    // GeoIP data for both families before falling back to the selected proxy.
-    final defaultSplit =
-        clashRules.isEmpty && _defaultRuleOutbound(clash) != 'DIRECT';
+    final proxy = _defaultRuleOutbound(clash);
+    final defaultSplit = clashRules.isEmpty && proxy != 'DIRECT';
+    final sets = clash['_defaultRuleSets'] as Map<String, String>;
+    Iterable<String> learned(
+      String name,
+      String outbound, {
+      bool cidr = false,
+    }) sync* {
+      if (availableRuleSets.contains(sets[name])) {
+        yield 'RULE-SET,${sets[name]},$outbound${cidr ? ',no-resolve' : ''}';
+      }
+    }
+
     for (final rule
         in defaultSplit
             ? [
                 'DOMAIN-SUFFIX,localhost,DIRECT',
                 'DOMAIN-SUFFIX,local,DIRECT',
+                for (final host in RuleCatalog.proxySites)
+                  'DOMAIN-SUFFIX,$host,$proxy',
+                for (final host in RuleCatalog.proxyHosts)
+                  'DOMAIN,$host,$proxy',
+                ...learned('private', 'DIRECT'),
+                ...learned('reject', 'REJECT'),
+                ...learned('proxy', proxy),
+                ...learned('gfw', proxy),
+                ...learned('direct', 'DIRECT'),
                 'DOMAIN-SUFFIX,cn,DIRECT',
                 if (availableRuleSets.contains(clash['_defaultCnProvider']))
                   'RULE-SET,${clash['_defaultCnProvider']},DIRECT',
@@ -1502,7 +1535,13 @@ class ConfigConverter {
                 'IP-CIDR6,::1/128,DIRECT,no-resolve',
                 'IP-CIDR6,fc00::/7,DIRECT,no-resolve',
                 'IP-CIDR6,fe80::/10,DIRECT,no-resolve',
-                'GEOIP,CN,DIRECT',
+                ...learned('lancidr', 'DIRECT', cidr: true),
+                ...learned('telegramcidr', proxy, cidr: true),
+                // An unknown CDN hostname keeps the proxy even when its edge
+                // IP geolocates to China. Bare IP connections still use GeoIP.
+                'DOMAIN-REGEX,^[^:]+[.][A-Za-z][A-Za-z0-9-]*[.]?\$,$proxy',
+                ...learned('cncidr', 'DIRECT', cidr: true),
+                'GEOIP,CN,DIRECT,no-resolve',
               ]
             : clashRules) {
       if (strict && rule is! String) {

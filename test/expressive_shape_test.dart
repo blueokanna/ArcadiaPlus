@@ -1,5 +1,5 @@
 import 'package:arcadiaplus/src/widgets/expressive_shape.dart';
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

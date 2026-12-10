@@ -1,7 +1,8 @@
 import '../widgets/page_insets.dart';
+import '../widgets/fluid_page.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/providers/proxies_provider.dart';
@@ -268,38 +269,16 @@ class _ProxiesScreenState extends State<ProxiesScreen> {
                       ],
                     ] else if (!state.$3)
                       SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.dns_outlined,
-                                size: 48,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                              const SizedBox(height: 20),
-                              Text(
-                                l10n?.noProxies ?? 'No proxies available',
-                                style: text.titleLarge,
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                l10n?.noActiveProfile ??
-                                    'Select a profile to begin',
-                                textAlign: TextAlign.center,
-                                style: text.bodyMedium,
-                              ),
-                              const SizedBox(height: 24),
-                              FilledButton.icon(
-                                onPressed: () => context.go('/profiles'),
-                                icon: const Icon(Icons.folder_open_rounded),
-                                label: Text(l10n?.profiles ?? 'Profiles'),
-                              ),
-                            ],
+                        child: FluidEmptyState(
+                          icon: Icons.dns_outlined,
+                          title: l10n?.noProxies ?? 'No proxies available',
+                          message:
+                              l10n?.noActiveProfile ??
+                              'Select a profile to begin',
+                          action: FilledButton.icon(
+                            onPressed: () => context.go('/profiles'),
+                            icon: const Icon(Icons.folder_open_rounded),
+                            label: Text(l10n?.profiles ?? 'Profiles'),
                           ),
                         ),
                       ),
@@ -420,10 +399,13 @@ class _NodeGrid extends StatelessWidget {
               ParsedProxyGroup g => g.name,
               _ => item.toString(),
             };
-            return _NodeItem(
-              key: ValueKey('${group.name}:$name'),
-              group: group.name,
-              item: item,
+            return MotionSection(
+              index: index,
+              child: _NodeItem(
+                key: ValueKey('${group.name}:$name'),
+                group: group.name,
+                item: item,
+              ),
             );
           }
 

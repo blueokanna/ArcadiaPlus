@@ -2,7 +2,7 @@ import '../widgets/page_insets.dart';
 
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:provider/provider.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';

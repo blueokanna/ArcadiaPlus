@@ -1,4 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:arcadiaplus/src/services/config_converter.dart';
+import 'package:arcadiaplus/src/services/rule_catalog.dart';
+import 'package:arcadiaplus/src/rust/api.dart' as core;
 
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +17,153 @@ void main() {
   const root = String.fromEnvironment('RULESET_FIXTURE_DIR');
   const meta = String.fromEnvironment('METACUBEX_FIXTURE_DIR');
   const library = String.fromEnvironment('RULESET_NATIVE_LIBRARY');
+  test(
+    'default feeds avoid user names and keep explicit profile policies intact',
+    () {
+      final profile = {
+        'proxies': [
+          {'name': 'node', 'type': 'http', 'server': '127.0.0.1', 'port': 8000},
+        ],
+        'rule-providers': {
+          'loyalsoldier-direct': {
+            'type': 'inline',
+            'behavior': 'domain',
+            'payload': ['www.example.org'],
+          },
+        },
+      };
+      final expanded = RuleCatalog.expand(profile);
+      final builtins = expanded['_defaultRuleSets'] as Map;
+      expect(builtins['direct'], '_loyalsoldier-direct');
+      for (final entry in builtins.entries) {
+        final spec = expanded['rule-providers'][entry.value];
+        expect(spec['interval'], 86400);
+        expect(spec['url'], endsWith('/${entry.key}.txt'));
+      }
+      Map config(Map extra) => jsonDecode(
+        ConfigConverter.convertClashYamlToJson(
+          jsonEncode({...profile, ...extra}),
+        ),
+      );
+      final defaults = config({});
+      expect(defaults['dns']['enhanced_mode'], 'fake-ip');
+      for (final host in RuleCatalog.proxyHosts) {
+        expect(defaults['dns']['nameserver_policy'][host], isNotEmpty);
+        expect(defaults['rules'], contains(containsPair('payload', host)));
+      }
+      expect(
+        defaults['dns']['nameserver_policy'].containsKey('+.ksfwni.cn'),
+        isFalse,
+      );
+      final explicit = config({
+        'rules': ['DOMAIN,hls.ksfwni.cn,REJECT', 'MATCH,DIRECT'],
+        'dns': {
+          'nameserver-policy': {'+.ksfwni.cn': '10.0.0.53'},
+        },
+      });
+      expect(explicit['rules'].map((r) => r['outbound']), ['REJECT', 'DIRECT']);
+      expect(explicit['dns']['nameserver_policy'], {
+        '+.ksfwni.cn': ['10.0.0.53'],
+      });
+    },
+  );
+
+  test('HLS manifests, keys and segments reach the selected HTTP outbound', () async {
+    await RustLib.init(
+      externalLibrary: ExternalLibrary.open(File(library).absolute.path),
+    );
+    final outbound = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final portReservation = await ServerSocket.bind(
+      InternetAddress.loopbackIPv4,
+      0,
+    );
+    final port = portReservation.port;
+    await portReservation.close();
+    final connections = <String>[];
+    const master = 'http://www.51cg1.com/master.m3u8';
+    const playlist = 'http://hls.ksfwni.cn/media.m3u8';
+    const key = 'http://ts.zhixunkeji.xyz/key';
+    const init = 'http://tx-vv.doudou520.online/init.mp4';
+    const segment = 'http://mts.hhjd.mobi/segment.ts';
+    const resources = {
+      'www.51cg1.com': '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\n$playlist',
+      'hls.ksfwni.cn':
+          '#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="$key"\n#EXT-X-MAP:URI="$init"\n#EXTINF:1,\n$segment',
+      'ts.zhixunkeji.xyz': '0123456789abcdef',
+      'tx-vv.doudou520.online': 'initialization data',
+      'mts.hhjd.mobi': 'segment payload',
+    };
+    outbound.listen((request) async {
+      final host = request.headers.host!;
+      connections.add(host);
+      final socket = await request.response.detachSocket(writeHeaders: false);
+      socket.write('HTTP/1.1 200 Connection established\r\n\r\n');
+      await socket.flush();
+      final body = resources[host];
+      await for (final _ in socket) {
+        final status = body == null ? '404 Not Found' : '200 OK';
+        socket.write(
+          'HTTP/1.1 $status\r\nContent-Length: ${body?.length ?? 0}\r\nConnection: close\r\n\r\n${body ?? ''}',
+        );
+        await socket.flush();
+        await socket.close();
+        break;
+      }
+    });
+    final client = HttpClient()..findProxy = (_) => 'PROXY 127.0.0.1:$port';
+    Future<String> get(String url) async {
+      final request = await client.getUrl(Uri.parse(url));
+      final response = await request.close();
+      expect(
+        response.statusCode,
+        HttpStatus.ok,
+        reason: '$url, observed CONNECT hosts: $connections',
+      );
+      return utf8.decoder.bind(response).join();
+    }
+
+    try {
+      final config = ConfigConverter.convertClashYamlToJson(
+        jsonEncode({
+          'mixed-port': port,
+          'dns': {'enable': false},
+          'proxies': [
+            {
+              'name': 'media-outbound',
+              'type': 'http',
+              'server': '127.0.0.1',
+              'port': outbound.port,
+            },
+          ],
+        }),
+        requireCompleteRules: true,
+      );
+      await core.initializeCorduit(configJson: config);
+      await core.startCorduit();
+      final masterBody = await get(master);
+      expect(
+        masterBody,
+        resources[Uri.parse(master).host],
+        reason: 'observed CONNECT hosts: $connections',
+      );
+      final variantUrl = masterBody.split('\n').last;
+      final media = await get(variantUrl);
+      for (final match in RegExp('URI="([^"]+)"').allMatches(media)) {
+        final url = match.group(1)!;
+        expect(await get(url), resources[Uri.parse(url).host]);
+      }
+      expect(
+        await get(media.split('\n').last),
+        resources[Uri.parse(segment).host],
+      );
+      expect(connections, resources.keys.toList());
+    } finally {
+      client.close(force: true);
+      await core.stopCorduit();
+      await outbound.close(force: true);
+      RustLib.dispose();
+    }
+  }, skip: library.isEmpty);
   test('GEOSITE category snapshots retain every domain condition', () async {
     final cache = await Directory.systemTemp.createTemp('geosite-reference-');
     final service = RuleProviderService(
@@ -99,6 +251,8 @@ void main() {
           'private',
           'cncidr',
           'lancidr',
+          'gfw',
+          'telegramcidr',
         ]) {
           final source = File('$root/$name.txt').absolute.path
               .replaceAll('\\', '/');

@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:io' show Platform;
+
+import 'package:arcadia_expressive/material.dart';
 
 import 'src/services/exit_ip_service.dart';
 import 'src/services/cache_maintenance.dart';
@@ -7,7 +10,8 @@ import 'package:arcadiaplus/src/widgets/app_motion_scope.dart';
 import 'package:arcadiaplus/src/theme/app_typography.dart';
 import 'package:flutter/services.dart';
 import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalWidgetsLocalizations;
 import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
@@ -54,6 +58,48 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isAndroid) _registerAndroidCommands();
+  _showUi();
+}
+
+// A cold tile click or JobScheduler invocation starts the same profile pipeline
+// as the Activity. No render tree is mounted until an Activity attaches.
+@pragma('vm:entry-point')
+void androidServiceMain() {
+  WidgetsFlutterBinding.ensureInitialized();
+  _registerAndroidCommands();
+}
+
+final _storageReady = StorageService.instance.init();
+final _coreReady = NativeCoreService.instance.initialize();
+final _androidState = AppStateProvider();
+bool _uiMounted = false;
+
+void _registerAndroidCommands() {
+  const channel = MethodChannel('com.arcadiaplus/runtime');
+  channel.setMethodCallHandler((call) async {
+    if (call.method == 'showUi') {
+      _showUi();
+      return true;
+    }
+    await _storageReady;
+    if (!await _coreReady) return false;
+    return switch (call.method) {
+      'connect' => await _androidState.startService(),
+      'refreshRules' => await _androidState.refreshStoredRuleSets(),
+      _ => throw MissingPluginException(call.method),
+    };
+  });
+  unawaited(
+    channel.invokeMethod<bool>('ready').then((show) {
+      if (show == true) _showUi();
+    }),
+  );
+}
+
+void _showUi() {
+  if (_uiMounted) return;
+  _uiMounted = true;
   AppTypography.registerLicenses();
   AppMemoryPolicy.configure(PaintingBinding.instance.imageCache);
   AppMemoryPolicy.start();
@@ -80,10 +126,10 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
   Future<void> _initialize() async {
     await Future.wait<void>([
       _guarded('native core', () async {
-        await NativeCoreService.instance.initialize();
+        await _coreReady;
       }),
       _guarded('storage', () async {
-        await StorageService.instance.init();
+        await _storageReady;
         CacheMaintenance.instance.start();
         final settings = await StorageService.instance.getGeneralSettings();
         AnimationUtils.setHapticEnabled(settings.hapticFeedbackEnabled);
@@ -302,7 +348,10 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => AppStateProvider()),
+        if (Platform.isAndroid)
+          ChangeNotifierProvider.value(value: _androidState)
+        else
+          ChangeNotifierProvider(create: (_) => AppStateProvider()),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(
           lazy: false,

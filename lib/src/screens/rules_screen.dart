@@ -11,7 +11,7 @@ import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/utils/app_lifecycle.dart';
 import 'package:arcadiaplus/src/utils/navigation.dart';
 import 'package:arcadiaplus/src/utils/responsive_utils.dart';
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:provider/provider.dart';
 
 /// The rule table as the engine sees it: a page of configured rules with

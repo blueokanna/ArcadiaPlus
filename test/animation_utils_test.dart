@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:arcadiaplus/src/utils/animation_utils.dart';
 
@@ -63,11 +63,10 @@ void main() {
     },
   );
 
-  testWidgets('disposing a queued row cancels its timer', (tester) async {
+  testWidgets('disposing a delayed row releases its ticker', (tester) async {
     await tester.pumpWidget(entrance());
     await tester.pumpWidget(const SizedBox.shrink());
     expect(tester.binding.transientCallbackCount, 0);
-    // The test binding also rejects any pending timer at teardown.
   });
 
   test('state change curve never overshoots decoration tween bounds', () {

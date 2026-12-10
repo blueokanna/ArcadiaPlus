@@ -1,4 +1,6 @@
 import '../theme/app_motion.dart';
+import '../widgets/fluid_page.dart';
+import '../widgets/adaptive_dialog.dart';
 import '../widgets/expressive_shape.dart';
 
 import 'package:arcadiaplus/src/widgets/app_bottom_sheet.dart';
@@ -7,7 +9,7 @@ import '../widgets/page_insets.dart';
 
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
@@ -80,31 +82,34 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                           itemCount:
                               (profilesProvider.profiles.length / columns)
                                   .ceil(),
-                          itemBuilder: (context, row) => Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              for (
-                                var column = 0;
-                                column < columns;
-                                column++
-                              ) ...[
-                                if (column > 0) const SizedBox(width: 16),
-                                Expanded(
-                                  child:
-                                      row * columns + column <
-                                          profilesProvider.profiles.length
-                                      ? _buildProfileCard(
-                                          context,
-                                          profilesProvider.profiles[row *
-                                                  columns +
-                                              column],
-                                          profilesProvider,
-                                          l10n,
-                                        )
-                                      : const SizedBox.shrink(),
-                                ),
+                          itemBuilder: (context, row) => MotionSection(
+                            index: row,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                for (
+                                  var column = 0;
+                                  column < columns;
+                                  column++
+                                ) ...[
+                                  if (column > 0) const SizedBox(width: 16),
+                                  Expanded(
+                                    child:
+                                        row * columns + column <
+                                            profilesProvider.profiles.length
+                                        ? _buildProfileCard(
+                                            context,
+                                            profilesProvider.profiles[row *
+                                                    columns +
+                                                column],
+                                            profilesProvider,
+                                            l10n,
+                                          )
+                                        : const SizedBox.shrink(),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         );
                       },
@@ -125,32 +130,10 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   }
 
   Widget _buildEmptyState(BuildContext context, AppLocalizations? l10n) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.folder_off_outlined,
-            size: 72,
-            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            l10n?.noProfiles ?? 'No profiles',
-            style: Theme.of(context).textTheme.headlineSmall
-                ?.copyWith(color: colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            l10n?.addProfileHint ?? 'Tap + to add a configuration profile',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-            ),
-          ),
-        ],
-      ),
+    return FluidEmptyState(
+      icon: Icons.folder_off_outlined,
+      title: l10n?.noProfiles ?? 'No profiles',
+      message: l10n?.addProfileHint ?? 'Tap + to add a configuration profile',
     );
   }
 
@@ -462,6 +445,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                 // URL option
                 _buildAddOption(
                   context,
+                  index: 0,
                   icon: Icons.link,
                   title: l10n?.importUrl ?? 'Import from URL',
                   subtitle: l10n?.importUrlDesc ?? 'Enter subscription URL',
@@ -475,6 +459,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                 // File option
                 _buildAddOption(
                   context,
+                  index: 1,
                   icon: Icons.folder_open,
                   title: l10n?.importFile ?? 'Import File',
                   subtitle:
@@ -490,6 +475,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                 // Clipboard option
                 _buildAddOption(
                   context,
+                  index: 2,
                   icon: Icons.content_paste,
                   title: l10n?.importClipboard ?? 'Import from Clipboard',
                   subtitle:
@@ -511,6 +497,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
 
   Widget _buildAddOption(
     BuildContext context, {
+    required int index,
     required IconData icon,
     required String title,
     required String subtitle,
@@ -518,22 +505,25 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   }) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Card(
-      elevation: 0,
-      color: colorScheme.surfaceContainerLow,
-      child: ListTile(
-        leading: Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: colorScheme.primaryContainer,
-            borderRadius: BorderRadius.circular(10),
+    return MotionSection(
+      index: index,
+      child: Card(
+        elevation: 0,
+        color: colorScheme.surfaceContainerLow,
+        child: ListTile(
+          leading: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: colorScheme.onPrimaryContainer),
           ),
-          child: Icon(icon, color: colorScheme.onPrimaryContainer),
+          title: Text(title),
+          subtitle: Text(subtitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onTap,
         ),
-        title: Text(title),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
       ),
     );
   }
@@ -545,7 +535,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     // Get provider reference at the beginning, before showing dialog
     final provider = context.read<ProfilesProvider>();
 
-    showDialog(
+    AdaptiveDialog.show(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
@@ -781,7 +771,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         _showEditProfileDialog(context, profile, provider);
         break;
       case 'delete':
-        showDialog(
+        AdaptiveDialog.show(
           context: context,
           builder: (dialogContext) {
             return AlertDialog(
@@ -1038,7 +1028,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     }
 
     final controller = TextEditingController(text: content);
-    final saved = await showDialog<bool>(
+    final saved = await AdaptiveDialog.show<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Edit configuration'),

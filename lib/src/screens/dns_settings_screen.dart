@@ -7,7 +7,10 @@ import '../providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/theme/app_typography.dart';
 import 'package:arcadiaplus/src/widgets/dns_status_card.dart';
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
+
+import '../widgets/adaptive_dialog.dart';
+
 import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/providers/dns_settings_provider.dart';
 import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
@@ -585,7 +588,7 @@ void _promptForText(
   final colorScheme = Theme.of(context).colorScheme;
   final l10n = AppLocalizations.of(context);
 
-  showDialog<void>(
+  AdaptiveDialog.show<void>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(title),

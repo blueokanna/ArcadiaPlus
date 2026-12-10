@@ -1,23 +1,15 @@
 package com.blueokanna.arcadiaplus
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.ConnectivityManager
 import android.net.IpPrefix
-import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
-import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.util.Log
-import androidx.core.app.NotificationCompat
+import android.widget.Toast
+import androidx.core.content.ContextCompat
 import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -33,21 +25,51 @@ class ArcadiaPlusVpnService : VpnService() {
     private external fun nativeRestoreSession(path: String): Boolean
     private external fun nativeResumePackets(fd: Int): Boolean
     private external fun nativeForgetSession()
+    private external fun nativeTrafficTotals(): LongArray?
+    private external fun nativeConfigFingerprint(): String?
 
     companion object {
         private const val TAG = "ArcadiaPlusVpnService"
         private const val SESSION_PREFS = "vpn_session"
         const val ACTION_START = "com.blueokanna.arcadiaplus.START_VPN"
+        private const val ACTION_QUICK_START = "com.blueokanna.arcadiaplus.QUICK_START"
         private const val ACTION_RESUME = "com.blueokanna.arcadiaplus.RESUME_VPN"
         const val ACTION_STOP = "com.blueokanna.arcadiaplus.STOP_VPN"
         const val NOTIFICATION_CHANNEL_ID = "arcadiaplus_vpn"
         const val NOTIFICATION_ID = 1
 
         private val _isRunning = AtomicBoolean(false)
+        @Volatile var connected = false
+            private set
+        private val quickRequested = AtomicBoolean(false)
+        private val stopRequested = AtomicBoolean(false)
+        val transitioning: Boolean get() = quickRequested.get() || stopRequested.get() || _isStarting.get() || (isRunning && !connected)
+
+        fun quickStart(context: Context) {
+            if (connected || !quickRequested.compareAndSet(false, true)) return
+            try {
+                ContextCompat.startForegroundService(context,
+                    Intent(context, ArcadiaPlusVpnService::class.java).setAction(ACTION_QUICK_START))
+            } catch (error: RuntimeException) {
+                quickRequested.set(false)
+                Log.e(TAG, "Could not start VPN from tile", error)
+                Toast.makeText(context, R.string.vpn_start_failed, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        fun quickStop(context: Context) {
+            if (!connected || !stopRequested.compareAndSet(false, true)) return
+            try {
+                context.startService(Intent(context, ArcadiaPlusVpnService::class.java).setAction(ACTION_STOP))
+            } catch (error: RuntimeException) {
+                stopRequested.set(false)
+                Log.e(TAG, "Could not stop VPN from tile", error)
+            }
+        }
         val isRunning: Boolean
             get() = _isRunning.get()
 
-        private var _proxyMode = ProxyMode.RULE
+        @Volatile private var _proxyMode = ProxyMode.RULE
         val proxyMode: ProxyMode
             get() = _proxyMode
 
@@ -87,6 +109,7 @@ class ArcadiaPlusVpnService : VpnService() {
         private val _isStarting = AtomicBoolean(false)
 
         fun confirmStarted(): Boolean = instance?.confirmSession() ?: false
+        fun configFingerprint(): String? = if (connected) instance?.nativeConfigFingerprint() else null
         fun awaitReady(context: Context): Boolean {
             val latch = synchronized(this) {
                 if (isRunning && _vpnFd >= 0) return true
@@ -312,7 +335,7 @@ class ArcadiaPlusVpnService : VpnService() {
                 service.currentMode = mode
                 service.getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit()
                     .putString("mode", mode.name.lowercase()).apply()
-                service.refreshNotification()
+                service.notification.connected()
             }
         }
     }
@@ -328,16 +351,25 @@ class ArcadiaPlusVpnService : VpnService() {
     private var currentMode: ProxyMode = ProxyMode.RULE
     private var wakeLock: PowerManager.WakeLock? = null
     private val destroyed = AtomicBoolean(false)
+    private var stopped = false
+    private lateinit var notification: VpnNotification
     private val sessionFile get() = java.io.File(noBackupFilesDir, "vpn-session.json")
 
     @Synchronized
     private fun confirmSession(): Boolean {
         if (destroyed.get() || !_isRunning.get() || _vpnFd < 0) return false
         if (!nativeSaveSession(sessionFile.absolutePath)) return false
-        return getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit()
+        val saved = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit()
             .putBoolean("requested", true)
             .putString("mode", currentMode.name.lowercase())
             .putBoolean("allowLan", _captureLan).commit()
+        if (saved) {
+            connected = true
+            notification.connected()
+            publishTileState()
+            AndroidRuntime.publishVpnState()
+        }
+        return saved
     }
 
     // The lock belongs to the active tunnel, not to the Activity. It is
@@ -355,25 +387,18 @@ class ArcadiaPlusVpnService : VpnService() {
         wakeLock = null
     }
 
-    // Network connectivity callback for auto-stop on disconnect
-    private var connectivityManager: ConnectivityManager? = null
-    private var networkCallback: ConnectivityManager.NetworkCallback? = null
-    private val hasActiveNetwork = AtomicBoolean(true)
-
     override fun onCreate() {
         super.onCreate()
         Log.d(TAG, "=== VPN Service onCreate ===")
 
         _isRunning.set(false)
+        connected = false
         _vpnFd = -1
         _jniInitialized.set(false)
         isStarting.set(false)
 
         instance = this
-        createNotificationChannel()
-
-        // Initialize network connectivity monitoring
-        initNetworkMonitoring()
+        notification = VpnNotification(this, ::nativeTrafficTotals)
 
         try {
             Log.d(TAG, "Initializing Rust JNI bridge...")
@@ -391,102 +416,6 @@ class ArcadiaPlusVpnService : VpnService() {
         Log.d(TAG, "VPN Service created, JNI initialized: ${_jniInitialized.get()}")
     }
 
-    /**
-     * Initialize network connectivity monitoring Note: We only log network changes, we don't
-     * auto-stop VPN when network is lost because the user may want to keep VPN running and
-     * reconnect when network is available
-     */
-    private fun initNetworkMonitoring() {
-        try {
-            connectivityManager =
-                    getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-
-            networkCallback =
-                    object : ConnectivityManager.NetworkCallback() {
-                        override fun onAvailable(network: Network) {
-                            Log.d(TAG, "Network available: $network")
-                            hasActiveNetwork.set(true)
-                        }
-
-                        override fun onLost(network: Network) {
-                            Log.d(TAG, "Network lost: $network")
-                            // Check if there's still any active network
-                            val activeNetwork = connectivityManager?.activeNetwork
-                            if (activeNetwork == null) {
-                                Log.w(
-                                        TAG,
-                                        "All networks lost - VPN will wait for network to reconnect"
-                                )
-                                hasActiveNetwork.set(false)
-                                // DO NOT stop VPN when network is lost
-                                // The user may want to keep VPN running and reconnect when network
-                                // is available
-                            }
-                        }
-
-                        override fun onCapabilitiesChanged(
-                                network: Network,
-                                capabilities: NetworkCapabilities
-                        ) {
-                            // Check if we have internet capability
-                            val hasInternet =
-                                    capabilities.hasCapability(
-                                            NetworkCapabilities.NET_CAPABILITY_INTERNET
-                                    )
-                            val hasValidated =
-                                    capabilities.hasCapability(
-                                            NetworkCapabilities.NET_CAPABILITY_VALIDATED
-                                    )
-                            Log.d(
-                                    TAG,
-                                    "Network capabilities changed: internet=$hasInternet, validated=$hasValidated"
-                            )
-                        }
-
-                        override fun onUnavailable() {
-                            Log.w(
-                                    TAG,
-                                    "Network unavailable - VPN will wait for network to reconnect"
-                            )
-                            hasActiveNetwork.set(false)
-                            // DO NOT stop VPN when network is unavailable
-                            // The user may want to keep VPN running and reconnect when network is
-                            // available
-                        }
-                    }
-
-            // Register for all network types
-            val request =
-                    NetworkRequest.Builder()
-                            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                            .build()
-
-            connectivityManager?.registerNetworkCallback(request, networkCallback!!)
-            Log.d(TAG, "Network monitoring initialized")
-
-            // Check initial network state
-            val activeNetwork = connectivityManager?.activeNetwork
-            hasActiveNetwork.set(activeNetwork != null)
-            Log.d(TAG, "Initial network state: hasActiveNetwork=${hasActiveNetwork.get()}")
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to initialize network monitoring: ${e.message}", e)
-        }
-    }
-
-    /** Unregister network callback */
-    private fun unregisterNetworkCallback() {
-        try {
-            networkCallback?.let { callback ->
-                connectivityManager?.unregisterNetworkCallback(callback)
-                Log.d(TAG, "Network callback unregistered")
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to unregister network callback: ${e.message}")
-        }
-        networkCallback = null
-        connectivityManager = null
-    }
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.d(TAG, "onStartCommand: action=${intent?.action}, startId=$startId")
 
@@ -495,6 +424,19 @@ class ArcadiaPlusVpnService : VpnService() {
             intent?.action == SERVICE_INTERFACE || intent == null
         val recovering = resumeRequested && prefs.getBoolean("requested", false)
         when {
+            intent?.action == ACTION_QUICK_START -> {
+                if (connected) { quickRequested.set(false); return START_STICKY }
+                startForeground(NOTIFICATION_ID, notification.starting())
+                publishTileState()
+                AndroidRuntime.run(this, "connect") { success ->
+                    quickRequested.set(false)
+                    if (!success) {
+                        Toast.makeText(this, R.string.vpn_start_failed, Toast.LENGTH_SHORT).show()
+                        if (!isRunning) stopSelfResult(startId)
+                    }
+                    publishTileState()
+                }
+            }
             recovering || intent?.action == ACTION_START -> {
                 if (_isRunning.get() && _vpnFd >= 0) return START_STICKY
                 if (isStarting.getAndSet(true)) {
@@ -516,7 +458,8 @@ class ArcadiaPlusVpnService : VpnService() {
                         }
                 _proxyMode = currentMode
 
-                startForeground(NOTIFICATION_ID, createNotification())
+                startForeground(NOTIFICATION_ID, notification.starting())
+                publishTileState()
 
                 Thread(
                                 { startVpn(recovering) },
@@ -660,9 +603,7 @@ class ArcadiaPlusVpnService : VpnService() {
                 }
                 _vpnFd = fd
                 _isRunning.set(true)
-                refreshNotification()
                 if (recovering) check(confirmSession()) { "Cannot save restored VPN session" }
-                publishTileState()
 
                 Log.d(TAG, "=== VPN STARTED SUCCESSFULLY ===")
                 Log.d(TAG, "  fd=$fd")
@@ -686,14 +627,19 @@ class ArcadiaPlusVpnService : VpnService() {
         } finally {
             isStarting.set(false)
             _isStarting.set(false)
+            publishTileState()
         }
     }
 
     @Synchronized
     private fun stopVpnInternal(stopProxy: Boolean = false) {
+        if (stopped) return
+        stopped = true
+        stopRequested.set(true)
         Log.d(TAG, "=== stopVpnInternal called ===")
         getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit().putBoolean("requested", false).commit()
-        nativeForgetSession()
+        connected = false
+        if (isLibraryLoaded) nativeForgetSession()
         releaseWakeLock()
 
         _isRunning.set(false)
@@ -704,7 +650,7 @@ class ArcadiaPlusVpnService : VpnService() {
         isStarting.set(false)
 
         try {
-            nativeClearRustBridge()
+            if (isLibraryLoaded) nativeClearRustBridge()
             _jniInitialized.set(false)
         } catch (e: Exception) {
             Log.w(TAG, "Native teardown failed: ${e.message}")
@@ -722,7 +668,9 @@ class ArcadiaPlusVpnService : VpnService() {
         }
         vpnInterface = null
 
-        if (stopProxy) nativeStopProxy()
+        if (stopProxy && isLibraryLoaded) nativeStopProxy()
+        stopRequested.set(false)
+        AndroidRuntime.publishVpnState()
         publishTileState()
 
         // Stop foreground service
@@ -747,85 +695,9 @@ class ArcadiaPlusVpnService : VpnService() {
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel =
-                    NotificationChannel(
-                                    NOTIFICATION_CHANNEL_ID,
-                                    "ArcadiaPlus VPN",
-                                    NotificationManager.IMPORTANCE_LOW
-                            )
-                            .apply {
-                                description = "VPN Service Notifications"
-                                setShowBadge(false)
-                                lockscreenVisibility = Notification.VISIBILITY_SECRET
-                            }
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        }
-    }
-
-    private fun refreshNotification() {
-        try {
-            getSystemService(NotificationManager::class.java)
-                    .notify(NOTIFICATION_ID, createNotification())
-        } catch (error: Exception) {
-            Log.w(TAG, "Failed to refresh the VPN notification: ${error.message}")
-        }
-    }
-
-    private fun createNotification(): Notification {
-        val intent =
-                Intent(this, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                }
-        val pendingIntent =
-                PendingIntent.getActivity(
-                        this,
-                        0,
-                        intent,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-
-        val stopIntent =
-                Intent(this, ArcadiaPlusVpnService::class.java).apply { action = ACTION_STOP }
-        val stopPendingIntent =
-                PendingIntent.getService(
-                        this,
-                        1,
-                        stopIntent,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-
-        val modeText =
-                when (currentMode) {
-                    ProxyMode.GLOBAL -> "Global Proxy"
-                    ProxyMode.RULE -> "Rule Mode"
-                    ProxyMode.DIRECT -> "Direct Mode"
-                }
-
-        return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
-                .setContentTitle("ArcadiaPlus")
-                .setContentText(if (isRunning) "VPN connected - $modeText" else "VPN connecting")
-                .setSmallIcon(R.drawable.ic_stat_arcadia)
-                .setOnlyAlertOnce(true)
-                .setShowWhen(false)
-                .addExtras(Bundle().apply {
-                    if (Build.VERSION.SDK_INT >= 36) {
-                        // Public Android 36.1 extra; keep compiling against SDK 36.
-                        putBoolean("android.requestPromotedOngoing", true)
-                    }
-                })
-                .setContentIntent(pendingIntent)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "停止", stopPendingIntent)
-                .setOngoing(true)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .setCategory(NotificationCompat.CATEGORY_SERVICE)
-                .setVisibility(NotificationCompat.VISIBILITY_SECRET)
-                .build()
-    }
-
     override fun onDestroy() {
         destroyed.set(true)
+        notification.close()
         // Native joins and a racing establish() can take seconds. Never wait
         // for the startup monitor on Android's main thread.
         Thread({ destroyResources() }, "arcadiaplus-vpn-destroy").start()
@@ -838,6 +710,8 @@ class ArcadiaPlusVpnService : VpnService() {
         Log.d(TAG, "onDestroy called")
         val ownsState = instance === this
         if (ownsState) {
+            stopRequested.set(false)
+            connected = false
             _isRunning.set(false)
             _vpnFd = -1
             isStarting.set(false)
@@ -846,9 +720,6 @@ class ArcadiaPlusVpnService : VpnService() {
             startLatch = null
             publishTileState()
         }
-
-        // Unregister network callback
-        unregisterNetworkCallback()
 
         try {
             if (ownsState && _jniInitialized.getAndSet(false)) nativeClearRustBridge()

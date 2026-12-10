@@ -2,7 +2,7 @@ import '../widgets/page_insets.dart';
 
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/network_settings_provider.dart';

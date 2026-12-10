@@ -17,6 +17,7 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.security.MessageDigest
@@ -25,12 +26,10 @@ import kotlinx.coroutines.*
 class MainActivity : FlutterActivity() {
     companion object {
         private const val TAG = "ArcadiaPlusMainActivity"
-        private const val CHANNEL = "com.arcadiaplus/proxy"
         private const val VPN_REQUEST_CODE = 1001
         private const val NOTIFICATION_PERMISSION_CODE = 1002
     }
 
-    private var methodChannel: MethodChannel? = null
     private var pendingVpnResult: MethodChannel.Result? = null
     private var pendingProxyMode: String = "rule"
     private var pendingAllowLan: Boolean = true
@@ -38,6 +37,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        RuleUpdateJob.schedule(this)
         requestNotificationPermission()
     }
 
@@ -55,28 +55,17 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
+    override fun provideFlutterEngine(context: Context): FlutterEngine = AndroidRuntime.attach(this)
+    override fun shouldDestroyEngineWithHost(): Boolean = false
 
-        Log.d(TAG, "configureFlutterEngine called")
-
-        methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
-
-        methodChannel?.setMethodCallHandler { call, result ->
-            Log.d(TAG, "Method called: ${call.method}")
-
+    internal fun handleUiCall(call: MethodCall, result: MethodChannel.Result) {
             when (call.method) {
-                "consumePendingQuickAction" -> {
-                    val connect = intent?.action == ArcadiaPlusTileService.ACTION_CONNECT
-                    if (connect) intent.action = Intent.ACTION_MAIN
-                    result.success(connect)
-                }
                 "requestQuickSettingsTile" -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         getSystemService(android.app.StatusBarManager::class.java)
                             .requestAddTileService(
                                 android.content.ComponentName(this, ArcadiaPlusTileService::class.java),
-                                "ArcadiaPlus", android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher),
+                                 "ArcadiaPlus", android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_stat_arcadia),
                                 mainExecutor,
                             ) { code -> result.success(code) }
                     } else {
@@ -88,59 +77,8 @@ class MainActivity : FlutterActivity() {
                     pendingAllowLan = call.argument<Boolean>("allowLan") ?: true
                     startVpnService(result, mode)
                 }
-                "stopVpn" -> {
-                    mainScope.launch {
-                        withContext(Dispatchers.IO) { stopVpnService() }
-                        result.success(true)
-                    }
-                }
-                "resetVpnState" -> {
-                    Log.d(TAG, "Resetting VPN state...")
-                    mainScope.launch {
-                        withContext(Dispatchers.IO) { ArcadiaPlusVpnService.resetAllState() }
-                        result.success(true)
-                    }
-                }
-                "isVpnRunning" -> {
-                    result.success(ArcadiaPlusVpnService.isRunning)
-                }
-                "confirmVpnStarted" -> {
-                    mainScope.launch {
-                        val saved = withContext(Dispatchers.IO) { ArcadiaPlusVpnService.confirmStarted() }
-                        result.success(saved)
-                    }
-                }
-                "awaitVpnReady" -> {
-                    mainScope.launch {
-                        val ready = withContext(Dispatchers.IO) { ArcadiaPlusVpnService.awaitReady(this@MainActivity) }
-                        result.success(ready)
-                    }
-                }
-                "isOtherVpnActive" -> {
-                    result.success(isOtherVpnActive())
-                }
-                "getVpnFd" -> {
-                    result.success(ArcadiaPlusVpnService.vpnFd)
-                }
-                "setProxyMode" -> {
-                    val mode = call.argument<String>("mode") ?: "rule"
-                    val proxyMode =
-                            when (mode.lowercase()) {
-                                "global" -> ArcadiaPlusVpnService.ProxyMode.GLOBAL
-                                "direct" -> ArcadiaPlusVpnService.ProxyMode.DIRECT
-                                else -> ArcadiaPlusVpnService.ProxyMode.RULE
-                            }
-                    ArcadiaPlusVpnService.setProxyMode(proxyMode)
-                    result.success(true)
-                }
-                "getProxyMode" -> {
-                    result.success(ArcadiaPlusVpnService.proxyMode.name.lowercase())
-                }
                 "getDeviceInfo" -> {
                     result.success(getDeviceInfo())
-                }
-                "isNativeLibraryLoaded" -> {
-                    result.success(ArcadiaPlusVpnService.isLibraryLoaded)
                 }
                 "installApk" -> {
                     val path = call.argument<String>("path")
@@ -150,16 +88,10 @@ class MainActivity : FlutterActivity() {
                         installApk(path, result)
                     }
                 }
-                "getNativeLibraryInfo" -> {
-                    result.success(ArcadiaPlusVpnService.getLibraryInfo(this))
-                }
                 else -> {
                     result.notImplemented()
                 }
             }
-        }
-
-        Log.d(TAG, "MethodChannel configured")
     }
 
     private fun installApk(path: String, result: MethodChannel.Result) {
@@ -427,10 +359,6 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun stopVpnService() {
-        Log.d(TAG, "Stopping VPN service...")
-        ArcadiaPlusVpnService.stopVpnFromOutside(this)
-    }
 
     private fun getDeviceInfo(): Map<String, Any> {
         return mapOf(
@@ -444,28 +372,6 @@ class MainActivity : FlutterActivity() {
                 "display" to Build.DISPLAY,
                 "hardware" to Build.HARDWARE
         )
-    }
-
-    private fun isOtherVpnActive(): Boolean {
-        return try {
-            val connectivityManager =
-                    getSystemService(Context.CONNECTIVITY_SERVICE) as
-                            android.net.ConnectivityManager
-            val activeNetwork = connectivityManager.activeNetwork
-            if (activeNetwork != null) {
-                val capabilities = connectivityManager.getNetworkCapabilities(activeNetwork)
-                val isVpnTransport =
-                        capabilities?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) ==
-                                true
-                val isOurVpnRunning = ArcadiaPlusVpnService.isRunning
-                isVpnTransport && !isOurVpnRunning
-            } else {
-                false
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to check if other VPN is active: ${e.message}")
-            false
-        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -511,28 +417,14 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        if (intent.action == ArcadiaPlusTileService.ACTION_CONNECT) {
-            methodChannel?.invokeMethod("quickConnectRequested", null)
-        }
-    }
-
     override fun onResume() {
         super.onResume()
-        methodChannel?.invokeMethod(
-                "vpnStatusChanged",
-                mapOf(
-                        "isRunning" to ArcadiaPlusVpnService.isRunning,
-                        "fd" to ArcadiaPlusVpnService.vpnFd
-                )
-        )
+        AndroidRuntime.publishVpnState()
     }
 
     override fun onDestroy() {
         mainScope.cancel()
-        methodChannel = null
+        AndroidRuntime.detach(this)
         super.onDestroy()
     }
 }

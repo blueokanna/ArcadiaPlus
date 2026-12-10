@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:arcadiaplus/src/rust/types.dart';
 import 'package:arcadiaplus/src/utils/responsive_utils.dart';
 import 'package:arcadiaplus/src/utils/animation_utils.dart';

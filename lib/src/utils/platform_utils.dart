@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:flutter/services.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:arcadia_expressive/desktop_window.dart';
 import 'package:arcadiaplus/src/utils/responsive_utils.dart';
 
 class PlatformUtils {
@@ -129,20 +129,11 @@ class PlatformUtils {
   static Future<void> initDesktopWindow() async {
     if (!isDesktop) return;
 
-    await windowManager.ensureInitialized();
-
-    const windowOptions = WindowOptions(
-      size: Size(1200, 800),
-      minimumSize: Size(600, 600),
-      center: true,
-      title: 'ArcadiaPlus',
-      titleBarStyle: TitleBarStyle.normal,
+    await configureDesktopWindow(
+      'ArcadiaPlus',
+      const Size(1200, 800),
+      const Size(600, 600),
     );
-
-    await windowManager.waitUntilReadyToShow(windowOptions, () async {
-      await windowManager.show();
-      await windowManager.focus();
-    });
   }
 
   static EdgeInsets getPlatformPadding(BuildContext context) {

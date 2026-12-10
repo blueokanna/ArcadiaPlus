@@ -1,5 +1,5 @@
 import 'package:arcadiaplus/src/widgets/app_bottom_sheet.dart';
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 
 import '../rust/types.dart';
 import '../theme/app_shapes.dart';

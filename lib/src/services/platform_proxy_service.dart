@@ -56,13 +56,6 @@ class PlatformProxyService extends ChangeNotifier {
   int get vpnFd => _vpnFd;
   int get androidVpnFd => _vpnFd;
   Function(bool isRunning)? onVpnStatusChanged;
-  Future<void> Function()? onQuickConnectRequested;
-
-  Future<bool> consumeQuickConnect() async {
-    if (!Platform.isAndroid) return false;
-    return await _channel.invokeMethod<bool>('consumePendingQuickAction') ??
-        false;
-  }
 
   Future<int> requestQuickSettingsTile() async {
     if (!Platform.isAndroid) return -1;
@@ -76,6 +69,9 @@ class PlatformProxyService extends ChangeNotifier {
     }
     return checkTunModeStatus();
   }
+
+  Future<String?> androidConfigFingerprint() =>
+      _channel.invokeMethod<String>('configFingerprint');
 
   /// Records what the platform is doing now and tells the listeners.
   ///
@@ -142,9 +138,6 @@ class PlatformProxyService extends ChangeNotifier {
       debugPrint('PlatformProxyService: Received ${call.method}');
 
       switch (call.method) {
-        case 'quickConnectRequested':
-          await onQuickConnectRequested?.call();
-          return null;
         case 'vpnStatusChanged':
           if (call.arguments is Map) {
             final args = call.arguments as Map;
@@ -502,14 +495,6 @@ class PlatformProxyService extends ChangeNotifier {
       // Reset state
       _vpnFd = -1;
       _publish(tunEnabled: false);
-
-      // Try to reset VPN state (for recovery after app reinstall)
-      try {
-        await _channel.invokeMethod('resetVpnState');
-        debugPrint('_enableAndroidVpn: VPN state reset successfully');
-      } catch (e) {
-        debugPrint('_enableAndroidVpn: resetVpnState not available: $e');
-      }
 
       debugPrint('_enableAndroidVpn: Calling startVpn via MethodChannel...');
 

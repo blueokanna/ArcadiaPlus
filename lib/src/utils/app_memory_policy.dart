@@ -64,6 +64,11 @@ abstract final class AppMemoryPolicy {
 
 class _MemoryObserver with WidgetsBindingObserver {
   @override
+  void didHaveMemoryPressure() {
+    AppMemoryPolicy.releaseImageCache(PaintingBinding.instance.imageCache);
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {

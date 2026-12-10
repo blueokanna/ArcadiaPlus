@@ -4,7 +4,10 @@ import 'package:arcadiaplus/src/theme/app_typography.dart';
 
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
+
+import '../widgets/adaptive_dialog.dart';
+
 import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/providers/wallpaper_provider.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
@@ -211,7 +214,7 @@ class WallpaperScreen extends StatelessWidget {
     WallpaperProvider wallpaper,
   ) async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
+    final confirmed = await AdaptiveDialog.show<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l10n?.wallpaperRemove ?? 'Remove wallpaper'),

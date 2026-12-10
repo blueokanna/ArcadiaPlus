@@ -1,5 +1,5 @@
 import 'package:arcadiaplus/src/theme/app_typography.dart';
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_dialog.dart';
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 

@@ -8,7 +8,7 @@ import '../theme/app_motion.dart';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:arcadiaplus/src/services/log_source.dart';
 import 'package:arcadiaplus/src/utils/app_lifecycle.dart';
 import 'package:arcadiaplus/src/utils/platform_utils.dart';

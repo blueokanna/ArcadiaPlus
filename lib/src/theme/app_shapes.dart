@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 
 abstract final class AppShapes {
   static const BorderRadius extraSmall = BorderRadius.all(Radius.circular(4));

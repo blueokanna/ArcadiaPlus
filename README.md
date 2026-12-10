@@ -12,13 +12,13 @@
   <a href="https://github.com/blueokanna/ArcadiaPlus/releases">下载</a> ·
   <a href="#界面预览">界面预览</a> ·
   <a href="#开发">开发</a> ·
-  <a href="CONTRIBUTING.md">参与贡献</a>
+  <a href="#参与贡献">参与贡献</a>
 </p>
 <p align="center">
   <a href="https://github.com/blueokanna/ArcadiaPlus/actions/workflows/ci.yml"><img src="https://github.com/blueokanna/ArcadiaPlus/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-ArcadiaPlus 是面向桌面与移动设备的代理客户端，将配置管理、策略组选择、DNS 设置和连接诊断整合在同一套 Material 3 界面中。底层使用 Corduit 代理引擎，通过 Flutter Rust Bridge 与应用层通信，由各平台原生模块处理系统代理或 VPN 接入。
+ArcadiaPlus 是面向桌面与移动设备的代理客户端。Material 3 Expressive 界面提供订阅管理、节点选择、DNS 设置和连接诊断。Corduit 负责分流与转发，各平台的原生模块接入系统代理或 VPN。
 
 项目提供客户端与源码，不提供代理节点、订阅或服务器。Clash 形态配置需要转换为当前引擎支持的语义，不能视为 Mihomo 的完整替代实现。
 
@@ -27,11 +27,11 @@ ArcadiaPlus 是面向桌面与移动设备的代理客户端，将配置管理�
 | 模块 | 能力 |
 | --- | --- |
 | 配置管理 | 导入订阅与本地配置，更新配置，管理节点与策略组 |
-| 策略路由 | 规则、全局与直连模式；域名、IP、端口、进程及逻辑规则；支持的规则集加载 |
+| 策略路由 | 规则、全局与直连模式，支持域名、IP、端口、进程与逻辑规则。仅含节点的订阅可使用 Loyalsoldier 和 MetaCubeX 的默认分流数据 |
 | DNS | Fake-IP 与真实地址模式、加密上游、域名策略，以及可选的 RecurseX 本地递归解析 |
 | 连接诊断 | 连接详情、规则命中、DNS 活动、日志及直连／代理流量统计 |
 | 界面 | 中英文、明暗主题、动态配色、自定义背景，以及手机、平板和桌面的响应式布局 |
-| 系统集成 | Android VPN、Windows 系统代理与 Wintun、Linux 与 macOS 系统代理；具体限制见平台表 |
+| 系统集成 | Android VPN 与快捷设置磁贴、Windows 系统代理与 Wintun、Linux 与 macOS 系统代理 |
 
 ### 加密 DNS
 
@@ -43,7 +43,7 @@ ArcadiaPlus 是面向桌面与移动设备的代理客户端，将配置管理�
 
 ## 界面预览
 
-以下图片于 **2026-11-15** 从当前源码的实际 Flutter 页面生成，覆盖两种语言与明暗主题。展示状态为服务停止、无配置、零流量，没有填充模拟测速或在线节点数据。图片是测试渲染器生成的布局预览，**不代表对应平台的真机运行或 VPN 验收**。生成方式与完整图集见[图片说明](docs/images/README.md)。
+**2026-12-10**，Windows 上的 Flutter 测试运行器从实际首页渲染了 24 张预览，覆盖六种目标布局、中英文及明暗主题。图中服务处于停止状态，无活动配置，流量为零。[完整图集与生成方法](docs/images/README.md)
 
 ### 桌面布局
 
@@ -59,7 +59,7 @@ ArcadiaPlus 是面向桌面与移动设备的代理客户端，将配置管理�
 | --- | --- |
 | ![macOS 暗色界面预览](docs/images/macos-zh-dark.png) | ![Linux 亮色界面预览](docs/images/linux-zh-light.png) |
 
-这些预览使用对应的 Flutter 目标平台设置；原生窗口、系统代理和隧道不在截图测试范围内。
+图片按各桌面平台的 Flutter 布局设置渲染。
 
 </details>
 
@@ -74,24 +74,24 @@ ArcadiaPlus 是面向桌面与移动设备的代理客户端，将配置管理�
 
 <img src="docs/images/tablet-zh-light.png" width="640" alt="1024 × 1366 平板响应式布局预览">
 
-平板图使用 Android 目标配置展示共享 Flutter 布局。HarmonyOS NEXT 使用独立 Flutter SDK 与原生扩展；这里不将共享布局标注为 HarmonyOS 真机截图。构建与验证要求见 [HarmonyOS NEXT 指南](ohos/README.md)。
+平板图采用 Android 目标布局。HarmonyOS NEXT 使用专用 Flutter SDK 与原生扩展。[HarmonyOS NEXT 构建与验证](ohos/README.md)
 
 </details>
 
 ## 平台支持
 
-平台目录存在、构建成功和网络功能经过设备验证是不同的状态。下表说明当前实现范围；发行包以 Releases 对应版本的实际附件为准。
+各平台提供的安装包见对应版本的 [Releases](https://github.com/blueokanna/ArcadiaPlus/releases)。
 
 | 平台 | 当前实现 | 使用边界 |
 | --- | --- | --- |
-| Android | Flutter 界面、`VpnService` 与前台通知 | 需要 VPN 授权；ABI、后台存活和长连接仍需设备回归 |
+| Android | `VpnService`、快捷设置磁贴、实时流量通知、后台规则更新 | 首次启用须同意系统 VPN 授权，后台调度取决于系统和网络状态 |
 | Windows | 系统代理、Wintun | TUN 需要管理员权限，需在目标 Windows 环境验证 |
 | Linux | GNOME `gsettings` 系统代理、IPv4 TUN | TUN 当前仅接受全局模式，需要相应权限；其他桌面环境不保证自动配置 |
 | macOS | `networksetup` 系统代理 | 尚无 Network Extension，不提供系统级全隧道 VPN |
 | iOS | Flutter 应用界面 | 尚无 Packet Tunnel Extension，不作为可用 VPN 客户端发布承诺 |
 | HarmonyOS NEXT | `VpnExtensionAbility` 与 Rust 数据面接入 | 使用专用工具链，仍需真机验证授权、隧道和分流 |
 
-Android 通知已请求标准 Live Updates 提升。ColorOS 流体云的最终呈现由 ROM 与系统设置决定，尚不列为已验证的平台能力。
+Android 用户可从快捷设置磁贴启停当前配置。VPN 通知折叠时显示实时上下行速率，展开后显示本次隧道的累计流量及底层网络的 IPv4、IPv6 地址。ColorOS 流体云的呈现取决于 ROM 与系统设置。
 
 ## 开始使用
 
@@ -102,7 +102,7 @@ Android 通知已请求标准 Live Updates 提升。ColorOS 流体云的最终�
 
 Windows 在本地 HTTP 监听可连接后才写入系统代理，并读回 Windows 设置确认。停止服务或正常退出会恢复接管前的设置。异常退出后，下次启动会恢复仍由 ArcadiaPlus 接管的设置。UWP 回环工具显示 Windows 提供的应用名称，并按包系列管理豁免。允许局域网访问代理时，配置需要提供入站用户名和密码。
 
-启用了自动更新的订阅在应用启动时检查一次，之后按各自的间隔更新。应用每 15 分钟检查远程规则集是否到期，规则集间隔的上限是 24 小时。在线源不可用时继续使用最近一份已通过校验的缓存。必需规则集首次下载失败时，应用会显示具体错误。常规规则检查只在配置或规则内容变化时重载服务。
+启用自动更新的订阅在启动时检查，之后按各自的间隔更新。应用运行期间每 15 分钟检查到期规则，Android 另向系统登记每 24 小时一次的联网后台作业。规则内容变化后，运行中的服务热重载。下载失败时沿用最近通过校验的缓存，缺少必需规则时显示错误。
 
 系统代理影响遵循 Windows 或桌面环境代理设置的应用。规则模式中的 DIRECT 规则和选中 DIRECT 的代理组会直连。全局模式的出口由 GLOBAL 组当前选择决定。
 
@@ -110,7 +110,7 @@ HLS 下载应分别检查播放列表与媒体分片域名。Fake-IP 有助于�
 
 ## 开发
 
-主线工具链与 CI 保持一致：Flutter **3.47.2**、Dart **3.13**、Rust **1.97.0**；Android 使用 JDK **17** 与 NDK **28.2.13676358**。依赖版本以锁文件为准。HarmonyOS NEXT 请使用其独立构建指南。
+主线使用 Flutter **3.50.2** 和 Dart **3.14.2**。Rust CI 固定 **1.97.0**，Android CI 使用 JDK **17** 与 NDK **28.2.13676358**。两端依赖版本记录在锁文件中。
 
 ```sh
 git clone https://github.com/blueokanna/ArcadiaPlus.git

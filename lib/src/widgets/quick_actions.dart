@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:arcadiaplus/src/widgets/routing_mode_selector.dart';
 
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';

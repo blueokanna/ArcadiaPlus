@@ -2,7 +2,7 @@ import 'package:arcadiaplus/src/theme/app_typography.dart';
 
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 
 /// Shows only a domain reported by the core, never a guessed PTR identity.
 class ConnectionDestination extends StatelessWidget {

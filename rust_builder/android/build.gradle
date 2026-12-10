@@ -7,9 +7,6 @@ buildscript {
         mavenCentral()
     }
 
-    dependencies {
-        classpath 'com.android.tools.build:gradle:7.3.0'
-    }
 }
 
 rootProject.allprojects {
@@ -26,7 +23,7 @@ android {
         namespace 'com.flutter_rust_bridge.rust_lib_arcadiaplus'
     }
 
-    compileSdkVersion 33
+    compileSdkVersion flutter.compileSdkVersion
     ndkVersion "28.2.13676358"
 
     compileOptions {

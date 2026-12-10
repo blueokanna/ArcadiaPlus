@@ -1,6 +1,25 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+enum AppDestination {
+  home('/'),
+  proxies('/proxies'),
+  profiles('/profiles'),
+  connections('/connections'),
+  logs('/logs'),
+  settings('/settings');
+
+  const AppDestination(this.path);
+  final String path;
+
+  static AppDestination? forPath(String path) {
+    for (final destination in values) {
+      if (destination.path == path) return destination;
+    }
+    return null;
+  }
+}
+
 /// Returns from a page that was opened from Settings.
 ///
 /// A page can be reached twice over: pushed on top of the Settings tab, or

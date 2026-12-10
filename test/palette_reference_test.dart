@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:arcadiaplus/src/l10n/dashboard_strings.dart';
@@ -6,7 +6,8 @@ import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/theme/palette_reference.dart';
 import 'package:arcadiaplus/src/providers/theme_provider.dart';
 import 'package:arcadiaplus/src/widgets/theme_picker.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalWidgetsLocalizations;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/test_fonts.dart';

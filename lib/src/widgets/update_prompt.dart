@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
+
+import 'adaptive_dialog.dart';
+
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
@@ -31,7 +34,7 @@ class _UpdatePromptHostState extends State<UpdatePromptHost> {
   }
 
   Future<void> _showUpdateDialog(String tag) async {
-    await showDialog<void>(
+    await AdaptiveDialog.show<void>(
       context: context,
       builder: (dialogContext) => _UpdateDialog(tag: tag),
     );

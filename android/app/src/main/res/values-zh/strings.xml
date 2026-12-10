@@ -1,0 +1,13 @@
+<resources>
+    <string name="vpn_changing">正在连接…</string>
+    <string name="vpn_connected">已连接</string>
+    <string name="vpn_disconnected">未连接</string>
+    <string name="vpn_start_failed">VPN 启动失败，请在 ArcadiaPlus 中检查当前配置。</string>
+    <string name="vpn_rule">规则模式</string>
+    <string name="vpn_global">全局模式</string>
+    <string name="vpn_direct">直连模式</string>
+    <string name="vpn_stop">停止</string>
+    <string name="vpn_total">本次累计 · %1$s</string>
+    <string name="vpn_network_address">网络 %1$s · %2$s</string>
+    <string name="vpn_channel">VPN 连接</string>
+</resources>

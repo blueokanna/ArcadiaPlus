@@ -1,5 +1,8 @@
 import 'package:arcadiaplus/src/theme/app_typography.dart';
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
+
+import 'adaptive_dialog.dart';
+
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 
@@ -22,7 +25,7 @@ Future<void> showBundledLicense(BuildContext context) async {
     final text = _licenseText ?? await rootBundle.loadString('LICENSE');
     _licenseText = text;
     if (!context.mounted) return;
-    await showDialog<void>(
+    await AdaptiveDialog.show<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l10n?.licenseName ?? 'PolyForm Perimeter 1.0.1'),

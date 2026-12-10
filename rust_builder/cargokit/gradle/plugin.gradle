@@ -3,6 +3,8 @@
 
 import java.nio.file.Paths
 import java.util.Properties
+import javax.inject.Inject
+import org.gradle.process.ExecOperations
 import org.apache.tools.ant.taskdefs.condition.Os
 
 CargoKitPlugin.file = buildscript.sourceFile
@@ -15,6 +17,8 @@ class CargoKitExtension {
 }
 
 abstract class CargoKitBuildTask extends DefaultTask {
+
+    @Inject abstract ExecOperations getExecOperations()
 
     @Input
     String buildMode
@@ -76,12 +80,12 @@ abstract class CargoKitBuildTask extends DefaultTask {
         }
 
         if (!Os.isFamily(Os.FAMILY_WINDOWS)) {
-            project.exec {
+            execOperations.exec {
                 commandLine 'chmod', '+x', path
             }
         }
 
-        project.exec {
+        execOperations.exec {
             executable path
             args "build-gradle"
             environment "CARGOKIT_ROOT_PROJECT_DIR", rootProjectDir
@@ -163,11 +167,7 @@ class CargoKitPlugin implements Plugin<Project> {
                 def jniLibs = project.android.sourceSets.maybeCreate(buildType).jniLibs;
                 jniLibs.srcDir(new File(cargoOutputDir))
 
-                def platforms = com.flutter.gradle.FlutterPluginUtils.getTargetPlatforms(project).collect()
-                if (buildType == "debug") {
-                    platforms.add("android-x86")
-                    platforms.add("android-x64")
-                }
+                def platforms = (project.findProperty('target-platform') ?: 'android-arm,android-arm64,android-x64').split(',') as List
 
                 def taskName = "cargokitCargoBuild${project.cargokit.libname.capitalize()}${buildType.capitalize()}";
 
@@ -184,7 +184,7 @@ class CargoKitPlugin implements Plugin<Project> {
                         ndkVersion = plugin.project.android.ndkVersion
                         sdkDirectory = plugin.project.android.sdkDirectory
                         minSdkVersion = plugin.project.android.defaultConfig.minSdkVersion.apiLevel as int
-                        compileSdkVersion = plugin.project.android.compileSdkVersion.substring(8) as int
+                        compileSdkVersion = plugin.project.android.compileSdk as int
                         targetPlatforms = platforms
                         pluginFile = CargoKitPlugin.file
                         outputs.upToDateWhen { false }

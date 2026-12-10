@@ -19,6 +19,8 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+    # This adapter is analyzed with the Flutter OHOS SDK in the HAP build.
+    - ohos/compat/**
 
 linter:
   # The lint rules applied to this project can be customized in the

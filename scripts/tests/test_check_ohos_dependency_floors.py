@@ -69,6 +69,10 @@ class DeclarationTests(unittest.TestCase):
 
 
 class ReportTests(unittest.TestCase):
+    def test_versions_are_read_from_adjacent_pub_lock_entries(self):
+        lock = 'packages:\n  first:\n    version: "1.2.3"\n  second:\n    version: "4.5.6"\n'
+        self.assertEqual(floors.lock_versions(lock), {'first': '1.2.3', 'second': '4.5.6'})
+
     def test_only_dependencies_that_reject_the_line_are_reported(self):
         dependencies = [
             ('dependencies', 'fine', '^1.0.0'),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:arcadiaplus/src/utils/app_lifecycle.dart';
 import 'package:arcadiaplus/src/widgets/app_motion_scope.dart';
@@ -43,7 +43,11 @@ void main() {
       running.value = true;
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 40));
-      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(
+        tester.binding.transientCallbackCount,
+        1,
+        reason: 'the press and the shape must sample a single vsync callback',
+      );
       final afterChange = builds;
       await tester.pump(const Duration(milliseconds: 30));
       expect(

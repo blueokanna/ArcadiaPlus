@@ -1,6 +1,9 @@
 import '../widgets/page_insets.dart';
 
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
+
+import '../widgets/adaptive_dialog.dart';
+
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
@@ -296,7 +299,7 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
 
-    showDialog(
+    AdaptiveDialog.show(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
@@ -349,7 +352,7 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
 
-    showDialog(
+    AdaptiveDialog.show(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),

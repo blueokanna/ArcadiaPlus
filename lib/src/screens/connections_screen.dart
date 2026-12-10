@@ -9,7 +9,10 @@ import 'package:arcadiaplus/src/widgets/connection_destination.dart';
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
+
+import '../widgets/adaptive_dialog.dart';
+
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
@@ -33,6 +36,7 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
 
   Timer? _listTimer;
   bool _onTop = true;
+  bool _visibleDestination = true;
   bool _observingLifecycle = false;
   bool _dns = false;
   AppStateProvider? _appState;
@@ -40,6 +44,7 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _visibleDestination = TickerMode.valuesOf(context).enabled;
     _appState = context.read<AppStateProvider>();
     final route = ModalRoute.of(context);
     if (route != null) {
@@ -52,7 +57,10 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
     }
     _syncTimer();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _onTop && AppLifecycle.instance.isActive) {
+      if (mounted &&
+          _onTop &&
+          _visibleDestination &&
+          AppLifecycle.instance.isActive) {
         context.read<AppStateProvider>().refreshConnections();
       }
     });
@@ -74,7 +82,7 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
     if (_onTop == onTop) return;
     _onTop = onTop;
     _syncTimer();
-    if (onTop) {
+    if (onTop && _visibleDestination) {
       context.read<AppStateProvider>().refreshConnections();
     }
   }
@@ -92,7 +100,10 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
   void didPop() => _setOnTop(false);
 
   void _syncTimer() {
-    if (_onTop && !_dns && AppLifecycle.instance.isActive) {
+    if (_onTop &&
+        _visibleDestination &&
+        !_dns &&
+        AppLifecycle.instance.isActive) {
       _listTimer ??= Timer.periodic(_listInterval, (_) {
         if (mounted) context.read<AppStateProvider>().refreshConnections();
       });
@@ -640,7 +651,7 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
   void _showCloseAllDialog(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    showDialog(
+    AdaptiveDialog.show(
       context: context,
       builder: (context) => AlertDialog(
         icon: Icon(Icons.warning_rounded, color: colorScheme.error, size: 48),

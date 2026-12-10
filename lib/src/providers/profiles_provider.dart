@@ -10,7 +10,7 @@ import 'package:arcadiaplus/src/utils/app_lifecycle.dart';
 import 'package:arcadiaplus/src/utils/platform_utils.dart';
 import 'package:arcadiaplus/src/utils/serial_task_queue.dart';
 import 'package:flutter/foundation.dart' show compute;
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 
 class ProfilesProvider extends ChangeNotifier {
   List<ProfileConfig> _profiles = [];
@@ -94,7 +94,7 @@ class ProfilesProvider extends ChangeNotifier {
                     )) &&
             !now.isBefore(_retryAfter[id] ?? now);
         if (due &&
-            await _updateProfile(id, automatic: true, forceRules: startup)) {
+            await _updateProfile(id, automatic: true, forceRules: false)) {
           _retryAfter.remove(id);
           continue;
         }
@@ -105,10 +105,7 @@ class ProfilesProvider extends ChangeNotifier {
             !_disposed &&
             _profiles.any((profile) => profile.id == id)) {
           try {
-            await _prepareStoredRules(
-              id,
-              force: startup && !due && id == active,
-            );
+            await _prepareStoredRules(id, force: false);
           } catch (_) {
             ServiceDiagnostics.maintenance(
               'Rule refresh failed for profile $id.',

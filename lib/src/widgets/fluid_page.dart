@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 
 import 'expressive_shape.dart';
 
 import '../theme/app_motion.dart';
 import 'page_insets.dart';
+import 'motion_translation.dart';
 import '../utils/app_lifecycle.dart';
 
 /// One finite timeline per page, shared by entrance and shape transitions.
@@ -14,6 +15,9 @@ class FluidPage extends StatefulWidget {
 
   static Animation<double>? animationOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_FluidScope>()?.animation;
+
+  static Widget share(Animation<double> progress, Widget child) =>
+      _FluidScope(animation: progress, child: child);
   @override
   State<FluidPage> createState() => _FluidPageState();
 }
@@ -29,6 +33,7 @@ class _FluidPageState extends State<FluidPage>
     final controller = _controller = AnimationController(
       vsync: this,
       duration: AppMotion.pageEntrance,
+      value: _started ? 1 : 0,
     );
     final curve = _curve = CurvedAnimation(
       parent: controller,
@@ -42,6 +47,7 @@ class _FluidPageState extends State<FluidPage>
   }
 
   bool _started = false;
+  Animation<double>? _parentAnimation;
   Animation<double>? _routeAnimation;
   bool _timelineSelected = false;
   @override
@@ -57,17 +63,18 @@ class _FluidPageState extends State<FluidPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _parentAnimation = FluidPage.animationOf(context);
+    if (_parentAnimation != null) {
+      _started = true;
+      _controller?.value = 1;
+      return;
+    }
     if (!_timelineSelected) {
       _timelineSelected = true;
-      // Nested page sections share their parent's timeline rather than fading
-      // the same pixels twice or allocating another entrance controller.
-      _routeAnimation = FluidPage.animationOf(context);
       final route = ModalRoute.of(context)?.animation;
       // The first route is already complete when mounted; give it one finite
       // entrance. Pushed routes keep the navigator's interactive timeline.
-      if (_routeAnimation == null &&
-          route != null &&
-          route.status != AnimationStatus.completed) {
+      if (route != null && route.status != AnimationStatus.completed) {
         // One eased shape timeline follows the navigator, including reversals
         // during back gestures. No second page controller or composited fade.
         _routeAnimation = route.drive(
@@ -105,8 +112,8 @@ class _FluidPageState extends State<FluidPage>
   Widget build(BuildContext context) => _FluidScope(
     animation: MediaQuery.disableAnimationsOf(context)
         ? const AlwaysStoppedAnimation(1.0)
-        : _routeAnimation ?? _curve!,
-    child: _routeAnimation != null
+        : _parentAnimation ?? _routeAnimation ?? _curve!,
+    child: _parentAnimation != null || _routeAnimation != null
         ? widget.child
         : FadeTransition(
             opacity: _opacity!,
@@ -123,16 +130,50 @@ class _FluidScope extends InheritedWidget {
       oldWidget.animation != animation;
 }
 
+/// Spatial emphasis within a page or sheet, driven entirely by its parent.
+/// The fixed travel distance also works for tall cards and large text.
+class MotionSection extends StatelessWidget {
+  const MotionSection({super.key, required this.index, required this.child});
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final clock = FluidPage.animationOf(context);
+    final phase =
+        clock == null || index >= 8 || MediaQuery.disableAnimationsOf(context)
+        ? const AlwaysStoppedAnimation(1.0)
+        : clock.drive(
+            CurveTween(
+              curve: Interval(
+                index.clamp(0, 7) * .04,
+                1,
+                curve: AppMotion.standardCurve,
+              ),
+            ),
+          );
+    return MotionTranslation(
+      position: Tween<Offset>(
+        begin: const Offset(0, 16),
+        end: Offset.zero,
+      ).animate(phase),
+      child: child,
+    );
+  }
+}
+
 class FluidEmptyState extends StatelessWidget {
   const FluidEmptyState({
     super.key,
     required this.icon,
     required this.title,
     required this.message,
+    this.action,
   });
   final IconData icon;
   final String title;
   final String message;
+  final Widget? action;
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -141,6 +182,7 @@ class FluidEmptyState extends StatelessWidget {
         const AlwaysStoppedAnimation(1.0);
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
+        primary: false,
         padding: PageInsets.scroll(context, const EdgeInsets.all(24)),
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -184,6 +226,10 @@ class FluidEmptyState extends StatelessWidget {
                   textAlign: TextAlign.center,
                 ),
               ),
+              if (action case final action?) ...[
+                const SizedBox(height: 24),
+                action,
+              ],
             ],
           ),
         ),

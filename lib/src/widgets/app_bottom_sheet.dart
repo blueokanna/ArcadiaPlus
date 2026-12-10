@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 
 import '../theme/app_motion.dart';
 import '../theme/app_shapes.dart';
+import 'fluid_page.dart';
 
 /// Modal surfaces belong above the shell navigator and its floating navigation.
 /// The route owns the only entrance timeline; content handles keyboard insets.
@@ -26,5 +27,13 @@ Future<T?> showAppBottomSheet<T>({
     duration: AppMotion.duration(context, AppMotion.pageEntrance),
     reverseDuration: AppMotion.duration(context),
   ),
-  builder: (context) => SafeArea(top: false, child: builder(context)),
+  builder: (context) {
+    final route = ModalRoute.of(context)?.animation;
+    final content = SafeArea(top: false, child: Builder(builder: builder));
+    if (route == null || !AppMotion.enabled(context)) return content;
+    return FluidPage.share(
+      route.drive(CurveTween(curve: AppMotion.standardCurve)),
+      content,
+    );
+  },
 );

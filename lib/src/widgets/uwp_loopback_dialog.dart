@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
+
+import 'adaptive_dialog.dart';
+
 import 'package:flutter/services.dart';
 
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
@@ -22,7 +25,7 @@ class UwpLoopbackDialog extends StatefulWidget {
 
   /// Opens the manager over [context].
   static Future<void> show(BuildContext context) {
-    return showDialog<void>(
+    return AdaptiveDialog.show<void>(
       context: context,
       builder: (_) => const UwpLoopbackDialog(),
     );

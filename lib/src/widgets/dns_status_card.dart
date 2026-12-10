@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:arcadiaplus/src/rust/api.dart' as api;
 import 'package:arcadiaplus/src/rust/types.dart';
 import 'package:arcadiaplus/src/services/native_core_service.dart';

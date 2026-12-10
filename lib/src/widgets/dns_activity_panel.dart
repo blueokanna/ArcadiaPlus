@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
+
+import 'adaptive_dialog.dart';
 
 import '../rust/types.dart';
 import '../services/dns_activity_service.dart';
@@ -258,7 +260,7 @@ class _QueryRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => showDialog<void>(
+          onTap: () => AdaptiveDialog.show<void>(
             context: context,
             builder: (context) => AlertDialog(
               title: Text(zh ? 'DNS 查询详情' : 'DNS query details'),

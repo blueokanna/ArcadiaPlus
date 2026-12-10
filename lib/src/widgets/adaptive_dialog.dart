@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:arcadiaplus/src/utils/platform_utils.dart';
 
 import '../theme/app_shapes.dart';
+import '../theme/app_motion.dart';
 
 class AdaptiveDialog extends StatelessWidget {
   final Widget? title;
@@ -149,7 +150,7 @@ class AdaptiveDialog extends StatelessWidget {
     required BuildContext context,
     required WidgetBuilder builder,
     bool barrierDismissible = true,
-    Color? barrierColor = Colors.black54,
+    Color? barrierColor,
     String? barrierLabel,
     bool useSafeArea = true,
     bool useRootNavigator = true,
@@ -165,7 +166,22 @@ class AdaptiveDialog extends StatelessWidget {
       useRootNavigator: useRootNavigator,
       routeSettings: routeSettings,
       anchorPoint: anchorPoint,
-      builder: builder,
+      animationStyle: AnimationStyle(
+        duration: AppMotion.duration(context),
+        curve: AppMotion.standardCurve,
+        reverseCurve: AppMotion.standardCurve,
+      ),
+      builder: (context) {
+        final route = ModalRoute.of(context)?.animation;
+        final content = builder(context);
+        if (route == null || !AppMotion.enabled(context)) return content;
+        return ScaleTransition(
+          scale: route
+              .drive(CurveTween(curve: AppMotion.standardCurve))
+              .drive(Tween<double>(begin: .94, end: 1)),
+          child: content,
+        );
+      },
     );
   }
 }

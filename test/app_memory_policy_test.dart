@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
 import 'package:arcadiaplus/src/widgets/wallpaper_backdrop.dart';
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -45,6 +45,31 @@ void main() {
     expect(cache.maximumSizeBytes, 16 * 1024 * 1024);
     expect(cache.maximumSize, 48);
   });
+
+  testWidgets(
+    'system memory pressure clears retained image accounting automatically',
+    (tester) async {
+      AppMemoryPolicy.start();
+      final cache = PaintingBinding.instance.imageCache;
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.blue, BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = await tester.runAsync(() => picture.toImage(16, 16));
+      picture.dispose();
+      cache.putIfAbsent(
+        'pressure-image',
+        () => OneFrameImageStreamCompleter(
+          Future.value(ImageInfo(image: image!)),
+        ),
+      );
+      await tester.pump();
+      AppMemoryPolicy.maintain(cache);
+      expect(AppMemoryPolicy.retainedBytes.value, greaterThan(0));
+      tester.binding.handleMemoryPressure();
+      expect(cache.currentSizeBytes, 0);
+      expect(AppMemoryPolicy.retainedBytes.value, 0);
+    },
+  );
 
   testWidgets(
     'a tall wallpaper decodes inside both bounds without stretching',

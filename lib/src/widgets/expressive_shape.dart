@@ -1,8 +1,7 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/physics.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:material_new_shapes/material_new_shapes.dart';
 
-import '../theme/app_motion.dart';
+import 'spring_motion.dart';
 
 /// A bounded catalogue keeps polygon matching out of the frame callback.
 enum ExpressiveShapePair { status, selection, empty, activity }
@@ -54,7 +53,7 @@ class ExpressiveShape extends StatelessWidget {
 
 /// An interruptible spatial spring for state changes. Idle list entries allocate
 /// no controller. Reduced motion and hidden routes settle immediately.
-class AnimatedExpressiveShape extends StatefulWidget {
+class AnimatedExpressiveShape extends StatelessWidget {
   const AnimatedExpressiveShape({
     super.key,
     required this.progress,
@@ -65,65 +64,11 @@ class AnimatedExpressiveShape extends StatefulWidget {
   final ExpressiveShapePair pair;
   final Widget child;
   @override
-  State<AnimatedExpressiveShape> createState() =>
-      _AnimatedExpressiveShapeState();
-}
-
-class _AnimatedExpressiveShapeState extends State<AnimatedExpressiveShape>
-    with SingleTickerProviderStateMixin {
-  AnimationController? _controller;
-  late double _settled = widget.progress;
-  bool get _animate =>
-      !MediaQuery.disableAnimationsOf(context) &&
-      TickerMode.valuesOf(context).enabled;
-
-  void _update() {
-    if (!_animate) {
-      _controller?.value = widget.progress;
-      _settled = widget.progress;
-      return;
-    }
-    final controller = _controller ??= AnimationController.unbounded(
-      vsync: this,
-      value: _settled,
-    );
-    controller.animateWith(
-      SpringSimulation(
-        AppMotion.spatialSpring,
-        controller.value,
-        widget.progress,
-        controller.velocity,
-        tolerance: const Tolerance(distance: .001, velocity: .001),
-      ),
-    );
-  }
-
-  @override
-  void didUpdateWidget(AnimatedExpressiveShape oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.progress != widget.progress) _update();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_animate) {
-      _controller?.value = widget.progress;
-      _settled = widget.progress;
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ExpressiveShape(
-    progress: _controller ?? AlwaysStoppedAnimation(_settled),
-    pair: widget.pair,
-    child: widget.child,
+  Widget build(BuildContext context) => SpringMotion(
+    target: progress,
+    builder: (value, child) =>
+        ExpressiveShape(progress: value, pair: pair, child: child),
+    child: child,
   );
 }
 

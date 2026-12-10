@@ -1,7 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../widgets/fluid_page.dart';
+import '../widgets/destination_transition.dart';
+import 'navigation.dart';
 import 'route_page_state.dart';
 
 /// Navigation intent; destination changes replace, hierarchical changes push.
@@ -14,10 +16,26 @@ Page<void> buildAppPage(
   GoRouterState state,
   Widget child, {
   AppPageTransition transition = AppPageTransition.hierarchical,
-}) => MaterialPage<void>(
-  key: state.pageKey,
-  child: PageStorage(
-    bucket: RoutePageState.forPath(state.uri.path),
-    child: FluidPage(child: child),
-  ),
-);
+}) {
+  final path = state.uri.path;
+  final destination = AppDestination.forPath(path);
+  // Imperative pushes have distinct page keys. In particular Logs can also
+  // be opened from Settings and must then keep its own platform back gesture.
+  if (transition == AppPageTransition.destination &&
+      destination != null &&
+      state.pageKey == ValueKey<String>(state.matchedLocation)) {
+    return MaterialPage<void>(
+      key: const ValueKey('primary-destinations'),
+      child: FluidPage(
+        child: DestinationTransition(destination: destination, child: child),
+      ),
+    );
+  }
+  return MaterialPage<void>(
+    key: state.pageKey,
+    child: PageStorage(
+      bucket: RoutePageState.forPath(state.uri.path),
+      child: FluidPage(child: child),
+    ),
+  );
+}

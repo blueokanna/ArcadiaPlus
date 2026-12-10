@@ -3,7 +3,7 @@ import 'dart:collection';
 
 import 'package:dio/dio.dart';
 import 'package:arcadiaplus/src/services/ip_probe_client.dart';
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:flutter/services.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:arcadiaplus/src/rust/types.dart';

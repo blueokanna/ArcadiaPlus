@@ -17,8 +17,56 @@ use jni::EnvUnowned;
 use jni::Outcome;
 use jni::objects::JObject;
 use jni::objects::JString;
-use jni::sys::{jboolean, jint};
+use jni::sys::{jboolean, jint, jlongArray, jstring};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+
+/// Cumulative bytes read from and written to this TUN, including live flows.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nativeTrafficTotals(
+    mut env: EnvUnowned<'_>,
+    _service: JObject<'_>,
+) -> jlongArray {
+    catch_unwind(AssertUnwindSafe(|| {
+        let processor = corduit::get_android_vpn_processor()?;
+        let stats = processor.stats().snapshot();
+        match env
+            .with_env(|env| {
+                let array = env.new_long_array(2)?;
+                let totals = [stats.bytes_received, stats.bytes_sent]
+                    .map(|n| i64::try_from(n).unwrap_or(i64::MAX));
+                array.set_region(env, 0, &totals)?;
+                Ok::<_, jni::errors::Error>(array.into_raw())
+            })
+            .into_outcome()
+        {
+            Outcome::Ok(array) => Some(array),
+            _ => None,
+        }
+    }))
+    .ok()
+    .flatten()
+    .unwrap_or(std::ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nativeConfigFingerprint(
+    mut env: EnvUnowned<'_>,
+    _service: JObject<'_>,
+) -> jstring {
+    catch_unwind(AssertUnwindSafe(|| {
+        let digest = crate::vpn_resume::fingerprint()?;
+        match env
+            .with_env(|env| env.new_string(digest).map(|value| value.into_raw()))
+            .into_outcome()
+        {
+            Outcome::Ok(value) => Some(value),
+            _ => None,
+        }
+    }))
+    .ok()
+    .flatten()
+    .unwrap_or(std::ptr::null_mut())
+}
 
 /// Called by `ArcadiaPlusVpnService` when the service starts.
 #[unsafe(no_mangle)]
@@ -32,7 +80,7 @@ pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nat
         env,
         vpn_service,
     );
-    corduit::android_jni::is_jni_initialized().into()
+    corduit::android_jni::is_jni_initialized()
 }
 
 /// Called by `ArcadiaPlusVpnService` when the service stops.
@@ -91,7 +139,7 @@ fn session_path(mut env: EnvUnowned<'_>, path: JString<'_>, restore: bool) -> jb
         })
         .into_outcome()
     }));
-    matches!(outcome, Ok(Outcome::Ok(true))).into()
+    matches!(outcome, Ok(Outcome::Ok(true)))
 }
 
 #[unsafe(no_mangle)]
@@ -125,5 +173,4 @@ pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nat
         corduit::api::start_android_vpn().unwrap_or(false)
     })
     .unwrap_or(false)
-    .into()
 }

@@ -1,11 +1,12 @@
 import 'package:arcadiaplus/src/widgets/app_bottom_sheet.dart';
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_button.dart';
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:arcadiaplus/src/providers/theme_provider.dart';
 
 import '../theme/palette_reference.dart';
 import '../theme/app_shapes.dart';
+import 'fluid_page.dart';
 
 Future<void> showThemePicker(BuildContext context, ThemeProvider provider) {
   return showAppBottomSheet<void>(
@@ -62,83 +63,86 @@ class ThemePicker extends StatelessWidget {
                         theme.brightness,
                       );
                       final selected = provider.selectedTheme == name;
-                      return Semantics(
-                        selected: selected,
-                        child: AdaptiveButton(
-                          onPressed: () {
-                            provider.setUseDynamicColors(false);
-                            provider.setTheme(name);
-                            Navigator.of(context).pop();
-                          },
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.all(12),
-                            backgroundColor: colors.surfaceContainerHigh,
-                            foregroundColor: colors.onSurface,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: AppShapes.extraLarge,
+                      return MotionSection(
+                        index: index ~/ columns,
+                        child: Semantics(
+                          selected: selected,
+                          child: AdaptiveButton(
+                            onPressed: () {
+                              provider.setUseDynamicColors(false);
+                              provider.setTheme(name);
+                              Navigator.of(context).pop();
+                            },
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.all(12),
+                              backgroundColor: colors.surfaceContainerHigh,
+                              foregroundColor: colors.onSurface,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: AppShapes.extraLarge,
+                              ),
+                              side: BorderSide(
+                                color: selected
+                                    ? colors.primary
+                                    : colors.outlineVariant,
+                                width: selected ? 2 : 1,
+                              ),
                             ),
-                            side: BorderSide(
-                              color: selected
-                                  ? colors.primary
-                                  : colors.outlineVariant,
-                              width: selected ? 2 : 1,
-                            ),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ClipRRect(
-                                borderRadius: AppShapes.medium,
-                                child: SizedBox(
-                                  height: 40,
-                                  child: Row(
-                                    children: [
-                                      for (final color in [
-                                        colors.primary,
-                                        colors.secondary,
-                                        colors.tertiary,
-                                      ])
-                                        Expanded(
-                                          child: ColoredBox(
-                                            color: color,
-                                            child: const SizedBox.expand(),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                ClipRRect(
+                                  borderRadius: AppShapes.medium,
+                                  child: SizedBox(
+                                    height: 40,
+                                    child: Row(
+                                      children: [
+                                        for (final color in [
+                                          colors.primary,
+                                          colors.secondary,
+                                          colors.tertiary,
+                                        ])
+                                          Expanded(
+                                            child: ColoredBox(
+                                              color: color,
+                                              child: const SizedBox.expand(),
+                                            ),
                                           ),
-                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        l10n?.paletteName(name) ??
+                                            provider.getThemeDisplayName(name),
+                                        maxLines: 2,
+                                        style: theme.textTheme.labelLarge
+                                            ?.copyWith(color: colors.onSurface),
+                                      ),
+                                    ),
+                                    if (selected) ...[
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        Icons.check_circle,
+                                        size: 20,
+                                        color: colors.primary,
+                                      ),
                                     ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      l10n?.paletteName(name) ??
-                                          provider.getThemeDisplayName(name),
-                                      maxLines: 2,
-                                      style: theme.textTheme.labelLarge
-                                          ?.copyWith(color: colors.onSurface),
-                                    ),
-                                  ),
-                                  if (selected) ...[
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.check_circle,
-                                      size: 20,
-                                      color: colors.primary,
-                                    ),
                                   ],
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                PaletteReference.forTheme(name).label,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: 4),
+                                Text(
+                                  PaletteReference.forTheme(name).label,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       );

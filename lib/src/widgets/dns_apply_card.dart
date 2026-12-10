@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 
 import '../services/dns_configuration_validator.dart';
 import '../services/storage_service.dart';

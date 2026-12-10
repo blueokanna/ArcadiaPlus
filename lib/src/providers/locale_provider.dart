@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 
 class LocaleProvider extends ChangeNotifier {

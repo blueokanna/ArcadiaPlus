@@ -4,6 +4,38 @@ abstract final class RuleCatalog {
   static final _category = RegExp(r'^[a-z0-9][a-z0-9_@!.-]*$');
   static const maxDepth = 8;
 
+  // Keep the generated rule names separate from user-defined provider names.
+  static const _loyalSets = {
+    'private': 'domain',
+    'reject': 'domain',
+    'proxy': 'domain',
+    'gfw': 'domain',
+    'direct': 'domain',
+    'telegramcidr': 'ipcidr',
+    'lancidr': 'ipcidr',
+    'cncidr': 'ipcidr',
+  };
+
+  static const proxySites = [
+    'haijiao.com',
+    '51cg1.com',
+    '51cg.fun',
+    'wacg4.com',
+    'jtqirlgiz.cc',
+  ];
+
+  // Hostnames observed on the entry page and in HLS manifests. CDN siblings
+  // can belong to unrelated customers, so route these by exact name.
+  static const proxyHosts = [
+    'xgbsdif.kviaifdim.cc',
+    'jyxhcnw.wromxmwh.cc',
+    'pic.ksfwni.cn',
+    'hls.ksfwni.cn',
+    'ts.zhixunkeji.xyz',
+    'mts.hhjd.mobi',
+    'tx-vv.doudou520.online',
+  ];
+
   static final _regexField = RegExp(
     r'(?:^|\()\s*DOMAIN-REGEX\s*,',
     caseSensitive: false,
@@ -176,13 +208,31 @@ abstract final class RuleCatalog {
           : null;
     }
 
+    final useDefaults =
+        (document['rules'] as List? ?? const []).isEmpty &&
+        (document['proxies'] as List? ?? const []).isNotEmpty;
+    final defaultSets = <String, String>{};
+    if (useDefaults) {
+      for (final entry in _loyalSets.entries) {
+        var name = 'loyalsoldier-${entry.key}';
+        while (!reserved.add(name)) {
+          name = '_$name';
+        }
+        defaultSets[entry.key] = name;
+        providers[name] = {
+          'type': 'http',
+          'behavior': entry.value,
+          'format': 'yaml',
+          'url':
+              'https://cdn.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/${entry.key}.txt',
+          'interval': 86400,
+        };
+      }
+    }
     return {
       ...Map<String, dynamic>.from(document),
-      '_defaultCnProvider':
-          (document['rules'] as List? ?? const []).isEmpty &&
-              (document['proxies'] as List? ?? const []).isNotEmpty
-          ? supply('cn')
-          : null,
+      '_defaultRuleSets': defaultSets,
+      '_defaultCnProvider': useDefaults ? supply('cn') : null,
       if (document['rules'] case final List rules)
         'rules': [
           for (final rule in rules)

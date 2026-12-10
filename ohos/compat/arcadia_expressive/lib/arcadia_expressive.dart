@@ -2,6 +2,8 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+ThemeData expressiveTheme(ThemeData theme) => theme;
+
 /// Expressive action on the OHOS SDK, which predates the standalone Material
 /// library. Uses the SDK button for focus, semantics, ink and gesture handling.
 class ExpressiveAction extends StatelessWidget {

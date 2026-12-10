@@ -12,13 +12,13 @@
   <a href="https://github.com/blueokanna/ArcadiaPlus/releases">Downloads</a> ·
   <a href="#interface-preview">Interface preview</a> ·
   <a href="#development">Development</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a>
+  <a href="#contributing">Contributing</a>
 </p>
 <p align="center">
   <a href="https://github.com/blueokanna/ArcadiaPlus/actions/workflows/ci.yml"><img src="https://github.com/blueokanna/ArcadiaPlus/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-ArcadiaPlus is a proxy client for desktop and mobile devices. It brings profile management, policy groups, DNS configuration and connection diagnostics into one Material 3 interface. The Corduit engine communicates with the application through Flutter Rust Bridge; native modules handle system proxy and VPN integration.
+ArcadiaPlus is a proxy client for desktop and mobile devices. Its Material 3 Expressive interface brings together subscriptions, node selection, DNS settings and connection diagnostics. Corduit routes and forwards traffic through each platform’s native system proxy or VPN integration.
 
 The project provides a client and its source code, not proxy servers, nodes or subscriptions. Clash-style profiles are translated into the semantics supported by the current engine. ArcadiaPlus is not a complete replacement for Mihomo.
 
@@ -27,11 +27,11 @@ The project provides a client and its source code, not proxy servers, nodes or s
 | Area | Capabilities |
 | --- | --- |
 | Profiles | Subscription and local configuration import, updates, nodes and policy groups |
-| Routing | Rule, global and direct modes; domain, IP, port, process and logical rules; supported rule-set loading |
+| Routing | Rule, global and direct modes with domain, IP, port, process and logical rules. Node-only profiles can use default routing data from Loyalsoldier and MetaCubeX |
 | DNS | Fake-IP and real-address modes, encrypted upstreams, domain policies and optional local recursion through RecurseX |
 | Diagnostics | Connection details, rule hits, DNS activity, logs and separate direct/proxy traffic counters |
 | Interface | English and Chinese, light and dark themes, dynamic colors, custom backgrounds and responsive layouts |
-| Native integration | Android VPN, Windows system proxy and Wintun, Linux and macOS system proxy; limits are listed below |
+| Native integration | Android VPN and Quick Settings tile, Windows system proxy and Wintun, Linux and macOS system proxy |
 
 ### Encrypted DNS
 
@@ -43,7 +43,7 @@ See the [Encrypted DNS directory](https://encrypteddns.pages.dev/) and the endpo
 
 ## Interface preview
 
-These images were rendered on **2026-11-15** from the actual Flutter pages in the current source tree, in both languages and both themes. They show an idle client with no profile and zero traffic, without fabricated speed tests or active nodes. They are **test-rendered layout previews, not native device screenshots or proof of VPN operation**. See [image provenance and regeneration](docs/images/README.md) for the full gallery.
+On **2026-12-10**, the Flutter test runner on Windows rendered the current dashboard across six target layouts, two languages and two themes. All 24 images show a stopped service with no active profile and zero traffic. [Full gallery and capture method](docs/images/README.md)
 
 ### Desktop
 
@@ -59,7 +59,7 @@ These images were rendered on **2026-11-15** from the actual Flutter pages in th
 | --- | --- |
 | ![macOS dark layout preview](docs/images/macos-en-dark.png) | ![Linux light layout preview](docs/images/linux-en-light.png) |
 
-These previews use the respective Flutter target-platform setting. Native windows, system proxy changes and tunnels are outside the capture test.
+Each image uses the Flutter layout for the indicated desktop platform.
 
 </details>
 
@@ -74,24 +74,24 @@ These previews use the respective Flutter target-platform setting. Native window
 
 <img src="docs/images/tablet-en-light.png" width="640" alt="Responsive tablet layout at 1024 by 1366">
 
-The tablet preview uses an Android target configuration to render the shared Flutter layout. HarmonyOS NEXT requires a separate Flutter SDK and native extension; this layout is not presented as a HarmonyOS device screenshot. See the [HarmonyOS NEXT guide](ohos/README.md) for build and validation requirements.
+The tablet preview uses the Android target layout. HarmonyOS NEXT has a dedicated Flutter SDK and native extension. [HarmonyOS NEXT build and validation guide](ohos/README.md)
 
 </details>
 
 ## Platform support
 
-A platform directory, a successful build and verified networking are separate milestones. This table describes the implementation in the repository. Available packages depend on the assets attached to each release.
+Available installation packages are listed under each version in [Releases](https://github.com/blueokanna/ArcadiaPlus/releases).
 
 | Platform | Implementation | Limits |
 | --- | --- | --- |
-| Android | Flutter UI, `VpnService` and foreground notifications | VPN authorization required; ABI, background operation and long connections need device regression tests |
+| Android | `VpnService`, Quick Settings tile, live traffic notification and background rule updates | First use requires VPN consent. Background scheduling depends on the system and network availability |
 | Windows | System proxy and Wintun | TUN requires elevation and validation on the target Windows environment |
 | Linux | GNOME `gsettings` system proxy and IPv4 TUN | TUN currently accepts global mode only and requires privileges; automatic setup is not guaranteed on other desktops |
 | macOS | System proxy through `networksetup` | No Network Extension; no system-wide full-tunnel VPN |
 | iOS | Flutter application UI | No Packet Tunnel Extension; not represented as a working VPN client |
 | HarmonyOS NEXT | `VpnExtensionAbility` and Rust data-path integration | Dedicated toolchain; authorization, tunnel and routing still require device validation |
 
-Android notifications request standard Live Updates promotion. ColorOS Fluid Cloud presentation depends on the ROM and system settings and is not yet listed as a verified capability.
+The Android Quick Settings tile starts or stops the current profile. The collapsed VPN notification shows upload and download rates. Expand it for tunnel byte totals and the underlying network’s IPv4 and IPv6 addresses. ColorOS Fluid Cloud presentation depends on the ROM and system settings.
 
 ## Getting started
 
@@ -102,7 +102,7 @@ Android notifications request standard Live Updates promotion. ColorOS Fluid Clo
 
 On Windows, ArcadiaPlus checks that the local HTTP listener is reachable before it applies and verifies the Windows system proxy. Stopping the service or closing the app restores the settings it took over. After an unexpected exit, the next launch restores settings that are still managed by ArcadiaPlus. The UWP loopback tool shows app names supplied by Windows and manages exemptions by package family. LAN proxy listeners require inbound credentials.
 
-Subscriptions with automatic updates enabled are checked at launch and then on their configured intervals. While the app is running, it checks for due rule set updates every 15 minutes. The maximum rule set interval is one day. If a source is unavailable, the most recent validated cache stays in use. A missing required rule set is reported when it cannot be downloaded. Routine checks reload the service when profile or rule contents change.
+Subscriptions with automatic updates enabled refresh at launch and on their configured intervals. The running app checks for due rules every 15 minutes. Android also schedules a network-connected background job every 24 hours. Changed rules trigger a live reload. If a download fails, the client uses the last validated copy or reports a missing required set.
 
 System proxy settings affect applications that honor them. Rule mode honors DIRECT rules and groups that select DIRECT. In global mode, the GLOBAL group's current selection determines the outbound.
 
@@ -110,7 +110,7 @@ For HLS downloads, inspect both playlist and media-segment domains. Fake-IP help
 
 ## Development
 
-The main toolchain follows CI: Flutter **3.47.2**, Dart **3.13** and Rust **1.97.0**. Android uses JDK **17** and NDK **28.2.13676358**. Lockfiles define dependency versions. HarmonyOS NEXT follows its separate build guide.
+The main build uses Flutter **3.50.2** and Dart **3.14.2**. Rust CI pins **1.97.0**, and Android CI uses JDK **17** and NDK **28.2.13676358**. The lockfiles record the resolved dependencies.
 
 ```sh
 git clone https://github.com/blueokanna/ArcadiaPlus.git

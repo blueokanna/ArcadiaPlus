@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart' show listEquals, mapEquals, compute;
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:arcadiaplus/src/rust/api.dart';
@@ -140,10 +140,7 @@ class AppStateProvider extends ChangeNotifier {
     _loadVersionInfo();
     _syncTimers();
     _initializePlatformProxyService();
-    PlatformProxyService.instance.onQuickConnectRequested =
-        _consumeQuickConnect;
     PlatformProxyService.instance.onVpnStatusChanged = _onVpnStatusChanged;
-    unawaited(_initialization.then((_) => _consumeQuickConnect()));
   }
 
   Future<void> applyProfileRefresh(
@@ -180,7 +177,6 @@ class AppStateProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    PlatformProxyService.instance.onQuickConnectRequested = null;
     PlatformProxyService.instance.onVpnStatusChanged = null;
     AppLifecycle.instance.active.removeListener(_onLifecycleChanged);
     _systemInfoTimer?.cancel();
@@ -232,7 +228,6 @@ class AppStateProvider extends ChangeNotifier {
 
   void _onLifecycleChanged() {
     _syncTimers(refreshOnReturn: true);
-    if (AppLifecycle.instance.isActive) unawaited(_consumeQuickConnect());
     if (AppLifecycle.instance.isActive && !_isServiceRunning) {
       unawaited(_operations.run(_adoptAndroidVpn));
     }
@@ -256,6 +251,11 @@ class AppStateProvider extends ChangeNotifier {
         orElse: () => ProxyMode.rule,
       );
       _activeProfileId = await StorageService.instance.getActiveProfileId();
+      final fingerprint = await PlatformProxyService.instance
+          .androidConfigFingerprint();
+      if (fingerprint != null) {
+        _appliedConfig = AppliedConfiguration.fromFingerprint(fingerprint);
+      }
       _appliedDnsSettings = await StorageService.instance.getDnsSettings();
       _recursiveDnsAddress = (await getRecursiveDnsStatus()).listen;
       await ConfiguredProxyEngine.instance.configure(_activeProfileId, (
@@ -275,23 +275,10 @@ class AppStateProvider extends ChangeNotifier {
     }
   }
 
-  bool _consumingQuickConnect = false;
-  Future<void> _consumeQuickConnect() async {
-    if (_disposed || _consumingQuickConnect) return;
-    _consumingQuickConnect = true;
-    try {
-      await _initialization;
-      if (await PlatformProxyService.instance.consumeQuickConnect()) {
-        await startService();
-      }
-    } catch (error) {
-      debugPrint('Quick connect failed: $error');
-    } finally {
-      _consumingQuickConnect = false;
-    }
-  }
-
   void _onVpnStatusChanged(bool running) {
+    if (running && !_isServiceRunning && !_isLoading && !_disposed) {
+      unawaited(_operations.run(_adoptAndroidVpn));
+    }
     if (!running &&
         _isServiceRunning &&
         !_isLoading &&
@@ -476,6 +463,32 @@ class AppStateProvider extends ChangeNotifier {
   /// Called by the scheduler and by the UI's "update rule sets" action.
   Future<bool> refreshRuleSets({bool force = false}) =>
       _operations.run(() => _refreshRuleSets(force: force));
+
+  Future<bool> refreshStoredRuleSets() async {
+    await _initialization;
+    final storage = StorageService.instance;
+    var success = true;
+    for (final profile in await storage.getProfiles()) {
+      final source = await storage.getProfileConfig(profile.id);
+      if (source == null) continue;
+      final warnings = <String>[];
+      final report = await RuleProviderService.instance.prepare(
+        profile.id,
+        source,
+        force: true,
+        budget: null,
+        onWarning: warnings.add,
+      );
+      if (report.states.any((state) => state.error != null)) success = false;
+      if (await storage.getProfileConfig(profile.id) != source) {
+        success = false;
+        continue;
+      }
+      await applyProfileRefresh(profile.id, report, warnings, false);
+      if (_reloadPending && profile.id == _activeProfileId) success = false;
+    }
+    return success;
+  }
 
   Future<bool> _refreshRuleSets({
     bool force = false,

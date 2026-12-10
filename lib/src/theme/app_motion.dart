@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 
 /// Motion is measured in time, independent of the display refresh rate.
 abstract final class AppMotion {
@@ -18,6 +18,10 @@ abstract final class AppMotion {
     damping: 42,
   );
 
+  static bool enabled(BuildContext context) =>
+      !MediaQuery.disableAnimationsOf(context) &&
+      TickerMode.valuesOf(context).enabled;
+
   static Duration duration(BuildContext context, [Duration value = standard]) =>
-      MediaQuery.disableAnimationsOf(context) ? Duration.zero : value;
+      enabled(context) ? value : Duration.zero;
 }

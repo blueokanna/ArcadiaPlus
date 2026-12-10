@@ -1,0 +1,13 @@
+<resources>
+    <string name="vpn_changing">Connecting…</string>
+    <string name="vpn_connected">Connected</string>
+    <string name="vpn_disconnected">Disconnected</string>
+    <string name="vpn_start_failed">Could not start VPN. Check the selected profile in ArcadiaPlus.</string>
+    <string name="vpn_rule">Rule mode</string>
+    <string name="vpn_global">Global mode</string>
+    <string name="vpn_direct">Direct mode</string>
+    <string name="vpn_stop">Stop</string>
+    <string name="vpn_total">Session · %1$s</string>
+    <string name="vpn_network_address">Network %1$s · %2$s</string>
+    <string name="vpn_channel">VPN connection</string>
+</resources>

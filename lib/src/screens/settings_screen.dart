@@ -1,9 +1,10 @@
 import 'package:arcadiaplus/src/widgets/app_bottom_sheet.dart';
 
 import '../widgets/page_insets.dart';
+import '../widgets/adaptive_dialog.dart';
 
 import 'package:arcadiaplus/src/widgets/theme_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
@@ -51,8 +52,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final textTheme = Theme.of(context).textTheme;
     final l10n = AppLocalizations.of(context);
 
-    return Consumer2<AppStateProvider, ThemeProvider>(
-      builder: (context, appState, themeProvider, child) {
+    final appState = context.read<AppStateProvider>();
+    final (themeMode, running, autoSystemProxy, version, buildInfo) = context
+        .select(
+          (AppStateProvider state) => (
+            state.themeMode,
+            state.isServiceRunning,
+            state.autoSystemProxy,
+            state.version,
+            state.buildInfo,
+          ),
+        );
+    return Consumer<ThemeProvider>(
+      builder: (context, themeProvider, child) {
         return Scaffold(
           appBar: AppBar(
             title: Text(
@@ -84,19 +96,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       SettingsChoiceTile(
                         title: Text(l10n?.themeMode ?? 'Theme Mode'),
-                        subtitle: Text(
-                          _getThemeModeText(appState.themeMode, l10n),
-                        ),
+                        subtitle: Text(_getThemeModeText(themeMode, l10n)),
                         leading: Icon(
-                          appState.themeMode == ThemeMode.dark
+                          themeMode == ThemeMode.dark
                               ? Icons.dark_mode_outlined
-                              : appState.themeMode == ThemeMode.light
+                              : themeMode == ThemeMode.light
                               ? Icons.light_mode_outlined
                               : Icons.brightness_auto_outlined,
                           color: colorScheme.primary,
                         ),
                         trailing: DropdownMenu<ThemeMode>(
-                          initialSelection: appState.themeMode,
+                          initialSelection: themeMode,
                           width: 170,
                           requestFocusOnTap: false,
 
@@ -376,15 +386,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       AdaptiveListTile(
                         title: Text(l10n?.serviceStatus ?? 'Service Status'),
                         subtitle: Text(
-                          appState.isServiceRunning
+                          running
                               ? (l10n?.running ?? 'Running')
                               : (l10n?.stopped ?? 'Stopped'),
                         ),
                         leading: Icon(
-                          appState.isServiceRunning
+                          running
                               ? Icons.play_circle_outline
                               : Icons.stop_circle_outlined,
-                          color: appState.isServiceRunning
+                          color: running
                               ? colorScheme.primary
                               : colorScheme.error,
                         ),
@@ -405,7 +415,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             color: colorScheme.primary,
                           ),
                           trailing: Switch(
-                            value: appState.autoSystemProxy,
+                            value: autoSystemProxy,
                             onChanged: (value) =>
                                 appState.setAutoSystemProxy(value),
                           ),
@@ -444,9 +454,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       AdaptiveListTile(
                         title: Text(l10n?.version ?? 'Version'),
-                        subtitle: Text(
-                          _packageInfo?.version ?? appState.version,
-                        ),
+                        subtitle: Text(_packageInfo?.version ?? version),
                         leading: Icon(
                           Icons.tag_outlined,
                           color: colorScheme.primary,
@@ -508,7 +516,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const Divider(height: 1, indent: 16, endIndent: 16),
                       AdaptiveListTile(
                         title: Text(l10n?.buildInfo ?? 'Build Info'),
-                        subtitle: Text(appState.buildInfo),
+                        subtitle: Text(buildInfo),
                         leading: Icon(
                           Icons.build_outlined,
                           color: colorScheme.primary,
@@ -584,10 +592,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           color: colorScheme.primary,
                         ),
                         trailing: const Icon(Icons.chevron_right),
-                        onTap: appState.isServiceRunning
+                        onTap: running
                             ? () => _showRestartDialog(context, appState)
                             : null,
-                        enabled: appState.isServiceRunning,
+                        enabled: running,
                       ),
                       const Divider(height: 1, indent: 16, endIndent: 16),
                       AdaptiveListTile(
@@ -661,7 +669,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
 
-    showDialog(
+    AdaptiveDialog.show(
       context: context,
       builder: (context) => AlertDialog(
         title: Row(
@@ -728,7 +736,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _showRestartDialog(BuildContext context, AppStateProvider appState) {
     final l10n = AppLocalizations.of(context);
-    showDialog(
+    AdaptiveDialog.show(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l10n?.restartService ?? 'Restart Service'),
@@ -756,7 +764,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _showResetDialog(BuildContext context, AppStateProvider appState) {
     final l10n = AppLocalizations.of(context);
     final colorScheme = Theme.of(context).colorScheme;
-    showDialog(
+    AdaptiveDialog.show(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l10n?.resetSettings ?? 'Reset Settings'),

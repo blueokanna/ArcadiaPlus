@@ -1,10 +1,99 @@
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:arcadiaplus/src/widgets/fluid_page.dart';
+import 'package:arcadiaplus/src/widgets/app_bottom_sheet.dart';
+import 'package:arcadiaplus/src/widgets/motion_translation.dart';
 import 'package:arcadiaplus/src/utils/app_lifecycle.dart';
 import 'package:arcadiaplus/src/utils/animation_utils.dart';
 
 void main() {
+  testWidgets(
+    'paint-only motion preserves pixel travel and hit tests through resize',
+    (tester) async {
+      final offset = ValueNotifier(Offset.zero);
+      addTearDown(offset.dispose);
+      final position = Animation<Offset>.fromValueListenable(offset);
+      var taps = 0;
+      var builds = 0;
+      Widget scene(double width) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: width,
+            height: 50,
+            child: MotionTranslation(
+              position: position,
+              child: Builder(
+                builder: (_) {
+                  builds++;
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => taps++,
+                    child: const SizedBox.expand(key: ValueKey('moving-box')),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(scene(50));
+      offset.value = const Offset(25, 20);
+      await tester.pump();
+      expect(builds, 1);
+      final box = find.byKey(const ValueKey('moving-box'));
+      expect(tester.getTopLeft(box), offset.value);
+      await tester.tapAt(const Offset(12, 15));
+      await tester.tapAt(const Offset(40, 35));
+      expect(taps, 1);
+      await tester.pumpWidget(scene(100));
+      expect(tester.getTopLeft(box), offset.value);
+      await tester.pumpWidget(const SizedBox.shrink());
+      offset.value = Offset.zero;
+      expect(tester.binding.transientCallbackCount, 0);
+    },
+  );
+
+  testWidgets(
+    'sheet content follows the same route through entrance and dismissal',
+    (tester) async {
+      Animation<double>? progress;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAppBottomSheet<void>(
+                context: context,
+                builder: (context) {
+                  progress = FluidPage.animationOf(context);
+                  return const MotionSection(
+                    index: 1,
+                    child: SizedBox(height: 180, child: Text('Sheet')),
+                  );
+                },
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(progress!.value, inExclusiveRange(0, 1));
+      await tester.pumpAndSettle();
+      expect(progress!.value, 1);
+      Navigator.of(tester.element(find.text('Sheet'))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(progress!.value, inExclusiveRange(0, 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Sheet'), findsNothing);
+      expect(tester.binding.transientCallbackCount, 0);
+    },
+  );
+
   testWidgets('nested sections share one finite page timeline', (tester) async {
     Animation<double>? parent;
     Animation<double>? nested;

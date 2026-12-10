@@ -1,10 +1,12 @@
 import 'palette_reference.dart';
 
+import 'package:arcadia_expressive/arcadia_expressive.dart';
+
 import 'package:arcadiaplus/src/theme/app_shapes.dart';
 import 'package:arcadiaplus/src/theme/app_typography.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 
 class AppTheme {
   static const String _fontFamily = AppTypography.family;
@@ -247,53 +249,55 @@ class AppTheme {
           ? colorScheme.surfaceContainerLowest
           : colorScheme.surfaceContainer,
     );
-    return ThemeData(
-      useMaterial3: true,
-      colorScheme: colorScheme,
-      fontFamily: _fontFamily,
-      fontFamilyFallback: AppTypography.fallback,
-      textTheme: _createTextTheme(colorScheme),
-      pageTransitionsTheme: _createPageTransitionsTheme(),
-      splashFactory: _splashFactory(),
-      appBarTheme: _createAppBarTheme(colorScheme),
-      cardTheme: _createCardTheme(colorScheme),
-      listTileTheme: _createListTileTheme(colorScheme),
-      dividerTheme: _createDividerTheme(colorScheme),
-      switchTheme: _createSwitchTheme(colorScheme),
-      dropdownMenuTheme: _createDropdownMenuTheme(colorScheme),
-      popupMenuTheme: _createPopupMenuTheme(colorScheme),
-      iconButtonTheme: _createIconButtonTheme(colorScheme),
-      segmentedButtonTheme: _createSegmentedButtonTheme(colorScheme),
-      elevatedButtonTheme: _createElevatedButtonTheme(colorScheme),
-      filledButtonTheme: _createFilledButtonTheme(colorScheme),
-      outlinedButtonTheme: _createOutlinedButtonTheme(colorScheme),
-      textButtonTheme: _createTextButtonTheme(colorScheme),
-      floatingActionButtonTheme: _createFabTheme(colorScheme),
-      navigationBarTheme: _createNavigationBarTheme(colorScheme),
-      navigationRailTheme: _createNavigationRailTheme(colorScheme),
-      bottomSheetTheme: _createBottomSheetTheme(colorScheme),
-      dialogTheme: _createDialogTheme(colorScheme),
-      snackBarTheme: _createSnackBarTheme(colorScheme),
-      chipTheme: _createChipTheme(colorScheme),
-      inputDecorationTheme: _createInputDecorationTheme(colorScheme),
-      iconTheme: IconThemeData(color: colorScheme.onSurface),
-      primaryIconTheme: IconThemeData(color: colorScheme.primary),
-      scaffoldBackgroundColor: colorScheme.surface,
-      canvasColor: colorScheme.surface,
-      splashColor: colorScheme.primary.withValues(alpha: 0.08),
-      highlightColor: colorScheme.primary.withValues(alpha: 0.04),
-      hoverColor: colorScheme.primary.withValues(alpha: 0.04),
-      focusColor: colorScheme.primary.withValues(alpha: 0.12),
-      tooltipTheme: TooltipThemeData(
-        decoration: ShapeDecoration(
-          color: colorScheme.inverseSurface,
-          shape: AppShapes.card,
+    return expressiveTheme(
+      ThemeData(
+        useMaterial3: true,
+        colorScheme: colorScheme,
+        fontFamily: _fontFamily,
+        fontFamilyFallback: AppTypography.fallback,
+        textTheme: _createTextTheme(colorScheme),
+        pageTransitionsTheme: _createPageTransitionsTheme(),
+        splashFactory: _splashFactory(),
+        appBarTheme: _createAppBarTheme(colorScheme),
+        cardTheme: _createCardTheme(colorScheme),
+        listTileTheme: _createListTileTheme(colorScheme),
+        dividerTheme: _createDividerTheme(colorScheme),
+        switchTheme: _createSwitchTheme(colorScheme),
+        dropdownMenuTheme: _createDropdownMenuTheme(colorScheme),
+        popupMenuTheme: _createPopupMenuTheme(colorScheme),
+        iconButtonTheme: _createIconButtonTheme(colorScheme),
+        segmentedButtonTheme: _createSegmentedButtonTheme(colorScheme),
+        elevatedButtonTheme: _createElevatedButtonTheme(colorScheme),
+        filledButtonTheme: _createFilledButtonTheme(colorScheme),
+        outlinedButtonTheme: _createOutlinedButtonTheme(colorScheme),
+        textButtonTheme: _createTextButtonTheme(colorScheme),
+        floatingActionButtonTheme: _createFabTheme(colorScheme),
+        navigationBarTheme: _createNavigationBarTheme(colorScheme),
+        navigationRailTheme: _createNavigationRailTheme(colorScheme),
+        bottomSheetTheme: _createBottomSheetTheme(colorScheme),
+        dialogTheme: _createDialogTheme(colorScheme),
+        snackBarTheme: _createSnackBarTheme(colorScheme),
+        chipTheme: _createChipTheme(colorScheme),
+        inputDecorationTheme: _createInputDecorationTheme(colorScheme),
+        iconTheme: IconThemeData(color: colorScheme.onSurface),
+        primaryIconTheme: IconThemeData(color: colorScheme.primary),
+        scaffoldBackgroundColor: colorScheme.surface,
+        canvasColor: colorScheme.surface,
+        splashColor: colorScheme.primary.withValues(alpha: 0.08),
+        highlightColor: colorScheme.primary.withValues(alpha: 0.04),
+        hoverColor: colorScheme.primary.withValues(alpha: 0.04),
+        focusColor: colorScheme.primary.withValues(alpha: 0.12),
+        tooltipTheme: TooltipThemeData(
+          decoration: ShapeDecoration(
+            color: colorScheme.inverseSurface,
+            shape: AppShapes.card,
+          ),
+          textStyle: _textStyle(
+            fontSize: 12,
+            color: colorScheme.onInverseSurface,
+          ),
+          waitDuration: const Duration(milliseconds: 500),
         ),
-        textStyle: _textStyle(
-          fontSize: 12,
-          color: colorScheme.onInverseSurface,
-        ),
-        waitDuration: const Duration(milliseconds: 500),
       ),
     );
   }

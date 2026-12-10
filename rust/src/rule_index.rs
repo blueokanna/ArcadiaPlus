@@ -33,6 +33,27 @@ struct Snapshot {
     total_matches: u64,
 }
 
+impl Snapshot {
+    fn new(rules: Vec<engine::RuleDto>) -> Self {
+        let taken_at = Instant::now();
+        // The Flutter bridge runs diagnostics on a Tokio blocking worker.
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move {
+                tokio::time::sleep_until((taken_at + SNAPSHOT_TTL).into()).await;
+                let mut current = SNAPSHOT.lock();
+                if current.as_ref().is_some_and(|s| s.taken_at == taken_at) {
+                    *current = None;
+                }
+            });
+        }
+        Self {
+            taken_at,
+            total_matches: total_matches(&rules),
+            rules,
+        }
+    }
+}
+
 /// Only diagnostics take this lock. Serialising refresh and projection keeps
 /// concurrent searches from retaining several full tables during a reload.
 static SNAPSHOT: Mutex<Option<Snapshot>> = Mutex::new(None);
@@ -50,12 +71,9 @@ fn with_snapshot<T>(force: bool, project: impl FnOnce(&Snapshot) -> T) -> Result
         return Ok(project(current));
     }
     *slot = None;
-    let rules = engine::api::get_rules()?;
-    Ok(project(slot.insert(Snapshot {
-        taken_at: Instant::now(),
-        total_matches: total_matches(&rules),
-        rules,
-    })))
+    Ok(project(
+        slot.insert(Snapshot::new(engine::api::get_rules()?)),
+    ))
 }
 
 /// Rules `offset..offset + limit` of the engine's table, with the total so a
@@ -192,6 +210,30 @@ mod tests {
             rule("IP-CIDR", "10.0.0.0/8", "DIRECT"),
             rule("MATCH", "", "Proxy"),
         ]
+    }
+
+    #[test]
+    fn idle_diagnostics_release_the_table_after_its_lifetime() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            crate::api::run(|| {
+                *SNAPSHOT.lock() = Some(Snapshot::new(table()));
+                Ok::<_, String>(())
+            })
+            .await
+            .unwrap();
+            assert_eq!(SNAPSHOT.lock().as_ref().unwrap().rules.len(), 4);
+            tokio::time::timeout(SNAPSHOT_TTL + Duration::from_secs(2), async {
+                while SNAPSHOT.lock().is_some() {
+                    tokio::time::sleep(Duration::from_millis(25)).await;
+                }
+            })
+            .await
+            .expect("an idle diagnostics table must be released");
+        });
     }
 
     #[test]

@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
+import android.graphics.drawable.Icon
+import android.net.VpnService
 import androidx.core.content.ContextCompat
 import android.os.Build
 import android.service.quicksettings.Tile
@@ -13,7 +15,6 @@ import android.service.quicksettings.TileService
 
 class ArcadiaPlusTileService : TileService() {
     companion object {
-        const val ACTION_CONNECT = "com.blueokanna.arcadiaplus.CONNECT"
         const val ACTION_STATE_CHANGED = "com.blueokanna.arcadiaplus.VPN_STATE_CHANGED"
     }
 
@@ -44,16 +45,13 @@ class ArcadiaPlusTileService : TileService() {
     override fun onClick() {
         super.onClick()
         
-        if (ArcadiaPlusVpnService.isRunning) {
-            val intent = Intent(this, ArcadiaPlusVpnService::class.java).apply {
-                action = ArcadiaPlusVpnService.ACTION_STOP
-            }
-            startService(intent)
+        if (ArcadiaPlusVpnService.transitioning) return
+        if (ArcadiaPlusVpnService.connected) {
+            ArcadiaPlusVpnService.quickStop(this)
+        } else if (VpnService.prepare(this) == null) {
+            ArcadiaPlusVpnService.quickStart(this)
         } else {
-            val intent = Intent(this, MainActivity::class.java).apply {
-                action = ACTION_CONNECT
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+            val intent = Intent(this, VpnConsentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 val pendingIntent = PendingIntent.getActivity(
                     this,
@@ -79,15 +77,22 @@ class ArcadiaPlusTileService : TileService() {
     private fun updateTile() {
         val tile = qsTile ?: return
         
-        if (ArcadiaPlusVpnService.isRunning) {
-            tile.state = Tile.STATE_ACTIVE
-            tile.label = "ArcadiaPlus"
-            tile.contentDescription = "VPN Connected"
-        } else {
-            tile.state = Tile.STATE_INACTIVE
-            tile.label = "ArcadiaPlus"
-            tile.contentDescription = "VPN Disconnected"
+        val connecting = ArcadiaPlusVpnService.transitioning
+        val connected = ArcadiaPlusVpnService.connected
+        tile.icon = Icon.createWithResource(this, R.drawable.ic_stat_arcadia)
+        tile.state = when {
+            connecting -> Tile.STATE_UNAVAILABLE
+            connected -> Tile.STATE_ACTIVE
+            else -> Tile.STATE_INACTIVE
         }
+        val status = getString(when {
+            connecting -> R.string.vpn_changing
+            connected -> R.string.vpn_connected
+            else -> R.string.vpn_disconnected
+        })
+        tile.label = "ArcadiaPlus"
+        tile.contentDescription = "ArcadiaPlus · $status"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) tile.subtitle = status
         
         tile.updateTile()
     }

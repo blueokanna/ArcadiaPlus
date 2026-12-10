@@ -13,6 +13,15 @@ OHOS_DART_CEILING = (3, 12, 0)
 OHOS_FLUTTER_FLOOR = (3, 41, 9)
 OHOS_FLUTTER_CEILING = (3, 42, 0)
 
+# Packages whose current major uses the extracted Material libraries or a
+# Dart toolchain newer than the fork. Keep all other constraints shared.
+OHOS_PACKAGES = {
+    "cupertino_icons": "^1.0.9",
+    "dynamic_color": "^1.9.0",
+    "go_router": "^17.5.0",
+    "ffigen": "^21.0.0",
+}
+
 
 def version(value: str) -> tuple[int, int, int]:
     match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:[-+ ][\w.+ -]+)?", value)
@@ -22,7 +31,7 @@ def version(value: str) -> tuple[int, int, int]:
 
 
 def prepare(text: str, dart: str, flutter: str) -> str:
-    """Change only environment bounds and the first-party component path."""
+    """Select the SDK bounds, component adapter and compatible package majors."""
     dart_version, flutter_version = version(dart), version(flutter)
     if not (OHOS_DART_FLOOR <= dart_version < OHOS_DART_CEILING):
         raise ValueError(f"OHOS profile requires Dart 3.11.5+ on 3.11.x, got {dart}")
@@ -54,6 +63,8 @@ def prepare(text: str, dart: str, flutter: str) -> str:
         r"\g<1>    path: ohos/compat/arcadia_expressive",
         "arcadia_expressive path dependency",
     )
+    for name, constraint in OHOS_PACKAGES.items():
+        replace_once(rf"^  {name}: [^\n]+$", f"  {name}: {constraint}", name)
     return text
 
 

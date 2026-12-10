@@ -19,13 +19,16 @@ class PrepareOhosTests(unittest.TestCase):
     def prepare(self, text=None, dart="3.11.5", flutter="3.41.10-ohos-1.0.0"):
         return module.prepare(self.manifest if text is None else text, dart, flutter)
 
-    def test_selects_compatible_adapter_without_relaxing_third_party_constraints(self):
+    def test_selects_compatible_adapter_and_only_the_expected_package_majors(self):
         result = self.prepare()
         self.assertIn("sdk: '>=3.11.5 <3.12.0'", result)
         self.assertIn("flutter: '>=3.41.9 <3.42.0'", result)
         self.assertIn("path: ohos/compat/arcadia_expressive", result)
         before = self.manifest.split("dependencies:", 1)[1]
         after = result.split("dependencies:", 1)[1]
+        import re
+        for name, constraint in module.OHOS_PACKAGES.items():
+            before = re.sub(rf"(?m)^  {name}: .*", f"  {name}: {constraint}", before)
         self.assertEqual(
             before.replace("packages/arcadia_expressive", "ohos/compat/arcadia_expressive"),
             after,

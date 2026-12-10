@@ -44,6 +44,14 @@ pub(crate) fn configuration(config: String) {
     checkpoint(&mut store);
 }
 
+#[cfg(target_os = "android")]
+pub(crate) fn fingerprint() -> Option<String> {
+    let store = STORE.lock();
+    store.path.as_ref()?;
+    let hash = corduit::crypto::hash::Sha256::digest(store.state.config.as_bytes());
+    Some(hash.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
 pub(crate) fn geoip(path: String) {
     STORE.lock().state.geoip = Some(path);
 }

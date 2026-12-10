@@ -1,4 +1,5 @@
 import '../widgets/page_insets.dart';
+import '../widgets/fluid_page.dart';
 
 import 'package:go_router/go_router.dart';
 
@@ -13,7 +14,7 @@ import 'dart:io';
 
 import 'package:arcadiaplus/src/theme/app_motion.dart';
 
-import 'package:flutter/material.dart';
+import 'package:arcadia_expressive/material.dart';
 import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
@@ -57,6 +58,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   /// Whether this screen is the route on top. A route that is covered stays
   /// mounted and keeps rebuilding, so it must not also keep a poll alive.
   bool _onTop = true;
+  bool _visibleDestination = true;
 
   /// Whether the live-stats claim is held right now, so it is taken and
   /// released exactly once.
@@ -65,6 +67,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _visibleDestination = TickerMode.valuesOf(context).enabled;
 
     final route = ModalRoute.of(context);
     if (route != null) {
@@ -90,8 +93,9 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   /// Make the live-stats claim match "this screen is the one being looked at".
   void _syncClaim() {
     final appState = _appState;
-    if (appState == null || _onTop == _claiming) return;
-    _claiming = _onTop;
+    final visible = _onTop && _visibleDestination;
+    if (appState == null || visible == _claiming) return;
+    _claiming = visible;
     if (_claiming) {
       appState.retainLiveStats();
     } else {
@@ -182,7 +186,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                     final controls = Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const _StatusSection(),
+                        const MotionSection(index: 0, child: _StatusSection()),
                         const _ServiceStatsSection(),
                         const SizedBox(height: 28),
                         _sectionHeader(
@@ -191,7 +195,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                           Icons.tune_rounded,
                         ),
                         const SizedBox(height: 16),
-                        const QuickActions(),
+                        const MotionSection(index: 1, child: QuickActions()),
                       ],
                     );
                     final traffic = Column(
@@ -203,7 +207,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                           Icons.show_chart_rounded,
                         ),
                         const SizedBox(height: 16),
-                        const _TrafficSection(),
+                        const MotionSection(index: 2, child: _TrafficSection()),
                       ],
                     );
                     return Column(
@@ -295,7 +299,9 @@ class _StatusSectionState extends State<_StatusSection> {
   Widget build(BuildContext context) {
     // The application owns the lookup and its one-hour cache across routes.
     exit = context.read<ExitIpController>();
-    final visible = ModalRoute.isCurrentOf(context) ?? true;
+    final visible =
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        TickerMode.valuesOf(context).enabled;
     final settings = context.watch<GeneralSettingsProvider>();
     return Selector<
       AppStateProvider,
