@@ -106,6 +106,9 @@ jobs:
       - name: Checkout tagged source
         uses: actions/checkout@v5
 
+      - name: Set up Linux dependencies for Flutter tests
+        uses: ./.github/actions/setup-linux-flutter
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -478,10 +481,9 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Install the Linux desktop build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev g++
+        uses: ./.github/actions/setup-linux-flutter
+        with:
+          desktop-build: 'true'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2

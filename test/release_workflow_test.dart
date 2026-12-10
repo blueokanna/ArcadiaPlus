@@ -135,6 +135,61 @@ void main() {
     },
   );
 
+  test(
+    'Linux jobs provision native asset dependencies before using Flutter',
+    () {
+      const setup = './.github/actions/setup-linux-flutter';
+      final action = File('${setup.substring(2)}/action.yml')
+          .readAsStringSync();
+      for (final dependency in [
+        'pkg-config',
+        'libgtk-3-dev',
+        'libx11-dev',
+        'libxi-dev',
+      ]) {
+        expect(action, contains(dependency));
+      }
+      expect(
+        action,
+        contains('pkg-config --print-errors --cflags --libs gtk+-3.0 x11 xi'),
+      );
+
+      for (final (file, job, command) in [
+        ('.github/workflows/ci.yml', 'flutter', 'flutter test'),
+        ('.github/workflows/release.yml', 'quality', 'flutter test'),
+        (
+          '.github/workflows/release.yml',
+          'linux',
+          'flutter build linux --release',
+        ),
+      ]) {
+        final workflow = loadYaml(File(file).readAsStringSync()) as YamlMap;
+        final jobs = workflow['jobs'] as YamlMap;
+        final definition = jobs[job] as YamlMap;
+        final steps = (definition['steps'] as YamlList).cast<YamlMap>();
+        final setupIndex = steps.indexWhere((step) => step['uses'] == setup);
+        final commandIndex = steps.indexWhere(
+          (step) =>
+              (step['run'] as String?)?.split('\n').contains(command) ?? false,
+        );
+        expect(setupIndex, greaterThanOrEqualTo(0), reason: '$file / $job');
+        expect(commandIndex, greaterThan(setupIndex), reason: '$file / $job');
+        if (job == 'linux') {
+          expect(
+            (steps[setupIndex]['with'] as YamlMap)['desktop-build'],
+            'true',
+          );
+        }
+        if (job == 'flutter') {
+          final ndkIndex = steps.indexWhere(
+            (step) => step['uses'] == './.github/actions/setup-android-ndk',
+          );
+          expect(ndkIndex, greaterThan(commandIndex));
+        }
+      }
+    },
+  );
+
   test('the OHOS toolchain archive is cached once, keyed by its digest', () {
     final setup = File('.github/actions/setup-ohos/action.yml')
         .readAsStringSync();

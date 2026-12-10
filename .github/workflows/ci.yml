@@ -51,11 +51,8 @@ jobs:
                       /usr/local/lib/android/sdk/ndk
           echo "free after:  $(df -h / | awk 'NR==2 {print $4}')"
 
-      - name: Set up Java
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
+      - name: Set up Linux dependencies for Flutter tests
+        uses: ./.github/actions/setup-linux-flutter
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -63,16 +60,6 @@ jobs:
           flutter-version: '3.50.2'
           channel: stable
           cache: true
-
-
-      - name: Set up Rust Android targets
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: '1.97.0'
-          targets: armv7-linux-androideabi,aarch64-linux-android,i686-linux-android,x86_64-linux-android
-
-      - name: Install the Android NDK recorded in build.gradle.kts
-        uses: ./.github/actions/setup-android-ndk
 
       - name: Use the pub host recorded in pubspec.lock
         shell: bash
@@ -103,6 +90,21 @@ jobs:
 
       - name: Run Flutter tests
         run: flutter test
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Rust Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.97.0'
+          targets: armv7-linux-androideabi,aarch64-linux-android,i686-linux-android,x86_64-linux-android
+
+      - name: Install the Android NDK recorded in build.gradle.kts
+        uses: ./.github/actions/setup-android-ndk
 
       - name: Give the Android build a CI-sized Gradle heap
         shell: bash

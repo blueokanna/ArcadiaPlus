@@ -1,0 +1,27 @@
+name: Set up Linux dependencies for Flutter
+description: Install the Ubuntu development packages required by Flutter native assets and optional desktop packaging.
+
+inputs:
+  desktop-build:
+    description: Also install the tools needed to build the Linux desktop bundle.
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Install and verify Linux native dependencies
+      shell: bash
+      env:
+        DESKTOP_BUILD: ${{ inputs.desktop-build }}
+      run: |
+        set -euo pipefail
+        # flutter test compiles native assets for the Linux host, including
+        # cnativeapi's GTK 3, X11 and XInput backend.
+        packages=(clang g++ pkg-config libgtk-3-dev libx11-dev libxi-dev)
+        if [[ "$DESKTOP_BUILD" == 'true' ]]; then
+          packages+=(cmake ninja-build liblzma-dev)
+        fi
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends "${packages[@]}"
+        pkg-config --print-errors --cflags --libs gtk+-3.0 x11 xi
