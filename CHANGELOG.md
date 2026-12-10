@@ -1,6 +1,14 @@
 # Changelog
 
-## 1.1.2
+## 1.1.2+2
+
+- Use Material 3 Expressive springs in the routing mode selector and the Connections and DNS tabs. Confirm routing changes through the selected state and inline description.
+- Give navigation and service controls spring press feedback, and use a short spring entrance for the startup screen.
+- Limit repainting during segmented control animations. Decode the startup image at its display size and reuse a smaller decode for blurred wallpaper while zooming.
+- Keep recently used decoded images within the cache budget, clear retained images on memory pressure or backgrounding, and reuse traffic chart data until the next sample.
+- Validate the current release notes before provisioning the Android and HarmonyOS build toolchains in CI.
+
+## 1.1.2+1
 
 - Upgrade the native engine to Corduit 0.4.3 and replace the yanked `pin-project-lite` 0.2.17 with 0.2.19. Keep the Rust and Flutter lockfiles aligned with their manifests.
 - Let startup refresh continue after a subscription finishes so each enabled subscription gets a turn.

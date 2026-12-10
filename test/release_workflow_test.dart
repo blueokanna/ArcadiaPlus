@@ -100,10 +100,20 @@ void main() {
       final source = File('.github/workflows/ci.yml').readAsStringSync();
       final workflow = loadYaml(source) as YamlMap;
       final triggers = workflow['on'] as YamlMap;
+      final jobs = workflow['jobs'] as YamlMap;
+      final preflight = jobs['validate-release-notes'] as YamlMap;
+      final steps = (preflight['steps'] as YamlList).cast<YamlMap>();
 
       expect(triggers.containsKey('push'), isTrue);
       expect(triggers.containsKey('pull_request'), isTrue);
       expect(triggers.containsKey('workflow_dispatch'), isTrue);
+      expect(
+        steps.map((step) => step['run']),
+        contains('python3 scripts/check_release_notes.py'),
+      );
+      for (final job in ['flutter', 'ohos']) {
+        expect((jobs[job] as YamlMap)['needs'], 'validate-release-notes');
+      }
       expect(source, contains('flutter pub get --enforce-lockfile'));
       expect(
         source,
