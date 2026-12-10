@@ -1,0 +1,31 @@
+def flutterSdk = System.getenv('FLUTTER_ROOT')
+def workspace = System.getenv('GITHUB_WORKSPACE')
+def flutterGradle = flutterSdk ? new File(flutterSdk, 'packages/flutter_tools/gradle').canonicalFile : null
+def appGradle = workspace ? new File(workspace, 'android').canonicalFile : null
+
+def addKotlinMirror = { repositories ->
+    repositories.maven {
+        name = 'ArcadiaKotlinMavenCentralMirror'
+        url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+        content { includeGroupAndSubgroups('org.jetbrains.kotlin') }
+    }
+}
+
+// The app's plugin repositories do not carry over to Flutter's included build.
+// Set repositories before either build evaluates its own settings.
+gradle.beforeSettings { settings ->
+    def directory = settings.settingsDir.canonicalFile
+    if (directory == appGradle || directory == flutterGradle) {
+        addKotlinMirror(settings.pluginManagement.repositories)
+    }
+    if (directory == flutterGradle) {
+        def plugins = settings.pluginManagement.repositories
+        plugins.mavenCentral {
+            content { includeGroupAndSubgroups('org.jetbrains.kotlin') }
+        }
+        // Adding repositories replaces the implicit Plugin Portal. Keep it
+        // available for the Gradle Kotlin DSL plugin marker.
+        plugins.gradlePluginPortal()
+        addKotlinMirror(settings.dependencyResolutionManagement.repositories)
+    }
+}

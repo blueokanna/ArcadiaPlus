@@ -190,6 +190,35 @@ void main() {
     },
   );
 
+  test('Android CI and release cache Gradle and retry transient downloads', () {
+    const gradleSetup = './.github/actions/setup-android-gradle';
+    for (final (file, job, apkCount) in [
+      ('.github/workflows/ci.yml', 'flutter', 1),
+      ('.github/workflows/release.yml', 'android', 2),
+    ]) {
+      final workflow = loadYaml(File(file).readAsStringSync()) as YamlMap;
+      final definition = (workflow['jobs'] as YamlMap)[job] as YamlMap;
+      final steps = (definition['steps'] as YamlList).cast<YamlMap>();
+      final setupIndex = steps.indexWhere(
+        (step) => step['uses'] == gradleSetup,
+      );
+      expect(setupIndex, greaterThanOrEqualTo(0), reason: file);
+      final commands = [for (final step in steps) step['run'] as String? ?? ''];
+      final apkBuilds = commands.where(
+        (run) => run.contains('flutter build apk'),
+      );
+      expect(apkBuilds, hasLength(apkCount), reason: file);
+      for (final run in apkBuilds) {
+        expect(commands.indexOf(run), greaterThan(setupIndex), reason: file);
+        expect(run, contains('retry_gradle_network.py flutter build apk'));
+      }
+      expect(
+        commands.singleWhere((run) => run.contains(':app:lintRelease')),
+        contains('retry_gradle_network.py ./gradlew :app:lintRelease'),
+      );
+    }
+  });
+
   test('the OHOS toolchain archive is cached once, keyed by its digest', () {
     final setup = File('.github/actions/setup-ohos/action.yml')
         .readAsStringSync();

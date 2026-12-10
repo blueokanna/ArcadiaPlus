@@ -241,20 +241,14 @@ jobs:
             echo "ARCADIAPLUS_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
-      - name: Give the Android build a CI-sized Gradle heap
-        shell: bash
-        run: |
-          set -euo pipefail
-          # See ci.yml: the committed -Xmx1G cap is a local-machine setting, and
-          # the four-ABI packages do not fit in it on a runner.
-          sed -i 's|^org\.gradle\.jvmargs=.*|org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=2G -XX:ReservedCodeCacheSize=512m|' android/gradle.properties
-          grep '^org.gradle.jvmargs' android/gradle.properties
+      - name: Set up Gradle
+        uses: ./.github/actions/setup-android-gradle
 
       - name: Build debug APK
-        run: flutter build apk --debug
+        run: python3 scripts/retry_gradle_network.py flutter build apk --debug --no-pub
 
       - name: Build release APK
-        run: flutter build apk --release
+        run: python3 scripts/retry_gradle_network.py flutter build apk --release --no-pub
 
       - name: Verify Android 16 KiB native libraries
         run: python3 scripts/check_android_page_sizes.py build/app/outputs/flutter-apk/app-debug.apk build/app/outputs/flutter-apk/app-release.apk
@@ -272,10 +266,6 @@ jobs:
           tail -n 150 "$HOME"/.gradle/daemon/*/daemon-*.out.log 2>/dev/null ||
             echo 'no daemon log found'
 
-      - name: Make the Gradle wrapper executable
-        working-directory: android
-        run: chmod +x gradlew
-
       - name: Lint Android release
         working-directory: android
         run: |
@@ -283,7 +273,7 @@ jobs:
           # Scope lint to this app module: a bare `lintRelease` also runs the
           # lint task of every Flutter plugin checked out under the pub cache,
           # and those third-party sources are not ours to fix.
-          ./gradlew :app:lintRelease
+          python3 ../scripts/retry_gradle_network.py ./gradlew :app:lintRelease
 
       - name: Stage the APKs
         shell: bash

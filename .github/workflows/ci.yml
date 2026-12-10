@@ -106,21 +106,11 @@ jobs:
       - name: Install the Android NDK recorded in build.gradle.kts
         uses: ./.github/actions/setup-android-ndk
 
-      - name: Give the Android build a CI-sized Gradle heap
-        shell: bash
-        run: |
-          set -euo pipefail
-          # android/gradle.properties caps the daemon at -Xmx1G, which is a
-          # local-machine setting. The four-ABI debug package does not fit in
-          # that heap on a runner this size: the last green CI run (054163a)
-          # used 4G, and every run since the cap was lowered fails in
-          # :app:packageDebug. Raise it for CI only, so the committed cap still
-          # governs local builds.
-          sed -i 's|^org\.gradle\.jvmargs=.*|org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=2G -XX:ReservedCodeCacheSize=512m|' android/gradle.properties
-          grep '^org.gradle.jvmargs' android/gradle.properties
+      - name: Set up Gradle
+        uses: ./.github/actions/setup-android-gradle
 
       - name: Build Android debug APK
-        run: flutter build apk --debug
+        run: python3 scripts/retry_gradle_network.py flutter build apk --debug --no-pub
 
       - name: Verify Android 16 KiB native libraries
         run: python3 scripts/check_android_page_sizes.py build/app/outputs/flutter-apk/app-debug.apk
@@ -138,10 +128,6 @@ jobs:
           tail -n 150 "$HOME"/.gradle/daemon/*/daemon-*.out.log 2>/dev/null ||
             echo 'no daemon log found'
 
-      - name: Make the Gradle wrapper executable
-        working-directory: android
-        run: chmod +x gradlew
-
       - name: Lint Android release
         working-directory: android
         run: |
@@ -152,7 +138,7 @@ jobs:
           # sources (e.g. `shared_preferences_android` trips
           # `MemberExtensionConflict` on AGP 8.14), and a third-party plugin is
           # not ours to fix. Lint this app module only.
-          ./gradlew :app:lintRelease
+          python3 ../scripts/retry_gradle_network.py ./gradlew :app:lintRelease
 
   rust:
     name: Rust format, lint, and test
