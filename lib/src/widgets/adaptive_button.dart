@@ -27,7 +27,7 @@ class AdaptiveButton extends StatelessWidget {
   Widget build(BuildContext context) => MaterialPress(
     enabled: onPressed != null || onLongPress != null,
     statesController: statesController,
-    builder: (states) => FilledButton(
+    builder: (states, _) => FilledButton(
       onPressed: onPressed,
       onLongPress: onLongPress,
       style: style,
@@ -67,7 +67,7 @@ class AdaptiveOutlinedButton extends StatelessWidget {
     return MaterialPress(
       enabled: onPressed != null || onLongPress != null,
       statesController: statesController,
-      builder: (states) => OutlinedButton(
+      builder: (states, _) => OutlinedButton(
         onPressed: onPressed,
         onLongPress: onLongPress,
         style: style,
@@ -108,7 +108,7 @@ class AdaptiveTextButton extends StatelessWidget {
     return MaterialPress(
       enabled: onPressed != null || onLongPress != null,
       statesController: statesController,
-      builder: (states) => TextButton(
+      builder: (states, _) => TextButton(
         onPressed: onPressed,
         onLongPress: onLongPress,
         style: style,

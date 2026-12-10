@@ -12,6 +12,11 @@ abstract final class AppMotion {
     stiffness: 380,
     damping: 34,
   );
+  static const fastSpatialSpring = SpringDescription(
+    mass: 1,
+    stiffness: 800,
+    damping: 36,
+  );
   static const pressSpring = SpringDescription(
     mass: 1,
     stiffness: 600,

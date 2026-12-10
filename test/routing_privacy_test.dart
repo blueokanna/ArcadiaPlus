@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:arcadia_expressive/material.dart';
-import 'package:arcadiaplus/src/widgets/expressive_action.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -433,8 +432,13 @@ rules:
       );
       expect(find.text('Direct Mode'), mobile ? findsNothing : findsOneWidget);
       final selected = tester
-          .widgetList<ExpressiveAction>(find.byType(ExpressiveAction))
-          .where((button) => button.selected);
+          .widgetList<Semantics>(
+            find.descendant(
+              of: find.byType(RoutingModeSelector),
+              matching: find.byType(Semantics),
+            ),
+          )
+          .where((node) => node.properties.selected == true);
       expect(selected, hasLength(1));
       expect(
         find.descendant(

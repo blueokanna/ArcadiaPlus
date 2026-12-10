@@ -139,13 +139,6 @@ class _QuickActionsState extends State<QuickActions> {
         return;
       }
       AnimationUtils.selectionHaptic();
-      final l10n = AppLocalizations.of(context);
-      final modeText = switch (mode) {
-        ProxyMode.global => l10n?.globalProxy ?? 'Global Proxy',
-        ProxyMode.rule => l10n?.ruleMode ?? 'Rule Mode',
-        ProxyMode.direct => l10n?.directModeName ?? 'Direct Mode',
-      };
-      _showSnackBar('${l10n?.switchedTo ?? "Switched to"} $modeText');
     } finally {
       if (mounted) {
         setState(() {
@@ -202,20 +195,24 @@ class _QuickActionsState extends State<QuickActions> {
                 RoutingModeSelector(
                   mode: state.mode,
                   mobile: isMobile,
+                  pending: _isUpdating,
                   onChanged: _isUpdating || state.loading
                       ? null
                       : _switchProxyMode,
                 ),
                 const SizedBox(height: 12),
-                Text(switch (state.mode) {
-                  ProxyMode.rule =>
-                    l10n?.ruleModeDesc ??
-                        'Route traffic using the active profile rules.',
-                  ProxyMode.global =>
-                    l10n?.globalModeDesc ??
-                        'Route traffic through the selected proxy.',
-                  ProxyMode.direct => l10n?.directModeName ?? 'Direct Mode',
-                }, style: Theme.of(context).textTheme.bodySmall),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(switch (state.mode) {
+                    ProxyMode.rule =>
+                      l10n?.ruleModeDesc ??
+                          'Route traffic using the active profile rules.',
+                    ProxyMode.global =>
+                      l10n?.globalModeDesc ??
+                          'Route traffic through the selected proxy.',
+                    ProxyMode.direct => l10n?.directModeName ?? 'Direct Mode',
+                  }, style: Theme.of(context).textTheme.bodySmall),
+                ),
               ],
             ),
           ),

@@ -8,11 +8,12 @@ import '../theme/app_motion.dart';
 /// Listeners are local to each animated property. Idle controls own no ticker.
 class _SpringClock {
   final _active = <_SpringMotionState>{};
+  List<_SpringMotionState>? _frameListeners;
   late final _ticker = Ticker(_tick, debugLabel: 'Arcadia spatial motion');
   Duration elapsed = Duration.zero;
 
   void add(_SpringMotionState motion) {
-    _active.add(motion);
+    if (_active.add(motion)) _frameListeners = null;
     if (!_ticker.isActive) {
       elapsed = Duration.zero;
       _ticker.start();
@@ -20,12 +21,15 @@ class _SpringClock {
   }
 
   void remove(_SpringMotionState motion) {
-    if (_active.remove(motion) && _active.isEmpty) _ticker.stop();
+    if (!_active.remove(motion)) return;
+    _frameListeners = null;
+    if (_active.isEmpty) _ticker.stop();
   }
 
   void _tick(Duration time) {
     elapsed = time;
-    for (final motion in _active.toList(growable: false)) {
+    final listeners = _frameListeners ??= _active.toList(growable: false);
+    for (final motion in listeners) {
       motion._sample(time);
     }
   }

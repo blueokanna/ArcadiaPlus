@@ -22,20 +22,27 @@ class MemoryInfoCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final zh = Localizations.localeOf(context).languageCode == 'zh';
     final c = Theme.of(context).colorScheme;
+    final cache = PaintingBinding.instance.imageCache;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted) AppMemoryPolicy.maintain(cache);
+    });
     return Card.filled(
       child: InkWell(
         customBorder: AppShapes.card,
-        onTap: () => showAppBottomSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          showDragHandle: true,
-          builder: (_) => _MemoryDetails(
-            info: info,
-            device: device,
-            peakResidentBytes: peakResidentBytes,
-          ),
-        ),
+        onTap: () {
+          AppMemoryPolicy.maintain(cache);
+          showAppBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            showDragHandle: true,
+            builder: (_) => _MemoryDetails(
+              info: info,
+              device: device,
+              peakResidentBytes: peakResidentBytes,
+            ),
+          );
+        },
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(

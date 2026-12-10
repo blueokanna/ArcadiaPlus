@@ -11,6 +11,8 @@ import 'dart:async';
 
 import 'package:arcadia_expressive/material.dart';
 
+import '../widgets/expressive_segmented_control.dart';
+
 import '../widgets/adaptive_dialog.dart';
 
 import 'package:flutter/services.dart';
@@ -161,7 +163,7 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: SegmentedButton<bool>(
+            child: ExpressiveSegmentedControl<bool>(
               segments: [
                 ButtonSegment(
                   value: false,
@@ -178,9 +180,9 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
                   icon: const Icon(Icons.dns_outlined),
                 ),
               ],
-              selected: {_dns},
-              onSelectionChanged: (values) {
-                setState(() => _dns = values.single);
+              selected: _dns,
+              onChanged: (dns) {
+                setState(() => _dns = dns);
                 _syncTimer();
               },
             ),

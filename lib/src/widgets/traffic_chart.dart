@@ -31,8 +31,10 @@ class TrafficHistoryManager {
   static const int maxDataPoints = 60;
 
   final Queue<TrafficDataPoint> _history = Queue<TrafficDataPoint>();
+  ({List<FlSpot> download, List<FlSpot> upload, double maxY})? _snapshot;
 
   void addDataPointWithSpeed(BigInt downloadSpeed, BigInt uploadSpeed) {
+    _snapshot = null;
     _history.add(
       TrafficDataPoint(
         timestamp: DateTime.now(),
@@ -50,36 +52,36 @@ class TrafficHistoryManager {
     addDataPointWithSpeed(stats.downloadSpeed, stats.uploadSpeed);
   }
 
-  List<FlSpot> getDownloadSpots() {
-    final historyList = _history.toList();
-    return List.generate(historyList.length, (index) {
-      final speed = historyList[index].downloadSpeed / 1024;
-      return FlSpot(index.toDouble(), speed);
-    });
-  }
+  ({List<FlSpot> download, List<FlSpot> upload, double maxY}) get snapshot =>
+      _snapshot ??= _readHistory();
 
-  List<FlSpot> getUploadSpots() {
-    final historyList = _history.toList();
-    return List.generate(historyList.length, (index) {
-      final speed = historyList[index].uploadSpeed / 1024;
-      return FlSpot(index.toDouble(), speed);
-    });
-  }
-
-  double getMaxSpeed() {
-    if (_history.isEmpty) return 100;
+  ({List<FlSpot> download, List<FlSpot> upload, double maxY}) _readHistory() {
+    final download = <FlSpot>[];
+    final upload = <FlSpot>[];
     double max = 0;
     for (final point in _history) {
       final downloadKb = point.downloadSpeed / 1024;
       final uploadKb = point.uploadSpeed / 1024;
+      final index = download.length.toDouble();
+      download.add(FlSpot(index, downloadKb));
+      upload.add(FlSpot(index, uploadKb));
       if (downloadKb > max) max = downloadKb;
       if (uploadKb > max) max = uploadKb;
     }
-    return max < 10 ? 10 : max * 1.2;
+    return (
+      download: download,
+      upload: upload,
+      maxY: _history.isEmpty
+          ? 100
+          : max < 10
+          ? 10
+          : max * 1.2,
+    );
   }
 
   void clear() {
     _history.clear();
+    _snapshot = null;
   }
 }
 
@@ -459,9 +461,8 @@ class _TrafficChartState extends State<TrafficChart> {
     final chartHeight = ResponsiveUtils.getTrafficChartHeight(context);
     final copy = l10n ?? AppLocalizations(Localizations.localeOf(context));
 
-    final downloadSpots = trafficHistoryManager.getDownloadSpots();
-    final uploadSpots = trafficHistoryManager.getUploadSpots();
-    final maxY = trafficHistoryManager.getMaxSpeed();
+    final (download: downloadSpots, upload: uploadSpots, :maxY) =
+        trafficHistoryManager.snapshot;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -748,6 +749,7 @@ class _TrafficChartState extends State<TrafficChart> {
                             ],
                           ),
                           duration: AppMotion.duration(context),
+                          curve: AppMotion.standardCurve,
                         ),
                 ),
               ],
@@ -839,6 +841,7 @@ class _TrafficStatCard extends StatelessWidget {
               children: [
                 AnimatedContainer(
                   duration: AppMotion.duration(context, AppMotion.short),
+                  curve: AppMotion.standardCurve,
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: color.withValues(alpha: isActive ? 0.16 : 0.08),

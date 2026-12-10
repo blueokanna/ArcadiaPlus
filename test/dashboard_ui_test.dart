@@ -11,7 +11,6 @@ import 'package:go_router/go_router.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_scaffold.dart';
 
 import 'package:arcadia_expressive/material.dart';
-import 'package:arcadiaplus/src/widgets/expressive_action.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -351,12 +350,14 @@ void main() {
         expect(mode, value);
       }
       await tester.pumpWidget(app(RoutingModeSelector(mode: mode)));
-      expect(
-        tester
-            .widgetList<ExpressiveAction>(find.byType(ExpressiveAction))
-            .every((button) => button.onPressed == null),
-        isTrue,
+      final buttons = tester.widgetList<TextButton>(
+        find.descendant(
+          of: find.byType(RoutingModeSelector),
+          matching: find.byType(TextButton),
+        ),
       );
+      expect(buttons, hasLength(3));
+      expect(buttons.every((button) => button.onPressed == null), isTrue);
     },
   );
 

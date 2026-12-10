@@ -5,6 +5,8 @@ import 'package:arcadia_expressive/material.dart';
 
 import 'src/services/exit_ip_service.dart';
 import 'src/services/cache_maintenance.dart';
+import 'src/theme/app_motion.dart';
+import 'src/widgets/spring_motion.dart';
 
 import 'package:arcadiaplus/src/widgets/app_motion_scope.dart';
 import 'package:arcadiaplus/src/theme/app_typography.dart';
@@ -177,126 +179,37 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
       return const ArcadiaPlusApp();
     }
 
-    return const MaterialApp(
+    return MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: _StartupScreen(),
+      builder: (_, child) => AppMotionScope(child: child!),
+      home: const _StartupScreen(),
     );
   }
 }
 
-class _StartupScreen extends StatefulWidget {
+class _StartupScreen extends StatelessWidget {
   const _StartupScreen();
 
   @override
-  State<_StartupScreen> createState() => _StartupScreenState();
-}
-
-class _StartupScreenState extends State<_StartupScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _scale;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    );
-    _scale = Tween<double>(begin: 0.96, end: 1.04).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOutCubic),
-    );
-    AppLifecycle.instance.active.addListener(_syncAnimation);
-    _syncAnimation();
-  }
-
-  bool _reduceMotion = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _reduceMotion = MediaQuery.disableAnimationsOf(context);
-    _syncAnimation();
-  }
-
-  /// The splash is normally on screen for a moment, but a slow first launch
-  /// can leave it there — and an animation that keeps running off screen is
-  /// work nobody asked for.
-  void _syncAnimation() {
-    if (!mounted) return;
-    if (_reduceMotion) {
-      _controller.stop();
-      _controller.value = 0.5;
-      return;
-    }
-    if (!AppLifecycle.instance.isActive) {
-      _controller.stop();
-      return;
-    }
-    if (!_controller.isAnimating) {
-      _controller.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    AppLifecycle.instance.active.removeListener(_syncAnimation);
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+    const logoSize = 132.0;
     return Scaffold(
-      backgroundColor:
-          MediaQuery.platformBrightnessOf(context) == Brightness.dark
-          ? Colors.black
-          : Colors.white,
+      backgroundColor: dark ? Colors.black : Colors.white,
       body: Center(
-        child: RepaintBoundary(
-          child: ScaleTransition(
-            scale: _scale,
-            child: SizedBox.square(
-              dimension: 132,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.asset(
-                    MediaQuery.platformBrightnessOf(context) == Brightness.dark
-                        ? 'assets/AcadiaPlusDark.jpg'
-                        : 'assets/AcadiaPlusLight.jpg',
-                    filterQuality: FilterQuality.medium,
-                  ),
-                  AnimatedBuilder(
-                    animation: _controller,
-                    builder: (context, child) {
-                      final position = (_controller.value * 4) - 2;
-                      return ShaderMask(
-                        blendMode: BlendMode.srcIn,
-                        shaderCallback: (bounds) => LinearGradient(
-                          begin: Alignment(position - 0.8, -1),
-                          end: Alignment(position + 0.8, 1),
-                          colors: const [
-                            Colors.transparent,
-                            Color(0x99FFFFFF),
-                            Colors.transparent,
-                          ],
-                          stops: const [0.35, 0.5, 0.65],
-                        ).createShader(bounds),
-                        child: child,
-                      );
-                    },
-                    child: Image.asset(
-                      MediaQuery.platformBrightnessOf(context) ==
-                              Brightness.dark
-                          ? 'assets/AcadiaPlusDark.jpg'
-                          : 'assets/AcadiaPlusLight.jpg',
-                      color: Colors.white,
-                      filterQuality: FilterQuality.medium,
-                    ),
-                  ),
-                ],
-              ),
+        child: SpringMotion(
+          initialValue: .84,
+          target: 1,
+          spring: AppMotion.fastSpatialSpring,
+          builder: (scale, child) =>
+              ScaleTransition(scale: scale, child: child),
+          child: SizedBox.square(
+            dimension: logoSize,
+            child: Image.asset(
+              dark ? 'assets/AcadiaPlusDark.jpg' : 'assets/AcadiaPlusLight.jpg',
+              cacheWidth: (logoSize * MediaQuery.devicePixelRatioOf(context))
+                  .ceil(),
+              filterQuality: FilterQuality.low,
             ),
           ),
         ),
@@ -424,11 +337,8 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
                                 ? AppTheme.withTranslucentSurfaces(darkTheme)
                                 : darkTheme,
                             themeMode: themeMode,
-                            themeAnimationDuration: const Duration(
-                              milliseconds: 350,
-                            ),
-                            themeAnimationCurve:
-                                Curves.easeInOutCubicEmphasized,
+                            themeAnimationDuration: AppMotion.duration(context),
+                            themeAnimationCurve: AppMotion.curve,
                             locale: localeProvider.currentLocale,
                             localizationsDelegates: const [
                               AppLocalizations.delegate,

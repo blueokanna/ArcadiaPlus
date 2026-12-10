@@ -7,6 +7,7 @@ import 'package:arcadiaplus/src/utils/animation_utils.dart';
 import '../utils/navigation.dart';
 import 'spring_motion.dart';
 import 'motion_translation.dart';
+import 'material_press.dart';
 
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 
@@ -311,44 +312,48 @@ class _DestinationStrip extends StatelessWidget {
         child: SizedBox(
           height: extent,
           width: double.infinity,
-          child: TextButton(
-            key: ValueKey('nav-${item.path}'),
-            onPressed: () => onSelected(index),
-            style: TextButton.styleFrom(
-              foregroundColor: isSelected
-                  ? colors.onSecondaryContainer
-                  : colors.onSurfaceVariant,
-              textStyle:
-                  (expanded
-                          ? Theme.of(context).textTheme.labelLarge
-                          : Theme.of(context).textTheme.labelSmall)
-                      ?.copyWith(
-                        fontWeight: isSelected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                      ),
-              padding: EdgeInsets.symmetric(
-                horizontal: expanded ? 16 : 2,
-                vertical: 4,
+          child: MaterialPress(
+            enabled: true,
+            builder: (states, _) => TextButton(
+              statesController: states,
+              key: ValueKey('nav-${item.path}'),
+              onPressed: () => onSelected(index),
+              style: TextButton.styleFrom(
+                foregroundColor: isSelected
+                    ? colors.onSecondaryContainer
+                    : colors.onSurfaceVariant,
+                textStyle:
+                    (expanded
+                            ? Theme.of(context).textTheme.labelLarge
+                            : Theme.of(context).textTheme.labelSmall)
+                        ?.copyWith(
+                          fontWeight: isSelected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                padding: EdgeInsets.symmetric(
+                  horizontal: expanded ? 16 : 2,
+                  vertical: 4,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(expanded ? 18 : 30),
+                ),
+                minimumSize: const Size(48, 48),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(expanded ? 18 : 30),
-              ),
-              minimumSize: const Size(48, 48),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              child: expanded
+                  ? Row(
+                      children: [
+                        icon,
+                        const SizedBox(width: 14),
+                        Expanded(child: label),
+                      ],
+                    )
+                  : Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [icon, const SizedBox(height: 4), label],
+                    ),
             ),
-            child: expanded
-                ? Row(
-                    children: [
-                      icon,
-                      const SizedBox(width: 14),
-                      Expanded(child: label),
-                    ],
-                  )
-                : Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [icon, const SizedBox(height: 4), label],
-                  ),
           ),
         ),
       ),

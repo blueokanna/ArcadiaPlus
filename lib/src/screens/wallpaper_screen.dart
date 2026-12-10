@@ -2,8 +2,6 @@ import '../widgets/page_insets.dart';
 
 import 'package:arcadiaplus/src/theme/app_typography.dart';
 
-import 'dart:ui' as ui;
-
 import 'package:arcadia_expressive/material.dart';
 
 import '../widgets/adaptive_dialog.dart';
@@ -318,7 +316,11 @@ class _FramingPreviewState extends State<_FramingPreview> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      _picture(context, wallpaper),
+                      WallpaperBackdrop.picture(
+                        context,
+                        wallpaper.settings,
+                        errorColor: scheme.surfaceContainerHighest,
+                      ),
                       ColoredBox(
                         color:
                             (theme.brightness == Brightness.dark
@@ -380,43 +382,6 @@ class _FramingPreviewState extends State<_FramingPreview> {
         ),
       ),
     );
-  }
-
-  Widget _picture(BuildContext context, WallpaperProvider wallpaper) {
-    final alignment = Alignment(wallpaper.alignmentX, wallpaper.alignmentY);
-    Widget picture = Image(
-      image: WallpaperBackdrop.imageProvider(
-        context,
-        wallpaper.imagePath!,
-        zoom: wallpaper.zoom,
-      ),
-      fit: BoxFit.cover,
-      alignment: alignment,
-      filterQuality: FilterQuality.low,
-      gaplessPlayback: true,
-      errorBuilder: (context, error, stackTrace) => ColoredBox(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      ),
-    );
-    if (wallpaper.zoom > WallpaperSettings.minZoom) {
-      picture = Transform.scale(
-        scale: wallpaper.zoom,
-        alignment: alignment,
-        child: picture,
-      );
-    }
-    final blur = wallpaper.blur;
-    if (blur > 0) {
-      picture = ImageFiltered(
-        imageFilter: ui.ImageFilter.blur(
-          sigmaX: blur,
-          sigmaY: blur,
-          tileMode: ui.TileMode.clamp,
-        ),
-        child: picture,
-      );
-    }
-    return picture;
   }
 }
 

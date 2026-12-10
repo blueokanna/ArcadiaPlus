@@ -8,43 +8,90 @@ import 'package:arcadia_expressive/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets(
-    'cache cleanup evicts retained entries without killing live images',
-    (tester) async {
-      final cache = ImageCache();
-      final image = await tester.runAsync(() async {
-        final recorder = ui.PictureRecorder();
-        Canvas(recorder).drawColor(Colors.blue, BlendMode.src);
-        final picture = recorder.endRecording();
-        final image = await picture.toImage(16, 16);
-        picture.dispose();
-        return image;
-      });
-      final completer = OneFrameImageStreamCompleter(
-        Future.value(ImageInfo(image: image!)),
-      );
-      cache.putIfAbsent('retained', () => completer);
-      final listener = ImageStreamListener((info, _) => info.dispose());
-      completer.addListener(listener);
-      await tester.pump();
-      final bytes = cache.currentSizeBytes;
-      expect(bytes, greaterThan(0));
-      AppMemoryPolicy.maintain(cache);
-      expect(cache.currentSizeBytes, bytes);
-      cache.maximumSizeBytes = bytes;
-      AppMemoryPolicy.maintain(cache);
-      expect(cache.currentSizeBytes, 0);
-      expect(cache.liveImageCount, 1);
-      completer.removeListener(listener);
-      cache.clearLiveImages();
-    },
-  );
+  testWidgets('a full cache keeps the warm entry until a pressure cleanup', (
+    tester,
+  ) async {
+    final cache = ImageCache();
+    final image = await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.blue, BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(16, 16);
+      picture.dispose();
+      return image;
+    });
+    final completer = OneFrameImageStreamCompleter(
+      Future.value(ImageInfo(image: image!)),
+    );
+    cache.putIfAbsent('retained', () => completer);
+    final listener = ImageStreamListener((info, _) => info.dispose());
+    completer.addListener(listener);
+    await tester.pump();
+    final bytes = cache.currentSizeBytes;
+    expect(bytes, greaterThan(0));
+    AppMemoryPolicy.maintain(cache);
+    expect(cache.currentSizeBytes, bytes);
+    cache.maximumSizeBytes = bytes;
+    AppMemoryPolicy.maintain(cache);
+    expect(cache.currentSizeBytes, bytes);
+    expect(AppMemoryPolicy.releaseImageCache(cache), bytes);
+    expect(cache.currentSizeBytes, 0);
+    expect(cache.liveImageCount, 1);
+    completer.removeListener(listener);
+    cache.clearLiveImages();
+  });
   test('image cache retention has a mobile budget', () {
     final cache = ImageCache();
     AppMemoryPolicy.configure(cache, platform: TargetPlatform.android);
     expect(cache.maximumSizeBytes, 16 * 1024 * 1024);
     expect(cache.maximumSize, 48);
   });
+
+  testWidgets(
+    'a blurred wallpaper shares a smaller decode across zoom changes',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(420, 920),
+              devicePixelRatio: 3,
+            ),
+            child: Builder(
+              builder: (context) {
+                final first = WallpaperBackdrop.imageProvider(
+                  context,
+                  '/wallpaper.jpg',
+                  blur: 12,
+                ) as ResizeImage;
+                final zoomed = WallpaperBackdrop.imageProvider(
+                  context,
+                  '/wallpaper.jpg',
+                  blur: 12,
+                  zoom: 2.4,
+                ) as ResizeImage;
+                final sharp = WallpaperBackdrop.imageProvider(
+                  context,
+                  '/wallpaper.jpg',
+                  zoom: 2.4,
+                ) as ResizeImage;
+                expect(first.width, 1536);
+                expect(first.height, 1536);
+                expect(zoomed.width, first.width);
+                expect(zoomed.height, first.height);
+                expect(sharp.width, 2048);
+                expect(
+                  first.width! * first.height! * 4,
+                  lessThan(sharp.width! * sharp.height! * 4),
+                );
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      );
+    },
+  );
 
   testWidgets(
     'system memory pressure clears retained image accounting automatically',

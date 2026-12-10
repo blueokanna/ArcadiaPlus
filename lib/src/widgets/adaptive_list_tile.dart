@@ -108,7 +108,7 @@ class AdaptiveListTile extends StatelessWidget {
 
     return MaterialPress(
       enabled: enabled && (onTap != null || onLongPress != null),
-      builder: (states) => ListTile(
+      builder: (states, _) => ListTile(
         statesController: states,
         leading: leading is Icon
             ? Container(

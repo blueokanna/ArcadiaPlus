@@ -33,10 +33,13 @@ class WallpaperBackdrop extends StatelessWidget {
   /// Above roughly this size the extra pixels are not visible after a blur of
   /// any reasonable radius, and the memory they cost is.
   static const int maxDecodeWidth = 2048;
+  static const int maxBlurredDecodeExtent = 1536;
 
   @override
   Widget build(BuildContext context) {
-    final wallpaper = context.watch<WallpaperProvider>();
+    final wallpaper = context.select(
+      (WallpaperProvider value) => value.settings,
+    );
     if (!wallpaper.isVisible) return child;
 
     final scheme = Theme.of(context).colorScheme;
@@ -53,7 +56,7 @@ class WallpaperBackdrop extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              _buildPicture(context, wallpaper),
+              picture(context, wallpaper),
               DecoratedBox(decoration: BoxDecoration(color: scrim)),
             ],
           ),
@@ -63,26 +66,37 @@ class WallpaperBackdrop extends StatelessWidget {
     );
   }
 
-  Widget _buildPicture(BuildContext context, WallpaperProvider wallpaper) {
+  static Widget picture(
+    BuildContext context,
+    WallpaperSettings wallpaper, {
+    Color errorColor = Colors.transparent,
+  }) {
     final alignment = Alignment(wallpaper.alignmentX, wallpaper.alignmentY);
     Widget picture = Image(
-      image: imageProvider(context, wallpaper.imagePath!, zoom: wallpaper.zoom),
+      image: imageProvider(
+        context,
+        wallpaper.imagePath!,
+        zoom: wallpaper.zoom,
+        blur: wallpaper.blur,
+      ),
       fit: BoxFit.cover,
       alignment: alignment,
       filterQuality: FilterQuality.low,
       gaplessPlayback: true,
       errorBuilder: (context, error, stackTrace) {
         debugPrint('Failed to draw the wallpaper: $error');
-        return const ColoredBox(color: Colors.transparent);
+        return ColoredBox(color: errorColor);
       },
     );
 
     final zoom = wallpaper.zoom;
     if (zoom > WallpaperSettings.minZoom) {
-      picture = Transform.scale(
-        scale: zoom,
-        alignment: alignment,
-        child: picture,
+      picture = ClipRect(
+        child: Transform.scale(
+          scale: zoom,
+          alignment: alignment,
+          child: picture,
+        ),
       );
     }
 
@@ -110,15 +124,20 @@ class WallpaperBackdrop extends StatelessWidget {
     BuildContext context,
     String path, {
     double zoom = 1,
+    double blur = 0,
   }) {
     final mediaQuery = MediaQuery.maybeOf(context);
+    // A visible blur suppresses the detail that zoomed decoding would add.
+    // Keep one decode target while framing that image in the editor.
+    final blurred = blur >= 8;
+    final limit = blurred ? maxBlurredDecodeExtent : maxDecodeWidth;
     final physical =
         (mediaQuery?.size.longestSide ?? 0) *
         (mediaQuery?.devicePixelRatio ?? 1) *
-        (zoom < 1 ? 1 : zoom);
+        (blurred || zoom < 1 ? 1 : zoom);
     final extent = physical.isFinite && physical > 0
-        ? ((physical / 256).ceil() * 256).clamp(256, maxDecodeWidth)
-        : maxDecodeWidth;
+        ? ((physical / 256).ceil() * 256).clamp(256, limit)
+        : limit;
     return ResizeImage(
       FileImage(File(path)),
       width: extent,

@@ -7,6 +7,7 @@ import 'package:arcadiaplus/src/theme/app_motion.dart';
 import 'package:arcadiaplus/src/theme/app_shapes.dart';
 
 import 'expressive_status_shape.dart';
+import 'material_press.dart';
 
 /// One compact, accessible action; the shape is the control, not decoration.
 class StatusCard extends StatelessWidget {
@@ -43,9 +44,7 @@ class StatusCard extends StatelessWidget {
         : isRunning
         ? (l10n?.stopService ?? 'Stop Service')
         : (l10n?.startService ?? 'Start Service');
-    return AnimatedContainer(
-      duration: AppMotion.duration(context),
-      curve: AppMotion.standardCurve,
+    return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: c.surfaceContainerLow,
@@ -108,44 +107,52 @@ class StatusCard extends StatelessWidget {
                   busy: isLoading,
                   child: Material(
                     color: c.primary,
-                    child: IconButton(
-                      key: const ValueKey('service-toggle'),
-                      tooltip: action,
-                      onPressed: isLoading
-                          ? null
-                          : () {
-                              AnimationUtils.mediumHaptic();
-                              onStartStop();
-                            },
-                      style: IconButton.styleFrom(
-                        foregroundColor: c.onPrimary,
-                        disabledForegroundColor: c.onPrimary.withValues(
-                          alpha: .55,
-                        ),
-                        padding: EdgeInsets.zero,
-                      ),
-                      icon: AnimatedSwitcher(
-                        duration: AppMotion.duration(context, AppMotion.short),
-                        switchInCurve: AppMotion.standardCurve,
-                        switchOutCurve: Curves.easeOut,
-                        transitionBuilder: (child, animation) => FadeTransition(
-                          opacity: animation,
-                          child: ScaleTransition(
-                            scale: Tween<double>(
-                              begin: .8,
-                              end: 1,
-                            ).animate(animation),
-                            child: child,
+                    child: MaterialPress(
+                      enabled: !isLoading,
+                      builder: (states, _) => IconButton(
+                        statesController: states,
+                        key: const ValueKey('service-toggle'),
+                        tooltip: action,
+                        onPressed: isLoading
+                            ? null
+                            : () {
+                                AnimationUtils.mediumHaptic();
+                                onStartStop();
+                              },
+                        style: IconButton.styleFrom(
+                          foregroundColor: c.onPrimary,
+                          disabledForegroundColor: c.onPrimary.withValues(
+                            alpha: .55,
                           ),
+                          padding: EdgeInsets.zero,
                         ),
-                        child: Icon(
-                          isLoading
-                              ? Icons.hourglass_top_rounded
-                              : isRunning
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          size: 28,
-                          key: ValueKey((isRunning, isLoading)),
+                        icon: AnimatedSwitcher(
+                          duration: AppMotion.duration(
+                            context,
+                            AppMotion.short,
+                          ),
+                          switchInCurve: AppMotion.standardCurve,
+                          switchOutCurve: Curves.easeOut,
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(
+                                opacity: animation,
+                                child: ScaleTransition(
+                                  scale: Tween<double>(
+                                    begin: .8,
+                                    end: 1,
+                                  ).animate(animation),
+                                  child: child,
+                                ),
+                              ),
+                          child: Icon(
+                            isLoading
+                                ? Icons.hourglass_top_rounded
+                                : isRunning
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            size: 28,
+                            key: ValueKey((isRunning, isLoading)),
+                          ),
                         ),
                       ),
                     ),
