@@ -18,7 +18,7 @@
   <a href="https://github.com/blueokanna/ArcadiaPlus/actions/workflows/ci.yml"><img src="https://github.com/blueokanna/ArcadiaPlus/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-ArcadiaPlus is a proxy client for desktop and mobile devices. Its Material 3 Expressive interface brings together subscriptions, node selection, DNS settings and connection diagnostics. Corduit routes and forwards traffic through each platform’s native system proxy or VPN integration.
+ArcadiaPlus is a proxy client for desktop and mobile devices. Its Material 3 Expressive interface supports subscription management, node selection, DNS settings and connection diagnostics. Corduit 0.4.4 routes and forwards traffic through the platform’s native system proxy or VPN integration. Page transitions and control animations follow the system’s reduced-motion setting.
 
 The project provides a client and its source code, not proxy servers, nodes or subscriptions. Clash-style profiles are translated into the semantics supported by the current engine. ArcadiaPlus is not a complete replacement for Mihomo.
 
@@ -39,11 +39,13 @@ Profiles without DNS settings and the default DNS override use AliDNS over IPv4 
 
 Bootstrap resolvers support encrypted endpoints with IPv4 or IPv6 addresses. DoT and DoQ can connect to an IP and verify the hostname in `tls://[2400:3200::1]:853#dns.alidns.com` or `quic://[2400:3200::1]:853#dns.alidns.com`. The current engine requires the DoH or DoH3 certificate to match the destination IP.
 
+Fake-IP uses an IPv4 address pool. With IPv6 enabled, use real-address mode or `fake-ip-filter` for real AAAA answers. Reconnect the VPN after changing the DNS mode or filter list so the tunnel applies the updated client DNS policy.
+
 See the [Encrypted DNS directory](https://encrypteddns.pages.dev/) and the endpoint documentation from [AliDNS](https://www.alidns.com/), [Quad9](https://quad9.net/service/service-addresses-and-features/), [Control D](https://docs.controld.com/docs/free-dns), and [AdGuard DNS](https://adguard-dns.io/kb/general/dns-providers/).
 
 ## Interface preview
 
-On **2026-12-10**, the Flutter test runner on Windows rendered the current dashboard across six target layouts, two languages and two themes. All 24 images show a stopped service with no active profile and zero traffic. [Full gallery and capture method](docs/images/README.md)
+On **2026-12-11**, the Flutter test runner on Windows rendered the current dashboard across six target layouts, two languages and two themes. All 24 images show a stopped service with no active profile and zero traffic. [Full gallery and capture method](docs/images/README.md)
 
 ### Desktop
 
@@ -84,7 +86,7 @@ Available installation packages are listed under each version in [Releases](http
 
 | Platform | Implementation | Limits |
 | --- | --- | --- |
-| Android | `VpnService`, Quick Settings tile, live traffic notification and background rule updates | First use requires VPN consent. Background scheduling depends on the system and network availability |
+| Android | Dual-stack `VpnService`, Quick Settings tile, live traffic notification and background rule updates | First use requires VPN consent. Public IPv6 reachability depends on the underlying network, proxy node and destination |
 | Windows | System proxy and Wintun | TUN requires elevation and validation on the target Windows environment |
 | Linux | GNOME `gsettings` system proxy and IPv4 TUN | TUN currently accepts global mode only and requires privileges; automatic setup is not guaranteed on other desktops |
 | macOS | System proxy through `networksetup` | No Network Extension; no system-wide full-tunnel VPN |
@@ -104,7 +106,9 @@ On Windows, ArcadiaPlus checks that the local HTTP listener is reachable before 
 
 Subscriptions with automatic updates enabled refresh at launch and on their configured intervals. The running app checks for due rules every 15 minutes. Android also schedules a network-connected background job every 24 hours. Changed rules trigger a live reload. If a download fails, the client uses the last validated copy or reports a missing required set.
 
-System proxy settings affect applications that honor them. Rule mode honors DIRECT rules and groups that select DIRECT. In global mode, the GLOBAL group's current selection determines the outbound.
+System proxy settings affect applications that honor them. Rule mode honors `DIRECT` rules and groups that select `DIRECT`. In global mode, the `GLOBAL` group’s current selection determines the outbound. The dashboard checks the exit address through the active local HTTP proxy and pauses checks when the service disconnects or the listener is unavailable. A separate Android probe can check DNS resolution through the system VPN and compare public IPv4 and IPv6 addresses with the expected exits. [Android device verification script](scripts/verify_android_device.py)
+
+Android resumes normal routing when the VPN disconnects. When Corduit 0.4.4 forwards an IPv6 literal from an HTTP listener to an HTTP or HTTPS node, the node may reject the `CONNECT` request because the address is missing brackets.
 
 For HLS downloads, inspect both playlist and media-segment domains. Fake-IP helps retain domain identity behind shared CDN addresses; it cannot recover names hidden by an application's own DoH or cached real IPs. See the [routing validation notes](docs/routing-and-android-validation.md) for limitations and testing instructions.
 

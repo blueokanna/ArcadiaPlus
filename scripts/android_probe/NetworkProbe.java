@@ -10,9 +10,14 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.Bundle;
 import android.os.Process;
+import android.system.Os;
+import android.system.OsConstants;
 import java.io.InputStream;
+import java.net.Inet6Address;
 import java.net.InetAddress;
+import java.net.Proxy;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import javax.net.ssl.HttpsURLConnection;
 
 /** Runs outside the VPN application's UID; platform TLS verification stays enabled. */
@@ -65,7 +70,11 @@ public final class NetworkProbe extends Instrumentation {
         try {
             InetAddress[] addresses = InetAddress.getAllByName(host);
             if (addresses.length == 0) throw new Exception("No addresses");
-            emit("DNS host=" + host + " count=" + addresses.length
+            int ipv6 = 0;
+            for (InetAddress address : addresses) {
+                if (address instanceof Inet6Address) ipv6++;
+            }
+            emit("DNS host=" + host + " ipv4=" + (addresses.length - ipv6) + " ipv6=" + ipv6
                     + " ms=" + elapsedMillis(begin) + " OK");
             return true;
         } catch (Exception error) {
@@ -80,11 +89,7 @@ public final class NetworkProbe extends Instrumentation {
         long bytes = 0;
         String phase = "connect/headers";
         try {
-            connection = (HttpsURLConnection) new URL(target).openConnection();
-            connection.setConnectTimeout(15000);
-            connection.setReadTimeout(15000);
-            connection.setUseCaches(false);
-            connection.setRequestProperty("User-Agent", "ArcadiaPlus-Device-Validation/1.0");
+            connection = connect(target);
             int code = connection.getResponseCode();
             int expected = target.endsWith("generate_204") ? 204 : 200;
             if (code != expected) {
@@ -101,6 +106,57 @@ public final class NetworkProbe extends Instrumentation {
         } catch (Exception error) {
             emit("HTTPS url=" + target + " ms=" + elapsedMillis(begin)
                     + " phase=" + phase + " bytes=" + bytes + " FAIL " + error);
+            return false;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private static HttpsURLConnection connect(String target) throws Exception {
+        HttpsURLConnection connection = (HttpsURLConnection) new URL(target).openConnection(Proxy.NO_PROXY);
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(15000);
+        connection.setUseCaches(false);
+        connection.setInstanceFollowRedirects(false);
+        connection.setRequestProperty("User-Agent", "ArcadiaPlus-Device-Validation/1.0");
+        return connection;
+    }
+
+    private boolean verifyExit(String family, String target) {
+        String expected = options.getString(family);
+        if (expected == null) return true;
+        HttpsURLConnection connection = null;
+        try {
+            connection = connect(target);
+            int status = connection.getResponseCode();
+            if (status != 200) {
+                emit("EXIT " + family + " FAIL status=" + status);
+                return false;
+            }
+            try (InputStream input = connection.getInputStream()) {
+                byte[] bytes = new byte[64];
+                int length = 0;
+                while (length < bytes.length) {
+                    int count = input.read(bytes, length, bytes.length - length);
+                    if (count == -1) break;
+                    length += count;
+                }
+                String address = new String(bytes, 0, length, StandardCharsets.US_ASCII).trim();
+                int af = family.equals("ipv6") ? OsConstants.AF_INET6 : OsConstants.AF_INET;
+                InetAddress actual = Os.inet_pton(af, address);
+                if (length == bytes.length || actual == null) {
+                    emit("EXIT " + family + " FAIL invalid address response");
+                    return false;
+                }
+                if (!actual.equals(Os.inet_pton(af, expected))) {
+                    emit("EXIT " + family + " FAIL address differs from expected");
+                    return false;
+                }
+            }
+            emit("EXIT " + family + " OK");
+            return true;
+        } catch (Exception error) {
+            emit("EXIT " + family + " FAIL " + error.getClass().getSimpleName());
             return false;
         } finally {
             if (connection != null) connection.disconnect();
@@ -127,6 +183,8 @@ public final class NetworkProbe extends Instrumentation {
                 for (String target : TARGETS) {
                     if (!request(target)) failed++;
                 }
+                if (!verifyExit("ipv4", "https://api-ipv4.ip.sb/ip")) failed++;
+                if (!verifyExit("ipv6", "https://api6.ipify.org/")) failed++;
                 requireVpn();
             }
         } catch (Exception error) {

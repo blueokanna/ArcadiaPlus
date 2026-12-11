@@ -164,6 +164,28 @@ fn public_https_dns_uses_the_actual_corduit_resolver() {
 }
 
 #[test]
+#[ignore = "requires public IPv6 and access to TCP port 853"]
+fn public_ipv6_dot_resolves_a_and_aaaa() {
+    let engine = EngineResolver::from_settings(EngineDnsSettings {
+        nameservers: vec!["tls://[2400:3200::1]:853#dns.alidns.com".into()],
+        ..EngineDnsSettings::default()
+    })
+    .unwrap();
+    for ipv6 in [false, true] {
+        let addresses = engine
+            .resolve_ips("example.com", ipv6)
+            .expect("verified DoT answer from the IPv6 resolver");
+        assert!(!addresses.is_empty());
+        assert!(addresses.iter().all(|address| address.is_ipv6() == ipv6));
+        println!(
+            "IPv6 DoT returned {} {} records",
+            addresses.len(),
+            if ipv6 { "AAAA" } else { "A" }
+        );
+    }
+}
+
+#[test]
 fn local_recursion_is_ready_without_contacting_a_public_probe() {
     use rust_lib_arcadiaplus::{api, recursive_dns};
     struct Cleanup;

@@ -302,7 +302,6 @@ class _StatusSectionState extends State<_StatusSection> {
     final visible =
         (ModalRoute.isCurrentOf(context) ?? true) &&
         TickerMode.valuesOf(context).enabled;
-    final settings = context.watch<GeneralSettingsProvider>();
     return Selector<
       AppStateProvider,
       ({bool isRunning, bool isLoading, String? error, ProbeListener? listener})
@@ -314,23 +313,12 @@ class _StatusSectionState extends State<_StatusSection> {
         listener: appState.isServiceRunning ? appState.probeListener : null,
       ),
       builder: (context, snapshot, _) {
+        final listener = snapshot.listener;
         exit.configure(
-          useProxy: snapshot.isRunning,
-          port: snapshot.isRunning
-              ? snapshot.listener?.port ?? settings.mixedPort
-              : 0,
-          listener: snapshot.isRunning
-              ? snapshot.listener ??
-                    (
-                      host: settings.bindAddress == '*' && settings.ipv6
-                          ? '::1'
-                          : settings.bindAddress,
-                      port: settings.mixedPort,
-                      user: null,
-                      password: null,
-                    )
-              : null,
-          active: visible && !snapshot.isLoading,
+          useProxy: true,
+          port: listener?.port ?? 0,
+          listener: listener,
+          active: visible && !snapshot.isLoading && listener != null,
         );
         return StatusCard(
           error: snapshot.error,
@@ -343,16 +331,18 @@ class _StatusSectionState extends State<_StatusSection> {
                   ),
                 )
               : null,
-          identity: ListenableBuilder(
-            listenable: exit,
-            builder: (context, _) => ExitIdentity(
-              report: exit.report,
-              ipv6: exit.ipv6?.ip,
-              loading: exit.loading,
-              failed: exit.failed,
-              onRefresh: exit.refresh,
-            ),
-          ),
+          identity: listener == null
+              ? null
+              : ListenableBuilder(
+                  listenable: exit,
+                  builder: (context, _) => ExitIdentity(
+                    report: exit.report,
+                    ipv6: exit.ipv6?.ip,
+                    loading: exit.loading,
+                    failed: exit.failed,
+                    onRefresh: exit.refresh,
+                  ),
+                ),
           isRunning: snapshot.isRunning,
           isLoading: snapshot.isLoading,
           onStartStop: () {

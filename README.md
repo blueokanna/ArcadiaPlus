@@ -18,7 +18,7 @@
   <a href="https://github.com/blueokanna/ArcadiaPlus/actions/workflows/ci.yml"><img src="https://github.com/blueokanna/ArcadiaPlus/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-ArcadiaPlus 是面向桌面与移动设备的代理客户端。Material 3 Expressive 界面提供订阅管理、节点选择、DNS 设置和连接诊断。Corduit 负责分流与转发，各平台的原生模块接入系统代理或 VPN。
+ArcadiaPlus 是面向桌面与移动设备的代理客户端。Material 3 Expressive 界面提供订阅管理、节点选择、DNS 设置和连接诊断。Corduit 0.4.4 负责分流与转发，原生模块接入各平台的系统代理或 VPN。页面和控件动效遵循系统的减少动画设置。
 
 项目提供客户端与源码，不提供代理节点、订阅或服务器。Clash 形态配置需要转换为当前引擎支持的语义，不能视为 Mihomo 的完整替代实现。
 
@@ -39,11 +39,13 @@ ArcadiaPlus 是面向桌面与移动设备的代理客户端。Material 3 Expres
 
 引导解析器支持带 IPv4 或 IPv6 地址的加密端点。DoT 和 DoQ 可用 `tls://[2400:3200::1]:853#dns.alidns.com` 和 `quic://[2400:3200::1]:853#dns.alidns.com` 这类写法，以 IP 建立连接、以域名校验证书。当前内核要求 DoH／DoH3 的证书与目标 IP 匹配。
 
+Fake-IP 使用 IPv4 地址池。启用 IPv6 后，可通过真实地址模式或 `fake-ip-filter` 查询真实 AAAA 记录。在 VPN 运行期间更改 DNS 模式或过滤列表后，需要重新连接以应用客户端 DNS 策略。
+
 端点资料见 [Encrypted DNS 目录](https://encrypteddns.pages.dev/)、[阿里云公网 DNS](https://www.alidns.com/)、[Quad9](https://quad9.net/service/service-addresses-and-features/)、[Control D](https://docs.controld.com/docs/free-dns) 和 [AdGuard DNS](https://adguard-dns.io/kb/general/dns-providers/)。
 
 ## 界面预览
 
-**2026-12-10**，Windows 上的 Flutter 测试运行器从实际首页渲染了 24 张预览，覆盖六种目标布局、中英文及明暗主题。图中服务处于停止状态，无活动配置，流量为零。[完整图集与生成方法](docs/images/README.md)
+**2026-12-11**，Windows 上的 Flutter 测试运行器从实际首页渲染了 24 张预览，覆盖六种目标布局、中英文及明暗主题。图中服务处于停止状态，无活动配置，流量为零。[完整图集与生成方法](docs/images/README.md)
 
 ### 桌面布局
 
@@ -84,7 +86,7 @@ ArcadiaPlus 是面向桌面与移动设备的代理客户端。Material 3 Expres
 
 | 平台 | 当前实现 | 使用边界 |
 | --- | --- | --- |
-| Android | `VpnService`、快捷设置磁贴、实时流量通知、后台规则更新 | 首次启用须同意系统 VPN 授权，后台调度取决于系统和网络状态 |
+| Android | 双栈 `VpnService`、快捷设置磁贴、实时流量通知、后台规则更新 | 首次启用需要 VPN 授权。公网 IPv6 连通性取决于底层网络、节点和目标服务 |
 | Windows | 系统代理、Wintun | TUN 需要管理员权限，需在目标 Windows 环境验证 |
 | Linux | GNOME `gsettings` 系统代理、IPv4 TUN | TUN 当前仅接受全局模式，需要相应权限；其他桌面环境不保证自动配置 |
 | macOS | `networksetup` 系统代理 | 尚无 Network Extension，不提供系统级全隧道 VPN |
@@ -104,7 +106,9 @@ Windows 在本地 HTTP 监听可连接后才写入系统代理，并读回 Windo
 
 启用自动更新的订阅在启动时检查，之后按各自的间隔更新。应用运行期间每 15 分钟检查到期规则，Android 另向系统登记每 24 小时一次的联网后台作业。规则内容变化后，运行中的服务热重载。下载失败时沿用最近通过校验的缓存，缺少必需规则时显示错误。
 
-系统代理影响遵循 Windows 或桌面环境代理设置的应用。规则模式中的 DIRECT 规则和选中 DIRECT 的代理组会直连。全局模式的出口由 GLOBAL 组当前选择决定。
+系统代理影响遵循桌面代理设置的应用。规则模式中的 `DIRECT` 规则和选中 `DIRECT` 的代理组会直连。全局模式的出口由 `GLOBAL` 组当前选择决定。仪表盘通过活动的本地 HTTP 代理检查出口，服务断开或监听器不可用时暂停查询。独立探针可通过系统 VPN 检查 DNS 解析，并将公网 IPv4 和 IPv6 与预期出口比较。[Android 设备验证脚本](scripts/verify_android_device.py)
+
+Android VPN 断开后，系统恢复正常路由。Corduit 0.4.4 将 HTTP 入站的 IPv6 字面地址转发给 HTTP 或 HTTPS 节点时，可能因 `CONNECT` 地址缺少方括号而被节点拒绝。
 
 HLS 下载应分别检查播放列表与媒体分片域名。Fake-IP 有助于保留共享 CDN 地址背后的域名，但不能恢复应用自带 DoH 或缓存真实 IP 中隐藏的域名。相关边界与测试方法见[分流验证记录](docs/routing-and-android-validation.md)。
 

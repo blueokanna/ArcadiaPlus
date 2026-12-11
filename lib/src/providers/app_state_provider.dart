@@ -254,7 +254,19 @@ class AppStateProvider extends ChangeNotifier {
       final fingerprint = await PlatformProxyService.instance
           .androidConfigFingerprint();
       if (fingerprint != null) {
-        _appliedConfig = AppliedConfiguration.fromFingerprint(fingerprint);
+        final general = await getGeneralSnapshot();
+        final port = general.mixedPort;
+        _appliedConfig = AppliedConfiguration.fromFingerprint(
+          fingerprint,
+          probeListener: port != null && port > 0
+              ? (
+                  host: general.bindAddress,
+                  port: port,
+                  user: null,
+                  password: null,
+                )
+              : null,
+        );
       }
       _appliedDnsSettings = await StorageService.instance.getDnsSettings();
       _recursiveDnsAddress = (await getRecursiveDnsStatus()).listen;

@@ -62,31 +62,32 @@ class StatusCard extends StatelessWidget {
                 l10n?.serviceStatus ?? 'Service status',
                 style: theme.textTheme.labelLarge,
               ),
-              Semantics(
-                liveRegion: true,
-                child: AnimatedContainer(
-                  duration: AppMotion.duration(context),
-                  curve: AppMotion.standardCurve,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
-                  ),
-                  decoration: ShapeDecoration(
-                    color: isRunning
-                        ? c.primaryContainer
-                        : c.surfaceContainerHighest,
-                    shape: const StadiumBorder(),
-                  ),
-                  child: Text(
-                    status,
-                    style: theme.textTheme.labelMedium?.copyWith(
+              if (identity != null)
+                Semantics(
+                  liveRegion: true,
+                  child: AnimatedContainer(
+                    duration: AppMotion.duration(context),
+                    curve: AppMotion.standardCurve,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: ShapeDecoration(
                       color: isRunning
-                          ? c.onPrimaryContainer
-                          : c.onSurfaceVariant,
+                          ? c.primaryContainer
+                          : c.surfaceContainerHighest,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Text(
+                      status,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: isRunning
+                            ? c.onPrimaryContainer
+                            : c.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 16),
@@ -96,7 +97,10 @@ class StatusCard extends StatelessWidget {
               Expanded(
                 child:
                     identity ??
-                    Text(status, style: theme.textTheme.headlineSmall),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(status, style: theme.textTheme.headlineSmall),
+                    ),
               ),
               const SizedBox(width: 12),
               SizedBox(

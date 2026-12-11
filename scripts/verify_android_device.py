@@ -4,10 +4,13 @@
 Requires Android SDK build-tools 35+ and a JDK on PATH. This does not start,
 stop, reinstall, or change ArcadiaPlus. The temporary probe checks Android's
 active VPN and DNS address before making requests with platform TLS validation.
+Optional exit checks compare both families with known addresses and omit the
+observed addresses from the report.
 """
 
 import argparse
 from datetime import datetime, timezone
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -40,6 +43,10 @@ def newest(directory, pattern):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", help="ADB serial; required when more than one device is connected")
+    parser.add_argument("--vpn-package", default="com.blueokanna.arcadiaplus",
+                        help="Expected VPN owner, including any application ID suffix")
+    parser.add_argument("--expect-ipv4", type=ipaddress.IPv4Address, help="Expected public IPv4 exit")
+    parser.add_argument("--expect-ipv6", type=ipaddress.IPv6Address, help="Expected public IPv6 exit")
     parser.add_argument("--sdk", type=Path, help="Android SDK directory")
     parser.add_argument("--rounds", type=int, choices=range(1, 11), default=1)
     parser.add_argument("--delay", type=int, choices=range(601), default=0,
@@ -58,7 +65,7 @@ def main():
     if serial is None or serial not in devices:
         raise RuntimeError("Select one connected, authorized device with --serial")
     adb = [adb_binary, "-s", serial]
-    owner_pattern = re.compile(r"VPN CONNECTED[^\r\n]*VPN:com\.blueokanna\.arcadiaplus(?:\}|\s|,)")
+    owner_pattern = re.compile(r"VPN CONNECTED[^\r\n]*VPN:" + re.escape(args.vpn_package) + r"(?:\}|\s|,)")
     if not owner_pattern.search(run(adb + ["shell", "dumpsys", "connectivity"]).stdout):
         raise RuntimeError("ArcadiaPlus VPN is not connected; start it on the phone first")
 
@@ -104,9 +111,12 @@ def main():
         installed_here = True
         timed_out = False
         try:
-            test = run(adb + ["shell", "am", "instrument", "-w", "-e", "rounds", str(args.rounds),
-                              "-e", "delay", str(args.delay), COMPONENT],
-                       timeout=args.delay + max(90, args.rounds * 100))
+            extras = ["-e", "rounds", str(args.rounds), "-e", "delay", str(args.delay)]
+            for option, address in [("ipv4", args.expect_ipv4), ("ipv6", args.expect_ipv6)]:
+                if address is not None:
+                    extras += ["-e", option, str(address)]
+            test = run(adb + ["shell", "am", "instrument", "-w", *extras, COMPONENT],
+                       timeout=args.delay + args.rounds * 160)
             test_output = test.stdout
         except subprocess.TimeoutExpired as error:
             timed_out = True

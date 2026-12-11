@@ -1,4 +1,6 @@
 import 'package:arcadiaplus/src/services/exit_ip_service.dart';
+import 'package:arcadiaplus/src/services/ip_probe_client.dart';
+import 'package:dio/dio.dart';
 
 import 'dart:io';
 
@@ -25,6 +27,7 @@ import 'package:arcadiaplus/src/screens/home_screen.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/rust/types.dart';
 import 'package:arcadiaplus/src/theme/app_theme.dart';
+import 'package:arcadiaplus/src/widgets/exit_identity.dart';
 import 'package:arcadiaplus/src/widgets/status_card.dart';
 import 'package:arcadiaplus/src/widgets/routing_mode_selector.dart';
 import 'package:arcadiaplus/src/widgets/traffic_chart.dart';
@@ -34,9 +37,11 @@ class _DashboardState extends ChangeNotifier implements AppStateProvider {
   @override
   String? get serviceError => null;
   @override
-  bool get isServiceRunning => false;
+  bool isServiceRunning = false;
   @override
-  bool get isLoading => false;
+  bool isLoading = false;
+  @override
+  ProbeListener? probeListener;
   @override
   ProxyMode get proxyMode => ProxyMode.rule;
   @override
@@ -285,7 +290,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Stopping...'), findsNWidgets(2));
+    expect(find.text('Stopping...'), findsOneWidget);
     expect(
       tester
           .widget<IconButton>(find.byKey(const ValueKey('service-toggle')))
@@ -360,6 +365,66 @@ void main() {
       expect(buttons.every((button) => button.onPressed == null), isTrue);
     },
   );
+
+  testWidgets('dashboard probes only through a running HTTP listener', (
+    tester,
+  ) async {
+    final state = _DashboardState();
+    final requests = <(bool, int)>[];
+    final exit = ExitIpController(
+      clientFactory: (useProxy, port) {
+        requests.add((useProxy, port));
+        return Dio();
+      },
+    );
+    final settings = GeneralSettingsProvider();
+    final network = _NetworkState();
+    addTearDown(state.dispose);
+    addTearDown(exit.dispose);
+    addTearDown(settings.dispose);
+    addTearDown(network.dispose);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: exit),
+          ChangeNotifierProvider<AppStateProvider>.value(value: state),
+          ChangeNotifierProvider<NetworkSettingsProvider>.value(value: network),
+          ChangeNotifierProvider.value(value: settings),
+        ],
+        child: MaterialApp(home: const HomeScreen()),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(requests, isEmpty);
+    expect(find.byType(ExitIdentity), findsNothing);
+
+    state.isServiceRunning = true;
+    state.notifyListeners();
+    await tester.pump(const Duration(seconds: 1));
+    expect(requests, isEmpty);
+
+    state.probeListener = (host: '::1', port: 7891, user: null, password: null);
+    state.isLoading = true;
+    state.notifyListeners();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(requests, isEmpty);
+
+    state.isLoading = false;
+    state.notifyListeners();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(requests, [(true, 7891)]);
+    expect(find.byType(ExitIdentity), findsOneWidget);
+
+    state.isServiceRunning = false;
+    state.notifyListeners();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 31));
+    expect(requests, [(true, 7891)]);
+    expect(find.byType(ExitIdentity), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   for (final width in [320.0, 430.0, 800.0, 1200.0]) {
     for (final brightness in Brightness.values) {

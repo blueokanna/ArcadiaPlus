@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.2+3
+
+- Upgrade the Rust engine to Corduit 0.4.4, including its proxy-group probe and cancellation fixes.
+- Run dashboard exit-IP checks through the active HTTP proxy listener. Suspend the checks when the listener is unavailable or the service is changing state.
+
 ## 1.1.2+2
 
 - Use Material 3 Expressive springs in the routing mode selector and the Connections and DNS tabs. Confirm routing changes through the selected state and inline description.

@@ -7,10 +7,11 @@ import '../services/ip_probe_client.dart';
 
 /// Keeps configuration identity and the local probe endpoint.
 final class AppliedConfiguration {
-  const AppliedConfiguration.fromFingerprint(this._fingerprint)
-    : retainedSource = null,
-      _rollback = null,
-      probeListener = null;
+  const AppliedConfiguration.fromFingerprint(
+    this._fingerprint, {
+    this.probeListener,
+  }) : retainedSource = null,
+       _rollback = null;
 
   AppliedConfiguration(
     String source, {
