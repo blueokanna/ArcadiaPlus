@@ -1,6 +1,7 @@
 import 'package:arcadiaplus/src/widgets/app_bottom_sheet.dart';
 
 import '../widgets/page_insets.dart';
+import '../utils/settings_feedback.dart';
 import '../widgets/dns_apply_card.dart';
 import '../providers/app_state_provider.dart';
 
@@ -415,8 +416,13 @@ class _AppendSystemDnsTile extends StatelessWidget {
         ),
         trailing: Switch(
           value: generalSettings.appendSystemDns,
-          onChanged: (value) {
-            generalSettings.setAppendSystemDns(value);
+          onChanged: (value) async {
+            if (!await saveSetting(
+              context,
+              generalSettings.setAppendSystemDns(value),
+            )) {
+              return;
+            }
             SystemDnsService.instance.invalidate();
           },
         ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:arcadiaplus/src/rust/types.dart' show ProxyGroupDto;
 import 'package:arcadiaplus/src/services/proxy_engine_service.dart';
 
 class FakeEngine extends ChangeNotifier implements ProxyEngine {
@@ -12,6 +13,9 @@ class FakeEngine extends ChangeNotifier implements ProxyEngine {
   Future<T> transaction<T>(Future<T> Function(ProxyEngine engine) action) =>
       action(this);
   bool get hasSubscribers => hasListeners;
+  List<ProxyGroupDto> proxyGroups = const [];
+  @override
+  Future<List<ProxyGroupDto>> groups() async => proxyGroups;
   final selections = <String, String>{};
   final calls = <String>[];
   final measures = <String, Completer<int>>{};

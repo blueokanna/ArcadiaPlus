@@ -1,6 +1,7 @@
 import 'package:arcadiaplus/src/widgets/app_bottom_sheet.dart';
 
 import '../widgets/page_insets.dart';
+import '../utils/settings_feedback.dart';
 import '../widgets/adaptive_dialog.dart';
 
 import 'package:arcadiaplus/src/widgets/theme_picker.dart';
@@ -265,8 +266,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                             trailing: Switch(
                               value: generalSettings.hapticFeedbackEnabled,
-                              onChanged: (value) {
-                                generalSettings.setHapticFeedbackEnabled(value);
+                              onChanged: (value) async {
+                                if (!await saveSetting(
+                                  context,
+                                  generalSettings.setHapticFeedbackEnabled(
+                                    value,
+                                  ),
+                                )) {
+                                  return;
+                                }
                                 AnimationUtils.setHapticEnabled(value);
                                 if (value) {
                                   AnimationUtils.mediumHaptic();

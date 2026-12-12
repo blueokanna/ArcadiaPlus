@@ -3,11 +3,13 @@ import 'dart:io';
 
 import 'package:arcadiaplus/src/providers/profiles_provider.dart';
 import 'package:arcadiaplus/src/services/profile_download.dart';
+import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 class _Client extends http.BaseClient {
   _Client(this.response);
@@ -23,6 +25,30 @@ class _LoopbackHttpOverrides extends HttpOverrides {
   @override
   String findProxyFromEnvironment(Uri url, Map<String, String>? environment) =>
       'DIRECT';
+}
+
+class _ProfilePreferences extends InMemorySharedPreferencesStore {
+  _ProfilePreferences() : super.withData({});
+
+  String? rejectKey;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) {
+    if (key == rejectKey) {
+      rejectKey = null;
+      return Future.value(false);
+    }
+    return super.setValue(valueType, key, value);
+  }
+
+  @override
+  Future<bool> remove(String key) {
+    if (key == rejectKey) {
+      rejectKey = null;
+      return Future.value(false);
+    }
+    return super.remove(key);
+  }
 }
 
 void main() {
@@ -48,16 +74,22 @@ void main() {
     final requests = <String>[];
     server.listen((request) async {
       requests.add(request.uri.path);
-      request.response.write(
-        request.uri.path == '/enabled' ? updated : 'message: expired',
+      request.response.headers.set(
+        'subscription-userinfo',
+        'upload=40; download=2; total=1000; expire=9999999999999',
       );
+      request.response.write(switch (request.uri.path) {
+        '/enabled' => updated,
+        '/cycle' => 'proxy-groups: [{name: loop, type: select, proxies: [loop]}]\nrules: ["MATCH,loop"]',
+        _ => 'message: expired',
+      });
       await request.response.close();
     });
 
     SharedPreferences.setMockInitialValues({});
     final storage = StorageService.instance;
     await storage.init();
-    for (final id in ['enabled', 'disabled', 'invalid']) {
+    for (final id in ['enabled', 'disabled', 'invalid', 'cycle']) {
       await storage.addProfile(
         ProfileConfig(
           id: id,
@@ -72,11 +104,16 @@ void main() {
     }
     final completed = Completer<void>();
     final prepared = <String, bool>{};
+    final validated = <String>[];
     final provider = HttpOverrides.runWithHttpOverrides(
       () => ProfilesProvider(
+        validateConfig: (json) async {
+          validated.add(json);
+          return !json.contains('"tag":"loop"');
+        },
         onPrepared: (id, _, _, changed) async {
           prepared[id] = changed;
-          if (prepared.length == 3) completed.complete();
+          if (prepared.length == 4) completed.complete();
         },
       ),
       _LoopbackHttpOverrides(),
@@ -84,12 +121,234 @@ void main() {
     addTearDown(provider.dispose);
     await completed.future.timeout(const Duration(seconds: 10));
 
-    expect(requests, ['/enabled', '/invalid']);
-    expect(prepared, {'enabled': true, 'disabled': false, 'invalid': false});
+    expect(requests, ['/enabled', '/invalid', '/cycle']);
+    expect(validated, hasLength(2));
+    expect(prepared, {
+      'enabled': true,
+      'disabled': false,
+      'invalid': false,
+      'cycle': false,
+    });
     expect(await storage.getProfileConfig('enabled'), updated);
+    final enabled = (await storage.getProfiles()).firstWhere(
+      (p) => p.id == 'enabled',
+    );
+    expect(enabled.usedTraffic, 42);
+    expect(enabled.totalTraffic, 1000);
+    expect(enabled.expiresAt, isNull);
     expect(await storage.getProfileConfig('disabled'), old);
     expect(await storage.getProfileConfig('invalid'), old);
+    expect(await storage.getProfileConfig('cycle'), old);
   });
+  test(
+    'a failed profile write restores YAML, quota and offline rules together',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'arcadia-commit-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(paths, (_) async => directory.path);
+      addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+      SharedPreferences.resetStatic();
+      final preferences = _ProfilePreferences();
+      SharedPreferencesStorePlatform.instance = preferences;
+      final storage = StorageService.instance;
+      await storage.init();
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+
+      String profile(File source) =>
+          '''
+rule-providers:
+  names:
+    type: file
+    behavior: domain
+    path: '${source.path.replaceAll('\\', '/')}'
+rules: ['RULE-SET,names,REJECT', 'MATCH,DIRECT']
+''';
+      final original = await File('${directory.path}/old.list')
+          .writeAsString('old.test');
+      final replacement = await File('${directory.path}/new.list')
+          .writeAsString('new.test');
+      final old = profile(original);
+      final updated = profile(replacement);
+      server.listen((request) async {
+        request.response.headers.set('subscription-userinfo', 'download=42');
+        request.response.write(updated);
+        await request.response.close();
+      });
+      const id = 'commit';
+      await storage.addProfile(
+        ProfileConfig(
+          id: id,
+          name: id,
+          type: 'url',
+          source: 'http://127.0.0.1:${server.port}/sub',
+          usedTraffic: 10,
+        ),
+      );
+      await storage.saveProfileConfig(id, old);
+      final service = RuleProviderService.instance;
+      final previous = await service.prepare(id, old);
+      expect(previous.paths, contains('names'));
+      await original.delete();
+      var validations = 0;
+      final provider = ProfilesProvider(
+        validateConfig: (_) async {
+          validations++;
+          return true;
+        },
+      );
+      addTearDown(provider.dispose);
+      await provider.loadProfiles();
+      Future<bool> update() => HttpOverrides.runWithHttpOverrides(
+        () => provider.updateProfile(id),
+        _LoopbackHttpOverrides(),
+      );
+      preferences.rejectKey = 'flutter.profiles';
+      expect(await update(), isFalse);
+      expect(validations, 1);
+      expect(await storage.getProfileConfig(id), old);
+      expect((await storage.getProfiles()).single.usedTraffic, 10);
+      expect(provider.profiles.single.usedTraffic, 10);
+      expect(
+        (await service.prepare(id, old, allowNetwork: false)).paths,
+        previous.paths,
+      );
+      expect(await update(), isTrue);
+      expect(await storage.getProfileConfig(id), updated);
+      expect((await storage.getProfiles()).single.usedTraffic, 42);
+      // An editor opened before the download must not replace the new profile.
+      expect(
+        await provider.saveProfileConfigContent(
+          id,
+          'rules: ["MATCH,REJECT"]',
+          originalContent: old,
+        ),
+        isFalse,
+      );
+      expect(provider.error, contains('Reopen'));
+      expect(await storage.getProfileConfig(id), updated);
+      await replacement.delete();
+      final saved = await service.prepare(id, updated, allowNetwork: false);
+      expect(await File(saved.paths['names']!).readAsLines(), [
+        'full:new.test',
+      ]);
+    },
+  );
+
+  test(
+    'file imports and edits preserve the last usable configuration',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'arcadia-editor-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(paths, (_) async => directory.path);
+      addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+      SharedPreferences.resetStatic();
+      final preferences = _ProfilePreferences();
+      SharedPreferencesStorePlatform.instance = preferences;
+      final storage = StorageService.instance;
+      await storage.init();
+      final prepared = <String>[];
+      var accept = false;
+      final provider = ProfilesProvider(
+        validateConfig: (_) async => accept,
+        onPrepared: (id, _, _, changed) async {
+          if (changed) prepared.add((await storage.getProfileConfig(id))!);
+        },
+      );
+      addTearDown(provider.dispose);
+      await provider.loadProfiles();
+      const invalid = 'rules: ["MATCH,private-missing-target"]';
+      const original = 'rules: ["MATCH,REJECT"]';
+      const edited = 'rules: ["DOMAIN,one.example,DIRECT", "MATCH,REJECT"]';
+      expect(
+        await provider.addProfileFromFile('local', 'clipboard', invalid),
+        isFalse,
+      );
+      expect(provider.error, isNot(contains('private-missing-target')));
+      expect(await storage.getProfiles(), isEmpty);
+      expect(
+        await provider.addProfileFromFile('local', 'local.yaml', original),
+        isTrue,
+      );
+      final id = provider.profiles.single.id;
+      expect(await provider.saveProfileConfigContent(id, invalid), isFalse);
+      expect(await provider.saveProfileConfigContent(id, edited), isFalse);
+      expect(await storage.getProfileConfig(id), original);
+      accept = true;
+      preferences.rejectKey = 'flutter.profiles';
+      expect(await provider.saveProfileConfigContent(id, edited), isFalse);
+      expect(await storage.getProfileConfig(id), original);
+      expect(prepared, isEmpty);
+      expect(await provider.saveProfileConfigContent(id, edited), isTrue);
+      expect(await storage.getProfileConfig(id), edited);
+      expect(prepared, [edited]);
+    },
+  );
+
+  test(
+    'a failed YAML install or selection write keeps the saved profile usable',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'arcadia-profile-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(paths, (_) async => directory.path);
+      addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+      SharedPreferences.resetStatic();
+      final preferences = _ProfilePreferences();
+      SharedPreferencesStorePlatform.instance = preferences;
+      final storage = StorageService.instance;
+      await storage.init();
+      final profile = ProfileConfig(
+        id: 'file',
+        name: 'local',
+        type: 'file',
+        source: 'local.yaml',
+      );
+      final conflict = await Directory('${directory.path}/profiles/file.yaml')
+          .create();
+      const content = 'rules: ["MATCH,DIRECT"]';
+      await expectLater(
+        storage.addProfile(profile, content: content),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await storage.getProfiles(), isEmpty);
+      await conflict.delete();
+      await storage.addProfile(profile, content: content);
+      final provider = ProfilesProvider();
+      addTearDown(provider.dispose);
+      await provider.loadProfiles();
+      preferences.rejectKey = 'flutter.activeProfileId';
+      expect(await provider.selectProfile(profile.id), isFalse);
+      expect(provider.activeProfileId, isNull);
+      expect(await storage.getActiveProfileId(), isNull);
+      expect(await provider.selectProfile(profile.id), isTrue);
+      preferences.rejectKey = 'flutter.activeProfileId';
+      await provider.deleteProfile(profile.id);
+      expect(provider.activeProfileId, profile.id);
+      expect(await storage.getActiveProfileId(), profile.id);
+      expect((await storage.getProfiles()).single.id, profile.id);
+      expect(await storage.getProfileConfig(profile.id), content);
+      await provider.deleteProfile(profile.id);
+      expect(await storage.getActiveProfileId(), isNull);
+      expect(await storage.getProfiles(), isEmpty);
+      expect(await storage.getProfileConfig(profile.id), isNull);
+    },
+  );
+
   test('preserves body encoding and subscription metadata', () async {
     final client = _Client(
       () async => http.StreamedResponse(

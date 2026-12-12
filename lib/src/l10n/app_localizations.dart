@@ -555,6 +555,7 @@ class AppLocalizations {
   String get notTested => _getLocalizedString('notTested');
   String get timeout => _getLocalizedString('timeout');
   String get failed => _getLocalizedString('failed');
+  String get settingSaveFailed => _getLocalizedString('settingSaveFailed');
 
   // Quick Actions
   String get systemProxyEnabled => _getLocalizedString('systemProxyEnabled');
@@ -1734,7 +1735,9 @@ const Map<String, String> _deStrings = {
   'setSystemHttpSocksProxy': 'System HTTP/SOCKS Proxy setzen',
   'proxyModeDesc': 'Proxy-Modus Beschreibung',
   'ruleModeDesc': 'Datenverkehr basierend auf Regeln routen',
-  'globalModeDesc': 'Gesamter Datenverkehr geht über Proxy-Server',
+  'globalModeDesc':
+      'Neue Verbindungen verwenden die in GLOBAL ausgewählte Route.',
+  'settingSaveFailed': 'Die Einstellung konnte nicht gespeichert werden.',
   'vpnProxy': 'VPN-Proxy',
   'globalModeRunning': 'Globaler Proxy läuft',
   'ruleModeRunning': 'Regelmodus läuft',
@@ -2006,6 +2009,7 @@ const Map<String, String> _enStrings = {
   'notTested': 'N/A',
   'timeout': 'Timeout',
   'failed': 'Failed',
+  'settingSaveFailed': 'Could not save this setting.',
   // Quick Actions
   'systemProxyEnabled': 'System proxy enabled',
   'systemProxyDisabled': 'System proxy disabled',
@@ -2015,8 +2019,8 @@ const Map<String, String> _enStrings = {
   'setSystemHttpSocksProxy': 'Set system HTTP/SOCKS proxy',
   'proxyModeDesc': 'Proxy Mode Description',
   'ruleModeDesc':
-      'Route traffic based on rules, domestic direct, foreign proxy',
-  'globalModeDesc': 'All traffic goes through proxy server',
+      'Each connection uses the first matching rule in the active profile.',
+  'globalModeDesc': 'New connections use the outbound selected in GLOBAL.',
   'vpnProxy': 'VPN Proxy',
   'globalModeRunning': 'Global proxy running',
   'ruleModeRunning': 'Rule mode running',
@@ -2337,7 +2341,9 @@ const Map<String, String> _esStrings = {
   'setSystemHttpSocksProxy': 'Configurar proxy HTTP/SOCKS del sistema',
   'proxyModeDesc': 'Descripción del modo proxy',
   'ruleModeDesc': 'Enrutar tráfico basado en reglas',
-  'globalModeDesc': 'Todo el tráfico pasa por el servidor proxy',
+  'globalModeDesc':
+      'Las conexiones nuevas usan la salida seleccionada en GLOBAL.',
+  'settingSaveFailed': 'No se pudo guardar este ajuste.',
   'vpnProxy': 'Proxy VPN',
   'globalModeRunning': 'Proxy global ejecutándose',
   'ruleModeRunning': 'Modo regla ejecutándose',
@@ -2624,7 +2630,9 @@ const Map<String, String> _frStrings = {
   'setSystemHttpSocksProxy': 'Définir le proxy HTTP/SOCKS système',
   'proxyModeDesc': 'Description du mode proxy',
   'ruleModeDesc': 'Router le trafic selon les règles',
-  'globalModeDesc': 'Tout le trafic passe par le serveur proxy',
+  'globalModeDesc':
+      'Les nouvelles connexions utilisent la sortie sélectionnée dans GLOBAL.',
+  'settingSaveFailed': 'Impossible d’enregistrer ce paramètre.',
   'vpnProxy': 'Proxy VPN',
   'globalModeRunning': 'Proxy global en cours',
   'ruleModeRunning': 'Mode règle en cours',
@@ -2908,7 +2916,9 @@ const Map<String, String> _itStrings = {
   'setSystemHttpSocksProxy': 'Imposta proxy HTTP/SOCKS di sistema',
   'proxyModeDesc': 'Descrizione modalità proxy',
   'ruleModeDesc': 'Instrada il traffico in base alle regole',
-  'globalModeDesc': 'Tutto il traffico passa attraverso il server proxy',
+  'globalModeDesc':
+      'Le nuove connessioni usano l’uscita selezionata in GLOBAL.',
+  'settingSaveFailed': 'Impossibile salvare questa impostazione.',
   'vpnProxy': 'Proxy VPN',
   'globalModeRunning': 'Proxy globale in esecuzione',
   'ruleModeRunning': 'Modalità regola in esecuzione',
@@ -3182,7 +3192,8 @@ const Map<String, String> _jaStrings = {
   'setSystemHttpSocksProxy': 'システムHTTP/SOCKSプロキシを設定',
   'proxyModeDesc': 'プロキシモードの説明',
   'ruleModeDesc': 'ルールに基づいてトラフィックをルーティング',
-  'globalModeDesc': 'すべてのトラフィックがプロキシサーバーを経由',
+  'globalModeDesc': '新しい接続には GLOBAL で選択した経路が使用されます。',
+  'settingSaveFailed': 'この設定を保存できませんでした。',
   'vpnProxy': 'VPNプロキシ',
   'globalModeRunning': 'グローバルプロキシ実行中',
   'ruleModeRunning': 'ルールモード実行中',
@@ -3456,7 +3467,8 @@ const Map<String, String> _koStrings = {
   'setSystemHttpSocksProxy': '시스템 HTTP/SOCKS 프록시 설정',
   'proxyModeDesc': '프록시 모드 설명',
   'ruleModeDesc': '규칙에 따라 트래픽 라우팅',
-  'globalModeDesc': '모든 트래픽이 프록시 서버를 통과',
+  'globalModeDesc': '새 연결은 GLOBAL에서 선택한 경로를 사용합니다.',
+  'settingSaveFailed': '이 설정을 저장할 수 없습니다.',
   'vpnProxy': 'VPN 프록시',
   'globalModeRunning': '전역 프록시 실행 중',
   'ruleModeRunning': '규칙 모드 실행 중',
@@ -3742,7 +3754,8 @@ const Map<String, String> _ptStrings = {
   'setSystemHttpSocksProxy': 'Definir proxy HTTP/SOCKS do sistema',
   'proxyModeDesc': 'Descrição do modo proxy',
   'ruleModeDesc': 'Rotear tráfego com base em regras',
-  'globalModeDesc': 'Todo o tráfego passa pelo servidor proxy',
+  'globalModeDesc': 'As novas conexões usam a saída selecionada em GLOBAL.',
+  'settingSaveFailed': 'Não foi possível salvar esta configuração.',
   'vpnProxy': 'Proxy VPN',
   'globalModeRunning': 'Proxy global em execução',
   'ruleModeRunning': 'Modo regra em execução',
@@ -4026,7 +4039,8 @@ const Map<String, String> _ruStrings = {
   'setSystemHttpSocksProxy': 'Установить системный HTTP/SOCKS прокси',
   'proxyModeDesc': 'Описание режима прокси',
   'ruleModeDesc': 'Маршрутизация трафика по правилам',
-  'globalModeDesc': 'Весь трафик проходит через прокси-сервер',
+  'globalModeDesc': 'Новые подключения используют маршрут, выбранный в GLOBAL.',
+  'settingSaveFailed': 'Не удалось сохранить эту настройку.',
   'vpnProxy': 'VPN прокси',
   'globalModeRunning': 'Глобальный прокси работает',
   'ruleModeRunning': 'Режим правил работает',
@@ -4291,6 +4305,7 @@ const Map<String, String> _zhCNStrings = {
   'notTested': '未测试',
   'timeout': '超时',
   'failed': '失败',
+  'settingSaveFailed': '无法保存此设置。',
   // Quick Actions
   'systemProxyEnabled': '系统代理已启用',
   'systemProxyDisabled': '系统代理已禁用',
@@ -4299,8 +4314,8 @@ const Map<String, String> _zhCNStrings = {
   'switchedTo': '已切换到',
   'setSystemHttpSocksProxy': '设置系统 HTTP/SOCKS 代理',
   'proxyModeDesc': '代理模式说明',
-  'ruleModeDesc': '根据规则路由流量，国内直连，国外代理',
-  'globalModeDesc': '所有流量通过代理服务器',
+  'ruleModeDesc': '按当前配置的规则顺序，为每个连接选择出口。',
+  'globalModeDesc': '新连接使用 GLOBAL 策略组选定的出口。',
   'vpnProxy': 'VPN 代理',
   'globalModeRunning': '全局代理运行中',
   'ruleModeRunning': '规则模式运行中',
@@ -4598,6 +4613,7 @@ const Map<String, String> _zhTWStrings = {
   'notTested': '未測試',
   'timeout': '逾時',
   'failed': '失敗',
+  'settingSaveFailed': '無法儲存此設定。',
   // Quick Actions
   'systemProxyEnabled': '系統代理已啟用',
   'systemProxyDisabled': '系統代理已停用',
@@ -4606,8 +4622,8 @@ const Map<String, String> _zhTWStrings = {
   'switchedTo': '已切換至',
   'setSystemHttpSocksProxy': '設定系統 HTTP/SOCKS 代理',
   'proxyModeDesc': '代理模式說明',
-  'ruleModeDesc': '根據規則路由流量，國內直連，國外代理',
-  'globalModeDesc': '所有流量通過代理伺服器',
+  'ruleModeDesc': '依目前設定檔的規則順序，為每個連線選擇出口。',
+  'globalModeDesc': '新連線使用 GLOBAL 策略群組選定的出口。',
   'vpnProxy': 'VPN 代理',
   'globalModeRunning': '全域代理執行中',
   'ruleModeRunning': '規則模式執行中',

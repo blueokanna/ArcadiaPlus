@@ -1,2 +1,4 @@
+include = [{ path = "local-engines.toml", optional = true }]
+
 [resolver]
 incompatible-rust-versions = "fallback"

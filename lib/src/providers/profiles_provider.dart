@@ -32,12 +32,13 @@ class ProfilesProvider extends ChangeNotifier {
     }
   }
 
-  ProfilesProvider({this.onPrepared}) {
+  ProfilesProvider({this.onPrepared, this.validateConfig}) {
     unawaited(_initialize());
   }
 
   final Future<void> Function(String, RuleProviderReport, List<String>, bool)?
   onPrepared;
+  final Future<bool> Function(String)? validateConfig;
   final _changes = SerialTaskQueue();
   final _downloads = <String, Future<bool>>{};
   final _retryAfter = <String, DateTime>{};
@@ -131,7 +132,7 @@ class ProfilesProvider extends ChangeNotifier {
     if (!_disposed) super.notifyListeners();
   }
 
-  Future<void> _loadProfiles() async {
+  Future<void> _loadProfiles() => _changes.run(() async {
     _isLoading = true;
     notifyListeners();
 
@@ -145,7 +146,7 @@ class ProfilesProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
-  }
+  });
 
   Future<void> refresh() async {
     await _loadProfiles();
@@ -171,37 +172,9 @@ class ProfilesProvider extends ChangeNotifier {
       await compute(ConfigConverter.validateSubscription, configContent);
       final id = DateTime.now().microsecondsSinceEpoch.toString();
 
-      // Parse subscription info from headers
-      DateTime? expiresAt;
-      int? usedTraffic;
-      int? totalTraffic;
-
-      final userInfoHeader = response.headers['subscription-userinfo'];
-      if (userInfoHeader != null) {
-        final parts = userInfoHeader.split(';').map((s) => s.trim());
-        int? uploadBytes;
-        int? downloadBytes;
-        for (final part in parts) {
-          if (part.startsWith('upload=')) {
-            uploadBytes = int.tryParse(part.substring(7));
-          } else if (part.startsWith('download=')) {
-            downloadBytes = int.tryParse(part.substring(9));
-          } else if (part.startsWith('total=')) {
-            totalTraffic = int.tryParse(part.substring(6));
-          } else if (part.startsWith('expire=')) {
-            final expireTimestamp = int.tryParse(part.substring(7));
-            if (expireTimestamp != null) {
-              expiresAt = DateTime.fromMillisecondsSinceEpoch(
-                expireTimestamp * 1000,
-              );
-            }
-          }
-        }
-        // Used traffic = upload + download
-        if (uploadBytes != null || downloadBytes != null) {
-          usedTraffic = (uploadBytes ?? 0) + (downloadBytes ?? 0);
-        }
-      }
+      final usage = _subscriptionUsage(
+        response.headers['subscription-userinfo'],
+      );
 
       final profile = ProfileConfig(
         id: id,
@@ -210,23 +183,19 @@ class ProfilesProvider extends ChangeNotifier {
         source: url,
         autoUpdate: true,
         lastUpdated: DateTime.now(),
-        expiresAt: expiresAt,
-        usedTraffic: usedTraffic,
-        totalTraffic: totalTraffic,
+        expiresAt: usage.expiresAt,
+        usedTraffic: usage.used,
+        totalTraffic: usage.total,
       );
 
-      // Save config file
-      await StorageService.instance.saveProfileConfig(id, configContent);
-
-      // Add to profiles list
-      await StorageService.instance.addProfile(profile);
-      _profiles.add(profile);
+      await _addProfile(profile, configContent);
 
       notifyListeners();
       return true;
-    } catch (e) {
-      debugPrint('Failed to add profile: $e');
-      _error = e.toString();
+    } catch (_) {
+      // A parser exception can contain the subscription URL or node secrets.
+      _error =
+          'Subscription import failed. Check the source and configuration.';
       notifyListeners();
       return false;
     } finally {
@@ -234,6 +203,12 @@ class ProfilesProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  Future<void> _addProfile(ProfileConfig profile, String content) =>
+      _changes.run(() async {
+        await StorageService.instance.addProfile(profile, content: content);
+        _profiles.add(profile);
+      });
 
   Future<bool> addProfileFromFile(
     String name,
@@ -245,7 +220,8 @@ class ProfilesProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final id = DateTime.now().millisecondsSinceEpoch.toString();
+      await compute(ConfigConverter.validateSubscription, content);
+      final id = DateTime.now().microsecondsSinceEpoch.toString();
 
       final profile = ProfileConfig(
         id: id,
@@ -255,18 +231,12 @@ class ProfilesProvider extends ChangeNotifier {
         lastUpdated: DateTime.now(),
       );
 
-      // Save config file
-      await StorageService.instance.saveProfileConfig(id, content);
-
-      // Add to profiles list
-      await StorageService.instance.addProfile(profile);
-      _profiles.add(profile);
+      await _addProfile(profile, content);
 
       notifyListeners();
       return true;
-    } catch (e) {
-      debugPrint('Failed to add profile from file: $e');
-      _error = e.toString();
+    } catch (_) {
+      _error = 'Profile import failed. Check the configuration and storage.';
       notifyListeners();
       return false;
     } finally {
@@ -325,78 +295,38 @@ class ProfilesProvider extends ChangeNotifier {
       if (changed) {
         await compute(ConfigConverter.validateSubscription, configContent);
       }
-      final warnings = <String>[];
-      final report = await RuleProviderService.instance.prepare(
+      bool stillCurrent(ProfileConfig current) =>
+          !_disposed &&
+          current.source == profile.source &&
+          current.lastUpdated == profile.lastUpdated &&
+          (!automatic || current.autoUpdate);
+
+      final usage = _subscriptionUsage(
+        response.headers['subscription-userinfo'],
+      );
+      final report = await _prepareAndSave(
         id,
         configContent,
-        force: forceRules,
-        budget: null,
-        onWarning: warnings.add,
-      );
-      if (changed) {
-        final storage = StorageService.instance;
-        await compute(_validateSubscription, (
-          configContent,
-          await storage.getGeneralSettings(),
-          await storage.getDnsSettings(),
-          report.paths,
-        ));
-      }
-
-      // Parse subscription info
-      DateTime? expiresAt = profile.expiresAt;
-      int? usedTraffic = profile.usedTraffic;
-      int? totalTraffic = profile.totalTraffic;
-
-      final userInfoHeader = response.headers['subscription-userinfo'];
-      if (userInfoHeader != null) {
-        final parts = userInfoHeader.split(';').map((s) => s.trim());
-        int? uploadBytes;
-        int? downloadBytes;
-        for (final part in parts) {
-          if (part.startsWith('upload=')) {
-            uploadBytes = int.tryParse(part.substring(7));
-          } else if (part.startsWith('download=')) {
-            downloadBytes = int.tryParse(part.substring(9));
-          } else if (part.startsWith('total=')) {
-            totalTraffic = int.tryParse(part.substring(6));
-          } else if (part.startsWith('expire=')) {
-            final expireTimestamp = int.tryParse(part.substring(7));
-            if (expireTimestamp != null) {
-              expiresAt = DateTime.fromMillisecondsSinceEpoch(
-                expireTimestamp * 1000,
-              );
-            }
+        changed: changed,
+        forceRules: forceRules,
+        persist: () async {
+          final index = _profiles.indexWhere((p) => p.id == id);
+          if (index == -1 || !stillCurrent(_profiles[index])) {
+            throw StateError('Profile changed during the subscription update');
           }
-        }
-        // Used traffic = upload + download
-        if (uploadBytes != null || downloadBytes != null) {
-          usedTraffic = (uploadBytes ?? 0) + (downloadBytes ?? 0);
-        }
-      }
-
-      final committed = await _changes.run(() async {
-        final index = _profiles.indexWhere((p) => p.id == id);
-        if (_disposed || index == -1) return false;
-        final current = _profiles[index];
-        if (current.source != profile.source ||
-            current.lastUpdated != profile.lastUpdated ||
-            (automatic && !current.autoUpdate)) {
-          return false;
-        }
-        final updated = current.copyWith(
-          lastUpdated: DateTime.now(),
-          expiresAt: expiresAt,
-          usedTraffic: usedTraffic,
-          totalTraffic: totalTraffic,
-        );
-        final storage = StorageService.instance;
-        if (changed) await storage.saveProfileConfig(id, configContent);
-        await storage.updateProfile(updated);
-        _profiles[index] = updated;
-        return true;
-      });
-      if (!committed) return false;
+          final updated = _profiles[index].copyWith(
+            lastUpdated: DateTime.now(),
+            expiresAt: usage.expiresAt,
+            usedTraffic: usage.used,
+            totalTraffic: usage.total,
+          );
+          await StorageService.instance.updateProfile(
+            updated,
+            content: changed ? configContent : null,
+          );
+          _profiles[index] = updated;
+        },
+      );
       if (!automatic) {
         final failures = report.states.where((state) => state.error != null);
         if (failures.isNotEmpty) {
@@ -405,7 +335,6 @@ class ProfilesProvider extends ChangeNotifier {
               .join('\n');
         }
       }
-      await onPrepared?.call(id, report, warnings, changed);
       return true;
     } catch (e) {
       // YAML and engine errors may quote private subscription material.
@@ -423,6 +352,51 @@ class ProfilesProvider extends ChangeNotifier {
     }
   }
 
+  Future<RuleProviderReport> _prepareAndSave(
+    String id,
+    String content, {
+    required bool changed,
+    required Future<void> Function() persist,
+    bool forceRules = false,
+    bool preferCache = false,
+  }) async {
+    Future<void> validateCandidate(RuleProviderReport report) async {
+      final storage = StorageService.instance;
+      final candidate = await compute(_convertSubscription, (
+        content,
+        await storage.getGeneralSettings(),
+        await storage.getDnsSettings(),
+        report.paths,
+      ));
+      final validate = validateConfig;
+      if (validate != null && !await validate(candidate)) {
+        throw const FormatException('The engine rejected the configuration');
+      }
+    }
+
+    // Acquire the profile queue only during commit. A download may already
+    // hold the rule queue and be waiting for the profile queue itself.
+    final warnings = <String>[];
+    final report = await RuleProviderService.instance.prepare(
+      id,
+      content,
+      force: forceRules,
+      preferCache: preferCache,
+      budget: preferCache ? const Duration(seconds: 30) : null,
+      onWarning: warnings.add,
+      validate: changed ? validateCandidate : null,
+      persist: () => _changes.run(persist),
+    );
+    try {
+      await onPrepared?.call(id, report, warnings, changed);
+    } catch (_) {
+      // The profile is already on disk. A failed live reload is a separate
+      // failure and must not trigger another subscription download.
+      ServiceDiagnostics.maintenance('Live reload failed for profile $id.');
+    }
+    return report;
+  }
+
   Future<void> _prepareStoredRules(String id, {required bool force}) async {
     final content = await StorageService.instance.getProfileConfig(id);
     if (content == null) return;
@@ -437,17 +411,17 @@ class ProfilesProvider extends ChangeNotifier {
     await onPrepared?.call(id, report, warnings, false);
   }
 
-  Future<void> deleteProfile(String id) => _changes.run(() async {
+  Future<void> deleteProfile(String id) async {
     try {
-      await StorageService.instance.deleteProfile(id);
-      await RuleProviderService.instance.forgetProfile(id);
-      _profiles.removeWhere((p) => p.id == id);
-      _retryAfter.remove(id);
+      await _changes.run(() async {
+        await StorageService.instance.deleteProfile(id);
+        _profiles.removeWhere((p) => p.id == id);
+        _retryAfter.remove(id);
 
-      if (_activeProfileId == id) {
-        _activeProfileId = null;
-        await StorageService.instance.setActiveProfileId(null);
-      }
+        if (_activeProfileId == id) _activeProfileId = null;
+      });
+      // A pending rule refresh may itself be waiting to persist in _changes.
+      await RuleProviderService.instance.forgetProfile(id);
 
       notifyListeners();
     } catch (e) {
@@ -455,7 +429,7 @@ class ProfilesProvider extends ChangeNotifier {
       _error = e.toString();
       notifyListeners();
     }
-  });
+  }
 
   /// Edit profile settings (name, URL, auto-update settings)
   Future<bool> editProfile({
@@ -514,60 +488,68 @@ class ProfilesProvider extends ChangeNotifier {
 
   Future<bool> saveProfileConfigContent(
     String id,
-    String content,
-  ) => _changes.run(() async {
+    String content, {
+    String? originalContent,
+  }) async {
     _isLoading = true;
     _error = null;
     notifyListeners();
 
     try {
+      final storage = StorageService.instance;
+      final original = originalContent ?? await storage.getProfileConfig(id);
+      if (original == null) throw StateError('Profile not found');
       final normalizedContent = content.trim();
-      if (normalizedContent.isEmpty) {
-        throw const FormatException('Configuration cannot be empty');
-      }
-
-      // Reject malformed or unsupported Clash configuration before replacing
-      // the profile that is currently usable on disk.
-      ConfigConverter.convertClashYamlToJson(normalizedContent);
-
-      final index = _profiles.indexWhere((profile) => profile.id == id);
-      if (index == -1) {
-        throw StateError('Profile not found');
-      }
-
-      final updatedProfile = _profiles[index].copyWith(
-        lastUpdated: DateTime.now(),
+      await compute(ConfigConverter.validateSubscription, normalizedContent);
+      await _prepareAndSave(
+        id,
+        normalizedContent,
+        changed: true,
+        preferCache: true,
+        persist: () async {
+          final index = _profiles.indexWhere((profile) => profile.id == id);
+          if (_disposed ||
+              index == -1 ||
+              await storage.getProfileConfig(id) != original) {
+            throw const _StaleProfileEdit();
+          }
+          final updated = _profiles[index].copyWith(
+            lastUpdated: DateTime.now(),
+          );
+          await storage.updateProfile(updated, content: normalizedContent);
+          _profiles[index] = updated;
+        },
       );
-      await StorageService.instance.saveProfileConfig(id, normalizedContent);
-      await StorageService.instance.updateProfile(updatedProfile);
-      _profiles[index] = updatedProfile;
       return true;
-    } catch (error) {
-      _error = error.toString();
-      debugPrint('Failed to save profile configuration: $error');
+    } on _StaleProfileEdit {
+      _error = 'The profile has changed. Reopen it before saving.';
+      return false;
+    } catch (_) {
+      _error =
+          'Could not save the profile. Check the configuration and storage.';
       return false;
     } finally {
       _isLoading = false;
       notifyListeners();
     }
-  });
+  }
 
   /// Select a profile without starting the proxy
   /// This just marks the profile as active and loads its config
   /// The proxy will be started separately from the home screen
-  Future<bool> selectProfile(String id) async {
+  Future<bool> selectProfile(String id) => _changes.run(() async {
     _isLoading = true;
     _error = null;
     notifyListeners();
 
     try {
       final configContent = await StorageService.instance.getProfileConfig(id);
-      if (configContent == null) {
+      if (configContent == null || !_profiles.any((p) => p.id == id)) {
         throw Exception('Profile config not found');
       }
 
-      _activeProfileId = id;
       await StorageService.instance.setActiveProfileId(id);
+      _activeProfileId = id;
 
       debugPrint(
         'Profile $id selected. Ready to start proxy from home screen.',
@@ -584,10 +566,43 @@ class ProfilesProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
-  }
+  });
 }
 
-void _validateSubscription(
+class _StaleProfileEdit implements Exception {
+  const _StaleProfileEdit();
+}
+
+// Optional quota metadata must not invalidate a usable subscription or wrap
+// a byte counter into a negative value. Null fields preserve previous values.
+({DateTime? expiresAt, int? used, int? total}) _subscriptionUsage(
+  String? header,
+) {
+  final fields = <String, int>{};
+  for (final part in header?.split(';') ?? const <String>[]) {
+    final separator = part.indexOf('=');
+    if (separator < 1) continue;
+    final value = int.tryParse(part.substring(separator + 1).trim(), radix: 10);
+    if (value != null && value >= 0) {
+      fields[part.substring(0, separator).trim().toLowerCase()] = value;
+    }
+  }
+  final seconds = fields['expire'];
+  final used = (fields['upload'] ?? 0) + (fields['download'] ?? 0);
+  return (
+    expiresAt: seconds != null && seconds <= 8640000000000
+        ? DateTime.fromMillisecondsSinceEpoch(seconds * 1000)
+        : null,
+    used:
+        used >= 0 &&
+            (fields.containsKey('upload') || fields.containsKey('download'))
+        ? used
+        : null,
+    total: fields['total'],
+  );
+}
+
+String _convertSubscription(
   (String, GeneralSettings, DnsSettings, Map<String, String>) input,
 ) => ConfigConverter.convertClashYamlToJson(
   input.$1,

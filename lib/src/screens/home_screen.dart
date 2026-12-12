@@ -17,8 +17,8 @@ import 'package:arcadiaplus/src/theme/app_motion.dart';
 import 'package:arcadia_expressive/material.dart';
 import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
-import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
 import 'package:arcadiaplus/src/providers/network_settings_provider.dart';
+import 'package:arcadiaplus/src/providers/profiles_provider.dart';
 import 'package:arcadiaplus/src/providers/theme_provider.dart';
 import 'package:arcadiaplus/src/widgets/traffic_chart.dart';
 import 'package:arcadiaplus/src/widgets/status_card.dart';
@@ -302,6 +302,14 @@ class _StatusSectionState extends State<_StatusSection> {
     final visible =
         (ModalRoute.isCurrentOf(context) ?? true) &&
         TickerMode.valuesOf(context).enabled;
+    final profile = context
+        .select<ProfilesProvider?, ({bool empty, bool needsSelection})>(
+          (p) => (
+            empty: p?.profiles.isEmpty ?? true,
+            needsSelection:
+                p?.activeProfileId == null && !(p?.isLoading ?? false),
+          ),
+        );
     return Selector<
       AppStateProvider,
       ({bool isRunning, bool isLoading, String? error, ProbeListener? listener})
@@ -314,6 +322,11 @@ class _StatusSectionState extends State<_StatusSection> {
       ),
       builder: (context, snapshot, _) {
         final listener = snapshot.listener;
+        final chooseProfile =
+            !snapshot.isRunning &&
+            !snapshot.isLoading &&
+            profile.needsSelection;
+        final l10n = AppLocalizations.of(context);
         exit.configure(
           useProxy: true,
           port: listener?.port ?? 0,
@@ -321,6 +334,11 @@ class _StatusSectionState extends State<_StatusSection> {
           active: visible && !snapshot.isLoading && listener != null,
         );
         return StatusCard(
+          setupAction: chooseProfile
+              ? (profile.empty
+                    ? l10n?.addProfile ?? 'Add profile'
+                    : l10n?.profiles ?? 'Profiles')
+              : null,
           error: snapshot.error,
           errorAction: snapshot.error?.contains('DNS') == true
               ? TextButton.icon(
@@ -331,7 +349,14 @@ class _StatusSectionState extends State<_StatusSection> {
                   ),
                 )
               : null,
-          identity: listener == null
+          identity: chooseProfile
+              ? Text(
+                  profile.empty
+                      ? l10n?.addProfileHint ?? 'Add a profile to get started'
+                      : l10n?.noActiveProfile ?? 'Select a profile first',
+                  style: Theme.of(context).textTheme.titleMedium,
+                )
+              : listener == null
               ? null
               : ListenableBuilder(
                   listenable: exit,
@@ -349,6 +374,8 @@ class _StatusSectionState extends State<_StatusSection> {
             final appState = context.read<AppStateProvider>();
             if (appState.isServiceRunning) {
               appState.stopService();
+            } else if (chooseProfile) {
+              context.go('/profiles');
             } else {
               appState.startService();
             }
@@ -387,8 +414,6 @@ class _TrafficSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final proxyPort = context.watch<GeneralSettingsProvider>().mixedPort;
-
     return Selector<
       AppStateProvider,
       ({
@@ -411,7 +436,6 @@ class _TrafficSection extends StatelessWidget {
           downloadSpeed: snapshot.downloadSpeed,
           uploadSpeed: snapshot.uploadSpeed,
           isProxyRunning: snapshot.isRunning,
-          proxyPort: proxyPort,
         ),
       ),
     );

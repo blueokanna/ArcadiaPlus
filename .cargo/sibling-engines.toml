@@ -1,0 +1,7 @@
+[patch.crates-io]
+corduit = { path = "../Corduit" }
+nextjson = { path = "../NextJson/nextjson" }
+nextjson-derive = { path = "../NextJson/nextjson-derive" }
+
+[resolver]
+lockfile-path = ".build/local-engines/Cargo.lock"

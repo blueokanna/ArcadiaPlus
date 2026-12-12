@@ -28,6 +28,13 @@ fn proxy_peer(listener: TcpListener, target: String, response: &'static [u8]) {
         request.split_ascii_whitespace().take(2).collect::<Vec<_>>(),
         ["CONNECT", &target]
     );
+    assert!(
+        request.lines().any(
+            |line| line.split_once(':').is_some_and(|(field, value)| field
+                .eq_ignore_ascii_case("host")
+                && value.trim() == target)
+        )
+    );
     socket.write_all(b"HTTP/1.1 200 OK\r\n\r\n").unwrap();
     let mut payload = [0; 5];
     socket.read_exact(&mut payload).unwrap();
@@ -108,6 +115,8 @@ fn named_ipv4_and_ipv6_proxies_relay_traffic_without_direct_fallback() {
     let v6_proxy = TcpListener::bind((Ipv6Addr::LOCALHOST, 0)).unwrap();
     let v4_port = v4_proxy.local_addr().unwrap().port();
     let v6_port = v6_proxy.local_addr().unwrap().port();
+    let global = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let global_port = global.local_addr().unwrap().port();
     let direct_trap = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let v4_target = direct_trap.local_addr().unwrap().to_string();
     let v6_target = "destination.test:443";
@@ -121,7 +130,9 @@ fn named_ipv4_and_ipv6_proxies_relay_traffic_without_direct_fallback() {
           "outbounds":[
             {{"outbound_type":"direct","tag":"DIRECT","options":"{{}}"}},
             {{"outbound_type":"http","tag":"via-v4","server":"v4.proxy.test","port":{v4_port},"options":"{{}}"}},
-            {{"outbound_type":"http","tag":"via-v6","server":"v6.proxy.test","port":{v6_port},"options":"{{}}"}}
+            {{"outbound_type":"http","tag":"via-v6","server":"v6.proxy.test","port":{v6_port},"options":"{{}}"}},
+            {{"outbound_type":"http","tag":"via-global","server":"127.0.0.1","port":{global_port},"options":"{{}}"}},
+            {{"outbound_type":"selector","tag":"GLOBAL","options":"{{\"outbounds\":[\"via-global\",\"via-v4\"]}}"}}
           ],
           "rules":[
             {{"rule_type":"domain","payload":"destination.test","outbound":"via-v6"}},
@@ -131,8 +142,36 @@ fn named_ipv4_and_ipv6_proxies_relay_traffic_without_direct_fallback() {
         }}"#
     );
     drop(inbound);
-    api::initialize_corduit(config).unwrap();
+    api::initialize_corduit(config.clone()).unwrap();
+    api::set_proxy_mode(corduit::engine::proxy_mode::GLOBAL).unwrap();
     api::start_corduit().unwrap();
+    let check_global = |target: &'static str| {
+        let listener = global.try_clone().unwrap();
+        let peer = std::thread::spawn(move || proxy_peer(listener, target.into(), b"global"));
+        let (headers, mut client) = connect(port, target);
+        assert_eq!(headers.split_ascii_whitespace().nth(1), Some("200"));
+        client.get_mut().write_all(b"probe").unwrap();
+        let mut reply = [0; 6];
+        client.read_exact(&mut reply).unwrap();
+        assert_eq!(&reply, b"global");
+        peer.join().unwrap();
+    };
+    check_global(v6_target);
+    check_global("[2001:db8::7]:443");
+    #[cfg(windows)]
+    {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        assert!(
+            !runtime
+                .block_on(rust_lib_arcadiaplus::disable_tun_mode())
+                .unwrap()
+                .enabled
+        );
+        check_global(v6_target);
+    }
+    api::set_proxy_mode(corduit::engine::proxy_mode::RULE).unwrap();
     for (proxy, target, record, expected) in [
         (v4_proxy, v4_target.as_str(), "v4.proxy.test", b"via-v4"),
         (v6_proxy, v6_target, "v6.proxy.test", b"via-v6"),
@@ -162,6 +201,26 @@ fn named_ipv4_and_ipv6_proxies_relay_traffic_without_direct_fallback() {
         direct_trap.accept().unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock
     );
+    api::set_proxy_mode(corduit::engine::proxy_mode::GLOBAL).unwrap();
+    check_global(v6_target);
+    // A rejected rule tree and a failed bind must leave the active inbound,
+    // route and explicit mode intact. Use a different default on the candidate.
+    let candidate = config.replace(r#"\"via-global\",\"via-v4\""#, r#"\"via-v4\""#);
+    assert_ne!(candidate, config);
+    let missing = candidate.replace(
+        r#""rule_type":"domain","payload":"destination.test""#,
+        r#""rule_type":"not","payload":"","rules":[{"type":"rule_set","payload":"missing","outbound":"via-v6"}]"#,
+    );
+    assert!(api::reload_corduit(missing).is_err());
+    check_global(v6_target);
+    let busy = direct_trap.local_addr().unwrap().port();
+    let occupied = candidate.replace(&format!(r#""port":{port},"#), &format!(r#""port":{busy},"#));
+    assert!(api::reload_corduit(occupied).is_err());
+    check_global(v6_target);
+    // A provider refresh may reload a profile whose declared mode is still
+    // rule. The explicit runtime choice must still govern the next tunnel.
+    api::reload_corduit(config).unwrap();
+    check_global(v6_target);
     api::stop_corduit().unwrap();
     finish.send(()).unwrap();
     dns_worker.join().unwrap();

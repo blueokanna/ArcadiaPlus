@@ -217,6 +217,109 @@ class RuleProviderReport {
   }
 }
 
+/// The engine can validate files by content key before publication. Keep old
+/// metadata recoverable until the profile itself has been saved as well.
+class _RuleCache {
+  _RuleCache(this.directory, {this.defer = false});
+
+  final Directory directory;
+  final bool defer;
+  final _metadata = <String, String>{};
+  final _cleanup = <Future<void> Function()>[];
+  final _created = <File>[];
+
+  Future<void> install(File output, File target) async {
+    final created = defer && !await target.exists();
+    await output.rename(target.path);
+    if (created) _created.add(target);
+  }
+
+  Future<void> writeMetadata(String path, String contents) async {
+    if (defer) {
+      _metadata[path] = contents;
+    } else {
+      await _publish({path: contents}, null);
+    }
+  }
+
+  void afterCommit(Future<void> Function() cleanup) => _cleanup.add(cleanup);
+
+  Future<void> commit(Future<void> Function()? persist) async {
+    await _publish(_metadata, persist);
+    for (final cleanup in _cleanup) {
+      try {
+        await cleanup();
+      } on FileSystemException {
+        // A later refresh can retry pruning after a successful commit.
+      }
+    }
+  }
+
+  Future<void> _publish(
+    Map<String, String> records,
+    Future<void> Function()? persist,
+  ) async {
+    if (records.isEmpty) {
+      await persist?.call();
+      return;
+    }
+    final staging = await directory.createTemp('metadata-');
+    final previous = <String, File?>{};
+    var keepBackups = false;
+    try {
+      for (final entry in records.entries) {
+        final path = entry.key;
+        final tmp = File('${staging.path}/meta.json');
+        await tmp.writeAsString(entry.value, flush: true);
+        File? backup;
+        if (defer) {
+          final type = await FileSystemEntity.type(path, followLinks: false);
+          if (type == FileSystemEntityType.file) {
+            backup = await File(path)
+                .copy('${staging.path}/${previous.length}.bak');
+          } else if (type != FileSystemEntityType.notFound) {
+            throw const FileSystemException('Invalid rule metadata file');
+          }
+        }
+        await tmp.rename(path);
+        previous[path] = backup;
+      }
+      await persist?.call();
+    } catch (_) {
+      keepBackups = true;
+      await Future.wait(
+        previous.entries.map((entry) async {
+          if (entry.value case final backup?) {
+            await backup.rename(entry.key);
+          } else {
+            await File(entry.key).delete();
+          }
+        }),
+      );
+      keepBackups = false;
+      rethrow;
+    } finally {
+      if (!keepBackups) {
+        try {
+          await staging.delete(recursive: true);
+        } on FileSystemException {
+          // Cleanup cannot change the outcome of an atomic replacement.
+        }
+      }
+    }
+  }
+
+  Future<void> discard() async {
+    for (final file in _created) {
+      try {
+        await file.delete();
+      } on FileSystemException {
+        // The next successful refresh also prunes unreferenced files.
+      }
+    }
+  }
+}
+
 /// Downloads, normalises and caches the profile's `rule-providers`.
 ///
 /// The engine can fetch HTTP providers itself, but it does so without a proxy,
@@ -248,6 +351,8 @@ class RuleProviderService {
   Directory? _root;
   final _updates = SerialTaskQueue();
   final _decodes = SerialTaskQueue();
+  // Odd revisions mark a commit. Readers that crossed one retry in the queue.
+  int _cacheRevision = 0;
 
   void dispose() => _client.close();
 
@@ -271,6 +376,8 @@ class RuleProviderService {
   /// can use right now. Never throws for a provider that could not be
   /// refreshed: its previous copy stays in place, and a provider that never
   /// had one is reported as not ready.
+  /// [validate] inspects candidate files. [persist] saves the profile after
+  /// validation. Failure of either step preserves the previous cache.
   Future<RuleProviderReport> prepare(
     String profileId,
     String yamlContent, {
@@ -279,37 +386,67 @@ class RuleProviderService {
     bool preferCache = false,
     Duration? budget = const Duration(seconds: 30),
     void Function(String message)? onWarning,
+    Future<void> Function(RuleProviderReport report)? validate,
+    Future<void> Function()? persist,
   }) async {
     List<RuleProviderSpec>? specs;
-    if (preferCache && !force) {
+    final revision = _cacheRevision;
+    final defer = validate != null || persist != null;
+    if (preferCache && !force && !defer && revision.isEven) {
       specs = await _readSpecs(yamlContent, onWarning);
       if (specs.isEmpty) return const RuleProviderReport.empty();
-      final directory = _profileDirectory(await _rootDirectory(), profileId);
+      final cache = _RuleCache(
+        _profileDirectory(await _rootDirectory(), profileId),
+      );
       final states = <RuleProviderState>[];
       for (final spec in specs) {
         if (spec.type != 'http') break;
-        final state = await _cachedState(spec, directory, migrate: false);
+        final state = await _cachedState(spec, cache, migrate: false);
         if (state == null) break;
         states.add(state);
       }
-      if (states.length == specs.length) {
+      if (states.length == specs.length && revision == _cacheRevision) {
         return RuleProviderReport(
           paths: {for (final state in states) state.name: state.path!},
           states: states,
         );
       }
     }
-    return _updates.run(
-      () async => _prepare(
-        profileId,
-        specs ?? await _readSpecs(yamlContent, onWarning),
-        force: force,
-        allowNetwork: allowNetwork,
-        preferCache: preferCache,
-        budget: budget,
-        onWarning: onWarning,
-      ),
-    );
+    return _updates.run(() async {
+      final sources = specs ?? await _readSpecs(yamlContent, onWarning);
+      if (sources.isEmpty) {
+        const report = RuleProviderReport.empty();
+        await validate?.call(report);
+        await persist?.call();
+        return report;
+      }
+      final directory = _profileDirectory(await _rootDirectory(), profileId);
+      await directory.create(recursive: true);
+      final cache = _RuleCache(directory, defer: defer);
+      final RuleProviderReport report;
+      try {
+        report = await _prepare(
+          cache,
+          sources,
+          force: force,
+          allowNetwork: allowNetwork,
+          preferCache: preferCache,
+          budget: budget,
+          onWarning: onWarning,
+        );
+        await validate?.call(report);
+        _cacheRevision++;
+        try {
+          await cache.commit(persist);
+        } finally {
+          _cacheRevision++;
+        }
+      } catch (_) {
+        await cache.discard();
+        rethrow;
+      }
+      return report;
+    });
   }
 
   static Future<List<RuleProviderSpec>> _readSpecs(
@@ -321,7 +458,7 @@ class RuleProviderService {
   }
 
   Future<RuleProviderReport> _prepare(
-    String profileId,
+    _RuleCache cache,
     List<RuleProviderSpec> specs, {
     required bool force,
     required bool allowNetwork,
@@ -329,16 +466,11 @@ class RuleProviderService {
     required Duration? budget,
     void Function(String message)? onWarning,
   }) async {
-    if (specs.isEmpty) return const RuleProviderReport.empty();
-    final root = await _rootDirectory();
-    final directory = _profileDirectory(root, profileId);
-    await directory.create(recursive: true);
-
     final deadline = budget == null ? null : DateTime.now().add(budget);
     final states = <RuleProviderState>[];
     Future<RuleProviderState> prepareOne(RuleProviderSpec spec) => _materialise(
       spec,
-      directory,
+      cache,
       force: force,
       allowNetwork: allowNetwork,
       preferCache: preferCache,
@@ -376,7 +508,7 @@ class RuleProviderService {
 
   Future<RuleProviderState> _materialise(
     RuleProviderSpec spec,
-    Directory directory, {
+    _RuleCache cache, {
     required bool force,
     required bool allowNetwork,
     required bool preferCache,
@@ -387,7 +519,7 @@ class RuleProviderService {
       try {
         return await _storeNormalised(
           spec,
-          directory,
+          cache,
           null,
           updatedAt: DateTime.now(),
         );
@@ -402,7 +534,10 @@ class RuleProviderService {
         );
       }
     }
-    final meta = await _sourceMeta(directory, spec);
+    if (spec.type == 'file') {
+      return _fromLocalFile(spec, cache, onWarning: onWarning);
+    }
+    final meta = await _sourceMeta(cache, spec);
     final cachedPath = meta?['path'] as String?;
     final updatedAt = DateTime.tryParse(meta?['updatedAt'] as String? ?? '');
     final seconds = spec.intervalSeconds;
@@ -415,9 +550,6 @@ class RuleProviderService {
         updatedAt.isAfter(now) ||
         now.difference(updatedAt) >= interval;
 
-    if (spec.type == 'file') {
-      return _fromLocalFile(spec, directory, onWarning: onWarning);
-    }
     final hasCache = cachedPath != null && await File(cachedPath).exists();
     if (!force && (!due || preferCache || !allowNetwork) && hasCache) {
       final entries = meta?['entries'] as int? ?? 0;
@@ -445,7 +577,7 @@ class RuleProviderService {
     }
     return _fromNetwork(
       spec,
-      directory,
+      cache,
       timeout: remaining < _requestTimeout ? remaining : _requestTimeout,
       etag: hasCache ? (meta?['etag'] as String?) : null,
       lastModified: hasCache ? (meta?['lastModified'] as String?) : null,
@@ -458,12 +590,12 @@ class RuleProviderService {
 
   Future<RuleProviderState> _fromLocalFile(
     RuleProviderSpec spec,
-    Directory directory, {
+    _RuleCache cache, {
     void Function(String message)? onWarning,
   }) async {
     final source = File(spec.path!);
     if (!source.existsSync()) {
-      final cached = await _cachedState(spec, directory);
+      final cached = await _cachedState(spec, cache);
       if (cached != null) return cached;
       return RuleProviderState(
         name: spec.name,
@@ -483,14 +615,14 @@ class RuleProviderService {
       }
       final state = await _storeNormalised(
         spec,
-        directory,
+        cache,
         source.openRead(),
         updatedAt: await source.lastModified(),
       );
       if (!state.ready) {
         throw FormatException(state.error ?? 'invalid rule set');
       }
-      await _writeMeta(directory, spec, {
+      await _writeMeta(cache, spec, {
         'path': state.path,
         'url': spec.url,
         'sourcePath': spec.path,
@@ -502,7 +634,7 @@ class RuleProviderService {
       return state;
     } catch (error) {
       onWarning?.call('Rule provider "${spec.name}" could not be read: $error');
-      final cached = await _cachedState(spec, directory);
+      final cached = await _cachedState(spec, cache);
       return cached ??
           RuleProviderState(
             name: spec.name,
@@ -517,7 +649,7 @@ class RuleProviderService {
 
   Future<RuleProviderState> _fromNetwork(
     RuleProviderSpec spec,
-    Directory directory, {
+    _RuleCache cache, {
     required Duration timeout,
     required String? etag,
     required String? lastModified,
@@ -556,17 +688,17 @@ class RuleProviderService {
 
       if (streamed.statusCode == 304) {
         await streamed.stream.listen((_) {}).cancel();
-        if (cachedPath == null || !File(cachedPath).existsSync()) {
-          return _fallback(
+        if (cachedPath == null || !await _verifiedCacheFile(spec, cachedPath)) {
+          return await _fallback(
             spec,
-            cachedPath: cachedPath,
+            cachedPath: null,
             cachedUpdatedAt: cachedUpdatedAt,
             cachedEntries: cachedEntries,
             cachedSkipped: cachedSkipped,
-            error: 'source reported 304 but no local copy exists',
+            error: 'source reported 304 but no valid local copy exists',
           );
         }
-        await _writeMeta(directory, spec, {
+        await _writeMeta(cache, spec, {
           'path': cachedPath,
           'url': spec.url,
           'behavior': spec.behavior,
@@ -589,7 +721,7 @@ class RuleProviderService {
 
       if (streamed.statusCode != 200) {
         await streamed.stream.listen((_) {}).cancel();
-        return _fallback(
+        return await _fallback(
           spec,
           cachedPath: cachedPath,
           cachedUpdatedAt: cachedUpdatedAt,
@@ -602,24 +734,24 @@ class RuleProviderService {
       final finalUrl = streamed.request?.url;
       if (finalUrl != null && finalUrl.scheme != 'https') {
         await streamed.stream.listen((_) {}).cancel();
-        return _fallback(
+        return await _fallback(
           spec,
           cachedPath: cachedPath,
           cachedUpdatedAt: cachedUpdatedAt,
           cachedEntries: cachedEntries,
           cachedSkipped: cachedSkipped,
-          error: 'redirected to a non-TLS url: $finalUrl',
+          error: 'redirected to a non-TLS url',
         );
       }
 
       final state = await _storeNormalised(
         spec,
-        directory,
+        cache,
         streamed.stream,
         updatedAt: DateTime.now(),
       );
       if (!state.ready) {
-        return _fallback(
+        return await _fallback(
           spec,
           cachedPath: cachedPath,
           cachedUpdatedAt: cachedUpdatedAt,
@@ -629,7 +761,7 @@ class RuleProviderService {
         );
       }
 
-      await _writeMeta(directory, spec, {
+      await _writeMeta(cache, spec, {
         'path': state.path,
         'url': spec.url,
         'behavior': spec.behavior,
@@ -688,15 +820,15 @@ class RuleProviderService {
     throw const FormatException('too many rule-provider redirects');
   }
 
-  RuleProviderState _fallback(
+  Future<RuleProviderState> _fallback(
     RuleProviderSpec spec, {
     required String? cachedPath,
     required DateTime? cachedUpdatedAt,
     required int cachedEntries,
     required int cachedSkipped,
     required String error,
-  }) {
-    if (cachedPath != null && File(cachedPath).existsSync()) {
+  }) async {
+    if (cachedPath != null && await _verifiedCacheFile(spec, cachedPath)) {
       return RuleProviderState(
         name: spec.name,
         behavior: spec.behavior,
@@ -722,12 +854,12 @@ class RuleProviderService {
   /// instead of waiting for its own interval.
   Future<RuleProviderState> _storeNormalised(
     RuleProviderSpec spec,
-    Directory directory,
+    _RuleCache cache,
     Stream<List<int>>? source, {
     required DateTime updatedAt,
     int? cachedEntries,
   }) async {
-    final staging = await directory.createTemp('incoming-');
+    final staging = await cache.directory.createTemp('incoming-');
     try {
       final raw = File('${staging.path}/source');
       final signature = <int>[];
@@ -778,50 +910,61 @@ class RuleProviderService {
       if (cachedEntries != null && entries != cachedEntries) {
         throw const FormatException('cached rule count differs from metadata');
       }
-      return await _publish(spec, directory, output, entries, updatedAt);
+      return await _publish(spec, cache, output, entries, updatedAt);
     } finally {
       await staging.delete(recursive: true);
     }
   }
 
+  static Future<String> _contentKey(String path) async {
+    final digest = await sha256.bind(File(path).openRead()).first;
+    return digest.toString().substring(0, 16);
+  }
+
+  static Future<bool> _matchesContent(File file, String expected) async {
+    try {
+      if (await FileSystemEntity.type(file.path, followLinks: false) !=
+          FileSystemEntityType.file) {
+        return false;
+      }
+      return await compute(_contentKey, file.path) == expected;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  static Future<bool> _verifiedCacheFile(
+    RuleProviderSpec spec,
+    String path,
+  ) async {
+    final file = File(path);
+    final name = file.uri.pathSegments.last;
+    final prefix = '${_safeSegment(spec.name)}.';
+    if (!name.startsWith(prefix)) return false;
+    final match = _cacheFileSuffix.firstMatch(name.substring(prefix.length));
+    return match != null && await _matchesContent(file, match[1]!);
+  }
+
   Future<RuleProviderState> _publish(
     RuleProviderSpec spec,
-    Directory directory,
+    _RuleCache cache,
     File output,
     int entries,
     DateTime updatedAt,
   ) async {
-    final digest = (await sha256.bind(output.openRead()).first)
-        .toString()
-        .substring(0, 16);
+    final directory = cache.directory;
+    final digest = await compute(_contentKey, output.path);
     final file = File(
       '${directory.path}${Platform.pathSeparator}${_safeSegment(spec.name)}.$digest.rules',
     );
 
-    if (!file.existsSync()) {
-      await output.rename(file.path);
+    // A successful re-download can have the same key as a damaged file.
+    if (!await _matchesContent(file, digest)) {
+      await cache.install(output, file);
     }
 
     final previous = (await _readMeta(directory, spec.name))?['path'];
-    final keep = file.uri.pathSegments.last;
-    await for (final entity in directory.list()) {
-      if (entity is! File) continue;
-      final name = entity.uri.pathSegments.last;
-      if (name.length ==
-              _safeSegment(spec.name).length +
-                  '.0123456789abcdef.rules'.length &&
-          name.startsWith('${_safeSegment(spec.name)}.') &&
-          name.endsWith('.rules') &&
-          name != keep &&
-          entity.path != previous) {
-        try {
-          await entity.delete();
-        } on FileSystemException catch (error) {
-          debugPrint('Failed to drop stale rule set $name: $error');
-        }
-      }
-    }
-
+    cache.afterCommit(() => _prune(cache, spec, file, previous));
     return RuleProviderState(
       name: spec.name,
       behavior: spec.behavior,
@@ -830,6 +973,33 @@ class RuleProviderService {
       updatedAt: updatedAt,
       path: file.path,
     );
+  }
+
+  Future<void> _prune(
+    _RuleCache cache,
+    RuleProviderSpec spec,
+    File file,
+    Object? previous,
+  ) async {
+    final keep = file.uri.pathSegments.last;
+    await for (final entity in cache.directory.list(followLinks: false)) {
+      if (entity is! File) continue;
+      final name = entity.uri.pathSegments.last;
+      if (name.length ==
+              _safeSegment(spec.name).length +
+                  '.0123456789abcdef.rules'.length &&
+          name.startsWith('${_safeSegment(spec.name)}.') &&
+          name.endsWith('.rules') &&
+          name != keep &&
+          entity.path != previous &&
+          !cache._created.any((file) => entity.path == file.path)) {
+        try {
+          await entity.delete();
+        } on FileSystemException catch (error) {
+          debugPrint('Failed to drop stale rule set $name: $error');
+        }
+      }
+    }
   }
 
   static Future<int> _normaliseFile(
@@ -1116,10 +1286,10 @@ class RuleProviderService {
 
   Future<RuleProviderState?> _cachedState(
     RuleProviderSpec spec,
-    Directory directory, {
+    _RuleCache cache, {
     bool migrate = true,
   }) async {
-    final meta = await _sourceMeta(directory, spec, migrate: migrate);
+    final meta = await _sourceMeta(cache, spec, migrate: migrate);
     final path = meta?['path'] as String?;
     if (path == null || !File(path).existsSync()) return null;
     return RuleProviderState(
@@ -1133,10 +1303,11 @@ class RuleProviderService {
   }
 
   Future<Map<String, dynamic>?> _sourceMeta(
-    Directory directory,
+    _RuleCache cache,
     RuleProviderSpec spec, {
     bool migrate = true,
   }) async {
+    final directory = cache.directory;
     final meta = await _readMeta(directory, spec.name);
     if (meta == null) return null;
     final path = meta['path'];
@@ -1169,21 +1340,20 @@ class RuleProviderService {
     }
     if (meta['entryValidationVersion'] == 1 &&
         (spec.behavior != 'domain' || meta['domainPatternVersion'] == 2)) {
-      final name = File(path).uri.pathSegments.last;
-      final prefix = '${_safeSegment(spec.name)}.';
-      if (!name.startsWith(prefix) ||
-          !_cacheFileSuffix.hasMatch(name.substring(prefix.length))) {
-        return null;
-      }
-      return meta;
+      // Only a verified local copy can satisfy an offline start or a 304.
+      return await _verifiedCacheFile(spec, path) ? meta : null;
     }
     if (!migrate) return null;
     // Revalidate old normalized files offline. Their recorded source entry
     // count detects a scalar which an older writer split across two rules.
     try {
+      if (await FileSystemEntity.type(path, followLinks: false) !=
+          FileSystemEntityType.file) {
+        return null;
+      }
       final migrated = await _storeNormalised(
         spec,
-        directory,
+        cache,
         File(path).openRead(),
         updatedAt: updatedAt,
         cachedEntries: entries,
@@ -1194,14 +1364,14 @@ class RuleProviderService {
         'path': migrated.path,
         'entries': migrated.entries,
       };
-      await _writeMeta(directory, spec, updated);
+      await _writeMeta(cache, spec, updated);
       return updated;
     } on Exception {
       return null;
     }
   }
 
-  static final _cacheFileSuffix = RegExp(r'^[0-9a-f]{16}\.rules$');
+  static final _cacheFileSuffix = RegExp(r'^([0-9a-f]{16})\.rules$');
 
   Future<Map<String, dynamic>?> _readMeta(
     Directory directory,
@@ -1210,8 +1380,11 @@ class RuleProviderService {
     final file = File(
       '${directory.path}${Platform.pathSeparator}${_safeSegment(name)}.meta.json',
     );
-    if (!file.existsSync()) return null;
     try {
+      if (await FileSystemEntity.type(file.path, followLinks: false) !=
+          FileSystemEntityType.file) {
+        return null;
+      }
       final decoded = jsonDecode(await file.readAsString());
       return decoded is Map<String, dynamic> ? decoded : null;
     } catch (error) {
@@ -1221,15 +1394,13 @@ class RuleProviderService {
   }
 
   Future<void> _writeMeta(
-    Directory directory,
+    _RuleCache cache,
     RuleProviderSpec spec,
     Map<String, dynamic> values,
-  ) async {
-    final file = File(
+  ) {
+    final directory = cache.directory;
+    return cache.writeMetadata(
       '${directory.path}${Platform.pathSeparator}${_safeSegment(spec.name)}.meta.json',
-    );
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(
       jsonEncode({
         ...values,
         'geosite': spec.geosite,
@@ -1238,9 +1409,7 @@ class RuleProviderService {
         'domainPatternVersion': 2,
         'classicalValidationVersion': 1,
       }),
-      flush: true,
     );
-    await tmp.rename(file.path);
   }
 
   static Object? _ruleProviderSection(String yamlContent) {

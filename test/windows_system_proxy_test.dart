@@ -98,6 +98,27 @@ void main() {
   });
 
   test(
+    'the dashboard switch only controls an active ArcadiaPlus proxy',
+    () async {
+      final other = {...original, 'flags': 3, 'server': '127.0.0.1:7891'};
+      state = Map.of(other);
+      expect(await proxy.isManaged(), isFalse);
+      await proxy.disable();
+      expect(state, other);
+      await proxy.enable('127.0.0.1:7890', '<local>');
+      expect(await proxy.isManaged(), isTrue);
+      await proxy.disable();
+      expect(await proxy.isManaged(), isFalse);
+      expect(state, other);
+      await proxy.enable('127.0.0.1:7890', '<local>');
+      state = Map.of(other);
+      expect(await proxy.isManaged(), isFalse);
+      await proxy.disable();
+      expect(state, other);
+    },
+  );
+
+  test(
     'a dormant PAC URL does not undo a successfully enabled proxy',
     () async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -117,13 +138,18 @@ void main() {
   );
 
   test('read-back failure rolls back the successful write', () async {
-    var reads = 0;
+    var failNextRead = false;
+    var writes = 0;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           if (call.method == 'read') {
-            if (++reads == 2) throw PlatformException(code: 'read_failed');
+            if (failNextRead) {
+              failNextRead = false;
+              throw PlatformException(code: 'read_failed');
+            }
             return state;
           }
+          failNextRead = ++writes == 1;
           state = Map<String, Object>.from(call.arguments as Map);
           return null;
         });
@@ -132,7 +158,56 @@ void main() {
       throwsA(isA<PlatformException>()),
     );
     expect(state, original);
+    expect(writes, 2);
   });
+
+  test('failed verification leaves a newer external proxy in place', () async {
+    final external = {...original, 'flags': 3, 'server': 'company.test:8080'};
+    var writes = 0;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'read') return state;
+          state = ++writes == 1
+              ? Map.of(external)
+              : Map<String, Object>.from(call.arguments as Map);
+          return null;
+        });
+    await expectLater(
+      proxy.enable('127.0.0.1:7890', '<local>'),
+      throwsA(isA<FileSystemException>()),
+    );
+    await proxy.restoreOwned(7890);
+    expect(state, external);
+    expect(writes, 1);
+  });
+
+  test(
+    'a takeover during snapshot creation cancels the pending write',
+    () async {
+      final external = {...original, 'flags': 3, 'server': 'company.test:8080'};
+      var writes = 0;
+      proxy = WindowsSystemProxy(
+        channel: channel,
+        snapshotFile: () async {
+          state = Map.of(external);
+          return snapshot;
+        },
+      );
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'read') return state;
+            writes++;
+            state = Map<String, Object>.from(call.arguments as Map);
+            return null;
+          });
+      await expectLater(
+        proxy.enable('127.0.0.1:7890', '<local>'),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(state, external);
+      expect(writes, 0);
+    },
+  );
 
   test('overlapping enable and disable transactions are serialized', () async {
     await Future.wait([

@@ -16,6 +16,7 @@ class StatusCard extends StatelessWidget {
     required this.isRunning,
     required this.isLoading,
     required this.onStartStop,
+    this.setupAction,
     this.identity,
     this.error,
     this.errorAction,
@@ -23,6 +24,7 @@ class StatusCard extends StatelessWidget {
   final bool isRunning;
   final bool isLoading;
   final VoidCallback onStartStop;
+  final String? setupAction;
   final Widget? identity;
   final String? error;
   final Widget? errorAction;
@@ -43,7 +45,7 @@ class StatusCard extends StatelessWidget {
         ? status
         : isRunning
         ? (l10n?.stopService ?? 'Stop Service')
-        : (l10n?.startService ?? 'Start Service');
+        : (setupAction ?? l10n?.startService ?? 'Start Service');
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -153,9 +155,15 @@ class StatusCard extends StatelessWidget {
                                 ? Icons.hourglass_top_rounded
                                 : isRunning
                                 ? Icons.pause_rounded
+                                : setupAction != null
+                                ? Icons.playlist_add_rounded
                                 : Icons.play_arrow_rounded,
                             size: 28,
-                            key: ValueKey((isRunning, isLoading)),
+                            key: ValueKey((
+                              isRunning,
+                              isLoading,
+                              setupAction != null,
+                            )),
                           ),
                         ),
                       ),

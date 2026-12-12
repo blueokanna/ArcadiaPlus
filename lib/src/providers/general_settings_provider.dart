@@ -2,8 +2,11 @@ import 'package:arcadia_expressive/material.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 
 class GeneralSettingsProvider extends ChangeNotifier {
-  GeneralSettings _settings = GeneralSettings();
-  bool _isLoading = false;
+  final _storage = StorageService.instance;
+  final _defaults = GeneralSettings();
+  GeneralSettings get _settings => _storage.generalSettings.value ?? _defaults;
+  bool _isLoading = true;
+  bool _disposed = false;
 
   GeneralSettings get settings => _settings;
   bool get isLoading => _isLoading;
@@ -29,155 +32,83 @@ class GeneralSettingsProvider extends ChangeNotifier {
   bool get hapticFeedbackEnabled => _settings.hapticFeedbackEnabled;
 
   GeneralSettingsProvider() {
+    _storage.generalSettings.addListener(notifyListeners);
     _loadSettings();
   }
 
-  Future<void> _loadSettings() async {
-    _isLoading = true;
-    notifyListeners();
+  @override
+  void dispose() {
+    _disposed = true;
+    _storage.generalSettings.removeListener(notifyListeners);
+    super.dispose();
+  }
 
+  Future<void> _loadSettings() async {
     try {
-      _settings = await StorageService.instance.getGeneralSettings();
+      await _storage.getGeneralSettings();
     } catch (e) {
       debugPrint('Failed to load general settings: $e');
     } finally {
       _isLoading = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 
-  Future<void> _saveSettings() async {
-    try {
-      await StorageService.instance.saveGeneralSettings(_settings);
-    } catch (e) {
-      debugPrint('Failed to save general settings: $e');
-    }
-  }
+  Future<void> setTcpKeepAliveInterval(int value) => _storage
+      .updateGeneralSettings((s) => s.copyWith(tcpKeepAliveInterval: value));
 
-  Future<void> setTcpKeepAliveInterval(int value) async {
-    _settings = _settings.copyWith(tcpKeepAliveInterval: value);
-    await _saveSettings();
-    notifyListeners();
-  }
+  Future<void> setSpeedTestUrl(String value) =>
+      _storage.updateGeneralSettings((s) => s.copyWith(speedTestUrl: value));
 
-  Future<void> setSpeedTestUrl(String value) async {
-    _settings = _settings.copyWith(speedTestUrl: value);
-    await _saveSettings();
-    notifyListeners();
-  }
+  Future<void> setHttpPort(int value) =>
+      _storage.updateGeneralSettings((s) => s.copyWith(httpPort: value));
 
-  Future<void> setHttpPort(int value) async {
-    _settings = _settings.copyWith(httpPort: value);
-    await _saveSettings();
-    notifyListeners();
-  }
+  Future<void> setSocksPort(int value) =>
+      _storage.updateGeneralSettings((s) => s.copyWith(socksPort: value));
 
-  Future<void> setSocksPort(int value) async {
-    _settings = _settings.copyWith(socksPort: value);
-    await _saveSettings();
-    notifyListeners();
-  }
+  Future<void> setMixedPort(int value) =>
+      _storage.updateGeneralSettings((s) => s.copyWith(mixedPort: value));
 
-  Future<void> setMixedPort(int value) async {
-    _settings = _settings.copyWith(mixedPort: value);
-    await _saveSettings();
-    notifyListeners();
-  }
+  static String _bindAddress(bool allowLan, bool ipv6) =>
+      allowLan ? (ipv6 ? '::' : '0.0.0.0') : (ipv6 ? '::1' : '127.0.0.1');
 
-  Future<void> setIpv6(bool value) async {
-    // 当切换 IPv6 时，更新绑定地址
-    String newBindAddress;
-    if (_settings.allowLan) {
-      newBindAddress = value ? '::' : '0.0.0.0';
-    } else {
-      newBindAddress = value ? '::1' : '127.0.0.1';
-    }
-    _settings = _settings.copyWith(ipv6: value, bindAddress: newBindAddress);
-    await _saveSettings();
-    notifyListeners();
-  }
+  Future<void> setIpv6(bool value) => _storage.updateGeneralSettings(
+    (s) =>
+        s.copyWith(ipv6: value, bindAddress: _bindAddress(s.allowLan, value)),
+  );
 
-  Future<void> setAllowLan(bool value) async {
-    // 当开启局域网访问时，自动设置绑定地址
-    String newBindAddress = _settings.bindAddress;
-    if (value) {
-      // 开启局域网：绑定到所有接口
-      newBindAddress = _settings.ipv6 ? '::' : '0.0.0.0';
-    } else {
-      // 关闭局域网：只绑定本地
-      newBindAddress = _settings.ipv6 ? '::1' : '127.0.0.1';
-    }
-    _settings = _settings.copyWith(
-      allowLan: value,
-      bindAddress: newBindAddress,
-    );
-    await _saveSettings();
-    notifyListeners();
-  }
+  Future<void> setAllowLan(bool value) => _storage.updateGeneralSettings(
+    (s) =>
+        s.copyWith(allowLan: value, bindAddress: _bindAddress(value, s.ipv6)),
+  );
 
-  Future<void> setUnifiedDelay(bool value) async {
-    _settings = _settings.copyWith(unifiedDelay: value);
-    await _saveSettings();
-    notifyListeners();
-  }
+  Future<void> setUnifiedDelay(bool value) =>
+      _storage.updateGeneralSettings((s) => s.copyWith(unifiedDelay: value));
 
-  Future<void> setAppendSystemDns(bool value) async {
-    _settings = _settings.copyWith(appendSystemDns: value);
-    await _saveSettings();
-    notifyListeners();
-  }
+  Future<void> setAppendSystemDns(bool value) =>
+      _storage.updateGeneralSettings((s) => s.copyWith(appendSystemDns: value));
 
-  Future<void> setFindProcess(bool value) async {
-    _settings = _settings.copyWith(findProcess: value);
-    await _saveSettings();
-    notifyListeners();
-  }
+  Future<void> setFindProcess(bool value) =>
+      _storage.updateGeneralSettings((s) => s.copyWith(findProcess: value));
 
-  Future<void> setTcpConcurrent(bool value) async {
-    _settings = _settings.copyWith(tcpConcurrent: value);
-    await _saveSettings();
-    notifyListeners();
-  }
+  Future<void> setTcpConcurrent(bool value) =>
+      _storage.updateGeneralSettings((s) => s.copyWith(tcpConcurrent: value));
 
-  Future<void> setBindAddress(String value) async {
-    _settings = _settings.copyWith(bindAddress: value);
-    await _saveSettings();
-    notifyListeners();
-  }
+  Future<void> setBindAddress(String value) =>
+      _storage.updateGeneralSettings((s) => s.copyWith(bindAddress: value));
 
-  Future<void> setMode(String value) async {
-    _settings = _settings.copyWith(mode: value);
-    await _saveSettings();
-    notifyListeners();
-  }
+  Future<void> setLogLevel(String value) =>
+      _storage.updateGeneralSettings((s) => s.copyWith(logLevel: value));
 
-  Future<void> setLogLevel(String value) async {
-    _settings = _settings.copyWith(logLevel: value);
-    await _saveSettings();
-    notifyListeners();
-  }
+  Future<void> setExternalController(String? value) => _storage
+      .updateGeneralSettings((s) => s.copyWith(externalController: value));
 
-  Future<void> setExternalController(String? value) async {
-    _settings = _settings.copyWith(externalController: value);
-    await _saveSettings();
-    notifyListeners();
-  }
+  Future<void> setExternalUi(String? value) =>
+      _storage.updateGeneralSettings((s) => s.copyWith(externalUi: value));
 
-  Future<void> setExternalUi(String? value) async {
-    _settings = _settings.copyWith(externalUi: value);
-    await _saveSettings();
-    notifyListeners();
-  }
+  Future<void> setSecret(String? value) =>
+      _storage.updateGeneralSettings((s) => s.copyWith(secret: value));
 
-  Future<void> setSecret(String? value) async {
-    _settings = _settings.copyWith(secret: value);
-    await _saveSettings();
-    notifyListeners();
-  }
-
-  Future<void> setHapticFeedbackEnabled(bool value) async {
-    _settings = _settings.copyWith(hapticFeedbackEnabled: value);
-    await _saveSettings();
-    notifyListeners();
-  }
+  Future<void> setHapticFeedbackEnabled(bool value) => _storage
+      .updateGeneralSettings((s) => s.copyWith(hapticFeedbackEnabled: value));
 }

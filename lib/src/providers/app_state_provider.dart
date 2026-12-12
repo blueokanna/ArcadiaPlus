@@ -381,12 +381,13 @@ class AppStateProvider extends ChangeNotifier {
         preferCachedRules: startResolver,
       );
 
+      await NativeCoreService.instance.prepareGeoIp();
       debugPrint('Calling initializeCorduit...');
       await ConfiguredProxyEngine.instance.configure(activeProfileId, (
         engine,
       ) async {
         await initializeCorduit(configJson: jsonConfig);
-        await ProfileSelections.restore(activeProfileId, jsonConfig, engine);
+        await ProfileSelections.restore(activeProfileId, engine);
       });
       _activeProfileId = activeProfileId;
       _appliedConfig = await _rememberApplied(jsonConfig);
@@ -555,6 +556,7 @@ class AppStateProvider extends ChangeNotifier {
   );
 
   Future<void> _applyReload(String config) async {
+    await NativeCoreService.instance.prepareGeoIp();
     if (!PlatformUtils.isOHOS) {
       final next = await _rememberApplied(config);
       Object? rejected;
@@ -566,7 +568,7 @@ class AppStateProvider extends ChangeNotifier {
           Future<void> install(String source) async {
             await reloadCorduit(configJson: source);
             if (_activeProfileId case final id?) {
-              await ProfileSelections.restore(id, source, engine);
+              await ProfileSelections.restore(id, engine);
             }
           }
 
@@ -696,8 +698,8 @@ class AppStateProvider extends ChangeNotifier {
     final restoredMode = RoutingModes.restore(_proxyMode);
     if (restoredMode != _proxyMode) {
       _proxyMode = restoredMode;
-      await StorageService.instance.saveGeneralSettings(
-        generalSettings.copyWith(mode: restoredMode.name),
+      await StorageService.instance.updateGeneralSettings(
+        (current) => current.copyWith(mode: restoredMode.name),
       );
     }
     if (Platform.isWindows) await _restoreWindowsProxy();
@@ -750,27 +752,35 @@ class AppStateProvider extends ChangeNotifier {
     if (_proxyMode == mode) return true;
 
     final previousMode = _proxyMode;
-
+    final live =
+        NativeCoreService.instance.isReady &&
+        (_isInitialized || _isServiceRunning);
+    var changedRouter = false;
     try {
-      final settings = await StorageService.instance.getGeneralSettings();
-      if (NativeCoreService.instance.isReady && _isInitialized) {
+      if (live) {
         final applied = await PlatformProxyService.instance.configureProxyMode(
           mode,
         );
         if (!applied) {
           throw StateError('Native router rejected ${mode.name} mode');
         }
+        changedRouter = true;
       }
-      await StorageService.instance.saveGeneralSettings(
-        settings.copyWith(mode: mode.name),
+      await StorageService.instance.updateGeneralSettings(
+        (current) => current.copyWith(mode: mode.name),
       );
       _proxyMode = mode;
       ProxySelectionEvents.applied('mode:${mode.name}');
       notifyListeners();
       return true;
     } catch (error) {
-      if (NativeCoreService.instance.isReady && _isInitialized) {
-        await PlatformProxyService.instance.configureProxyMode(previousMode);
+      if (changedRouter &&
+          !await PlatformProxyService.instance.configureProxyMode(
+            previousMode,
+          )) {
+        _serviceError = 'Could not restore the previous routing mode.';
+        ServiceDiagnostics.failure(_serviceError!);
+        await _stopService();
       }
       _proxyMode = previousMode;
       notifyListeners();
@@ -848,14 +858,14 @@ class AppStateProvider extends ChangeNotifier {
         )) {
           throw StateError('HarmonyOS VPN could not be established');
         }
-      } else {
-        await startCorduit();
       }
       if (!await PlatformProxyService.instance.configureProxyMode(_proxyMode)) {
         throw StateError('Cannot apply the selected routing mode');
       }
 
       if (!PlatformUtils.isOHOS) {
+        // New connections can arrive as soon as startCorduit opens a listener.
+        await startCorduit();
         final status = await getCorduitStatus();
         if (!status.running) {
           throw StateError('Proxy engine stopped during startup');
@@ -1245,9 +1255,10 @@ class AppStateProvider extends ChangeNotifier {
       return false;
     }
     try {
+      await NativeCoreService.instance.prepareGeoIp();
       return await testConfig(configJson: configJson);
-    } catch (e) {
-      debugPrint('Failed to test configuration: $e');
+    } catch (_) {
+      debugPrint('The native engine rejected the configuration.');
       return false;
     }
   }
@@ -1272,6 +1283,7 @@ class AppStateProvider extends ChangeNotifier {
       if (reload || _isServiceRunning) {
         await _applyReload(configJson);
       } else {
+        await NativeCoreService.instance.prepareGeoIp();
         await ConfiguredProxyEngine.instance.configure(_activeProfileId, (
           _,
         ) async {

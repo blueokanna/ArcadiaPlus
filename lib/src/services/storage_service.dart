@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../utils/serial_task_queue.dart';
 import 'encrypted_dns_policy.dart';
 import 'profile_metadata_migration.dart';
 
@@ -324,9 +325,9 @@ class GeneralSettings {
     String? bindAddress,
     String? mode,
     String? logLevel,
-    String? externalController,
-    String? externalUi,
-    String? secret,
+    Object? externalController = _unset,
+    Object? externalUi = _unset,
+    Object? secret = _unset,
     bool? hapticFeedbackEnabled,
   }) {
     return GeneralSettings(
@@ -344,9 +345,13 @@ class GeneralSettings {
       bindAddress: bindAddress ?? this.bindAddress,
       mode: mode ?? this.mode,
       logLevel: logLevel ?? this.logLevel,
-      externalController: externalController ?? this.externalController,
-      externalUi: externalUi ?? this.externalUi,
-      secret: secret ?? this.secret,
+      externalController: identical(externalController, _unset)
+          ? this.externalController
+          : externalController as String?,
+      externalUi: identical(externalUi, _unset)
+          ? this.externalUi
+          : externalUi as String?,
+      secret: identical(secret, _unset) ? this.secret : secret as String?,
       hapticFeedbackEnabled:
           hapticFeedbackEnabled ?? this.hapticFeedbackEnabled,
     );
@@ -641,8 +646,7 @@ class WallpaperSettings {
   }
 }
 
-/// Sentinel for [WallpaperSettings.copyWith] so `imagePath: null` can mean
-/// "clear the picture" instead of "keep the current one".
+/// Distinguishes an omitted optional setting from an explicit request to clear it.
 const Object _unset = Object();
 
 /// Storage service for persisting app data
@@ -654,9 +658,20 @@ class StorageService {
 
   SharedPreferences? _prefs;
   String? _dataDir;
+  final _generalChanges = SerialTaskQueue();
+  final _dnsChanges = SerialTaskQueue();
+  final _generalSettings = ValueNotifier<GeneralSettings?>(null);
+  ValueListenable<GeneralSettings?> get generalSettings => _generalSettings;
 
   Future<void> init() async {
-    _prefs = await SharedPreferences.getInstance();
+    await _generalChanges.run(() async {
+      final prefs = await SharedPreferences.getInstance();
+      if (!identical(prefs, _prefs)) {
+        _prefs = prefs;
+        _generalSettings.value = null;
+      }
+      await _readGeneralSettings();
+    });
     final appDir = await getApplicationSupportDirectory();
     _dataDir = appDir.path;
 
@@ -688,7 +703,30 @@ class StorageService {
     }
   }
 
-  Future<void> saveProfiles(List<ProfileConfig> profiles) async {
+  // SharedPreferences updates its in-memory copy before the platform write.
+  // Restore both if the write or a dependent file replacement fails.
+  Future<void> _savePreference(
+    String key,
+    String? value, {
+    Future<void> Function()? afterWrite,
+  }) async {
+    final prefs = _prefs!;
+    final previous = prefs.getString(key);
+    Future<bool> write(String? data) =>
+        data == null ? prefs.remove(key) : prefs.setString(key, data);
+    try {
+      if (!await write(value)) throw StateError('Could not save $key');
+      await afterWrite?.call();
+    } catch (_) {
+      if (!await write(previous)) throw StateError('Could not restore $key');
+      rethrow;
+    }
+  }
+
+  Future<void> saveProfiles(
+    List<ProfileConfig> profiles, {
+    Future<void> Function()? afterWrite,
+  }) async {
     final preferences = _prefs;
     final directory = _dataDir;
     if (preferences == null || directory == null) {
@@ -698,36 +736,59 @@ class StorageService {
     // cannot discard it just because the list model no longer carries YAML.
     await migrateProfileMetadata(preferences, Directory('$directory/profiles'));
     final jsonList = profiles.map((p) => p.toJson()).toList();
-    if (!await preferences.setString('profiles', jsonEncode(jsonList))) {
-      throw const FileSystemException('Could not save profile metadata');
-    }
+    await _savePreference(
+      'profiles',
+      jsonEncode(jsonList),
+      afterWrite: afterWrite,
+    );
   }
 
-  Future<void> addProfile(ProfileConfig profile) async {
+  Future<void> addProfile(ProfileConfig profile, {String? content}) async {
     final profiles = await getProfiles();
+    if (profiles.any((p) => p.id == profile.id)) {
+      throw StateError('Profile already exists');
+    }
     profiles.add(profile);
-    await saveProfiles(profiles);
+    await saveProfiles(
+      profiles,
+      afterWrite: content == null
+          ? null
+          : () => saveProfileConfig(profile.id, content),
+    );
   }
 
-  Future<void> updateProfile(ProfileConfig profile) async {
+  Future<void> updateProfile(ProfileConfig profile, {String? content}) async {
     final profiles = await getProfiles();
     final index = profiles.indexWhere((p) => p.id == profile.id);
-    if (index != -1) {
-      profiles[index] = profile;
-      await saveProfiles(profiles);
-    }
+    if (index == -1) throw StateError('Profile not found');
+    profiles[index] = profile;
+    await saveProfiles(
+      profiles,
+      afterWrite: content == null
+          ? null
+          : () => saveProfileConfig(profile.id, content),
+    );
   }
 
   Future<void> deleteProfile(String id) async {
     final profiles = await getProfiles();
     profiles.removeWhere((p) => p.id == id);
-    await saveProfiles(profiles);
-
-    // Also delete config file if exists
-    final configFile = File('$_dataDir/profiles/$id.yaml');
-    if (await configFile.exists()) {
-      await configFile.delete();
+    Future<void> deleteConfig() async {
+      final configFile = File('$_dataDir/profiles/$id.yaml');
+      if (await configFile.exists()) await configFile.delete();
     }
+
+    final active = await getActiveProfileId() == id;
+    await saveProfiles(
+      profiles,
+      afterWrite: active
+          ? () => _savePreference(
+              'activeProfileId',
+              null,
+              afterWrite: deleteConfig,
+            )
+          : deleteConfig,
+    );
   }
 
   Future<void> saveProfileConfig(String profileId, String configContent) async {
@@ -738,7 +799,11 @@ class StorageService {
       await candidate.writeAsString(configContent, flush: true);
       await candidate.rename(configFile.path);
     } finally {
-      await staging.delete(recursive: true);
+      try {
+        await staging.delete(recursive: true);
+      } on FileSystemException {
+        // An empty staging directory cannot invalidate an installed profile.
+      }
     }
   }
 
@@ -761,13 +826,8 @@ class StorageService {
     return _prefs?.getString('activeProfileId');
   }
 
-  Future<void> setActiveProfileId(String? id) async {
-    if (id != null) {
-      await _prefs?.setString('activeProfileId', id);
-    } else {
-      await _prefs?.remove('activeProfileId');
-    }
-  }
+  Future<void> setActiveProfileId(String? id) =>
+      _savePreference('activeProfileId', id);
 
   // ==================== Network Settings ====================
 
@@ -822,52 +882,68 @@ class StorageService {
 
   // ==================== DNS Settings ====================
 
-  Future<DnsSettings> getDnsSettings() async {
+  // Startup and live reload must never see a pending SharedPreferences value.
+  Future<DnsSettings> getDnsSettings() => _dnsChanges.run(() async {
     final json = _prefs?.getString('dnsSettings');
     if (json == null) return DnsSettings();
 
+    final DnsSettings settings;
+    final DnsSettings migrated;
     try {
-      final settings = DnsSettings.fromJson(jsonDecode(json));
-      if (settings.nameserversRevision >=
-          DnsSettings.nameserverDefaultsRevision) {
-        return settings;
-      }
-      // The default upstream list grew since this record was written. Grow it
-      // once, then stamp the record, so this happens once rather than on every
-      // load.
-      final migrated = settings.withCurrentNameserverDefaults();
-      await saveDnsSettings(migrated);
-      return migrated;
-    } catch (e) {
-      debugPrint('Failed to load DNS settings: $e');
+      settings = DnsSettings.fromJson(jsonDecode(json));
+      migrated = settings.withCurrentNameserverDefaults();
+    } catch (_) {
+      debugPrint('Failed to decode DNS settings');
       return DnsSettings();
     }
-  }
-
-  Future<void> saveDnsSettings(DnsSettings settings) async {
-    final prefs = _prefs ??= await SharedPreferences.getInstance();
-    if (!await prefs.setString('dnsSettings', jsonEncode(settings.toJson()))) {
-      throw StateError('DNS settings could not be saved');
+    if (identical(migrated, settings)) return settings;
+    try {
+      await _writeDnsSettings(migrated);
+      return migrated;
+    } catch (_) {
+      // Keep the saved encryption policy and retry the migration on next read.
+      debugPrint('DNS settings migration deferred');
+      return settings;
     }
+  });
+
+  Future<void> saveDnsSettings(DnsSettings settings) =>
+      _dnsChanges.run(() => _writeDnsSettings(settings));
+
+  Future<void> _writeDnsSettings(DnsSettings settings) async {
+    _prefs ??= await SharedPreferences.getInstance();
+    await _savePreference('dnsSettings', jsonEncode(settings.toJson()));
   }
 
   // ==================== General Settings ====================
 
-  Future<GeneralSettings> getGeneralSettings() async {
-    final json = _prefs?.getString('generalSettings');
-    if (json == null) return GeneralSettings();
+  Future<GeneralSettings> getGeneralSettings() =>
+      _generalChanges.run(_readGeneralSettings);
 
-    try {
-      return GeneralSettings.fromJson(jsonDecode(json));
-    } catch (e) {
-      debugPrint('Failed to load general settings: $e');
-      return GeneralSettings();
+  Future<GeneralSettings> _readGeneralSettings() async {
+    if (_generalSettings.value case final loaded?) return loaded;
+    final prefs = _prefs ??= await SharedPreferences.getInstance();
+    final json = prefs.getString('generalSettings');
+    var settings = GeneralSettings();
+    if (json != null) {
+      try {
+        settings = GeneralSettings.fromJson(jsonDecode(json));
+      } catch (e) {
+        debugPrint('Failed to load general settings: $e');
+      }
     }
+    return _generalSettings.value = settings;
   }
 
-  Future<void> saveGeneralSettings(GeneralSettings settings) async {
-    await _prefs?.setString('generalSettings', jsonEncode(settings.toJson()));
-  }
+  /// Apply each edit to the last committed record, including edits made by
+  /// another screen while the platform preference write was pending.
+  Future<void> updateGeneralSettings(
+    GeneralSettings Function(GeneralSettings current) edit,
+  ) => _generalChanges.run(() async {
+    final next = edit(await _readGeneralSettings());
+    await _savePreference('generalSettings', jsonEncode(next.toJson()));
+    _generalSettings.value = next;
+  });
 
   // ==================== Wallpaper ====================
 

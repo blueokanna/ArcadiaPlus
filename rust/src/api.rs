@@ -16,6 +16,17 @@ use corduit as engine;
 use crate::recursive_dns;
 use crate::types::*;
 
+#[cfg(windows)]
+static WINDOWS_MODE_CHANGE: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
+// Windows tunnel startup also applies its requested mode. Serialize it with
+// explicit changes so a delayed start cannot overwrite a later selection.
+fn mode_operation<T>(operation: impl FnOnce() -> T) -> T {
+    #[cfg(windows)]
+    let _change = WINDOWS_MODE_CHANGE.lock();
+    operation()
+}
+
 /// Dispatch a corduit call onto a blocking worker.
 ///
 /// The engine's error type is stringified at the boundary; a panicking
@@ -75,10 +86,6 @@ pub async fn set_geoip_database_path(path: String) -> std::result::Result<(), St
         let kind = match crate::geo_database::install(database) {
             Ok(kind) => kind,
             Err(error) => {
-                // The caller records the error; the log line is what makes it
-                // visible in the in-app log panel, where a rule that never
-                // matches is otherwise indistinguishable from one that never
-                // existed.
                 tracing::warn!("GEOIP and GEOSITE rules stay inert: {error}");
                 return Err(error);
             }
@@ -224,7 +231,7 @@ pub async fn reload_config_from_file(config_path: String) -> std::result::Result
 #[frb]
 pub async fn set_proxy_mode(mode: i32) -> std::result::Result<(), String> {
     run(move || {
-        engine::api::set_proxy_mode(mode)?;
+        mode_operation(|| engine::api::set_proxy_mode(mode))?;
         #[cfg(any(target_os = "android", test))]
         crate::vpn_resume::changed();
         Ok::<(), String>(())
@@ -646,17 +653,20 @@ pub async fn start_tun_mode(
 
 #[frb]
 pub async fn stop_tun_mode() -> std::result::Result<(), String> {
-    run(|| engine::api::stop_tun_mode()).await
+    run(engine::api::stop_tun_mode).await
 }
 
 #[frb]
 pub async fn enable_tun_mode() -> std::result::Result<TunStatus, String> {
-    run(|| engine::api::enable_tun_mode().map(TunStatus::from)).await
+    run(|| mode_operation(engine::api::enable_tun_mode).map(TunStatus::from)).await
 }
 
 #[frb]
 pub async fn enable_tun_mode_with_mode(mode: String) -> std::result::Result<TunStatus, String> {
-    run(move || engine::api::enable_tun_mode_with_mode(mode).map(TunStatus::from)).await
+    run(move || {
+        mode_operation(|| engine::api::enable_tun_mode_with_mode(mode)).map(TunStatus::from)
+    })
+    .await
 }
 
 #[frb]
@@ -733,7 +743,7 @@ pub async fn set_uwp_loopback(family: String, exempt: bool) -> std::result::Resu
 
 #[frb]
 pub async fn set_windows_proxy_mode(mode: String) -> std::result::Result<bool, String> {
-    run(move || engine::api::set_windows_proxy_mode(mode)).await
+    run(move || mode_operation(|| engine::api::set_windows_proxy_mode(mode))).await
 }
 
 #[frb]

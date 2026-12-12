@@ -1,4 +1,5 @@
 import '../widgets/page_insets.dart';
+import '../utils/settings_feedback.dart';
 
 import 'package:arcadia_expressive/material.dart';
 
@@ -62,7 +63,7 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen> {
                         context,
                         l10n?.tcpKeepAliveInterval ?? 'TCP Keep-Alive Interval',
                         settings.tcpKeepAliveInterval,
-                        (v) => settings.setTcpKeepAliveInterval(v),
+                        settings.setTcpKeepAliveInterval,
                         suffix: l10n?.seconds ?? 's',
                       ),
                     ),
@@ -79,7 +80,8 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen> {
                       ),
                       trailing: Switch(
                         value: settings.tcpConcurrent,
-                        onChanged: (v) => settings.setTcpConcurrent(v),
+                        onChanged: (v) =>
+                            saveSetting(context, settings.setTcpConcurrent(v)),
                       ),
                     ),
                   ],
@@ -115,7 +117,7 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen> {
                         context,
                         l10n?.speedTestUrl ?? 'Speed Test URL',
                         settings.speedTestUrl,
-                        (v) => settings.setSpeedTestUrl(v),
+                        settings.setSpeedTestUrl,
                       ),
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
@@ -131,7 +133,8 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen> {
                       ),
                       trailing: Switch(
                         value: settings.unifiedDelay,
-                        onChanged: (v) => settings.setUnifiedDelay(v),
+                        onChanged: (v) =>
+                            saveSetting(context, settings.setUnifiedDelay(v)),
                       ),
                     ),
                   ],
@@ -163,7 +166,8 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen> {
                       ),
                       trailing: Switch(
                         value: settings.findProcess,
-                        onChanged: (v) => settings.setFindProcess(v),
+                        onChanged: (v) =>
+                            saveSetting(context, settings.setFindProcess(v)),
                       ),
                     ),
                   ],
@@ -292,7 +296,7 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen> {
     BuildContext context,
     String title,
     int currentValue,
-    Function(int) onSave, {
+    Future<void> Function(int) onSave, {
     String? suffix,
   }) {
     final controller = TextEditingController(text: currentValue.toString());
@@ -320,11 +324,14 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen> {
             child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           FilledButton(
-            onPressed: () {
+            onPressed: () async {
               final value = int.tryParse(controller.text);
               if (value != null && value > 0) {
-                onSave(value);
-                Navigator.pop(context);
+                if (await saveSetting(context, onSave(value)) &&
+                    context.mounted &&
+                    ModalRoute.isCurrentOf(context) == true) {
+                  Navigator.pop(context);
+                }
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
@@ -346,7 +353,7 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen> {
     BuildContext context,
     String title,
     String currentValue,
-    Function(String) onSave,
+    Future<void> Function(String) onSave,
   ) {
     final controller = TextEditingController(text: currentValue);
     final colorScheme = Theme.of(context).colorScheme;
@@ -371,9 +378,12 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen> {
             child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           FilledButton(
-            onPressed: () {
-              onSave(controller.text);
-              Navigator.pop(context);
+            onPressed: () async {
+              if (await saveSetting(context, onSave(controller.text)) &&
+                  context.mounted &&
+                  ModalRoute.isCurrentOf(context) == true) {
+                Navigator.pop(context);
+              }
             },
             child: Text(l10n?.save ?? 'Save'),
           ),

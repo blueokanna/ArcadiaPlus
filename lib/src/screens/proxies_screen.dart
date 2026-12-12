@@ -11,7 +11,8 @@ import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:arcadiaplus/src/widgets/proxy_node_tile.dart';
 
 class ProxiesScreen extends StatefulWidget {
-  const ProxiesScreen({super.key});
+  const ProxiesScreen({super.key, this.initialGroup});
+  final String? initialGroup;
   @override
   State<ProxiesScreen> createState() => _ProxiesScreenState();
 }
@@ -59,8 +60,24 @@ class _ProxiesScreenState extends State<ProxiesScreen> {
     _pageState = context.read<ProxiesProvider>();
     _searchController.text = _pageState!.searchQuery;
     _loadLayout();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<ProxiesProvider>().loadFromActiveProfile();
+    _openGroup();
+  }
+
+  @override
+  void didUpdateWidget(ProxiesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialGroup != widget.initialGroup) _openGroup();
+  }
+
+  void _openGroup() {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final provider = context.read<ProxiesProvider>();
+      final group = widget.initialGroup;
+      await provider.loadFromActiveProfile();
+      if (mounted && group != null && group == widget.initialGroup) {
+        provider.selectGroup(group);
+      }
     });
   }
 

@@ -1,20 +1,28 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show FrameTiming;
 
 import 'package:arcadiaplus/main.dart' as app;
+import 'package:arcadiaplus/src/providers/app_state_provider.dart';
+import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
 import 'package:arcadiaplus/src/rust/api.dart' as core;
 import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/native_core_service.dart';
+import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
+import 'package:arcadiaplus/src/services/profile_selections.dart';
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
+import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Release-mode workload with the dashboard, GeoIP and native bridge loaded.
 /// Uses a temporary provider and loopback sockets. Exit status includes the
 /// lifetime RSS high-water mark, so a spike between snapshots still fails.
-Future<void> main() async {
+Future<void> main(List<String> arguments) async {
   if (!kReleaseMode) throw StateError('Build this target in release mode');
   WidgetsFlutterBinding.ensureInitialized();
   final support = await getApplicationSupportDirectory();
@@ -24,15 +32,14 @@ Future<void> main() async {
   if (!isolated) {
     throw StateError('Build the workload with isolated app storage');
   }
-  app.main();
-  final directory = await Directory.systemTemp.createTemp('arcadia-memory-');
-  final providers = RuleProviderService(storageRoot: () async => directory);
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
-  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-  server.listen((request) => request.response.close());
-  var initialized = false;
-  Map<String, int>? measurement;
   try {
+    if (Platform.isWindows &&
+        (arguments.contains('--write-global') ||
+            arguments.contains('--verify-global'))) {
+      await _verifyRoutingRestart(write: arguments.contains('--write-global'));
+      exit(0);
+    }
+    app.main();
     if (!await NativeCoreService.instance.initialize()) {
       throw StateError('Native core initialization failed');
     }
@@ -45,6 +52,27 @@ Future<void> main() async {
     }
     await WidgetsBinding.instance.endOfFrame;
     if (await core.isProxyRunning()) throw StateError('Engine already active');
+    if (arguments.contains('--frames')) {
+      final timings = await _measureNavigation();
+      debugPrint('ARCADIA_FRAMES ${jsonEncode(timings)}');
+      exit(0);
+    }
+    await NativeCoreService.instance.prepareGeoIp();
+    if (NativeCoreService.instance.geoIpDatabasePath == null) {
+      throw StateError('GeoIP database unavailable');
+    }
+  } catch (error, stack) {
+    debugPrint('ARCADIA_BENCHMARK failed: $error\n$stack');
+    exit(1);
+  }
+  final directory = await Directory.systemTemp.createTemp('arcadia-memory-');
+  final providers = RuleProviderService(storageRoot: () async => directory);
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  server.listen((request) => request.response.close());
+  var initialized = false;
+  Map<String, int>? measurement;
+  try {
     final reservation = await ServerSocket.bind(
       InternetAddress.loopbackIPv4,
       0,
@@ -132,4 +160,182 @@ Future<void> main() async {
   measurement['budgetBytes'] = AppMemoryPolicy.processBudgetBytes;
   debugPrint('ARCADIA_MEMORY ${jsonEncode(measurement)}');
   exit(peak > 0 && peak <= AppMemoryPolicy.processBudgetBytes ? 0 : 1);
+}
+
+/// Run the two phases in separate processes with the real Windows preference
+/// plugin. The rule fallback rejects the probe, as does the default group member.
+Future<void> _verifyRoutingRestart({required bool write}) async {
+  const id = 'restart-check';
+  final storage = StorageService.instance;
+  await storage.init();
+  final prefs = await SharedPreferences.getInstance();
+  final loopback = InternetAddress.loopbackIPv4;
+  final selectionKey = ProfileSelections.key(id, 'GLOBAL');
+  if (write) {
+    if (!await prefs.setBool('autoSystemProxy', false) ||
+        !await prefs.setString(selectionKey, 'DIRECT')) {
+      throw StateError('Failed to persist the test setup');
+    }
+    await storage.saveProfileConfig(id, '''
+dns: {enable: false}
+proxy-groups: [{name: GLOBAL, type: select, proxies: [REJECT, DIRECT]}]
+rules: ["MATCH,REJECT"]
+''');
+    await storage.setActiveProfileId(id);
+    await storage.updateGeneralSettings((_) => GeneralSettings(mode: 'rule'));
+  }
+  if (prefs.getBool('autoSystemProxy') != false ||
+      await storage.getActiveProfileId() != id) {
+    throw StateError('Run --write-global before --verify-global');
+  }
+  if (!await NativeCoreService.instance.initialize()) {
+    throw StateError('Native initialization failed');
+  }
+  final state = AppStateProvider();
+  try {
+    if (write) {
+      if (!await state.setProxyMode(ProxyMode.global)) {
+        throw StateError('Mode not saved');
+      }
+      final reservations = <ServerSocket>[];
+      final settings = GeneralSettingsProvider();
+      try {
+        for (var i = 0; i < 3; i++) {
+          reservations.add(await ServerSocket.bind(loopback, 0));
+        }
+        await Future.wait([
+          settings.setMixedPort(reservations[0].port),
+          settings.setHttpPort(reservations[1].port),
+          settings.setSocksPort(reservations[2].port),
+          settings.setLogLevel('warn'),
+        ]);
+      } finally {
+        settings.dispose();
+        for (final socket in reservations) {
+          await socket.close();
+        }
+      }
+    }
+    final saved = await storage.getGeneralSettings();
+    if (saved.mode != 'global' ||
+        saved.logLevel != 'warn' ||
+        saved.allowLan ||
+        saved.bindAddress != '127.0.0.1') {
+      throw StateError('Incorrect persisted settings');
+    }
+    if (!write) {
+      if (!await state.startService()) {
+        throw StateError(state.serviceError ?? 'Startup failed');
+      }
+      if (state.proxyMode != ProxyMode.global ||
+          await core.getProxyMode() != 1 ||
+          state.probeListener?.port != saved.mixedPort) {
+        throw StateError('Restored mode or port mismatch');
+      }
+      final server = await HttpServer.bind(loopback, 0);
+      final client = HttpClient()
+        ..findProxy = (_) => 'PROXY 127.0.0.1:${saved.mixedPort}';
+      try {
+        server.listen((request) {
+          request.response.persistentConnection = false;
+          request.response.write('restart-ok');
+          request.response.close();
+        });
+        final request = await client.getUrl(
+          Uri.http('127.0.0.1:${server.port}', '/'),
+        );
+        final response = await request.close().timeout(
+          const Duration(seconds: 10),
+        );
+        if (response.statusCode != 200 ||
+            await response.transform(utf8.decoder).join() != 'restart-ok') {
+          throw StateError('Unexpected response through GLOBAL');
+        }
+      } finally {
+        client.close(force: true);
+        await server.close(force: true);
+        await state.stopService();
+      }
+      await storage.setActiveProfileId(null);
+      await storage.deleteProfile(id);
+      await prefs.remove(selectionKey);
+      await storage.updateGeneralSettings((_) => GeneralSettings());
+    }
+    debugPrint(
+      'ARCADIA_ROUTING ${jsonEncode({'phase': write ? 'write' : 'verified', 'pid': pid, 'mode': saved.mode, 'port': saved.mixedPort})}',
+    );
+  } finally {
+    if (state.isServiceRunning) await state.stopService();
+    state.dispose();
+  }
+}
+
+Future<Map<String, Object>> _measureNavigation() async {
+  final binding = WidgetsBinding.instance;
+  final context = app.navigatorKey.currentContext!;
+  final view = View.of(context);
+  final router = GoRouter.of(context);
+  if (MediaQuery.disableAnimationsOf(context)) {
+    throw StateError('Navigation measurement requires active animations');
+  }
+  Future<void> navigate(String path) async {
+    router.go(path);
+    await binding.endOfFrame;
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    if (router.routerDelegate.currentConfiguration.uri.path != path) {
+      throw StateError('Navigation did not reach $path');
+    }
+  }
+
+  await navigate('/settings');
+  await navigate('/');
+  final frames = <FrameTiming>[];
+  final collect = frames.addAll;
+  final start = binding.platformDispatcher.frameData.frameNumber;
+  binding.addTimingsCallback(collect);
+  try {
+    for (var i = 0; i < 5; i++) {
+      await navigate('/settings');
+      await navigate('/');
+    }
+    final last = binding.platformDispatcher.frameData.frameNumber;
+    // Release batches frame timings. Keep the callback until the last frame
+    // has reached the raster thread and its timing has arrived.
+    final drain = Stopwatch()..start();
+    while (frames.isEmpty || frames.last.frameNumber < last) {
+      if (drain.elapsed > const Duration(seconds: 5)) {
+        throw StateError('Incomplete Flutter frame timings');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    frames.removeWhere(
+      (frame) => frame.frameNumber <= start || frame.frameNumber > last,
+    );
+  } finally {
+    binding.removeTimingsCallback(collect);
+  }
+  if (frames.length < 10) throw StateError('Too few rendered frames');
+  int p95(int Function(FrameTiming) durationUs) {
+    final values = frames.map(durationUs).toList()..sort();
+    return values[(values.length * .95).ceil() - 1];
+  }
+
+  final hz = view.display.refreshRate;
+  final budgetUs = Duration.microsecondsPerSecond / hz;
+  return {
+    'transitions': 10,
+    'frames': frames.length,
+    'refreshHz': hz,
+    'widthPx': view.physicalSize.width,
+    'heightPx': view.physicalSize.height,
+    'buildP95Us': p95((f) => f.buildDuration.inMicroseconds),
+    'rasterP95Us': p95((f) => f.rasterDuration.inMicroseconds),
+    'overBudget': frames
+        .where(
+          (f) =>
+              f.buildDuration.inMicroseconds > budgetUs ||
+              f.rasterDuration.inMicroseconds > budgetUs,
+        )
+        .length,
+  };
 }

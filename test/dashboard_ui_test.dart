@@ -20,6 +20,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/network_settings_provider.dart';
 import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
@@ -81,6 +82,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const capture = bool.fromEnvironment('CAPTURE_UI');
   setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
     await loadAppFonts();
   });
 
@@ -201,6 +203,12 @@ void main() {
             image.dispose();
           });
         }
+        await tester.tap(find.byKey(const ValueKey('service-toggle')));
+        await tester.pumpAndSettle();
+        expect(
+          router.routerDelegate.currentConfiguration.uri.path,
+          '/profiles',
+        );
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
         state.dispose();

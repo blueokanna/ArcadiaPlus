@@ -10,14 +10,19 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.Bundle;
 import android.os.Process;
+import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
 import java.io.InputStream;
 import java.net.Inet6Address;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.Proxy;
+import java.net.Socket;
+import java.net.SocketException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 import javax.net.ssl.HttpsURLConnection;
 
 /** Runs outside the VPN application's UID; platform TLS verification stays enabled. */
@@ -112,6 +117,50 @@ public final class NetworkProbe extends Instrumentation {
         }
     }
 
+    private static boolean isConnectionReset(SocketException error) {
+        Throwable cause = error.getCause();
+        if (cause instanceof ErrnoException) {
+            return ((ErrnoException) cause).errno == OsConstants.ECONNRESET;
+        }
+        // Android's socket implementation can strip the original errno.
+        return "Connection reset".equals(error.getMessage());
+    }
+
+    /** The fixture accepts only documentation addresses and echoes a fresh challenge. */
+    private boolean checkLocalRoute(String host, String route) {
+        boolean reject = route.equals("rule") && host.equals("198.51.100.77");
+        String peer = route.equals("global") ? "ViaGlobal" : "ViaRule";
+        String challenge = "arcadia-" + UUID.randomUUID() + "\n";
+        try (Socket client = new Socket(Proxy.NO_PROXY)) {
+            client.connect(new InetSocketAddress(InetAddress.getByName(host), 8443), 5500);
+            client.setSoTimeout(5500);
+            client.getOutputStream().write(challenge.getBytes(StandardCharsets.US_ASCII));
+            InputStream input = client.getInputStream();
+            String result = peer;
+            if (reject) {
+                // REJECT drops the accepted stream. Only the first read after a
+                // successful connect and write may report FIN or ECONNRESET.
+                try {
+                    if (input.read() != -1) throw new Exception("Unexpected response to REJECT");
+                    result = "EOF";
+                } catch (SocketException error) {
+                    if (!isConnectionReset(error)) throw error;
+                    result = "RST";
+                }
+            } else {
+                byte[] expected = (peer + ":" + challenge).getBytes(StandardCharsets.US_ASCII);
+                for (byte value : expected) {
+                    if (input.read() != value) throw new Exception("Unexpected peer response");
+                }
+            }
+            emit("TCP host=" + host + " result=" + result + " OK");
+            return true;
+        } catch (Exception error) {
+            emit("TCP host=" + host + " FAIL " + error);
+            return false;
+        }
+    }
+
     private static HttpsURLConnection connect(String target) throws Exception {
         HttpsURLConnection connection = (HttpsURLConnection) new URL(target).openConnection(Proxy.NO_PROXY);
         connection.setConnectTimeout(15000);
@@ -168,8 +217,11 @@ public final class NetworkProbe extends Instrumentation {
         int failed = 0;
         Activity foreground = null;
         try {
-            foreground = startActivitySync(new Intent(getTargetContext(), ProbeActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            String localRoute = options.getString("localRoute");
+            if (localRoute == null) {
+                foreground = startActivitySync(new Intent(getTargetContext(), ProbeActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            }
             int delay = Math.max(0, Math.min(600, Integer.parseInt(options.getString("delay", "0"))));
             emit("READY delay_seconds=" + delay);
             if (delay > 0) Thread.sleep(delay * 1000L);
@@ -177,6 +229,13 @@ public final class NetworkProbe extends Instrumentation {
             int rounds = Math.max(1, Math.min(10, Integer.parseInt(options.getString("rounds", "1"))));
             for (int round = 0; round < rounds; round++) {
                 emit("ROUND " + (round + 1));
+                if (localRoute != null) {
+                    for (String host : new String[] {"192.0.2.7", "2001:db8::7", "198.51.100.77"}) {
+                        if (!checkLocalRoute(host, localRoute)) failed++;
+                    }
+                    requireVpn();
+                    continue;
+                }
                 for (String host : HOSTS) {
                     if (!resolve(host)) failed++;
                 }
@@ -191,8 +250,8 @@ public final class NetworkProbe extends Instrumentation {
             failed++;
             emit("SETUP FAIL " + error);
         } finally {
-            getTargetContext().stopService(new Intent(getTargetContext(), ProbeService.class));
             if (foreground != null) {
+                getTargetContext().stopService(new Intent(getTargetContext(), ProbeService.class));
                 Activity activity = foreground;
                 runOnMainSync(activity::finish);
             }

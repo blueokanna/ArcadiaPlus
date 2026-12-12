@@ -140,18 +140,21 @@ class MotionSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final clock = FluidPage.animationOf(context);
-    final phase =
-        clock == null || index >= 8 || MediaQuery.disableAnimationsOf(context)
-        ? const AlwaysStoppedAnimation(1.0)
-        : clock.drive(
-            CurveTween(
-              curve: Interval(
-                index.clamp(0, 7) * .04,
-                1,
-                curve: AppMotion.standardCurve,
-              ),
-            ),
-          );
+    if (clock == null || index >= 8 || !AppMotion.enabled(context)) {
+      return MotionTranslation(
+        position: const AlwaysStoppedAnimation(Offset.zero),
+        child: child,
+      );
+    }
+    final phase = clock.drive(
+      CurveTween(
+        curve: Interval(
+          index.clamp(0, 7) * .04,
+          1,
+          curve: AppMotion.standardCurve,
+        ),
+      ),
+    );
     return MotionTranslation(
       position: Tween<Offset>(
         begin: const Offset(0, 16),

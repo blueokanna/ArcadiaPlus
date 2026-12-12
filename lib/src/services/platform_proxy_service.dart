@@ -117,6 +117,10 @@ class PlatformProxyService extends ChangeNotifier {
       if (_tunModeEnabled && !await setProxyMode(mode)) {
         throw StateError('Platform rejected ${mode.name} mode');
       }
+      if (Platform.isWindows &&
+          await rust_api.getProxyMode() != _runtimeModeValue(mode)) {
+        throw StateError('The Windows router did not retain ${mode.name} mode');
+      }
       _publish(mode: mode);
       return true;
     } catch (error) {
@@ -1438,8 +1442,7 @@ class PlatformProxyService extends ChangeNotifier {
     return int.tryParse(text) == 1;
   }
 
-  Future<bool> _readWindowsProxyEnabled() async =>
-      WindowsSystemProxy.enabled(await _windowsProxy.read());
+  Future<bool> _readWindowsProxyEnabled() => _windowsProxy.isManaged();
 
   Future<bool> _windowsProxyTargets(int port) => _windowsProxy.targets(port);
 }

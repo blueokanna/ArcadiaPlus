@@ -12,6 +12,7 @@ import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/providers/dns_settings_provider.dart';
 import 'package:arcadiaplus/src/services/encrypted_dns_policy.dart';
 import 'package:arcadiaplus/src/services/profile_selections.dart';
+import 'package:arcadiaplus/src/rust/types.dart' show ProxyGroupDto;
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/services/rule_catalog.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
@@ -296,27 +297,24 @@ rules:
   test('profiles cannot inherit another profile\'s selected proxy', () async {
     final engine = FakeEngine()..isReady = true;
     addTearDown(engine.dispose);
-    final config = jsonEncode({
-      'outbounds': [
-        {
-          'outbound_type': 'selector',
-          'tag': 'Domestic',
-          'options': jsonEncode({
-            'outbounds': ['DIRECT', 'node'],
-          }),
-        },
-      ],
-    });
+    engine.proxyGroups = const [
+      ProxyGroupDto(
+        tag: 'Domestic',
+        groupType: 'selector',
+        proxies: ['DIRECT', 'node'],
+        selected: 'DIRECT',
+      ),
+    ];
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       ProfileSelections.key('profile-a', 'Domestic'),
       'node',
     );
-    await ProfileSelections.restore('profile-a', config, engine);
+    await ProfileSelections.restore('profile-a', engine);
     expect(engine.selections['Domestic'], 'node');
-    await ProfileSelections.restore('profile-b', config, engine);
+    await ProfileSelections.restore('profile-b', engine);
     expect(engine.selections['Domestic'], 'DIRECT');
-    await ProfileSelections.restore('profile-a', config, engine);
+    await ProfileSelections.restore('profile-a', engine);
     expect(engine.selections['Domestic'], 'node');
   });
 

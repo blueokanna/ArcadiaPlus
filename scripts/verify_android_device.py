@@ -6,6 +6,7 @@ stop, reinstall, or change ArcadiaPlus. The temporary probe checks Android's
 active VPN and DNS address before making requests with platform TLS validation.
 Optional exit checks compare both families with known addresses and omit the
 observed addresses from the report.
+Use --local-route with android_vpn_fixture.py to verify routing offline.
 """
 
 import argparse
@@ -47,6 +48,8 @@ def main():
                         help="Expected VPN owner, including any application ID suffix")
     parser.add_argument("--expect-ipv4", type=ipaddress.IPv4Address, help="Expected public IPv4 exit")
     parser.add_argument("--expect-ipv6", type=ipaddress.IPv6Address, help="Expected public IPv6 exit")
+    parser.add_argument("--local-route", choices=("rule", "global", "global-via-rule"),
+                        help="Check the selected route with the offline VPN fixture and skip public requests")
     parser.add_argument("--sdk", type=Path, help="Android SDK directory")
     parser.add_argument("--rounds", type=int, choices=range(1, 11), default=1)
     parser.add_argument("--delay", type=int, choices=range(601), default=0,
@@ -54,6 +57,8 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / ".build/android-validation/report.json")
     parser.add_argument("--keep-probe", action="store_true", help="Keep a newly installed diagnostic APK for another run")
     args = parser.parse_args()
+    if args.local_route and (args.expect_ipv4 or args.expect_ipv6):
+        parser.error("Public exit checks require an online test")
     sdk = args.sdk or Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME") or
                            (Path(os.environ.get("LOCALAPPDATA", "")) / "Android/Sdk"))
     adb_binary = sdk / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb")
@@ -112,6 +117,8 @@ def main():
         timed_out = False
         try:
             extras = ["-e", "rounds", str(args.rounds), "-e", "delay", str(args.delay)]
+            if args.local_route:
+                extras += ["-e", "localRoute", args.local_route]
             for option, address in [("ipv4", args.expect_ipv4), ("ipv6", args.expect_ipv6)]:
                 if address is not None:
                     extras += ["-e", option, str(address)]
@@ -134,6 +141,8 @@ def main():
             "timed_out": timed_out,
             "output": test_output.split("INSTRUMENTATION_RESULT:", 1)[0].strip(),
         }
+        if args.local_route:
+            report["local_route"] = args.local_route
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(report["output"])

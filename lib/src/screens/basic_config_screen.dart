@@ -10,6 +10,9 @@ import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/utils/navigation.dart';
+
+import '../utils/settings_feedback.dart';
+
 import 'package:arcadiaplus/src/widgets/adaptive_list_tile.dart';
 import 'package:arcadiaplus/src/widgets/settings_choice_tile.dart';
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
@@ -22,11 +25,17 @@ class BasicConfigScreen extends StatefulWidget {
 }
 
 class _BasicConfigScreenState extends State<BasicConfigScreen> {
+  bool _savingMode = false;
+  int _modeReset = 0;
+  int _logReset = 0;
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
-    final appState = context.watch<AppStateProvider>();
+    final appState = context.read<AppStateProvider>();
+    final mode = context.select<AppStateProvider, ProxyMode>(
+      (state) => RoutingModes.restore(state.proxyMode),
+    );
 
     return Consumer<GeneralSettingsProvider>(
       builder: (context, settings, child) {
@@ -119,15 +128,15 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
                     SettingsChoiceTile(
                       compact: true,
                       title: Text(l10n?.mode ?? 'Mode'),
-                      subtitle: Text(_getModeText(settings.mode, l10n)),
+                      subtitle: Text(_getModeText(mode.name, l10n)),
                       leading: Icon(
                         Icons.swap_horiz_outlined,
                         color: colorScheme.primary,
                       ),
                       trailing: DropdownMenu<String>(
-                        initialSelection: RoutingModes.restore(
-                          appState.proxyMode,
-                        ).name,
+                        key: ValueKey(('mode', _modeReset)),
+                        enabled: !_savingMode,
+                        initialSelection: mode.name,
                         width: 120,
                         inputDecorationTheme: InputDecorationTheme(
                           isDense: true,
@@ -162,14 +171,17 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
                             ),
                         ],
                         onSelected: (value) async {
-                          if (value == null) return;
+                          if (value == null || _savingMode) return;
                           final messenger = ScaffoldMessenger.of(context);
                           final mode = ProxyMode.values.byName(value);
+                          setState(() => _savingMode = true);
                           final applied = await appState.setProxyMode(mode);
                           if (!mounted) return;
-                          if (applied) {
-                            await settings.setMode(value);
-                          } else {
+                          setState(() {
+                            _savingMode = false;
+                            if (!applied) _modeReset++;
+                          });
+                          if (!applied) {
                             messenger.showSnackBar(
                               SnackBar(
                                 content: Text(
@@ -194,6 +206,7 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
                         color: colorScheme.primary,
                       ),
                       trailing: DropdownMenu<String>(
+                        key: ValueKey(('log', _logReset)),
                         initialSelection: settings.logLevel,
                         width: 120,
                         inputDecorationTheme: InputDecorationTheme(
@@ -222,7 +235,13 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
                         onSelected: (v) async {
                           if (v == null) return;
                           final messenger = ScaffoldMessenger.of(context);
-                          await settings.setLogLevel(v);
+                          if (!await saveSetting(
+                            context,
+                            settings.setLogLevel(v),
+                          )) {
+                            if (mounted) setState(() => _logReset++);
+                            return;
+                          }
                           if (await appState.applyLogLevel(v)) return;
                           messenger.showSnackBar(
                             SnackBar(
@@ -265,7 +284,8 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
                       ),
                       trailing: Switch(
                         value: settings.ipv6,
-                        onChanged: (v) => settings.setIpv6(v),
+                        onChanged: (v) =>
+                            saveSetting(context, settings.setIpv6(v)),
                       ),
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
@@ -284,7 +304,8 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
                       ),
                       trailing: Switch(
                         value: settings.allowLan,
-                        onChanged: (v) => settings.setAllowLan(v),
+                        onChanged: (v) =>
+                            saveSetting(context, settings.setAllowLan(v)),
                       ),
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
@@ -638,7 +659,7 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
     BuildContext context,
     String title,
     int currentValue,
-    Function(int) onSave,
+    Future<void> Function(int) onSave,
   ) {
     final controller = TextEditingController(text: currentValue.toString());
     final colorScheme = Theme.of(context).colorScheme;
@@ -665,11 +686,14 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
             child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           FilledButton(
-            onPressed: () {
+            onPressed: () async {
               final port = int.tryParse(controller.text);
               if (port != null && port > 0 && port <= 65535) {
-                onSave(port);
-                Navigator.pop(context);
+                if (await saveSetting(context, onSave(port)) &&
+                    context.mounted &&
+                    ModalRoute.isCurrentOf(context) == true) {
+                  Navigator.pop(context);
+                }
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
@@ -692,7 +716,7 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
     BuildContext context,
     String title,
     String currentValue,
-    Function(String) onSave, {
+    Future<void> Function(String) onSave, {
     bool obscure = false,
   }) {
     final controller = TextEditingController(text: currentValue);
@@ -719,9 +743,12 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
             child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           FilledButton(
-            onPressed: () {
-              onSave(controller.text);
-              Navigator.pop(context);
+            onPressed: () async {
+              if (await saveSetting(context, onSave(controller.text)) &&
+                  context.mounted &&
+                  ModalRoute.isCurrentOf(context) == true) {
+                Navigator.pop(context);
+              }
             },
             child: Text(l10n?.save ?? 'Save'),
           ),

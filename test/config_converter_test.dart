@@ -49,6 +49,27 @@ void main() {
     );
   });
   test(
+    'offline import validates rules against declared providers and nodes',
+    () {
+      const yaml = '''
+rule-providers:
+  list: {type: http, behavior: domain, url: https://example.invalid/list}
+rules: ['AND,((RULE-SET,list),(NETWORK,tcp)),REJECT', 'MATCH,DIRECT']
+''';
+      ConfigConverter.validateSubscription(yaml);
+      for (final broken in [
+        yaml.replaceFirst('RULE-SET,list', 'RULE-SET,missing'),
+        yaml.replaceFirst('MATCH,DIRECT', 'MATCH,missing'),
+        yaml.replaceFirst('NETWORK,tcp', 'UNKNOWN,tcp'),
+      ]) {
+        expect(
+          () => ConfigConverter.validateSubscription(broken),
+          throwsFormatException,
+        );
+      }
+    },
+  );
+  test(
     'a provider with a local copy becomes a file provider for the engine',
     () {
       const yaml = '''
@@ -355,96 +376,45 @@ rules: []
     });
   });
 
-  test('hysteria v1 nodes reach the engine in its own option spelling', () {
+  test('node list and runtime agree on Corduit FFI protocols and groups', () {
     const yaml = '''
 proxies:
-  - name: hy1
-    type: hysteria
-    server: example.com
-    port: 8443
-    auth_str: s3cret
-    up: "50 Mbps"
-    down: "200 Mbps"
-    obfs: xplus
-    obfs-password: hunter2
-    sni: cdn.example.com
-    skip-cert-verify: true
-rules: []
-''';
-
-    final outbounds = convert(yaml)['outbounds'] as List<dynamic>;
-    final node = outbounds.firstWhere((o) => (o as Map)['tag'] == 'hy1') as Map;
-
-    expect(node['outbound_type'], 'hysteria');
-    expect(node['server'], 'example.com');
-    expect(node['port'], 8443);
-    expect(optionsOf(node['options']), {
-      'auth-str': 's3cret',
-      'up': 50,
-      'down': 200,
-      'obfs': 'hunter2',
-      'sni': 'cdn.example.com',
-      'skip-cert-verify': true,
-    });
-  });
-
-  test("SSR nodes move obfs-param onto the engine's obfs-host", () {
-    const yaml = '''
-proxies:
-  - name: ssr1
-    type: ssr
-    server: example.com
-    port: 8388
-    cipher: aes-256-cfb
+  - {name: hy1, type: hysteria, server: example.com, port: 8443}
+  - {name: legacy, type: ssr, server: example.com, port: 8388}
+  - {name: snell1, type: snell, server: example.com, port: 443}
+  - name: usable
+    tag: another-name
+    type: socks5
+    server: localhost
+    port: '1080'
     password: secret
-    protocol: auth_sha1_v4
-    protocol-param: "user:pass"
-    obfs: http_simple
-    obfs-param: bing.com
-rules: []
+    metadata: {tag: nested}
+proxy-groups:
+  - {name: manual, type: select, proxies: [hy1, legacy, snell1, usable]}
+rules: ["MATCH,manual"]
 ''';
-
-    final outbounds = convert(yaml)['outbounds'] as List<dynamic>;
-    final node =
-        outbounds.firstWhere((o) => (o as Map)['tag'] == 'ssr1') as Map;
-
-    expect(node['outbound_type'], 'ssr');
-    expect(optionsOf(node['options']), {
-      'cipher': 'aes-256-cfb',
+    final nodes = ConfigConverter.parseProxyConfig(yaml);
+    expect(nodes.proxies.single.name, 'usable');
+    expect(nodes.proxies.single.options, isEmpty);
+    expect(nodes.rules, isEmpty);
+    final profile = jsonDecode(
+      ConfigConverter.convertClashYamlToJson(yaml, requireCompleteRules: true),
+    ) as Map;
+    final outbounds = <String, dynamic>{
+      for (final item in profile['outbounds'] as List) item['tag']: item,
+    };
+    expect(outbounds.keys, ['DIRECT', 'REJECT', 'usable', 'manual', 'GLOBAL']);
+    expect(optionsOf(outbounds['usable']['options']), {
       'password': 'secret',
-      'protocol': 'auth_sha1_v4',
-      'protocol-param': 'user:pass',
-      'obfs': 'http_simple',
-      'obfs-host': 'bing.com',
+      'metadata': {'tag': 'nested'},
     });
-  });
-
-  test('snell nodes unwrap obfs-opts into mode and host', () {
-    const yaml = '''
-proxies:
-  - name: snell1
-    type: snell
-    server: example.com
-    port: 443
-    psk: secret
-    version: 4
-    obfs-opts:
-      mode: http
-      host: bing.com
-rules: []
-''';
-
-    final outbounds = convert(yaml)['outbounds'] as List<dynamic>;
-    final node =
-        outbounds.firstWhere((o) => (o as Map)['tag'] == 'snell1') as Map;
-
-    expect(node['outbound_type'], 'snell');
-    expect(optionsOf(node['options']), {
-      'psk': 'secret',
-      'version': 4,
-      'obfs': 'http',
-      'obfs-host': 'bing.com',
-    });
+    for (final group in nodes.proxyGroups) {
+      expect(group.proxies, ['usable']);
+      expect(
+        optionsOf(outbounds[group.name]['options'])['outbounds'],
+        group.proxies,
+      );
+    }
   });
 
   test('a Shadowsocks node carrying a known plugin keeps it', () {
@@ -710,14 +680,11 @@ rules: []
       ConfigConverter.supportedProtocols,
       containsAll(<String>[
         'Shadowsocks',
-        'ShadowsocksR',
         'VMess',
         'VLESS',
         'Trojan',
-        'Hysteria',
         'Hysteria2',
         'TUIC',
-        'Snell',
         'WireGuard',
         'HTTP / HTTPS',
         'SOCKS5',
@@ -1340,15 +1307,22 @@ rules:
     // The engine matches these case-insensitively and against the inbound's
     // own identity, so the payload travels as written and the target is the
     // group the profile named.
-    expect((rules[0] as Map)['rule_type'], 'in_port');
-    expect((rules[0] as Map)['payload'], '7897');
-    expect((rules[0] as Map)['outbound'], 'PROXY');
-    expect((rules[1] as Map)['rule_type'], 'in_type');
-    expect((rules[1] as Map)['payload'], 'SOCKS5');
-    expect((rules[2] as Map)['rule_type'], 'in_user');
-    expect((rules[2] as Map)['payload'], 'alice');
-    expect((rules[3] as Map)['rule_type'], 'in_name');
-    expect((rules[3] as Map)['payload'], 'mixed');
+    final expected = [
+      ('in_port', '7897'),
+      ('in_type', 'SOCKS5'),
+      ('in_user', 'alice'),
+      ('in_name', 'mixed'),
+    ];
+    for (final (index, predicate) in expected.indexed) {
+      final rule = rules[index];
+      expect(rule['rule_type'], 'and');
+      expect(rule['outbound'], 'PROXY');
+      expect(rule['rules'].single, {
+        'type': predicate.$1,
+        'payload': predicate.$2,
+        'outbound': 'PROXY',
+      });
+    }
   });
 
   test('logical rules become nested conditions instead of being dropped', () {

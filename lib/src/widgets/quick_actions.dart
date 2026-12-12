@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:arcadiaplus/src/widgets/routing_mode_selector.dart';
 
@@ -213,6 +214,25 @@ class _QuickActionsState extends State<QuickActions> {
                     ProxyMode.direct => l10n?.directModeName ?? 'Direct Mode',
                   }, style: Theme.of(context).textTheme.bodySmall),
                 ),
+                if (state.mode != ProxyMode.direct)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: () => state.mode == ProxyMode.global
+                          ? context.go('/proxies?group=GLOBAL')
+                          : context.push('/rules'),
+                      icon: Icon(
+                        state.mode == ProxyMode.global
+                            ? Icons.dns_outlined
+                            : Icons.rule_outlined,
+                      ),
+                      label: Text(
+                        state.mode == ProxyMode.global
+                            ? '${l10n?.proxies ?? 'Proxies'} · GLOBAL'
+                            : l10n?.rulesOpen ?? 'Rule diagnostics',
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

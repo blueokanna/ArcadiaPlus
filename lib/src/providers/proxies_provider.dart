@@ -132,7 +132,7 @@ class ProxiesProvider extends ChangeNotifier {
       if (yaml == null) {
         _replaceConfig(null);
         _profileDigest = null;
-        _error = 'No active profile';
+        if (id != null) _error = 'The active profile file is missing.';
         return;
       }
       final digest = sha256.convert(utf8.encode(yaml)).toString();

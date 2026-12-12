@@ -862,6 +862,105 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   }
 }
 
+class _ProfileConfigEditor extends StatefulWidget {
+  const _ProfileConfigEditor({
+    required this.provider,
+    required this.profileId,
+    required this.original,
+  });
+
+  final ProfilesProvider provider;
+  final String profileId;
+  final String original;
+
+  @override
+  State<_ProfileConfigEditor> createState() => _ProfileConfigEditorState();
+}
+
+class _ProfileConfigEditorState extends State<_ProfileConfigEditor> {
+  late final _controller = TextEditingController(text: widget.original);
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final saved = await widget.provider.saveProfileConfigContent(
+      widget.profileId,
+      _controller.text,
+      originalContent: widget.original,
+    );
+    if (!mounted) return;
+    if (saved) {
+      Navigator.pop(context, true);
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _error = widget.provider.error ?? 'Could not save the configuration.';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final l10n = AppLocalizations.of(context);
+    return PopScope<bool>(
+      canPop: !_saving,
+      child: AlertDialog(
+        title: Text(zh ? '编辑配置' : 'Edit configuration'),
+        content: SizedBox(
+          width: 720,
+          height: MediaQuery.sizeOf(context).height * 0.6,
+          child: TextField(
+            controller: _controller,
+            readOnly: _saving,
+            expands: true,
+            maxLines: null,
+            minLines: null,
+            textAlignVertical: TextAlignVertical.top,
+            autocorrect: false,
+            enableSuggestions: false,
+            keyboardType: TextInputType.multiline,
+            decoration: InputDecoration(
+              border: const OutlineInputBorder(),
+              errorMaxLines: 4,
+              errorText: zh && _error != null
+                  ? '保存失败。请检查配置和存储空间。若原配置已更新，请重新打开编辑器。'
+                  : _error,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.pop(context, false),
+            child: Text(l10n?.cancel ?? 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            child: _saving
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(l10n?.save ?? 'Save'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Edit Profile Bottom Sheet - Material Design 3 Expressive
 class _EditProfileSheet extends StatefulWidget {
   final ProfileConfig profile;
@@ -923,28 +1022,33 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
   }
 
-  String _formatTimeAgo(DateTime dateTime) {
-    final now = DateTime.now();
-    final difference = now.difference(dateTime);
-
-    if (difference.inMinutes < 1) {
-      return '刚刚';
-    } else if (difference.inMinutes < 60) {
-      return '${difference.inMinutes} 分钟前';
-    } else if (difference.inHours < 24) {
-      return '${difference.inHours} 小时前';
-    } else if (difference.inDays < 30) {
-      return '${difference.inDays} 天前';
-    } else {
-      return '${dateTime.year}-${dateTime.month.toString().padLeft(2, '0')}-${dateTime.day.toString().padLeft(2, '0')}';
+  String _formatTimeAgo(DateTime dateTime, bool zh) {
+    final difference = DateTime.now().difference(dateTime);
+    if (difference.isNegative || difference.inDays >= 30) {
+      return MaterialLocalizations.of(context).formatShortDate(dateTime);
     }
+    if (difference.inMinutes < 1) return zh ? '刚刚' : 'Just now';
+    if (difference.inHours < 1) {
+      return zh
+          ? '${difference.inMinutes} 分钟前'
+          : '${difference.inMinutes} min ago';
+    }
+    if (difference.inDays < 1) {
+      return zh ? '${difference.inHours} 小时前' : '${difference.inHours} hr ago';
+    }
+    if (zh) return '${difference.inDays} 天前';
+    return difference.inDays == 1
+        ? '1 day ago'
+        : '${difference.inDays} days ago';
   }
 
   Future<void> _handleSave() async {
     if (_isSaving) return;
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
     if (_nameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('名称不能为空')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(zh ? '名称不能为空' : 'Enter a profile name.')),
+      );
       return;
     }
 
@@ -954,7 +1058,16 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
       final interval = int.tryParse(_intervalController.text.trim());
       if (_autoUpdate &&
           (interval == null || interval <= 0 || interval > 525600)) {
-        throw const FormatException('Update interval must be 1–525600 minutes');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              zh
+                  ? '更新间隔应为 1 至 525600 分钟'
+                  : 'Enter an interval of 1 to 525600 minutes.',
+            ),
+          ),
+        );
+        return;
       }
 
       final success = await widget.provider.editProfile(
@@ -974,13 +1087,10 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
         Navigator.pop(context);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('保存失败: ${widget.provider.error ?? "未知错误"}')),
+          SnackBar(
+            content: Text(zh ? '配置保存失败' : 'Could not save the profile.'),
+          ),
         );
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$error')));
       }
     } finally {
       if (mounted) {
@@ -990,7 +1100,8 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
   }
 
   Future<void> _handleUpdate() async {
-    if (widget.profile.type != 'url') return;
+    if (_isSaving || widget.profile.type != 'url') return;
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
 
     setState(() => _isSaving = true);
 
@@ -1001,11 +1112,18 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
       if (success) {
         await _loadConfigSize();
         if (!mounted) return;
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('配置已更新')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(zh ? '配置已更新' : 'Profile updated.')),
+        );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('更新失败: ${widget.provider.error ?? "未知错误"}')),
+          SnackBar(
+            content: Text(
+              zh
+                  ? '更新失败，请检查订阅和配置'
+                  : 'Update failed. Check the subscription and configuration.',
+            ),
+          ),
         );
       }
     } finally {
@@ -1016,73 +1134,35 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
   }
 
   Future<void> _openConfigEditor() async {
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
     final content = await widget.provider.getProfileConfigContent(
       widget.profile.id,
     );
     if (!mounted) return;
     if (content == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Configuration file was not found')),
+        SnackBar(
+          content: Text(zh ? '未找到配置文件' : 'Configuration file was not found'),
+        ),
       );
       return;
     }
 
-    final controller = TextEditingController(text: content);
     final saved = await AdaptiveDialog.show<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Edit configuration'),
-        content: SizedBox(
-          width: 720,
-          height: MediaQuery.sizeOf(dialogContext).height * 0.6,
-          child: TextField(
-            controller: controller,
-            expands: true,
-            maxLines: null,
-            minLines: null,
-            textAlignVertical: TextAlignVertical.top,
-            autocorrect: false,
-            enableSuggestions: false,
-            keyboardType: TextInputType.multiline,
-            decoration: const InputDecoration(border: OutlineInputBorder()),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final success = await widget.provider.saveProfileConfigContent(
-                widget.profile.id,
-                controller.text,
-              );
-              if (!dialogContext.mounted) return;
-              if (success) {
-                Navigator.pop(dialogContext, true);
-              } else {
-                ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      widget.provider.error ?? 'Invalid configuration',
-                    ),
-                  ),
-                );
-              }
-            },
-            child: const Text('Save'),
-          ),
-        ],
+      builder: (_) => _ProfileConfigEditor(
+        provider: widget.provider,
+        profileId: widget.profile.id,
+        original: content,
       ),
     );
-    controller.dispose();
 
     if (saved == true && mounted) {
       await _loadConfigSize();
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Configuration saved')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(zh ? '配置已保存' : 'Configuration saved')),
+      );
     }
   }
 
@@ -1092,6 +1172,10 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     final textTheme = Theme.of(context).textTheme;
     final isUrlType = widget.profile.type == 'url';
     final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final lastUpdated = widget.provider.profiles
+        .where((profile) => profile.id == widget.profile.id)
+        .firstOrNull
+        ?.lastUpdated;
 
     return Padding(
       padding: EdgeInsets.only(
@@ -1256,16 +1340,17 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                                     color: colorScheme.onSurfaceVariant,
                                   ),
                                 ),
-                                Text(
-                                  '  ·  ',
-                                  style: textTheme.bodyMedium?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
+                                if (lastUpdated != null)
+                                  Text(
+                                    '  ·  ',
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
                                   ),
-                                ),
                               ],
-                              if (widget.profile.lastUpdated != null)
+                              if (lastUpdated != null)
                                 Text(
-                                  _formatTimeAgo(widget.profile.lastUpdated!),
+                                  _formatTimeAgo(lastUpdated, zh),
                                   style: textTheme.bodyMedium?.copyWith(
                                     color: colorScheme.onSurfaceVariant,
                                   ),

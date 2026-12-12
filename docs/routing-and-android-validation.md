@@ -32,7 +32,7 @@ Runtime conversion rejects unsupported modifiers and malformed fields. The `src`
 
 0.4.0 起 `GEOSITE` 只从 `geosite.dat` 读取类别，规则提供者由 `RULE-SET` 引用。旧版把 `GEOSITE,cn` 当作同名规则提供者的别名，所以订阅里写 `GEOSITE,cn`、数据却来自 Loyalsoldier 规则集时，命中会静默落空并顺延到下一条规则——广告拦截和国内直连都会变成一次代理往返，日志里没有任何线索。
 
-ArcadiaPlus 在把文档交给内核前，把**本应用确实提供数据的** `GEOSITE,<名称>` 改写为 `RULE-SET,<名称>`：位置和目标不变，嵌套在 `AND` / `OR` / `NOT` 里的引用一并改写，已经是 `RULE-SET` 的规则保持原样。没有任何数据的类别不改写，由转换器报告并跳过，而不是留在配置里永不命中。`routing_privacy_test.dart` 与 `config_converter_test.dart` 覆盖改写、嵌套改写与保留三种结果；`rust/tests/routing_domains.rs` 用 `RULE-SET` 验证域名集的实际分流。
+当前版本通过 `RuleCatalog` 为有效的 `GEOSITE` 类别建立独立的 MetaCubeX 规则集，并将引用转换为 `RULE-SET`。原先的规则顺序、出口及 `AND`、`OR`、`NOT` 嵌套结构均保留。若配置已声明同名规则集，应用会为类别数据选择独立名称。预览时，转换器会提示缺少的数据并跳过对应规则。启动和更新时，缺少必需规则集会阻止配置生效。`routing_privacy_test.dart` 和 `config_converter_test.dart` 覆盖引用转换，`rust/tests/routing_domains.rs` 验证域名集的实际分流。
 
 ## Corduit 0.4.0：代理组与规则的新能力
 
@@ -47,38 +47,93 @@ ArcadiaPlus 在把文档交给内核前，把**本应用确实提供数据的** 
 
 桥接层不假装安装成功：`setGeoipDatabasePath` 会真正用内核的安装器过一遍再注册，失败时返回带原因的字符串（保留内核自己的原因，因此「截断的下载」与「根本不是数据库」读起来不同），并把同一句话写进应用内日志面板。HarmonyOS 扩展与 Android 重启恢复对同一个文件采取同样的失败策略——一次无法解析的 Geo 数据库不应该让隧道无法启动。
 
-`bundled_geoip` 的路由断言现在是**无条件**的：内核必须把随包数据库装成 `Mmdb`，且国内地址 `DIRECT`、国外走代理。依赖已钉在 0.4.1，一个读不出随包数据库的内核就是坏发布，测试应当直接红，而不是用「顺延到兜底」把自己哄过去。
+`bundled_geoip` 测试要求内核将随包数据库识别为 `Mmdb`，并验证样本中的国内地址命中 `DIRECT`、国外地址命中代理出口。
 
-验证下一个内核版本时，用本地源码跑一遍（不改清单，验证完把锁文件恢复到已发布版本）：
+在 ArcadiaPlus 根目录运行以下命令可分别检验发行依赖和相邻源码。默认构建使用 `rust/Cargo.lock`，相邻源码使用 `.build/local-engines/Cargo.lock`。执行发行依赖检查前需移走本机的 `.cargo/local-engines.toml`。
 
 ```powershell
-cd rust
-@'
-[patch.crates-io]
-corduit = { path = "D:/RustProject/Corduit" }
-'@ | Set-Content $env:TEMP\corduit-patch.toml
-cargo update -p corduit --offline --config $env:TEMP\corduit-patch.toml
-cargo test --all-targets --config $env:TEMP\corduit-patch.toml
-cargo update -p corduit --offline
+python scripts/check_engine_dependencies.py
+cargo test --manifest-path rust/Cargo.toml --all-features --locked
+cargo +stable --config .cargo/sibling-engines.toml generate-lockfile --manifest-path rust/Cargo.toml
+cargo +stable --config .cargo/sibling-engines.toml test --manifest-path rust/Cargo.toml --all-features --locked
 ```
+
+## Corduit 0.4.5 与 NextJson 0.1.6 验证
+
+2026 年 12 月 12 日至 13 日，Windows x64 使用 crates.io 发行依赖完成了以下检查。
+
+- `rust/tests/dual_stack_proxy.rs` 通过不同的上游响应区分 IPv4、IPv6 和全局出口。测试检查了 IPv6 字面地址在 `CONNECT` 和 `Host` 中的方括号、上游断开后禁止回退直连，以及规则集缺失或端口冲突时的重载回滚。
+- `test/routing_mode_persistence_test.dart` 通过真实混合端口逐项验证 `IN-PORT`、`IN-TYPE`、`IN-NAME` 和 `IN-USER`。源站未收到入站的 `Proxy-Authorization` 请求头。保存模式失败后，下一次请求和服务重启均沿用原模式。
+- DNS 设置测试在关闭强制加密的写入过程中发起并发读取，再模拟写入失败。界面、并发读取和重新加载后的设置均保留原加密策略。默认上游迁移失败时，应用保留已保存的上游和加密要求，后续读取会重试迁移。
+- `test/windows_system_proxy_test.dart` 通过模拟平台通道验证 WinINET 写入、回读和恢复。其他客户端在快照保存或回读期间接管代理时，应用保留新设置。回读失败且代理仍指向本次写入的本地监听器时，应用尝试恢复原设置。
+- `test/rule_provider_service_test.dart` 验证了离线读取、缓存损坏后重新下载、条件请求期间文件变更，以及多个规则集同时更新失败时的缓存回滚。实际规则快照覆盖 Loyalsoldier 列表与 MetaCubeX 域名和双栈 IP 的 MRS 文件。
+- `test/profile_download_test.dart` 模拟订阅校验成功后偏好写入失败，确认磁盘上的 YAML、流量信息和离线规则均保留原值，再次更新后可离线加载新规则。测试还覆盖配置文件无法替换、选择和删除活动配置失败、内核拒绝手动编辑，以及保存旧草稿时订阅已经更新的情况。
+- 公网 DoH 测试通过。Corduit 使用应用的四个默认加密上游解析 `example.com`，A 和 AAAA 查询分别返回 2 条记录，耗时 138 和 136 毫秒。单独使用 `223.5.5.5:853` 以及经 `[::1]` 回环转发 TCP 至该地址时，内核均通过 DoT 取得了 A 和 AAAA 记录。
+- 内核直接连接 `[2400:3200::1]:853` 的两次 DoT 测试均超时。独立客户端连接同一 IPv6 地址的 TCP 443 和 853 端口也超时。使用 IPv4 地址 `223.5.5.5` 时，该客户端通过 DoH 和 DoT 均取得了 A 和 AAAA 记录。此次测试未确认公网 IPv6 DoT 可用。
+
+本轮 Flutter 回归共通过 475 项，包含实际桥接库和外部规则快照。Rust 1.97.0 的默认测试通过 48 项，另有 4 项依赖外部数据或网络。单独执行这 4 项时，MRS 和两项公网 DoH 测试通过，公网 IPv6 DoT 超时。RustSec 检查覆盖发行锁文件中的 221 个依赖，在数据库提交 `9af89d8dc6de67777f9d58b78106c8add835ea2b` 中未发现已知漏洞或警告。
+
+### 复测实际桥接库和规则快照
+
+先完成 Windows x64 Release 构建。构建与 `flutter test` 会共用 Windows 原生资源清单，需依次运行。将 `RULESET_FIXTURE_DIR` 和 `METACUBEX_FIXTURE_DIR` 分别设为 Loyalsoldier 和 MetaCubeX 快照所在的目录。所需文件名和 SHA-256 见[本轮验证记录](benchmarks/2026-12-12-corduit-0.4.5.json)的 `checks.rule_snapshot_directory_sha256`。`flutter test` 只在提供对应路径时执行依赖这些文件的测试。
+
+```powershell
+$dir = (Resolve-Path 'build/windows/x64/runner/Release').Path
+$env:FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR = $dir
+$dll = (Join-Path $dir 'rust_lib_arcadiaplus.dll').Replace('\', '/')
+flutter test --concurrency=2 --dart-define="RULESET_NATIVE_LIBRARY=$dll" --dart-define="RULESET_FIXTURE_DIR=$env:RULESET_FIXTURE_DIR" --dart-define="METACUBEX_FIXTURE_DIR=$env:METACUBEX_FIXTURE_DIR"
+cargo test --manifest-path rust/Cargo.toml --locked --test routing_domains -- --ignored
+cargo test --manifest-path rust/Cargo.toml --locked --test dns_app_contract -- --ignored
+```
+
+### Android 离线 VPN 复测
+
+在 Android 17（API 37、x86_64）模拟器上，最终 Release 构建通过下表 6 轮共 18 项检查。16 次转发均收到指定上游的随机字符串回显，6 次 IPv6 请求的 `CONNECT` 目标和 `Host` 均正确。两次规则拒绝分别返回 EOF 和 RST，两个上游均未收到该轮被拒绝目标的 `CONNECT`。两次冷启动后，应用分别恢复了全局模式和手动选择的组成员。三次断开后系统均未保留 `tun0`。验证结束时未发现相关崩溃日志。
+
+同一构建的英文配置编辑器也经过手动保存流程验证。把 `MATCH,REJECT` 改为引用未声明出口的 `MATCH,REJECT_invalid` 后，应用提示保存失败并保留可编辑的草稿。取消后重新打开，原配置仍为 `MATCH,REJECT`。
+
+在已安装 ArcadiaPlus 的独立测试模拟器中关闭 Wi-Fi 和移动网络。将 `$serial` 设为 `adb devices` 中该模拟器的序列号。在第一个终端运行 `python scripts/android_vpn_fixture.py --serial $serial`。脚本通过 `adb reverse` 提供本地订阅和两个 HTTP 代理测试服务，仅处理三个文档示例地址的回显请求，不转发到公网。
+
+导入 `http://127.0.0.1:39601/sub` 并选中该配置，进入规则模式，启动 VPN。第二个终端使用相同的设备序列号。每次在应用中完成下表所列操作后，将 `$route` 设为该行的参数并运行以下命令。需要 Android SDK、ADB 和 JDK。
+
+```powershell
+python scripts/verify_android_device.py --serial $serial --local-route $route
+```
+
+| 应用操作 | `$route` | `192.0.2.7` 和 `2001:db8::7` | `198.51.100.77` |
+| --- | --- | --- | --- |
+| 启动规则模式 | `rule` | ViaRule | 连接关闭 |
+| 运行中切换到全局模式 | `global` | ViaGlobal | ViaGlobal |
+| 停止 VPN，冷启动应用并重新连接 | `global` | ViaGlobal | ViaGlobal |
+| 在「代理 · GLOBAL」中选中 ViaRule | `global-via-rule` | ViaRule | ViaRule |
+| 再次停止 VPN，冷启动应用并重新连接 | `global-via-rule` | ViaRule | ViaRule |
+| 运行中切回规则模式 | `rule` | ViaRule | 连接关闭 |
+
+探针使用独立应用 UID，先检查系统 VPN 和 DNS 地址 `198.18.0.2`，再向每个目标的 TCP 8443 端口发送随机字符串。测试上游在接到 `CONNECT` 时记录目标，仅在目标与 `Host` 完全一致时返回带有上游名称的回显。IPv6 目标应为 `[2001:db8::7]:8443`。
+
+拒绝项必须先成功建连并写入，随后首次读取返回 EOF 或明确的 TCP 重置（`RST`）。建连失败、写入失败、超时或收到数据均判定为失败。还需核对第一个终端的上游日志。在表中三个目标内，每轮规则模式仅应出现前两个目标的 `connect` 和 `echo`，其余各轮应出现三个目标。完成后停止 VPN，在第一个终端按 Ctrl+C 关闭测试服务并移除端口映射。
+
+首次核对上游日志时，脚本把其他目标的连接也计入预期总数，导致第三轮中断。复测时按指定目标和上游逐项核对，另外记录了 28 次指向其他目标的 `CONNECT`。测试服务将这些请求标记为 `unexpected` 并全部拒绝，未记录其具体目标或发起应用。完整记录及首次中断的摘要见 `checks.android_emulator_vpn`。
+
+早期探针仅接受 EOF，曾因一次 `Connection reset` 判定失败。同一构建和探针随后连续十轮收到 EOF。原始失败和重复测量汇总保存在验证记录的 `before_dns_rollback_change` 中。
 
 ## HLS 验证流程
 
-运行 ArcadiaPlus 后，将其 HTTP 或 mixed 监听地址传给：
+运行 ArcadiaPlus 后，将其 HTTP 或混合监听地址传入验证脚本。
 
 ```powershell
 python scripts/verify_hls.py --proxy http://127.0.0.1:7890
 ```
 
-脚本读取 Mux 的公开测试播放列表、一个变体及首个媒体分片，并输出长度与 SHA-256。它验证本地代理入口的下载能力；最终出口必须结合应用连接诊断确认。不能把 MetaClash 的成功下载记作 ArcadiaPlus 的测试结果。
+脚本读取 Mux 的公开测试播放列表、一个变体及首个媒体分片，并输出长度与 SHA-256。验证出口时还需检查内核的规则命中和连接记录。
 
-此前设备检查发现已连接手机的活动 VPN 属于 `com.github.metacubex.clash.meta`。尚未完成新版 ArcadiaPlus 的手机端 HLS 下载与通知胶囊验收。
+本轮通过 Windows Release 桥接库的独立混合端口访问 `test-streams.mux.dev`，两个播放列表分别为 752 和 3,606 字节，首个媒体分片为 1,915,156 字节。该域名的 `DIRECT` 规则命中 3 次，兜底 `REJECT` 命中 0 次。此项验证覆盖本地代理入口和直连出口。远端节点及 Android 真机的 HLS 下载仍需单独验证。
 
 ## 流体云边界
 
 采用 [Android Live Updates](https://developer.android.com/develop/ui/views/notifications/live-update) 的权限及公开 `android.requestPromotedOngoing` extra，与 compileSdk 36 保持兼容。不使用未经证实的厂商私有字段，不伪装导航、通话或下载进度。系统、通知设置与 OEM 资格判定决定是否提升通知；尚未证明 ColorOS 17 会将 VPN 常驻通知展示为流体云胶囊。
 
-## 自动检查
+## 1.1.0+5 历史检查记录
 
 1.1.0+5 本次修复先用新增回归复现了 12 项失败，再完成实现修改。全量 Flutter 回归为 412 项通过、1 项因需要外部快照而跳过；随后下载六份 Loyalsoldier 官方规则快照，单独运行该项测试通过，没有丢弃规则条目。下载来源与 SHA-256 保存在本地 `.dart_tool/ruleset-fixtures/sources.json`。
 

@@ -41,6 +41,11 @@ class _DestinationTransitionState extends State<DestinationTransition> {
     super.didUpdateWidget(oldWidget);
     if (widget.destination != oldWidget.destination) {
       _firstEntrance = false;
+      // During rapid navigation only the two surfaces participating in this
+      // transition need to paint. Keep both keys for a mid-flight reversal.
+      _children.removeWhere(
+        (key, _) => key != oldWidget.destination && key != widget.destination,
+      );
       _direction = widget.destination.index > oldWidget.destination.index
           ? 1
           : -1;

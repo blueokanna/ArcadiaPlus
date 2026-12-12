@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tomllib
 
-PACKAGES = ('corduit', 'recurse-x', 'courierust')
+PACKAGES = ('corduit', 'recurse-x', 'courierust', 'nextjson', 'nextjson-derive')
 REGISTRY = 'registry+https://github.com/rust-lang/crates.io-index'
 
 
@@ -21,7 +21,7 @@ def validate_manifest(manifest):
     if manifest.get('patch') or manifest.get('replace'):
         raise ValueError('Engine builds must not use patch or replace overrides')
     dependencies = manifest.get('dependencies', {})
-    for name in ('corduit', 'recurse-x'):
+    for name in ('corduit', 'recurse-x', 'nextjson'):
         value = dependencies.get(name)
         if isinstance(value, str):
             value = {'version': value}
@@ -71,6 +71,10 @@ def validate_graph(metadata, expected):
     resolver = identities['recurse-x']
     if edge(bridge, 'corduit') != core:
         raise ValueError('Bridge is not using the locked Corduit release')
+    if edge(bridge, 'nextjson') != identities['nextjson'] or edge(core, 'nextjson') != identities['nextjson']:
+        raise ValueError('Bridge and Corduit must share NextJson')
+    if edge(identities['nextjson'], 'nextjson_derive') != identities['nextjson-derive']:
+        raise ValueError('NextJson must use the locked nextjson-derive package')
     if edge(bridge, 'recurse_x') != resolver or edge(core, 'recurse_x') != resolver:
         raise ValueError('Bridge and Corduit must share RecurseX')
     if (edge(core, 'courierust') != identities['courierust']
@@ -98,7 +102,7 @@ def main():
     validate_graph(json.loads(result.stdout), expected)
     for name, version in expected.items():
         print(f'{name} {version}: one checksummed crates.io package')
-    print('Shared RecurseX, Courierust and Android JNI identities verified')
+    print('Shared NextJson, RecurseX, Courierust and Android JNI identities verified')
 
 
 if __name__ == '__main__':

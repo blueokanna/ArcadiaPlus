@@ -73,7 +73,6 @@ void androidServiceMain() {
 }
 
 final _storageReady = StorageService.instance.init();
-final _coreReady = NativeCoreService.instance.initialize();
 final _androidState = AppStateProvider();
 bool _uiMounted = false;
 
@@ -85,7 +84,7 @@ void _registerAndroidCommands() {
       return true;
     }
     await _storageReady;
-    if (!await _coreReady) return false;
+    if (!await NativeCoreService.instance.initialize()) return false;
     return switch (call.method) {
       'connect' => await _androidState.startService(),
       'refreshRules' => await _androidState.refreshStoredRuleSets(),
@@ -128,7 +127,7 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
   Future<void> _initialize() async {
     await Future.wait<void>([
       _guarded('native core', () async {
-        await _coreReady;
+        await NativeCoreService.instance.initialize();
       }),
       _guarded('storage', () async {
         await _storageReady;
@@ -179,10 +178,9 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
       return const ArcadiaPlusApp();
     }
 
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      builder: (_, child) => AppMotionScope(child: child!),
-      home: const _StartupScreen(),
+    return const Directionality(
+      textDirection: TextDirection.ltr,
+      child: AppMotionScope(child: _StartupScreen()),
     );
   }
 }
@@ -194,9 +192,9 @@ class _StartupScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     const logoSize = 132.0;
-    return Scaffold(
-      backgroundColor: dark ? Colors.black : Colors.white,
-      body: Center(
+    return ColoredBox(
+      color: dark ? Colors.black : Colors.white,
+      child: Center(
         child: SpringMotion(
           initialValue: .84,
           target: 1,
@@ -270,6 +268,7 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
           lazy: false,
           create: (context) => ProfilesProvider(
             onPrepared: context.read<AppStateProvider>().applyProfileRefresh,
+            validateConfig: context.read<AppStateProvider>().testConfiguration,
           ),
         ),
         ChangeNotifierProvider(
@@ -385,7 +384,7 @@ final GoRouter _router = GoRouter(
           path: '/proxies',
           pageBuilder: (context, state) => buildAppPage(
             state,
-            const ProxiesScreen(),
+            ProxiesScreen(initialGroup: state.uri.queryParameters['group']),
             transition: AppPageTransition.destination,
           ),
         ),

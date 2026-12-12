@@ -72,4 +72,52 @@ void main() {
       );
     }
   });
+
+  test('reject malformed groups and partial routes before installing them', () {
+    for (final replacement in [
+      'proxies: [node, 1]',
+      'proxies: [node, false]',
+      'proxies: [missing, DIRECT]',
+      'proxies: [DIRECT], use: [remote]',
+      'proxies: [node, missing], type: relay',
+    ]) {
+      final yaml = profile.replaceFirst(
+        'type: select, proxies: [DIRECT]',
+        replacement,
+      );
+      expect(() => convert(yaml), throwsException, reason: replacement);
+      expect(
+        () => ConfigConverter.validateSubscription(yaml),
+        throwsFormatException,
+      );
+    }
+  });
+
+  test('reject duplicate option keys after YAML key conversion and invalid endpoints', () {
+    for (final replacement in [
+      'port: 0',
+      'port: 65536',
+      'port: 1080, 1: a, "1": b',
+    ]) {
+      final yaml = profile.replaceFirst('port: 1080', replacement);
+      expect(() => convert(yaml), throwsException, reason: replacement);
+      expect(() => ConfigConverter.parseProxyConfig(yaml), throwsException);
+    }
+  });
+
+  test('only implicit rules may select the next supported node', () {
+    const nodes = '''
+proxies:
+  - {name: skipped, type: hysteria, server: localhost, port: 8443}
+  - {name: usable, type: http, server: localhost, port: 8080}
+''';
+    expect(convert(nodes)['rules'].last['outbound'], 'usable');
+    expect(() => convert('${nodes}rules: ["MATCH,skipped"]'), throwsException);
+    expect(
+      () => convert(
+        '${nodes}rules: ["AND,((NETWORK,tcp),(NOT,((RULE-SET,missing)))),usable"]',
+      ),
+      throwsException,
+    );
+  });
 }

@@ -193,9 +193,9 @@ dependencies = [
 
 [[package]]
 name = "corduit"
-version = "0.4.4"
+version = "0.4.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3594be28864f0dfbd55a259a95e708860b2a95d02c13f96a2dc7031b93dddb3"
+checksum = "3a8fff11fc6e84bb3cf80baa038f7d8a38419d8f77ca196b50cd45a9d99402e1"
 dependencies = [
  "ahash",
  "bitflags 2.13.2",
@@ -877,18 +877,18 @@ dependencies = [
 
 [[package]]
 name = "nextjson"
-version = "0.1.5"
+version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "68d7b62e00bcf925eb49ba02a6ab5f9a8abc7c100e9d11c92d8f58ba7684fd11"
+checksum = "d0ac432bd34fc857966e98226291a072b408976141ac33810fcf36d07aac9903"
 dependencies = [
  "nextjson-derive",
 ]
 
 [[package]]
 name = "nextjson-derive"
-version = "0.1.5"
+version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40902ae48213c919e92efb5f135ee952596dd2d37426ab1ab64ad65bdfdb23d1"
+checksum = "6731fc2b4a0653eb301190f2aed3280b29f291aef584efc3fedc6e9e253459d9"
 
 [[package]]
 name = "nix"
@@ -1264,9 +1264,9 @@ dependencies = [
 
 [[package]]
 name = "socket2"
-version = "0.6.5"
+version = "0.6.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
+checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",

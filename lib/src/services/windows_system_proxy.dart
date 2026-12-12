@@ -88,8 +88,15 @@ class WindowsSystemProxy {
     if (saved['managed'] case final List configurations) {
       return configurations.any((state) => _matches(_validate(state), current));
     }
-    return legacyPort == null || _targets(current, legacyPort);
+    return legacyPort != null && _targets(current, legacyPort);
   }
+
+  /// A corporate proxy or a different local client may also enable WinINET.
+  Future<bool> isManaged() => _changes.run(() async {
+    final file = await _snapshotFile();
+    if (!await file.exists()) return false;
+    return _owns(_readSnapshot(await file.readAsString()), await read(), null);
+  });
 
   Future<void> enable(String endpoint, String bypass) => _changes.run(() async {
     final previous = await read();
@@ -117,10 +124,24 @@ class WindowsSystemProxy {
       flush: true,
     );
     await temporary.rename(file.path);
+    // Another client can take over while the recovery snapshot is flushed.
+    if (!_matches(previous, await read())) {
+      throw const FileSystemException('Windows proxy changed during setup');
+    }
     try {
       await _apply(desired);
     } catch (_) {
-      await _apply(previous);
+      // A failed verification can indicate a partial WinINET update or a new
+      // owner. Only undo an active endpoint attributable to this call.
+      final current = await read();
+      if (enabled(current) &&
+          current['server'] == endpoint &&
+          (current['bypass'] == bypass ||
+              current['bypass'] == previous['bypass']) &&
+          ((current['flags'] as int) & 4 == 0 ||
+              current['autoConfigUrl'] == previous['autoConfigUrl'])) {
+        await _apply(previous);
+      }
       rethrow;
     }
   });
@@ -132,22 +153,13 @@ class WindowsSystemProxy {
 
   Future<void> _disable({int? legacyPort}) async {
     final file = await _snapshotFile();
-    if (!await file.exists() && legacyPort != null) return;
+    if (!await file.exists()) return;
+    final saved = _readSnapshot(await file.readAsString());
     final current = await read();
-    if (await file.exists()) {
-      final saved = _readSnapshot(await file.readAsString());
-      final original = _validate(saved);
-      if (_owns(saved, current, legacyPort)) {
-        await _apply(original);
-        await file.delete();
-        return;
-      }
-      await file.delete();
-      if (legacyPort != null) return;
+    if (_owns(saved, current, legacyPort)) {
+      await _apply(_validate(saved));
     }
-    if (enabled(current)) {
-      await _apply({...current, 'flags': ((current['flags'] as int) & ~2) | 1});
-    }
+    await file.delete();
   }
 
   Future<bool> targets(int port) async => _targets(await read(), port);

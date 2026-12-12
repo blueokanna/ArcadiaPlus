@@ -6,10 +6,12 @@
 </p>
 
 <h1 align="center">ArcadiaPlus</h1>
-<p align="center">A Flutter interface for proxy routing and connections powered by Rust.</p>
+<p align="center">Cross-platform proxy client · Flutter interface · Rust routing and forwarding</p>
 <p align="center">
   <a href="README.md">中文</a> ·
   <a href="https://github.com/blueokanna/ArcadiaPlus/releases">Downloads</a> ·
+  <a href="#windows-proxy-setup">Windows proxy setup</a> ·
+  <a href="#performance-measurements">Performance</a> ·
   <a href="#interface-preview">Interface preview</a> ·
   <a href="#development">Development</a> ·
   <a href="#contributing">Contributing</a>
@@ -18,9 +20,26 @@
   <a href="https://github.com/blueokanna/ArcadiaPlus/actions/workflows/ci.yml"><img src="https://github.com/blueokanna/ArcadiaPlus/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-ArcadiaPlus is a proxy client for desktop and mobile devices. Its Material 3 Expressive interface supports subscription management, node selection, DNS settings and connection diagnostics. Corduit 0.4.4 routes and forwards traffic through the platform’s native system proxy or VPN integration. Page transitions and control animations follow the system’s reduced-motion setting.
+ArcadiaPlus combines subscription management, outbound selection, DNS policy and connection diagnostics in a single client. Its Flutter interface uses Material 3 Expressive and respects the system’s reduced-motion preference. Corduit, the Rust engine, evaluates routing rules and forwards connections. Native modules integrate with the system proxy and VPN APIs.
 
-The project provides a client and its source code, not proxy servers, nodes or subscriptions. Clash-style profiles are translated into the semantics supported by the current engine. ArcadiaPlus is not a complete replacement for Mihomo.
+Users supply their own servers, nodes and subscriptions. ArcadiaPlus translates Clash-format profiles into Corduit configurations. Protocol, rule and policy group support varies by engine version. Review conversion warnings after importing a profile.
+
+## Windows proxy setup
+
+1. Open **Profiles**, import a subscription or local file and select the active profile. The dashboard service card opens Profiles when no profile is selected.
+2. Select a routing mode on the dashboard. For global routing, open **Proxies · GLOBAL** and check the selected member. If the member is another policy group, verify its outbound as well.
+3. Start the service from the dashboard. Confirm that **System Proxy** is enabled. When automatic setup is disabled, enable it manually or configure individual applications to use the local mixed port.
+4. Establish a new connection and verify the destination and outbound in **Connections**. Existing TCP connections retain their routes. Close any reused browser connections before testing a mode change.
+
+| Mode | Routing for new connections | Verification |
+| --- | --- | --- |
+| Rule | The first matching rule in profile order determines the outbound. `DIRECT` uses the local network. | Open **Rule diagnostics** for hit counts and rule set status. |
+| Global | The selected member of `GLOBAL` determines the outbound. `DIRECT` connects directly and `REJECT` blocks the connection. | Check **Proxies · GLOBAL** and the connection details. |
+| Direct | Connections use the local network. | Inspect the connection details. |
+
+**System Proxy** applies to applications that honor the Windows proxy settings. Destinations on the bypass list may connect directly. ArcadiaPlus checks the local listener and saves the original WinINET configuration. If it detects an external change before writing, it cancels setup. After applying the new settings, it reads them back for verification. On service stop, normal exit or recovery after an unexpected exit, it restores the previous settings only if it still manages the current configuration.
+
+**TUN** uses Wintun to capture traffic through system routes and requires administrator privileges. Routing mode and traffic capture are independent settings. Selecting **Global** leaves TUN activation under separate control. UWP loopback exemptions are managed by package family. LAN listeners require inbound credentials.
 
 ## Features
 
@@ -39,13 +58,13 @@ Profiles without DNS settings and the default DNS override use AliDNS over IPv4 
 
 Bootstrap resolvers support encrypted endpoints with IPv4 or IPv6 addresses. DoT and DoQ can connect to an IP and verify the hostname in `tls://[2400:3200::1]:853#dns.alidns.com` or `quic://[2400:3200::1]:853#dns.alidns.com`. The current engine requires the DoH or DoH3 certificate to match the destination IP.
 
-Fake-IP uses an IPv4 address pool. With IPv6 enabled, use real-address mode or `fake-ip-filter` for real AAAA answers. Reconnect the VPN after changing the DNS mode or filter list so the tunnel applies the updated client DNS policy.
+Fake-IP uses an IPv4 address pool. With IPv6 enabled, use real-address mode or `fake-ip-filter` for real AAAA answers. Reconnect the VPN after changing the DNS mode or filter list so the tunnel applies the updated client DNS policy. If saving or migrating DNS settings fails, the application retains the previously saved encryption policy.
 
 See the [Encrypted DNS directory](https://encrypteddns.pages.dev/) and the endpoint documentation from [AliDNS](https://www.alidns.com/), [Quad9](https://quad9.net/service/service-addresses-and-features/), [Control D](https://docs.controld.com/docs/free-dns), and [AdGuard DNS](https://adguard-dns.io/kb/general/dns-providers/).
 
 ## Interface preview
 
-On **2026-12-11**, the Flutter test runner on Windows rendered the current dashboard across six target layouts, two languages and two themes. All 24 images show a stopped service with no active profile and zero traffic. [Full gallery and capture method](docs/images/README.md)
+On **2026-12-13**, the Flutter test runner on Windows rendered the dashboard across six target layouts, two languages and two themes. All 24 images show a stopped service with no active profile and zero traffic. [Full gallery and capture method](docs/images/README.md)
 
 ### Desktop
 
@@ -69,7 +88,7 @@ Each image uses the Flutter layout for the indicated desktop platform.
 
 | Android · Light | iOS · Dark |
 | --- | --- |
-| <img src="docs/images/android-en-light.png" width="300" alt="Android light mobile layout"> | <img src="docs/images/ios-en-dark.png" width="300" alt="iOS dark mobile layout; application interface only"> |
+| <img src="docs/images/android-en-light.png" width="300" alt="Android light mobile layout"> | <img src="docs/images/ios-en-dark.png" width="300" alt="iOS interface in dark mode"> |
 
 <details>
 <summary>Tablet layout and HarmonyOS NEXT</summary>
@@ -88,29 +107,96 @@ Available installation packages are listed under each version in [Releases](http
 | --- | --- | --- |
 | Android | Dual-stack `VpnService`, Quick Settings tile, live traffic notification and background rule updates | First use requires VPN consent. Public IPv6 reachability depends on the underlying network, proxy node and destination |
 | Windows | System proxy and Wintun | TUN requires elevation and validation on the target Windows environment |
-| Linux | GNOME `gsettings` system proxy and IPv4 TUN | TUN currently accepts global mode only and requires privileges; automatic setup is not guaranteed on other desktops |
-| macOS | System proxy through `networksetup` | No Network Extension; no system-wide full-tunnel VPN |
-| iOS | Flutter application UI | No Packet Tunnel Extension; not represented as a working VPN client |
-| HarmonyOS NEXT | `VpnExtensionAbility` and Rust data-path integration | Dedicated toolchain; authorization, tunnel and routing still require device validation |
+| Linux | GNOME `gsettings` system proxy and IPv4 TUN | TUN requires privileges and global mode. Other desktop environments may require manual proxy configuration |
+| macOS | System proxy through `networksetup` | The app lacks a Network Extension for a system-wide full-tunnel VPN |
+| iOS | Flutter application UI | VPN support requires a Packet Tunnel Extension, which is currently unavailable |
+| HarmonyOS NEXT | `VpnExtensionAbility` and Rust data-path integration | Requires a dedicated toolchain. Authorization, tunneling and routing still require device validation |
 
 The Android Quick Settings tile starts or stops the current profile. The collapsed VPN notification shows upload and download rates. Expand it for tunnel byte totals and the underlying network’s IPv4 and IPv6 addresses. ColorOS Fluid Cloud presentation depends on the ROM and system settings.
 
-## Getting started
+## Profile updates and routing diagnostics
 
-1. Download a package for your system and architecture from [Releases](https://github.com/blueokanna/ArcadiaPlus/releases).
-2. Import an existing subscription or local profile and review its nodes and policy-group selections.
-3. Select a routing mode, then enable the system proxy or VPN/TUN appropriate to your platform.
-4. Confirm routing in connection details. Retain sanitized logs and reproduction steps when reporting a problem.
+Subscriptions with automatic updates enabled refresh at launch and on their configured intervals. The running app checks for due rules every 15 minutes. Android also schedules a network-connected background job every 24 hours. Changed rules trigger a live reload. The client checks cached file contents against their digests on offline startup, after a download failure and after a `304` response. It reports an error if a required set has no valid copy.
 
-On Windows, ArcadiaPlus checks that the local HTTP listener is reachable before it applies and verifies the Windows system proxy. Stopping the service or closing the app restores the settings it took over. After an unexpected exit, the next launch restores settings that are still managed by ArcadiaPlus. The UWP loopback tool shows app names supplied by Windows and manages exemptions by package family. LAN proxy listeners require inbound credentials.
+The dashboard checks the exit address through the local HTTP proxy. Checks pause when the service disconnects or the listener becomes unavailable. In rule mode, different destinations may use different exits. Inspect individual connection details to determine the route. The [Android verification script](scripts/verify_android_device.py) checks DNS resolution through the system VPN and compares public IPv4 and IPv6 addresses with the expected exits.
 
-Subscriptions with automatic updates enabled refresh at launch and on their configured intervals. The running app checks for due rules every 15 minutes. Android also schedules a network-connected background job every 24 hours. Changed rules trigger a live reload. If a download fails, the client uses the last validated copy or reports a missing required set.
+Android resumes normal routing when the VPN disconnects. Corduit 0.4.5 encloses IPv6 literals in brackets in both the `CONNECT` request target and the `Host` header sent to an HTTP proxy. Windows preserves the selected routing mode during TUN cleanup.
 
-System proxy settings affect applications that honor them. Rule mode honors `DIRECT` rules and groups that select `DIRECT`. In global mode, the `GLOBAL` group’s current selection determines the outbound. The dashboard checks the exit address through the active local HTTP proxy and pauses checks when the service disconnects or the listener is unavailable. A separate Android probe can check DNS resolution through the system VPN and compare public IPv4 and IPv6 addresses with the expected exits. [Android device verification script](scripts/verify_android_device.py)
+On import, the application checks that routing rules reference declared outbounds and rule sets. The engine validates subscription changes and manual edits with their rule sets before saving. If validation or saving fails, the previous profile, traffic quota and cached rules remain available. If the subscription changes while the editor is open, the application prevents the older draft from overwriting the new version.
 
-Android resumes normal routing when the VPN disconnects. When Corduit 0.4.4 forwards an IPv6 literal from an HTTP listener to an HTTP or HTTPS node, the node may reject the `CONNECT` request because the address is missing brackets.
+The bridge supports Shadowsocks, VMess, VLESS, Trojan, Hysteria2, TUIC, WireGuard, HTTP (including HTTPS proxies with `tls: true`) and SOCKS5. The node list and the engine configuration apply the same filters. Both exclude SSR, Snell and Hysteria v1. An update fails if a rule explicitly targets an excluded node, a group loses all members or a relay chain loses a hop. Groups cannot currently import dynamic proxy providers through `use`.
 
-For HLS downloads, inspect both playlist and media-segment domains. Fake-IP helps retain domain identity behind shared CDN addresses; it cannot recover names hidden by an application's own DoH or cached real IPs. See the [routing validation notes](docs/routing-and-android-validation.md) for limitations and testing instructions.
+For HLS downloads, inspect both playlist and media-segment domains. Fake-IP helps retain domain identity behind shared CDN addresses. It cannot recover names hidden by an application's own DoH or cached real IPs. See the [routing validation notes](docs/routing-and-android-validation.md) for limitations and testing instructions.
+
+## Performance measurements
+
+Tests ran on 12–13 December 2026 on Windows 11 x64 (10.0.26300) with an Intel Core i7-11850H, Flutter 3.50.2 and Rust 1.100.1. The ArcadiaPlus 1.1.2+3 Release builds used Corduit 0.4.5 and NextJson 0.1.6 from crates.io. The [raw samples and build checksums](docs/benchmarks/2026-12-12-corduit-0.4.5.json) are recorded separately from the [earlier local source measurements](docs/benchmarks/2026-12-12.json).
+
+**Windows routing and memory.** Two separate processes saved and restored global mode, listener ports and the selected `GLOBAL` member. The first HTTP request after restart reached the local test server through the mixed port. A separate run loaded the dashboard, the GeoIP database and 150,001 domain entries. All 16 concurrent HTTP requests matched the intended rule set. Peak process RSS reached **191.9 MiB** (201,199,616 bytes), within the test budget of 384,000,000 bytes.
+
+**Windows connection latency.** Mihomo v1.19.33, bundled with Clash Verge 2.5.10, ran independently with a temporary configuration. All three engines used 10,001 `IP-CIDR` rules. Matches routed directly to a loopback echo server. Unmatched requests were rejected. Each measurement included a new TCP connection, SOCKS5 negotiation and a 256-byte echo. The test rotated the engine order and recorded 200 samples per engine after 20 warm-up requests each.
+
+| Matching rule | Corduit 0.4.4 | Corduit 0.4.5 | Mihomo | Mean host CPU usage |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 76.73 / 78.60 | 15.08 / 16.59 | 15.79 / 16.89 | 42.0% |
+| 10,001 | 76.47 / 78.22 | 14.37 / 16.66 | 2.18 / 17.20 | 31.5% |
+
+Times are median / P95 in milliseconds. The archived bridge DLL used Corduit 0.4.4 and NextJson 0.1.5. In the three-way comparison, the new build had lower medians than the archived build in both cases. Mihomo recorded a lower median for the last rule. Two further runs compared the current engines using the same rules and requests.
+
+| Conditions | Matching rule | Corduit 0.4.5 | Mihomo | Mean host CPU usage |
+| --- | --- | ---: | ---: | ---: |
+| During the Android build | 1 | 1.06 / 16.20 | 1.36 / 16.45 | 75.8% |
+| During the Android build | 10,001 | 1.17 / 16.94 | 9.48 / 48.86 | 96.6% |
+| After compilation and emulator shutdown | 1 | 1.07 / 15.72 | 1.91 / 17.46 | 66.5% |
+| After compilation and emulator shutdown | 10,001 | 1.28 / 15.93 | 7.95 / 16.97 | 60.4% |
+
+Corduit 0.4.5 recorded lower medians and P95 values than Mihomo in both two-engine runs. Host load and rotation order differed from the three-way comparison, and the median ranking for the last rule changed. The 2,800 timed loopback connections cannot establish remote proxy latency, encrypted tunnel throughput or Clash Verge interface performance.
+
+**Windows core working sets.** The same last-match workload ran in a Rust process hosting the bridge DLL and a standalone Mihomo process, both without a graphical interface. Each of three runs started fresh processes and issued 220 requests per engine. Median peak working sets were **17.9 MiB** for Corduit and **34.1 MiB** for Mihomo. After five idle seconds, the corresponding medians were **15.6 MiB** and **34.1 MiB**.
+
+**Windows navigation.** Each run switched between the dashboard and Settings ten times in a 1184 × 761 pixel window at 60 Hz. Both runs captured 360 frames. P95 build times were 2.61 and 2.00 ms. P95 raster times were 2.81 and 2.78 ms. Neither stage exceeded 16.67 ms in any recorded frame. Mean host CPU usage was 58.3% and 53.5%.
+
+**Android offline dashboard.** Both runs used the same two APKs on an Android 17 emulator (API 37, x86_64, four cores, 1080 × 2400, SwiftShader). Each run started with both applications’ data cleared, VPN disabled and identical notification permissions. One warm-up per application preceded five cold starts each, alternating the launch order. Launch time came from `TotalTime` in `am start -W`. Foreground memory was the sum of PSS across each application's processes ten seconds after launch.
+
+| Application | Mean host CPU usage | Median cold start | Median foreground PSS |
+| --- | ---: | ---: | ---: |
+| ArcadiaPlus 1.1.2 | 99.2% | 2,332 ms | 88.8 MiB |
+| MetaClash 2.11.37.Meta | 99.2% | 1,986 ms | 70.4 MiB |
+| ArcadiaPlus 1.1.2 | 57.5% | 1,186 ms | 91.3 MiB |
+| MetaClash 2.11.37.Meta | 57.5% | 797 ms | 70.6 MiB |
+
+The host was near capacity in the first run, so the comparison was repeated after restarting the emulator. ArcadiaPlus took 346 and 389 ms longer to launch at the median and used 18.5 and 20.7 MiB more foreground PSS than MetaClash. Differences use the unrounded measurements. The timings cover cold Activity launches on the emulator and exclude VPN setup.
+
+**Android VPN routing.** A separate application ran [18 offline checks across six scenarios](docs/routing-and-android-validation.md) through Android's `VpnService`. All 16 forwarded connections returned the expected upstream response. Neither rejected connection produced a corresponding `CONNECT` request at either test server. Two cold starts restored global mode and the selected group member respectively. The system released `tun0` after each of three disconnects.
+
+**Scope.** A dual-stack loopback test distinguished upstream responses in rule and global modes, after TUN cleanup and after a live configuration reload. The default encrypted DNS configuration and public DoH tests passed. Public IPv6 DoT connections to `[2400:3200::1]:853` timed out. WinINET ownership and recovery tests used a simulated platform channel. Validation did not cover Wintun adapter creation, the system-wide public exit address or physical Android devices.
+
+<details>
+<summary>Reproducing the measurements</summary>
+
+Use the default crates.io dependencies and run these commands in PowerShell with Python 3.11 or later. The benchmark uses a separate application data directory. Run the write and verification phases in sequence and check that their process IDs differ. Set `$mihomo` to the Mihomo executable bundled with Clash Verge and `$baseline` to the archived Corduit 0.4.4 bridge DLL. Omit `--baseline-dll $baseline` if the earlier build is unavailable.
+
+```powershell
+python scripts/check_engine_dependencies.py
+flutter build windows --release --target scripts/verify_memory_budget.dart
+$dir = 'build/windows/x64/runner/Release'
+& "$dir/arcadiaplus.exe" --write-global | Out-Host
+& "$dir/arcadiaplus.exe" --verify-global | Out-Host
+& "$dir/arcadiaplus.exe" | Out-Host
+1..2 | ForEach-Object { & "$dir/arcadiaplus.exe" --frames | Out-Host }
+python scripts/benchmark_proxy_latency.py "$dir/rust_lib_arcadiaplus.dll" $mihomo --baseline-dll $baseline --samples first.json
+python scripts/benchmark_proxy_latency.py "$dir/rust_lib_arcadiaplus.dll" $mihomo --baseline-dll $baseline --match-last --samples last.json
+python scripts/benchmark_proxy_latency.py "$dir/rust_lib_arcadiaplus.dll" $mihomo --samples pair-first.json
+python scripts/benchmark_proxy_latency.py "$dir/rust_lib_arcadiaplus.dll" $mihomo --match-last --samples pair-last.json
+python scripts/benchmark_windows_memory.py "$dir/rust_lib_arcadiaplus.dll" $mihomo --samples working-set.json
+flutter build windows --release
+```
+
+Mean host CPU usage was calculated as `100 × (1 − ΔIdle / (ΔKernel + ΔUser))` from Windows `GetSystemTimes` counters sampled before and after each command, including setup and cleanup.
+
+For the Android comparison, install the x86_64 APK produced by `flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64` and the MetaClash x86_64 release on a dedicated emulator. The local ArcadiaPlus build used the Android debug signing certificate. Disable networking, clear both test applications’ data and grant identical notification permissions. Run `python scripts/benchmark_android_dashboard.py <serial>`. The script alternately starts and force-stops both applications.
+
+</details>
 
 ## Development
 
@@ -125,7 +211,7 @@ flutter test
 cargo test --manifest-path rust/Cargo.toml --locked
 ```
 
-Install Flutter's native build prerequisites on the appropriate host before building:
+Each platform requires Flutter's native build tools on the corresponding host system.
 
 | Target | Command |
 | --- | --- |
@@ -134,9 +220,21 @@ Install Flutter's native build prerequisites on the appropriate host before buil
 | macOS | `flutter build macos --release` |
 | Linux | `flutter build linux --release` |
 
-Windows builds require Visual Studio's Desktop development with C++ workload and permission to create Flutter plugin symlinks. CargoKit uses `--locked` in every build mode. Commit the Rust lockfile with dependency updates.
+Windows builds require Visual Studio's Desktop development with C++ workload and permission to create Flutter plugin symlinks. CargoKit uses `--locked` in every build mode.
 
-Before distributing Android builds, also run `python scripts/check_android_page_sizes.py build/app/outputs/flutter-apk/app-release.apk`. The [release workflow](.github/workflows/release.yml) records signing, packaging and dependency setup. A successful local build is not necessarily a signed distribution artifact.
+### Engine sources and local development
+
+The default build resolves Corduit `0.4.5`, NextJson `0.1.6` and nextjson-derive `0.1.6` from crates.io through `rust/Cargo.lock`. To develop all three repositories together, place `ArcadiaPlus`, `Corduit` and `NextJson` under the same parent directory. Run the following PowerShell commands from the ArcadiaPlus root to generate a separate lockfile at `.build/local-engines/Cargo.lock`.
+
+```powershell
+Set-Content .cargo/local-engines.toml 'include = ["sibling-engines.toml"]' -Encoding ascii
+cargo +stable generate-lockfile --manifest-path rust/Cargo.toml
+cargo +stable test --manifest-path rust/Cargo.toml --all-features --locked
+```
+
+The [Cargo override](.cargo/sibling-engines.toml) selects the local sources. Move `.cargo/local-engines.toml` out of the configuration directory before an official build and run `python scripts/check_engine_dependencies.py`. Both builds may report the same version numbers. Verify the resolved package sources in Cargo metadata.
+
+Before distributing Android builds, also run `python scripts/check_android_page_sizes.py build/app/outputs/flutter-apk/app-release.apk`. The [release workflow](.github/workflows/release.yml) covers dependency setup, signing and packaging. Verify the signature before public distribution.
 
 ### Repository map
 
@@ -155,7 +253,7 @@ scripts/                     Build checks, icon generation and device validation
 
 Contributions are welcome in the form of reproducible reports, focused fixes, device validation and documentation improvements. Useful areas include routing and DNS edge cases, HLS and long-connection verification, native tunnel integration, accessibility and localization.
 
-Interface changes should include updated previews; networking changes should identify the matched rule, actual outbound and test environment. Do not include subscription URLs, passwords, tokens or private node information in issues, logs or images.
+Interface changes should include updated previews. Networking changes should identify the matched rule, actual outbound and test environment. Do not include subscription URLs, passwords, tokens or private node information in issues, logs or images.
 
 ## License and dependencies
 

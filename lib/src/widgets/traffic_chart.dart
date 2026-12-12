@@ -15,15 +15,10 @@ import 'package:arcadiaplus/src/services/proxy_selection_events.dart';
 
 /// Traffic history data point
 class TrafficDataPoint {
-  final DateTime timestamp;
   final double downloadSpeed;
   final double uploadSpeed;
 
-  TrafficDataPoint({
-    required this.timestamp,
-    required this.downloadSpeed,
-    required this.uploadSpeed,
-  });
+  TrafficDataPoint({required this.downloadSpeed, required this.uploadSpeed});
 }
 
 /// Traffic history manager - keeps last N data points
@@ -37,7 +32,6 @@ class TrafficHistoryManager {
     _snapshot = null;
     _history.add(
       TrafficDataPoint(
-        timestamp: DateTime.now(),
         downloadSpeed: downloadSpeed.toDouble(),
         uploadSpeed: uploadSpeed.toDouble(),
       ),
@@ -80,6 +74,7 @@ class TrafficHistoryManager {
   }
 
   void clear() {
+    if (_history.isEmpty) return;
     _history.clear();
     _snapshot = null;
   }
@@ -239,6 +234,11 @@ class _TrafficChartState extends State<TrafficChart> {
   /// than a fresh sample — a port change, a theme change — would otherwise
   /// insert a second point for the same instant and compress the timeline.
   void _recordSample() {
+    if (!widget.isProxyRunning) {
+      _lastSampleAt = null;
+      trafficHistoryManager.clear();
+      return;
+    }
     final now = DateTime.now();
     final last = _lastSampleAt;
     if (last != null &&
@@ -695,15 +695,15 @@ class _TrafficChartState extends State<TrafficChart> {
                             ),
                             lineBarsData: [
                               LineChartBarData(
-                                spots: downloadSpots.length >= 2
-                                    ? downloadSpots
-                                    : [const FlSpot(0, 0), const FlSpot(1, 0)],
+                                spots: downloadSpots,
                                 isCurved: true,
                                 curveSmoothness: 0.35,
                                 color: colorScheme.primary,
                                 barWidth: 2.5,
                                 isStrokeCapRound: true,
-                                dotData: const FlDotData(show: false),
+                                dotData: FlDotData(
+                                  show: downloadSpots.length == 1,
+                                ),
                                 belowBarData: BarAreaData(
                                   show: true,
                                   gradient: LinearGradient(
@@ -721,15 +721,15 @@ class _TrafficChartState extends State<TrafficChart> {
                                 ),
                               ),
                               LineChartBarData(
-                                spots: uploadSpots.length >= 2
-                                    ? uploadSpots
-                                    : [const FlSpot(0, 0), const FlSpot(1, 0)],
+                                spots: uploadSpots,
                                 isCurved: true,
                                 curveSmoothness: 0.35,
                                 color: colorScheme.tertiary,
                                 barWidth: 2.5,
                                 isStrokeCapRound: true,
-                                dotData: const FlDotData(show: false),
+                                dotData: FlDotData(
+                                  show: uploadSpots.length == 1,
+                                ),
                                 belowBarData: BarAreaData(
                                   show: true,
                                   gradient: LinearGradient(

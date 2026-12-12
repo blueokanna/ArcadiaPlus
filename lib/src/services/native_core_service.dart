@@ -1,4 +1,3 @@
-import 'dart:ffi' as ffi;
 import 'dart:io' show Platform, Directory, File, FileSystemException;
 
 import 'package:flutter/foundation.dart';
@@ -27,6 +26,7 @@ class NativeCoreService extends ChangeNotifier {
   String? _geoIpError;
   String? _geoIpDatabasePath;
   Future<bool>? _pendingInitialization;
+  Future<void>? _pendingGeoIp;
 
   NativeCoreStatus get status => _status;
   bool get isReady => _status == NativeCoreStatus.ready;
@@ -45,6 +45,7 @@ class NativeCoreService extends ChangeNotifier {
     if (maxAttempts < 1) {
       throw ArgumentError.value(maxAttempts, 'maxAttempts', 'must be positive');
     }
+    if (isReady) return Future.value(true);
 
     final pending = _pendingInitialization;
     if (pending != null) {
@@ -65,21 +66,10 @@ class NativeCoreService extends ChangeNotifier {
       debugPrint(androidDiagnostic);
     }
 
-    if (Platform.isAndroid) {
-      try {
-        ffi.DynamicLibrary.open('librust_lib_arcadiaplus.so');
-        debugPrint('Native core dynamic library is loadable.');
-      } catch (error) {
-        _lastError = 'Dynamic library load failed: $error';
-        debugPrint(_lastError);
-      }
-    }
-
     for (var attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         await RustLib.init();
         _lastError = null;
-        await _installGeoIpDatabase();
         await _installWintunLibrary();
         _setStatus(NativeCoreStatus.ready);
         debugPrint('Native core initialized on attempt $attempt.');
@@ -134,6 +124,16 @@ class NativeCoreService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// An idle dashboard needs the bridge but no routing database. All engine
+  /// entry points await the same installation before constructing a router.
+  Future<void> prepareGeoIp() {
+    if (!isReady) throw StateError('Native core is not ready');
+    if (_geoIpDatabasePath != null) return Future.value();
+    return _pendingGeoIp ??= _installGeoIpDatabase().whenComplete(() {
+      _pendingGeoIp = null;
+    });
+  }
+
   /// Unpacks the bundled GeoIP database and registers its real path with the
   /// engine.
   ///
@@ -166,7 +166,9 @@ class NativeCoreService extends ChangeNotifier {
       final installed = await _readStamp(stamp);
       final fingerprint = '${_fingerprint(bytes)}:${bytes.length}';
 
-      if (target.existsSync() && installed == fingerprint) {
+      if (installed == fingerprint &&
+          await target.exists() &&
+          await target.length() == bytes.length) {
         debugPrint('GeoIP database already installed at ${target.path}');
       } else {
         final temporary = File('${target.path}.tmp');

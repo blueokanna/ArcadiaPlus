@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:arcadiaplus/src/rust/api.dart' as rust_api;
+import 'package:arcadiaplus/src/rust/types.dart' show ProxyGroupDto;
 import 'package:arcadiaplus/src/services/native_core_service.dart';
 import 'package:arcadiaplus/src/utils/serial_task_queue.dart';
 
@@ -8,6 +9,7 @@ abstract interface class ProxyEngine implements Listenable {
   bool get isReady;
   bool supportsProfile(String? profileId);
   Future<T> transaction<T>(Future<T> Function(ProxyEngine engine) action);
+  Future<List<ProxyGroupDto>> groups();
   Future<bool> select(String group, String proxy);
   Future<String?> selected(String group);
   Future<int> measure(String proxy, String url);
@@ -29,6 +31,8 @@ class NativeProxyEngine implements ProxyEngine {
   @override
   void removeListener(VoidCallback listener) =>
       NativeCoreService.instance.removeListener(listener);
+  @override
+  Future<List<ProxyGroupDto>> groups() => rust_api.getProxyGroups();
   @override
   Future<bool> select(String group, String proxy) =>
       rust_api.selectProxyInGroup(groupName: group, proxyName: proxy);
@@ -89,6 +93,12 @@ class ConfiguredProxyEngine extends ChangeNotifier implements ProxyEngine {
 
   void _requireReady() {
     if (!isReady) throw StateError('No configured proxy engine');
+  }
+
+  @override
+  Future<List<ProxyGroupDto>> groups() {
+    _requireReady();
+    return _native.groups();
   }
 
   @override

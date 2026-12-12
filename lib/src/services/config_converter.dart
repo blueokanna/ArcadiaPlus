@@ -34,9 +34,8 @@ class ParsedProxy {
         return 'Vless';
       case 'trojan':
         return 'Trojan';
-      case 'hysteria':
-        return 'Hysteria';
       case 'hysteria2':
+      case 'hy2':
         return 'Hysteria2';
       case 'tuic':
         return 'TUIC';
@@ -108,18 +107,9 @@ class ParsedClashConfig {
 
 /// Converts Clash YAML configuration to ArcadiaPlus JSON format
 class ConfigConverter {
-  /// The node page does not own the DNS policy or the rule table. Drop these
-  /// before the isolate result is copied back and retained for navigation.
-  static ParsedClashConfig parseProxyConfig(String yamlContent) {
-    final parsed = parseClashConfig(yamlContent);
-    return ParsedClashConfig(
-      proxies: parsed.proxies,
-      proxyGroups: parsed.proxyGroups,
-      general: const {},
-      dns: const {},
-      rules: const [],
-    );
-  }
+  /// Keep credentials, the DNS policy and the rule table out of the node page.
+  static ParsedClashConfig parseProxyConfig(String yamlContent) =>
+      _parseClashConfig(yamlContent, nodesOnly: true);
 
   static void validateSubscription(String yamlContent) {
     final document = loadYaml(yamlContent);
@@ -131,7 +121,26 @@ class ConfigConverter {
         'Subscription did not return a Clash profile',
       );
     }
+    // Imports can be offline. Check references against declared providers here,
+    // then require their actual files when preparing a replacement or starting.
+    final config = RuleCatalog.expand(_convertToMap(document) as Map);
+    final (_, outbounds) = _extractOutbounds(config, strict: true);
+    final providers = (config['rule-providers'] as Map).keys
+        .cast<String>()
+        .toSet();
+    RuleCatalog.requireAvailable(config, providers);
+    _extractRules(
+      config,
+      availableOutbounds: outbounds,
+      availableRuleSets: providers,
+      strict: true,
+    );
   }
+
+  static Map<String, dynamic> _nodeConfig(Map document) => {
+    for (final key in ['proxies', 'proxy-groups'])
+      key: _convertToMap(document[key]),
+  };
 
   /// Checks only DNS, using the same boundary as runtime conversion. This can
   /// run before startup without downloading rule sets or exposing node secrets.
@@ -144,105 +153,85 @@ class ConfigConverter {
   }
 
   /// Parse Clash YAML config for UI display
-  static ParsedClashConfig parseClashConfig(String yamlContent) {
+  static ParsedClashConfig parseClashConfig(String yamlContent) =>
+      _parseClashConfig(yamlContent, nodesOnly: false);
+
+  static ParsedClashConfig _parseClashConfig(
+    String yamlContent, {
+    required bool nodesOnly,
+  }) {
     try {
       final yamlMap = loadYaml(yamlContent);
-      if (yamlMap == null) {
-        throw Exception('Empty YAML content');
+      if (yamlMap is! Map) {
+        throw const FormatException('The profile must contain a YAML mapping.');
       }
-
-      final config = _convertToMap(yamlMap);
-
-      // Parse proxies
+      final config = _nodeConfig(yamlMap);
+      // Use the same filtered members and synthetic GLOBAL as the native
+      // document. A saved selection must refer to a member the engine can use.
+      final (outbounds, _) = _extractOutbounds(config, strict: true);
+      final metadata = <String, Map>{
+        for (final key in ['proxies', 'proxy-groups'])
+          for (final entry in config[key] as List? ?? const [])
+            if (entry is Map) entry['name'] as String: entry,
+      };
       final proxies = <ParsedProxy>[];
-      final proxiesList = config['proxies'] as List? ?? [];
-      for (final proxy in proxiesList) {
-        if (proxy is Map) {
-          final proxyMap = _convertToMap(proxy) as Map<String, dynamic>;
-          final options = Map<String, dynamic>.from(proxyMap);
-          options.remove('name');
-          options.remove('type');
-          options.remove('server');
-          options.remove('port');
-
-          proxies.add(
-            ParsedProxy(
-              name: proxyMap['name']?.toString() ?? 'Unknown',
-              type: proxyMap['type']?.toString() ?? 'unknown',
-              server: proxyMap['server']?.toString(),
-              port: proxyMap['port'] is int
-                  ? proxyMap['port']
-                  : int.tryParse(proxyMap['port']?.toString() ?? ''),
-              options: options,
-            ),
-          );
-        }
-      }
-
-      // Parse proxy groups
       final proxyGroups = <ParsedProxyGroup>[];
-      final groupsList = config['proxy-groups'] as List? ?? [];
-      for (final group in groupsList) {
-        if (group is Map) {
-          final groupMap = _convertToMap(group) as Map<String, dynamic>;
+      for (final outbound in outbounds) {
+        final name = outbound['tag'] as String;
+        if (name == 'DIRECT' || name == 'REJECT') continue;
+        final raw = metadata[name];
+        final options = outbound['options'] as Map<String, dynamic>;
+        final type = outbound['outbound_type'] as String;
+        if (_groupTypes.containsValue(type)) {
           proxyGroups.add(
             ParsedProxyGroup(
-              name: groupMap['name']?.toString() ?? 'Unknown',
-              type: groupMap['type']?.toString() ?? 'select',
-              proxies:
-                  (groupMap['proxies'] as List?)
-                      ?.map((e) => e.toString())
-                      .toList() ??
-                  [],
-              url: groupMap['url']?.toString(),
-              interval: groupMap['interval'] is int
-                  ? groupMap['interval']
-                  : null,
-              icon: groupMap['icon']?.toString(),
+              name: name,
+              type: _groupTypes.keys.firstWhere(
+                (key) => _groupTypes[key] == type,
+              ),
+              proxies: options['outbounds'] as List<String>,
+              url: options['url']?.toString(),
+              interval: options['interval'] as int?,
+              icon: raw?['icon']?.toString(),
             ),
           );
-        }
-      }
-
-      // Parse rules
-      // Expose the same dedicated selector that the runtime converter emits.
-      // Subscription order must not make a domestic DIRECT group global.
-      if (!proxyGroups.any((group) => group.name == 'GLOBAL')) {
-        final (outbounds, _) = _extractOutbounds(config);
-        final global = outbounds.singleWhere((item) => item['tag'] == 'GLOBAL');
-        final options = jsonDecode(global['options'] as String) as Map;
-        proxyGroups.add(
-          ParsedProxyGroup(
-            name: 'GLOBAL',
-            type: 'select',
-            proxies: List<String>.from(options['outbounds'] as List),
-          ),
-        );
-      }
-
-      final rules = <String>[];
-      final rulesList = config['rules'] as List? ?? [];
-      for (final rule in rulesList) {
-        if (rule is String) {
-          rules.add(rule);
+        } else {
+          proxies.add(
+            ParsedProxy(
+              name: name,
+              type: raw!['type'].toString(),
+              server: outbound['server'] as String?,
+              port: outbound['port'] as int?,
+              options: nodesOnly ? const {} : options,
+            ),
+          );
         }
       }
 
       return ParsedClashConfig(
         proxies: proxies,
         proxyGroups: proxyGroups,
-        general: {
-          'port': config['port'],
-          'socks-port': config['socks-port'],
-          'mixed-port': config['mixed-port'],
-          'allow-lan': config['allow-lan'],
-          'mode': config['mode'],
-          'log-level': config['log-level'],
-        },
-        dns: config['dns'] != null
-            ? Map<String, dynamic>.from(_convertToMap(config['dns']) as Map)
+        general: nodesOnly
+            ? const {}
+            : {
+                for (final key in [
+                  'port',
+                  'socks-port',
+                  'mixed-port',
+                  'allow-lan',
+                  'mode',
+                  'log-level',
+                ])
+                  key: yamlMap[key],
+              },
+        dns: !nodesOnly && yamlMap['dns'] != null
+            ? _convertToMap(yamlMap['dns']) as Map<String, dynamic>
             : <String, dynamic>{},
-        rules: rules,
+        rules: nodesOnly
+            ? const []
+            : (yamlMap['rules'] as List? ?? const [])
+                  .whereType<String>()
+                  .toList(),
       );
     } catch (e) {
       throw Exception('Failed to parse config: $e');
@@ -293,21 +282,20 @@ class ConfigConverter {
 
   /// Convert YamlMap to regular Map recursively
   static dynamic _convertToMap(dynamic value) {
-    if (value is YamlMap) {
-      return Map<String, dynamic>.fromEntries(
-        value.entries.map(
-          (e) => MapEntry(e.key.toString(), _convertToMap(e.value)),
-        ),
-      );
-    } else if (value is YamlList) {
+    if (value is Map) {
+      final result = <String, dynamic>{};
+      for (final entry in value.entries) {
+        final key = entry.key.toString();
+        if (result.containsKey(key)) {
+          throw const FormatException(
+            'Duplicate configuration key after YAML conversion',
+          );
+        }
+        result[key] = _convertToMap(entry.value);
+      }
+      return result;
+    } else if (value is List) {
       return value.map((e) => _convertToMap(e)).toList();
-    } else if (value is Map) {
-      // Handle regular Map (e.g., empty map {})
-      return Map<String, dynamic>.fromEntries(
-        value.entries.map(
-          (e) => MapEntry(e.key.toString(), _convertToMap(e.value)),
-        ),
-      );
     }
     return value;
   }
@@ -328,6 +316,10 @@ class ConfigConverter {
       strict: requireCompleteRules,
       onWarning: onWarning,
     );
+    // The FFI accepts options as a JSON string. Keep them typed until this boundary.
+    for (final outbound in outbounds) {
+      outbound['options'] = jsonEncode(outbound['options']);
+    }
 
     final (ruleProviders, availableRuleSets) = _extractRuleProviders(
       clash,
@@ -904,6 +896,22 @@ class ConfigConverter {
     return inbounds;
   }
 
+  static const _groupTypes = {
+    'select': 'selector',
+    'url-test': 'urltest',
+    'fallback': 'fallback',
+    'load-balance': 'loadbalance',
+    'relay': 'relay',
+  };
+
+  static String _outboundName(Map entry) {
+    final name = entry['name'];
+    if (name is! String || name.trim().isEmpty || _hasControlByte(name)) {
+      throw const FormatException('Each proxy and group needs a valid name');
+    }
+    return name;
+  }
+
   /// Converts `proxies` and `proxy-groups` into corduit outbounds.
   ///
   /// Returns the outbounds plus every tag the finished config declares.
@@ -916,7 +924,7 @@ class ConfigConverter {
     void Function(String message)? onWarning,
   }) {
     final outbounds = <Map<String, dynamic>>[];
-    final dropped = <String>{};
+    final names = <String>{'DIRECT', 'REJECT'};
     final proxies = clash['proxies'] as List? ?? [];
     final proxyGroups = clash['proxy-groups'] as List? ?? [];
 
@@ -926,7 +934,7 @@ class ConfigConverter {
       'tag': 'DIRECT',
       'server': null,
       'port': null,
-      'options': '{}',
+      'options': const <String, dynamic>{},
     });
 
     outbounds.add({
@@ -934,27 +942,24 @@ class ConfigConverter {
       'tag': 'REJECT',
       'server': null,
       'port': null,
-      'options': '{}',
+      'options': const <String, dynamic>{},
     });
 
     // Convert proxies
     for (final proxy in proxies) {
-      if (proxy is Map) {
-        final proxyMap = _convertToMap(proxy) as Map<String, dynamic>;
+      if (proxy is Map<String, dynamic>) {
+        final proxyMap = proxy;
         final proxyType =
             proxyMap['type']?.toString().toLowerCase() ?? 'unknown';
-        final name = proxyMap['name']?.toString() ?? 'proxy';
-        if (const {'DIRECT', 'REJECT', 'GLOBAL'}.contains(name) ||
-            outbounds.any((item) => item['tag'] == name)) {
+        final name = _outboundName(proxyMap);
+        if (name == 'GLOBAL' || !names.add(name)) {
           throw FormatException('Duplicate or reserved proxy name: "$name"');
         }
         final mappedType = _mapProxyType(proxyType);
 
         if (mappedType == null) {
-          dropped.add(name);
           onWarning?.call(
-            'Proxy "$name" is a "$proxyType" node, which corduit cannot build. '
-            'The node was dropped; references to it fall back to DIRECT.',
+            'Proxy "$name" was excluded because "$proxyType" is unsupported.',
           );
           continue;
         }
@@ -962,7 +967,6 @@ class ConfigConverter {
           final plugin =
               proxyMap['plugin']?.toString().trim().toLowerCase() ?? '';
           if (plugin.isNotEmpty && !_shadowsocksPlugins.contains(plugin)) {
-            dropped.add(name);
             onWarning?.call(
               'Proxy "$name" requests the Shadowsocks plugin "$plugin", '
               'which this engine does not implement; the node was dropped. '
@@ -973,10 +977,8 @@ class ConfigConverter {
           }
           final pluginProblem = _shadowsocksPluginProblem(plugin, proxyMap);
           if (pluginProblem != null) {
-            dropped.add(name);
             onWarning?.call(
-              'Proxy "$name" $pluginProblem The node was dropped; '
-              'references to it fall back to DIRECT.',
+              'Proxy "$name" $pluginProblem The node was excluded.',
             );
             continue;
           }
@@ -985,10 +987,8 @@ class ConfigConverter {
             proxyMap['cipher'] ?? proxyMap['method'],
           );
           if (cipherProblem != null) {
-            dropped.add(name);
             onWarning?.call(
-              'Proxy "$name" $cipherProblem The node was dropped; '
-              'references to it fall back to DIRECT.',
+              'Proxy "$name" $cipherProblem The node was excluded.',
             );
             continue;
           }
@@ -997,20 +997,37 @@ class ConfigConverter {
         // Remove common fields for options
         final options = Map<String, dynamic>.from(proxyMap);
         options.remove('name');
+        // Clash names the node with `name`. Corduit reserves `tag` on the
+        // outbound itself. Preserve nested protocol fields with the same name.
+        if (options.containsKey('tag') && options.remove('tag') != name) {
+          onWarning?.call(
+            'Proxy "$name" uses its Clash name. Its extra tag was ignored.',
+          );
+        }
         options.remove('type');
         options.remove('server');
         options.remove('port');
-        _normaliseProtocolOptions(mappedType, options);
+        final server = proxyMap['server'];
+        final port = int.tryParse(proxyMap['port']?.toString() ?? '');
+        if (strict &&
+            (server is! String ||
+                server.trim().isEmpty ||
+                _hasControlByte(server) ||
+                port == null ||
+                port < 1 ||
+                port > 65535)) {
+          throw FormatException('Proxy "$name" needs a valid server and port');
+        }
 
         outbounds.add({
           'outbound_type': mappedType,
           'tag': name,
-          'server': proxyMap['server']?.toString(),
-          'port': proxyMap['port'] is int
-              ? proxyMap['port']
-              : int.tryParse(proxyMap['port']?.toString() ?? ''),
-          'options': jsonEncode(options),
+          'server': server?.toString(),
+          'port': port,
+          'options': options,
         });
+      } else if (strict) {
+        throw const FormatException('Each proxy must be a mapping');
       }
     }
 
@@ -1027,18 +1044,19 @@ class ConfigConverter {
         .map((item) => item['tag'] as String)
         .toList(growable: false);
     for (final group in proxyGroups) {
-      if (group is Map) {
-        final groupName = (_convertToMap(group) as Map<String, dynamic>)['name']
-            ?.toString();
-        if (groupName != null && groupName.isNotEmpty) {
-          if (declared.contains(groupName)) {
-            throw FormatException(
-              'Duplicate or reserved proxy group: "$groupName"',
-            );
-          }
-          declared.add(groupName);
+      if (group is! Map) {
+        if (strict) {
+          throw const FormatException('Each proxy group must be a mapping');
         }
+        continue;
       }
+      final groupName = _outboundName(group);
+      if (!names.add(groupName)) {
+        throw FormatException(
+          'Duplicate or reserved proxy group: "$groupName"',
+        );
+      }
+      declared.add(groupName);
     }
 
     final hasGlobal = declared.contains('GLOBAL');
@@ -1046,17 +1064,30 @@ class ConfigConverter {
 
     // Convert proxy groups to selector outbounds
     for (final group in proxyGroups) {
-      if (group is Map) {
-        final groupMap = _convertToMap(group) as Map<String, dynamic>;
+      if (group is Map<String, dynamic>) {
+        final groupMap = group;
         final groupType =
             groupMap['type']?.toString().toLowerCase() ?? 'select';
-        final name = groupMap['name']?.toString() ?? 'group';
-        final rawMembers =
-            (groupMap['proxies'] as List?)?.map((e) => e.toString()).toList() ??
-            [];
+        final name = groupMap['name'] as String;
+        final use = groupMap['use'];
+        if (use != null && (use is! List || use.isNotEmpty)) {
+          // This converter supplies static outbounds only. Dropping `use`
+          // could leave DIRECT as the only member of a subscription group.
+          final message =
+              'Proxy group "$name" requires an unsupported proxy provider';
+          if (strict) throw FormatException(message);
+          onWarning?.call(message);
+        }
+        final rawMembers = groupMap['proxies'] ?? const [];
+        if (rawMembers is! List ||
+            rawMembers.any((e) => e is! String || e.trim().isEmpty)) {
+          throw FormatException(
+            'Proxy group "$name" needs a list of non-empty member names',
+          );
+        }
 
         final members = <String>[];
-        for (final member in rawMembers) {
+        for (final member in rawMembers.cast<String>()) {
           if (declared.contains(member)) {
             members.add(member);
           } else {
@@ -1067,32 +1098,25 @@ class ConfigConverter {
           }
         }
 
-        // Map proxy group type to outbound type
-        String outboundType;
-        switch (groupType) {
-          case 'select':
-            outboundType = 'selector';
-            break;
-          case 'url-test':
-            outboundType = 'urltest';
-            break;
-          case 'fallback':
-            outboundType = 'fallback';
-            break;
-          case 'load-balance':
-            outboundType = 'loadbalance';
-            break;
-          case 'relay':
-            outboundType = 'relay';
-            break;
-          default:
-            outboundType = 'selector';
+        final outboundType = _groupTypes[groupType] ?? 'selector';
+        if (!_groupTypes.containsKey(groupType)) {
+          onWarning?.call(
+            'Proxy group "$name" uses manual selection because "$groupType" is unsupported.',
+          );
         }
 
         // Build options map for group
         if (strict && members.isEmpty) {
           throw FormatException(
             'Proxy group "$name" has no usable members; refusing to replace it with DIRECT.',
+          );
+        }
+        if (strict &&
+            members.length != rawMembers.length &&
+            (outboundType == 'relay' ||
+                (members.first == 'DIRECT' && rawMembers.first != 'DIRECT'))) {
+          throw FormatException(
+            'Missing members would change the route of proxy group "$name"',
           );
         }
         final optionsMap = <String, dynamic>{
@@ -1153,51 +1177,39 @@ class ConfigConverter {
           'tag': name,
           'server': null,
           'port': null,
-          'options': jsonEncode(optionsMap),
+          'options': optionsMap,
         });
       }
     }
 
+    if (strict && proxies.isNotEmpty && globalMembers.isEmpty) {
+      throw const FormatException('The profile contains no usable proxy nodes');
+    }
     if (!hasGlobal) {
       outbounds.add({
         'outbound_type': 'selector',
         'tag': 'GLOBAL',
         'server': null,
         'port': null,
-        'options': jsonEncode({
+        'options': <String, dynamic>{
           'outbounds': globalMembers.isEmpty ? const ['REJECT'] : globalMembers,
-        }),
+        },
       });
-      declared.add('GLOBAL');
     }
     return (outbounds, declared);
   }
 
-  /// Every Clash proxy type the engine can build, and the corduit outbound
-  /// type it becomes.
-  ///
-  /// This map is the single source of truth for the mapping — the converter
-  /// dispatches through it and [supportedProtocols] is derived from it, so a
-  /// protocol cannot be advertised on one side and dropped on the other.
-  ///
-  /// Types corduit has no way to build (`ssh`, `shadowquic`, `naive`, ...)
-  /// are simply absent, which is what makes [_mapProxyType] return `null`.
-  /// A Shadowsocks node carrying a `plugin` stays mapped: the plugin is a
-  /// separate axis, and [_shadowsocksPlugins] decides which of them the
-  /// engine can actually speak. Order is the order protocols are listed in.
+  /// Match the protocol vocabulary of Corduit's `initialize_corduit` FFI.
+  /// Its core config enum also contains types unavailable through this API.
   static const Map<String, String> proxyTypeMapping = {
     'ss': 'shadowsocks',
     'shadowsocks': 'shadowsocks',
-    'ssr': 'ssr',
-    'shadowsocksr': 'ssr',
     'vmess': 'vmess',
     'vless': 'vless',
     'trojan': 'trojan',
-    'hysteria': 'hysteria',
     'hysteria2': 'hysteria2',
     'hy2': 'hysteria2',
     'tuic': 'tuic',
-    'snell': 'snell',
     'wireguard': 'wireguard',
     'http': 'http',
     'socks5': 'socks5',
@@ -1207,14 +1219,11 @@ class ConfigConverter {
   /// How each outbound type is written for people.
   static const Map<String, String> _outboundDisplayNames = {
     'shadowsocks': 'Shadowsocks',
-    'ssr': 'ShadowsocksR',
     'vmess': 'VMess',
     'vless': 'VLESS',
     'trojan': 'Trojan',
-    'hysteria': 'Hysteria',
     'hysteria2': 'Hysteria2',
     'tuic': 'TUIC',
-    'snell': 'Snell',
     'wireguard': 'WireGuard',
     'http': 'HTTP / HTTPS',
     'socks5': 'SOCKS5',
@@ -1391,87 +1400,6 @@ class ConfigConverter {
   static bool _hasControlByte(String text) =>
       text.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f);
 
-  /// Folds the option spellings that differ between profiles and the engine.
-  ///
-  /// Only field names that actually disagree are touched; the values travel
-  /// as written, because the engine's own validation is the authority and a
-  /// value it cannot use is reported there with the protocol's own wording.
-  static void _normaliseProtocolOptions(
-    String outboundType,
-    Map<String, dynamic> options,
-  ) {
-    if (outboundType == 'ssr') {
-      // mihomo puts the obfs host in `obfs-param`; the engine calls it
-      // `obfs-host`. The underscore spelling occurs in the wild too.
-      _moveAlias(options, const ['obfs_param', 'obfs-param'], 'obfs-host');
-      return;
-    }
-    if (outboundType == 'snell') {
-      final obfsOpts = options['obfs-opts'];
-      if (obfsOpts is Map) {
-        final mode = obfsOpts['mode']?.toString().trim() ?? '';
-        final host = obfsOpts['host']?.toString().trim() ?? '';
-        if (mode.isNotEmpty && !options.containsKey('obfs')) {
-          options['obfs'] = mode;
-        }
-        if (host.isNotEmpty && !options.containsKey('obfs-host')) {
-          options['obfs-host'] = host;
-        }
-        options.remove('obfs-opts');
-      }
-      return;
-    }
-    if (outboundType == 'hysteria') {
-      _moveAlias(options, const ['auth_str'], 'auth-str');
-      final method = options['obfs']?.toString().trim().toLowerCase() ?? '';
-      if (method == 'xplus') {
-        final password = options['obfs-password']?.toString().trim() ?? '';
-        if (password.isNotEmpty) {
-          options['obfs'] = password;
-        }
-      }
-      options.remove('obfs-password');
-      for (final key in const ['up', 'down']) {
-        final normalised = _bandwidthToMbps(options[key]);
-        if (normalised != null) {
-          options[key] = normalised;
-        }
-      }
-    }
-  }
-
-  /// `50`, `50 Mbps`, `50mbps` → `50`; null when there is nothing numeric.
-  static int? _bandwidthToMbps(Object? value) {
-    if (value is int) {
-      return value;
-    }
-    if (value is num) {
-      return value.round();
-    }
-    final match = RegExp(r'^\s*(\d+)').firstMatch('${value ?? ''}');
-    return match == null ? null : int.tryParse(match.group(1)!);
-  }
-
-  /// Moves the first present alias onto [canonical], removing them all.
-  static void _moveAlias(
-    Map<String, dynamic> options,
-    List<String> aliases,
-    String canonical,
-  ) {
-    if (options.containsKey(canonical)) {
-      for (final alias in aliases) {
-        options.remove(alias);
-      }
-      return;
-    }
-    for (final alias in aliases) {
-      if (options.containsKey(alias)) {
-        options[canonical] = options.remove(alias);
-        return;
-      }
-    }
-  }
-
   static List<Map<String, dynamic>> _extractRules(
     Map<String, dynamic> clash, {
     required Set<String> availableOutbounds,
@@ -1497,7 +1425,7 @@ class ConfigConverter {
       return 'DIRECT';
     }
 
-    final proxy = _defaultRuleOutbound(clash);
+    final proxy = _defaultRuleOutbound(clash, availableOutbounds);
     final defaultSplit = clashRules.isEmpty && proxy != 'DIRECT';
     final sets = clash['_defaultRuleSets'] as Map<String, String>;
     Iterable<String> learned(
@@ -1665,10 +1593,24 @@ class ConfigConverter {
             continue;
           }
 
+          final target = resolveTarget(outbound, rule);
+          // Corduit 0.4.5 accepts inbound predicates in nested RuleConfig
+          // objects only. A one-child AND preserves their order and meaning.
+          if (mappedType.startsWith('in_')) {
+            rules.add({
+              'rule_type': 'and',
+              'payload': '',
+              'outbound': target,
+              'rules': [
+                {'type': mappedType, 'payload': payload, 'outbound': target},
+              ],
+            });
+            continue;
+          }
           rules.add({
             'rule_type': mappedType,
             'payload': payload,
-            'outbound': resolveTarget(outbound, rule),
+            'outbound': target,
             'process_name': null,
             if (noResolve) 'no_resolve': true,
           });
@@ -1681,7 +1623,7 @@ class ConfigConverter {
       rules.add({
         'rule_type': 'match',
         'payload': '',
-        'outbound': resolveTarget(_defaultRuleOutbound(clash), 'MATCH'),
+        'outbound': proxy,
         'process_name': null,
       });
     }
@@ -1689,12 +1631,15 @@ class ConfigConverter {
     return rules;
   }
 
-  static String _defaultRuleOutbound(Map<String, dynamic> clash) {
+  static String _defaultRuleOutbound(
+    Map<String, dynamic> clash,
+    Set<String> available,
+  ) {
     final proxyGroups = clash['proxy-groups'] as List? ?? const [];
     for (final group in proxyGroups) {
       if (group is Map && group['name'] != null) {
-        final name = group['name'].toString().trim();
-        if (name.isNotEmpty && name != 'DIRECT' && name != 'REJECT') {
+        final name = group['name'].toString();
+        if (available.contains(name)) {
           return name;
         }
       }
@@ -1703,14 +1648,14 @@ class ConfigConverter {
     final proxies = clash['proxies'] as List? ?? const [];
     for (final proxy in proxies) {
       if (proxy is Map && proxy['name'] != null) {
-        final name = proxy['name'].toString().trim();
-        if (name.isNotEmpty && name != 'DIRECT' && name != 'REJECT') {
+        final name = proxy['name'].toString();
+        if (available.contains(name)) {
           return name;
         }
       }
     }
 
-    return 'DIRECT';
+    return proxies.isEmpty ? 'DIRECT' : 'REJECT';
   }
 
   /// Preserve supported modifiers; never silently reinterpret a runtime rule.

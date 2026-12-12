@@ -12,12 +12,18 @@ SPEC.loader.exec_module(engine)
 class DependencyChecks(unittest.TestCase):
     def setUp(self):
         self.expected = {
-            "corduit": "0.3.5",
+            "corduit": "0.4.5",
             "recurse-x": "0.2.6",
-            "courierust": "1.1.2",
+            "courierust": "1.1.3",
+            "nextjson": "0.1.6",
+            "nextjson-derive": "0.1.6",
         }
         self.manifest = {
-            "dependencies": {"corduit": {"version": "0.3.5"}, "recurse-x": "0.2.6"}
+            "dependencies": {
+                "corduit": {"version": self.expected["corduit"]},
+                "recurse-x": self.expected["recurse-x"],
+                "nextjson": self.expected["nextjson"],
+            }
         }
         self.lock = {
             "package": [
@@ -40,6 +46,7 @@ class DependencyChecks(unittest.TestCase):
                             {"name": "corduit", "pkg": "corduit"},
                             {"name": "recurse_x", "pkg": "recurse-x"},
                             {"name": "jni", "pkg": "jni-0.22"},
+                            {"name": "nextjson", "pkg": "nextjson"},
                         ],
                     },
                     {
@@ -48,6 +55,7 @@ class DependencyChecks(unittest.TestCase):
                             {"name": "recurse_x", "pkg": "recurse-x"},
                             {"name": "courierust", "pkg": "courierust"},
                             {"name": "jni", "pkg": "jni-0.22"},
+                            {"name": "nextjson", "pkg": "nextjson"},
                         ],
                     },
                     {
@@ -55,6 +63,8 @@ class DependencyChecks(unittest.TestCase):
                         "deps": [{"name": "courierust", "pkg": "courierust"}],
                     },
                     {"id": "courierust", "deps": []},
+                    {"id": "nextjson", "deps": [{"name": "nextjson_derive", "pkg": "nextjson-derive"}]},
+                    {"id": "nextjson-derive", "deps": []},
                 ],
             },
             "packages": [
@@ -109,6 +119,19 @@ class DependencyChecks(unittest.TestCase):
     def test_wrong_courierust_edge_is_rejected(self):
         self.metadata["resolve"]["nodes"][2]["deps"][0]["pkg"] = "another-courierust"
         with self.assertRaisesRegex(ValueError, "socket factory"):
+            engine.validate_graph(self.metadata, self.expected)
+
+    def test_local_json_override_is_rejected_with_published_corduit(self):
+        for package in self.metadata["packages"]:
+            if package["name"] == "nextjson":
+                package["source"] = None
+        with self.assertRaisesRegex(ValueError, "nextjson: Cargo resolved an unexpected source"):
+            engine.validate_graph(self.metadata, self.expected)
+
+    def test_unused_registry_derive_does_not_mask_a_different_derive(self):
+        nextjson = next(n for n in self.metadata["resolve"]["nodes"] if n["id"] == "nextjson")
+        nextjson["deps"][0]["pkg"] = "alternate-derive"
+        with self.assertRaisesRegex(ValueError, "locked nextjson-derive"):
             engine.validate_graph(self.metadata, self.expected)
 
     def test_android_jni_version_split_is_rejected(self):

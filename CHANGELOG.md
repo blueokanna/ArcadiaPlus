@@ -2,7 +2,14 @@
 
 ## 1.1.2+3
 
-- Upgrade the Rust engine to Corduit 0.4.4, including its proxy-group probe and cancellation fixes.
+- Update Corduit to 0.4.5 and NextJson and its derive macro to 0.1.6. Windows tunnel cleanup preserves the selected mode. HTTP proxy requests now use bracketed IPv6 literals in CONNECT authorities.
+- Validate routing references when importing profiles. Check subscription updates and manual edits with the native engine before replacing a saved profile. An open editor cannot overwrite a newer subscription.
+- Filter unavailable protocols consistently in the node list and the engine. Preserve inbound rule conditions and reject incomplete relay chains.
+- Restore the previous profile, traffic quota and rule cache if a subscription update fails validation or cannot be saved. Verify cached file contents before offline use and after conditional requests. Repair damaged copies on download.
+- Restore the selected routing mode and GLOBAL member before opening listeners. Keep concurrent settings changes and roll back failed writes.
+- Keep the saved DNS encryption policy in effect during pending writes and after failed saves or default resolver migrations.
+- Verify the local Windows listener and check WinINET settings before and after applying changes. Preserve an external proxy selected during setup or recovery.
+- Reduce startup work by loading GeoIP when the engine needs it and simplifying the startup screen.
 - Run dashboard exit-IP checks through the active HTTP proxy listener. Suspend the checks when the listener is unavailable or the service is changing state.
 
 ## 1.1.2+2

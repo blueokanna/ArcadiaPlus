@@ -48,6 +48,197 @@ void main() {
   RuleProviderService serviceWith(MockClient client) =>
       RuleProviderService(client: client, storageRoot: () async => support);
 
+  test(
+    'a rejected subscription keeps its old rules available offline',
+    () async {
+      final service = serviceWith(
+        MockClient(
+          (request) async => http.Response(
+            request.url.path == '/new' ? 'new.test' : 'old.test',
+            200,
+            headers: {'etag': request.url.path},
+          ),
+        ),
+      );
+      addTearDown(service.dispose);
+      final old = httpProfile();
+      final updated = httpProfile(url: 'https://rules.example.com/new');
+      final saved = await service.prepare('sub', old);
+      Future<RuleProviderReport> offline(String profile) => service.prepare(
+        'sub',
+        profile,
+        preferCache: true,
+        allowNetwork: false,
+      );
+      late File candidate;
+      await expectLater(
+        service.prepare(
+          'sub',
+          updated,
+          validate: (report) async {
+            candidate = File(report.paths['reject']!);
+            expect(await candidate.readAsLines(), ['full:new.test']);
+            expect((await offline(old)).paths, saved.paths);
+            throw const FormatException('group cycle');
+          },
+        ),
+        throwsFormatException,
+      );
+      expect(await candidate.exists(), isFalse);
+      expect((await offline(old)).paths, saved.paths);
+      expect((await offline(updated)).paths, isEmpty);
+
+      final accepted = await service.prepare(
+        'sub',
+        updated,
+        validate: (report) async {
+          expect(report.paths['reject'], candidate.path);
+        },
+      );
+      expect((await offline(updated)).paths, accepted.paths);
+      expect(await candidate.readAsLines(), ['full:new.test']);
+      expect((await offline(old)).paths, isEmpty);
+    },
+  );
+
+  test(
+    'offline readers cannot observe a failed multi-provider commit',
+    () async {
+      final service = serviceWith(
+        MockClient(
+          (request) async =>
+              http.Response('${request.url.pathSegments.last}.test', 200),
+        ),
+      );
+      addTearDown(service.dispose);
+      const original = '''
+rule-providers:
+  one: {type: http, behavior: domain, url: https://rules.example/old}
+''';
+      const candidate = '''
+rule-providers:
+  one: {type: http, behavior: domain, url: https://rules.example/new}
+  two: {type: http, behavior: domain, url: https://rules.example/added}
+''';
+      final saved = await service.prepare('multi', original);
+      final folder = File(saved.paths['one']!).parent;
+      final files = folder.listSync().map((item) => item.path).toSet();
+      final writing = Completer<void>();
+      final finish = Completer<void>();
+      final update = service.prepare(
+        'multi',
+        candidate,
+        persist: () async {
+          writing.complete();
+          await finish.future;
+          throw const FileSystemException('write failed');
+        },
+      );
+      await writing.future;
+      Future<RuleProviderReport> offline(String profile) => service.prepare(
+        'multi',
+        profile,
+        allowNetwork: false,
+        preferCache: true,
+      );
+      final read = offline(candidate);
+      finish.complete();
+      await expectLater(update, throwsA(isA<FileSystemException>()));
+      expect((await read).paths, isEmpty);
+      expect((await offline(original)).paths, saved.paths);
+      expect(folder.listSync().map((item) => item.path).toSet(), files);
+    },
+  );
+
+  test(
+    'rejected inline rules leave the active file and reused content intact',
+    () async {
+      final service = serviceWith(
+        MockClient((_) async => http.Response('', 404)),
+      );
+      addTearDown(service.dispose);
+      const profile = '''
+rule-providers:
+  local: {type: inline, behavior: domain, payload: [active.test]}
+''';
+      final active = await service.prepare('inline', profile);
+      final file = File(active.paths['local']!);
+      for (final value in ['active.test', 'candidate.test']) {
+        await expectLater(
+          service.prepare(
+            'inline',
+            profile.replaceFirst('active.test', value),
+            validate: (_) async => throw const FormatException('rejected'),
+          ),
+          throwsFormatException,
+        );
+        expect(await file.readAsLines(), ['full:active.test']);
+        expect(file.parent.listSync().whereType<File>(), hasLength(1));
+      }
+    },
+  );
+
+  test(
+    'damaged cache cannot satisfy offline start or conditional refresh',
+    () async {
+      var requests = 0;
+      final service = serviceWith(
+        MockClient((request) async {
+          requests++;
+          expect(request.headers['If-None-Match'], isNull);
+          return http.Response('safe.test', 200, headers: {'etag': '"v1"'});
+        }),
+      );
+      addTearDown(service.dispose);
+      final initial = await service.prepare('damaged', httpProfile());
+      final file = File(initial.paths['reject']!);
+      final original = await file.readAsString();
+      await file.writeAsString(original.replaceFirst('safe', 'fake'));
+      final offline = await service.prepare(
+        'damaged',
+        httpProfile(),
+        preferCache: true,
+        allowNetwork: false,
+      );
+      expect(offline.paths, isEmpty);
+      expect(requests, 1);
+      final repaired = await service.prepare(
+        'damaged',
+        httpProfile(),
+        preferCache: true,
+      );
+      expect(repaired.paths, initial.paths);
+      expect(await file.readAsString(), original);
+      expect(requests, 2);
+    },
+  );
+
+  for (final status in [304, 503]) {
+    test('HTTP $status cannot reuse a cache damaged during refresh', () async {
+      File? target;
+      final service = serviceWith(
+        MockClient((request) async {
+          if (target == null) {
+            return http.Response('safe.test', 200, headers: {'etag': 'v1'});
+          }
+          expect(request.headers['If-None-Match'], 'v1');
+          await target.writeAsString('full:changed.test\n');
+          return http.Response('', status);
+        }),
+      );
+      addTearDown(service.dispose);
+      final first = await service.prepare('during', httpProfile());
+      target = File(first.paths['reject']!);
+      final refresh = await service.prepare(
+        'during',
+        httpProfile(),
+        force: true,
+      );
+      expect(refresh.paths, isEmpty);
+      expect(refresh.failed.single.error, contains('$status'));
+    });
+  }
+
   test('a multiline scalar cannot add a second compiled domain rule', () async {
     var calls = 0;
     final service = serviceWith(
