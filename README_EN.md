@@ -236,6 +236,8 @@ The [Cargo override](.cargo/sibling-engines.toml) selects the local sources. Mov
 
 Before distributing Android builds, also run `python scripts/check_android_page_sizes.py build/app/outputs/flutter-apk/app-release.apk`. The [release workflow](.github/workflows/release.yml) covers dependency setup, signing and packaging. Verify the signature before public distribution.
 
+Tag pushes and manual releases skip macOS by default. To include macOS, run **Stable App Release** manually from the default branch with `build_macos` checked before pushing a tag. The release includes both the DMG and ZIP and lists the DMG in the app update manifest.
+
 ### Repository map
 
 ```text

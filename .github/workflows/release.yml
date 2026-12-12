@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*.*.*'
   workflow_dispatch:
+    inputs:
+      build_macos:
+        description: Build and publish the macOS disk image and archive
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -301,6 +306,15 @@ jobs:
       - name: Checkout tagged source
         uses: actions/checkout@v5
 
+      - name: Ensure Git Bash can unzip the Flutter SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v unzip >/dev/null; then
+            choco install unzip --no-progress -y
+          fi
+          unzip -v
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -399,6 +413,7 @@ jobs:
 
   macos:
     name: macOS disk image and archive
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_macos }}
     needs: [validate, quality]
     runs-on: macos-latest
     timeout-minutes: 90
@@ -844,8 +859,18 @@ jobs:
   publish:
     name: Publish the stable release
     needs: [validate, android, windows, macos, linux, ohos]
+    if: >-
+      ${{ !cancelled() &&
+          needs.validate.result == 'success' &&
+          needs.android.result == 'success' &&
+          needs.windows.result == 'success' &&
+          needs.linux.result == 'success' &&
+          needs.ohos.result == 'success' &&
+          needs.macos.result == (inputs.build_macos && 'success' || 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      INCLUDE_MACOS: ${{ needs.macos.result == 'success' }}
     steps:
       - name: Download every staged asset
         uses: actions/download-artifact@v4
@@ -867,11 +892,15 @@ jobs:
             "ArcadiaPlus-${TAG}-android-release.apk"
             "ArcadiaPlus-${TAG}-windows-x64-portable.zip"
             "ArcadiaPlus-${TAG}-windows-x64-setup.exe"
-            "ArcadiaPlus-${TAG}-macos-universal.dmg"
-            "ArcadiaPlus-${TAG}-macos-universal.zip"
             "ArcadiaPlus-${TAG}-linux-x64.deb"
             "ArcadiaPlus-${TAG}-linux-x64.tar.gz"
           )
+          if [[ "$INCLUDE_MACOS" == "true" ]]; then
+            expected+=(
+              "ArcadiaPlus-${TAG}-macos-universal.dmg"
+              "ArcadiaPlus-${TAG}-macos-universal.zip"
+            )
+          fi
           for asset in "${expected[@]}"; do
             if [[ ! -s "dist/$asset" ]]; then
               echo "Missing or empty release asset: $asset" >&2
@@ -908,16 +937,19 @@ jobs:
               --arg sha256 "$(sha256sum "dist/$name" | cut -d' ' -f1)" \
               '{platform:$platform,name:$name,url:$url,sha256:$sha256}'
           }
-          jq -e -n \
+          {
+            asset android "ArcadiaPlus-${TAG}-android-release.apk"
+            asset windows "ArcadiaPlus-${TAG}-windows-x64-setup.exe"
+            if [[ "$INCLUDE_MACOS" == "true" ]]; then
+              asset macos "ArcadiaPlus-${TAG}-macos-universal.dmg"
+            fi
+            asset linux "ArcadiaPlus-${TAG}-linux-x64.deb"
+          } | jq -e -s \
             --arg tag "$TAG" \
             --arg version "$VERSION" \
             --argjson build_number "$BUILD_NUMBER" \
             --arg published_at "$published_at" \
-            --argjson android "$(asset android "ArcadiaPlus-${TAG}-android-release.apk")" \
-            --argjson windows "$(asset windows "ArcadiaPlus-${TAG}-windows-x64-setup.exe")" \
-            --argjson macos "$(asset macos "ArcadiaPlus-${TAG}-macos-universal.dmg")" \
-            --argjson linux "$(asset linux "ArcadiaPlus-${TAG}-linux-x64.deb")" \
-            '{schema:1,tag:$tag,version:$version,build_number:$build_number,published_at:$published_at,assets:[$android,$windows,$macos,$linux]}' \
+            '{schema:1,tag:$tag,version:$version,build_number:$build_number,published_at:$published_at,assets:.}' \
             > dist/update-manifest.json
           (cd dist && sha256sum ArcadiaPlus-* update-manifest.json > SHA256SUMS)
           cat dist/update-manifest.json

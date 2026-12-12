@@ -83,15 +83,65 @@ void main() {
       isNot(contains('::error title=Signed HAP failed verification')),
     );
     expect(source, isNot(contains('::error title=Mislabeled HAP')));
-    expect(
-      source,
-      contains('needs: [validate, android, windows, macos, linux, ohos]'),
-    );
     expect(source, contains('./gradlew :app:lintRelease'));
     expect(source, isNot(contains('run: ./gradlew lintRelease')));
     expect(source, contains(r'tag_name: ${{ steps.release.outputs.tag }}'));
     expect(source, contains('prerelease: false'));
     expect(source.toLowerCase(), isNot(contains('nightly')));
+  });
+
+  test('only an opted-in manual release requires macOS to succeed', () {
+    final workflow = loadYaml(
+      File('.github/workflows/release.yml').readAsStringSync(),
+    ) as YamlMap;
+    final input = workflow['on']['workflow_dispatch']['inputs']['build_macos'];
+    expect(input['type'], 'boolean');
+    expect(input['default'], isFalse);
+
+    final jobs = workflow['jobs'] as YamlMap;
+    expect(
+      jobs['macos']['if'],
+      contains(
+        "github.event_name == 'workflow_dispatch' && inputs.build_macos",
+      ),
+    );
+    final publish = jobs['publish'] as YamlMap;
+    const requiredJobs = ['validate', 'android', 'windows', 'linux', 'ohos'];
+    expect(publish['needs'], unorderedEquals([...requiredJobs, 'macos']));
+    final condition = publish['if'] as String;
+    expect(condition, contains('!cancelled()'));
+    for (final job in requiredJobs) {
+      expect(condition, contains("needs.$job.result == 'success'"));
+    }
+    expect(
+      condition,
+      contains(
+        "needs.macos.result == (inputs.build_macos && 'success' || 'skipped')",
+      ),
+    );
+  });
+
+  test('Windows checks unzip in Git Bash before Flutter downloads the SDK', () {
+    final workflow = loadYaml(
+      File('.github/workflows/release.yml').readAsStringSync(),
+    ) as YamlMap;
+    final steps = (workflow['jobs']['windows']['steps'] as YamlList)
+        .cast<YamlMap>();
+    final flutter = steps.indexWhere(
+      (step) =>
+          (step['uses'] as String?)?.startsWith('subosito/flutter-action@') ??
+          false,
+    );
+    expect(flutter, greaterThan(0));
+    final setup = steps
+        .take(flutter)
+        .singleWhere(
+          (step) =>
+              (step['run'] as String?)?.contains('choco install unzip') ??
+              false,
+        );
+    expect(setup['shell'], 'bash');
+    expect(setup['run'], contains('unzip -v'));
   });
 
   test(

@@ -236,6 +236,8 @@ cargo +stable test --manifest-path rust/Cargo.toml --all-features --locked
 
 Android 发布前还应运行 `python scripts/check_android_page_sizes.py build/app/outputs/flutter-apk/app-release.apk`。依赖准备、签名和打包流程见[发行工作流](.github/workflows/release.yml)。公开分发前须核验签名。
 
+推送版本标签和手动发布默认都跳过 macOS。如需发布 macOS 版，请在推送标签前，从默认分支手动运行 **Stable App Release** 并勾选 `build_macos`。该次发布会包含 DMG 和 ZIP，并将 DMG 写入应用更新清单。
+
 ### 代码导航
 
 ```text
