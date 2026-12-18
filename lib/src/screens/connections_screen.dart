@@ -672,7 +672,8 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
           ),
           FilledButton(
             onPressed: () {
-              if (!PlatformUtils.isOHOS || (session != null && session == app.vpnSession)) {
+              if (!PlatformUtils.isOHOS ||
+                  (session != null && session == app.vpnSession)) {
                 app.closeAllActiveConnections();
               }
               Navigator.of(context).pop();

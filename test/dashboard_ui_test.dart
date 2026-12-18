@@ -43,7 +43,8 @@ class _DashboardState extends ChangeNotifier implements AppStateProvider {
   @override
   bool isLoading = false;
   @override
-  DomainFilterSettings get domainFilter => const DomainFilterSettings.disabled();
+  DomainFilterSettings get domainFilter =>
+      const DomainFilterSettings.disabled();
   @override
   ProbeListener? probeListener;
   @override
@@ -312,27 +313,32 @@ void main() {
     expect(tester.binding.transientCallbackCount, 0);
   });
 
-  testWidgets('unconfirmed VPN status keeps stop available without claiming it is running', (tester) async {
-    var stopped = false;
-    await tester.pumpWidget(app(StatusCard(
-      isRunning: true,
-      isLoading: false,
-      statusUnavailable: true,
-      onStartStop: () => stopped = true,
-    )));
-    expect(find.text('VPN status unavailable'), findsOneWidget);
-    expect(find.text('Running'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('service-toggle')));
-    expect(stopped, isTrue);
-    await tester.pumpWidget(app(StatusCard(
-      isRunning: true,
-      isLoading: false,
-      onStartStop: () {},
-    )));
-    await tester.pumpAndSettle();
-    expect(find.text('VPN status unavailable'), findsNothing);
-    expect(find.text('Running'), findsOneWidget);
-  });
+  testWidgets(
+    'unconfirmed VPN status keeps stop available without claiming it is running',
+    (tester) async {
+      var stopped = false;
+      await tester.pumpWidget(
+        app(
+          StatusCard(
+            isRunning: true,
+            isLoading: false,
+            statusUnavailable: true,
+            onStartStop: () => stopped = true,
+          ),
+        ),
+      );
+      expect(find.text('VPN status unavailable'), findsOneWidget);
+      expect(find.text('Running'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('service-toggle')));
+      expect(stopped, isTrue);
+      await tester.pumpWidget(
+        app(StatusCard(isRunning: true, isLoading: false, onStartStop: () {})),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('VPN status unavailable'), findsNothing);
+      expect(find.text('Running'), findsOneWidget);
+    },
+  );
 
   testWidgets('running state settles without a permanent animation ticker', (
     tester,

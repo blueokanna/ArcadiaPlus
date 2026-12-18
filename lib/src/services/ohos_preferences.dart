@@ -11,14 +11,16 @@ import '../utils/serial_task_queue.dart';
 final class OhosPreferences extends SharedPreferencesStorePlatform {
   OhosPreferences({this.directory = getApplicationSupportDirectory});
 
-  static void register() => SharedPreferencesStorePlatform.instance = OhosPreferences();
+  static void register() =>
+      SharedPreferencesStorePlatform.instance = OhosPreferences();
 
   final Future<Directory> Function() directory;
   final _operations = SerialTaskQueue();
   static const _codec = StandardMessageCodec();
   static final _defaultFilter = PreferencesFilter(prefix: 'flutter.');
 
-  Future<File> _file() async => File('${(await directory()).path}/preferences.bin');
+  Future<File> _file() async =>
+      File('${(await directory()).path}/preferences.bin');
 
   Future<Map<String, Object>> _read(File file) async {
     if (!await file.exists()) return {};
@@ -45,19 +47,21 @@ final class OhosPreferences extends SharedPreferencesStorePlatform {
       });
 
   static bool _matches(PreferencesFilter filter, String key) =>
-      key.startsWith(filter.prefix) && (filter.allowList?.contains(key) ?? true);
+      key.startsWith(filter.prefix) &&
+      (filter.allowList?.contains(key) ?? true);
 
   @override
   Future<Map<String, Object>> getAll() =>
       getAllWithParameters(GetAllParameters(filter: _defaultFilter));
 
   @override
-  Future<Map<String, Object>> getAllWithParameters(GetAllParameters parameters) =>
-      _operations.run(() async {
-        final data = await _read(await _file());
-        data.removeWhere((key, _) => !_matches(parameters.filter, key));
-        return data;
-      });
+  Future<Map<String, Object>> getAllWithParameters(
+    GetAllParameters parameters,
+  ) => _operations.run(() async {
+    final data = await _read(await _file());
+    data.removeWhere((key, _) => !_matches(parameters.filter, key));
+    return data;
+  });
 
   @override
   Future<bool> setValue(String valueType, String key, Object value) =>
@@ -67,9 +71,11 @@ final class OhosPreferences extends SharedPreferencesStorePlatform {
   Future<bool> remove(String key) => _mutate((data) => data.remove(key));
 
   @override
-  Future<bool> clear() => clearWithParameters(ClearParameters(filter: _defaultFilter));
+  Future<bool> clear() =>
+      clearWithParameters(ClearParameters(filter: _defaultFilter));
 
   @override
-  Future<bool> clearWithParameters(ClearParameters parameters) =>
-      _mutate((data) => data.removeWhere((key, _) => _matches(parameters.filter, key)));
+  Future<bool> clearWithParameters(ClearParameters parameters) => _mutate(
+    (data) => data.removeWhere((key, _) => _matches(parameters.filter, key)),
+  );
 }

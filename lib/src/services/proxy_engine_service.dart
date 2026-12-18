@@ -24,16 +24,23 @@ class NativeProxyEngine implements ProxyEngine {
 
   final bool _bound;
   final OhosVpnClient? _client;
-  OhosVpnClient? get _current => PlatformUtils.isOHOS ? PlatformProxyService.instance.ohosClient : null;
+  OhosVpnClient? get _current =>
+      PlatformUtils.isOHOS ? PlatformProxyService.instance.ohosClient : null;
   OhosVpnClient? get _target => _bound ? _client : _current;
 
   @override
-  bool get isReady => NativeCoreService.instance.isReady && (!_bound || identical(_client, _current));
+  bool get isReady =>
+      NativeCoreService.instance.isReady &&
+      (!_bound || identical(_client, _current));
   @override
   bool supportsProfile(String? profileId) => true;
   @override
   Future<T> transaction<T>(Future<T> Function(ProxyEngine engine) action) =>
-      action(_bound || !PlatformUtils.isOHOS ? this : NativeProxyEngine._bound(_current));
+      action(
+        _bound || !PlatformUtils.isOHOS
+            ? this
+            : NativeProxyEngine._bound(_current),
+      );
   @override
   void addListener(VoidCallback listener) =>
       NativeCoreService.instance.addListener(listener);
@@ -48,12 +55,14 @@ class NativeProxyEngine implements ProxyEngine {
     if (client != null) return await client.selector(group, proxy) == proxy;
     return rust_api.selectProxyInGroup(groupName: group, proxyName: proxy);
   }
+
   @override
   Future<String?> selected(String group) {
     final client = _target;
     if (client != null) return client.selector(group);
     return rust_api.getSelectedProxyInGroup(groupName: group);
   }
+
   @override
   Future<int> measure(String proxy, String url) async =>
       (await rust_api.testProxyLatencyDto(
@@ -104,7 +113,9 @@ class ConfiguredProxyEngine extends ChangeNotifier implements ProxyEngine {
 
   @override
   Future<T> transaction<T>(Future<T> Function(ProxyEngine engine) action) =>
-      _operations.run(() => isReady ? _native.transaction(action) : action(this));
+      _operations.run(
+        () => isReady ? _native.transaction(action) : action(this),
+      );
 
   void _requireReady() {
     if (!isReady) throw StateError('No configured proxy engine');

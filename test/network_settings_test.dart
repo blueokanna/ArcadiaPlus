@@ -39,15 +39,21 @@ class _NetworkState extends ChangeNotifier implements NetworkSettingsProvider {
 }
 
 void main() {
-  testWidgets('domain filtering accepts normalized patterns and rejects URLs', (tester) async {
+  testWidgets('domain filtering accepts normalized patterns and rejects URLs', (
+    tester,
+  ) async {
     final app = _FilterState();
-    await tester.pumpWidget(MultiProvider(
-      providers: [
-        ChangeNotifierProvider<AppStateProvider>(create: (_) => app),
-        ChangeNotifierProvider<NetworkSettingsProvider>(create: (_) => _NetworkState()),
-      ],
-      child: const MaterialApp(home: NetworkSettingsScreen()),
-    ));
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AppStateProvider>(create: (_) => app),
+          ChangeNotifierProvider<NetworkSettingsProvider>(
+            create: (_) => _NetworkState(),
+          ),
+        ],
+        child: const MaterialApp(home: NetworkSettingsScreen()),
+      ),
+    );
     final toggle = find.widgetWithText(SwitchListTile, 'Domain filtering');
     await tester.tap(toggle);
     await tester.pumpAndSettle();

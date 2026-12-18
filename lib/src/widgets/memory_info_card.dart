@@ -208,9 +208,7 @@ class _MemoryDetails extends StatelessWidget {
                       const SizedBox(height: 8),
                       Text('${_mib(bytes)} / ${_mib(cache.maximumSizeBytes)}'),
                       Text(
-                        zh
-                            ? '超出容量或数量上限时，优先淘汰最久未使用的图像。正在显示的图像可能仍占用内存。'
-                            : 'The cache evicts least recently used images when either limit is exceeded. Visible images can remain in memory.',
+                        zh ? '超出容量或数量上限时，优先淘汰最久未使用的图像。正在显示的图像可能仍占用内存。' : 'The cache evicts least recently used images when either limit is exceeded. Visible images can remain in memory.',
                         style: t.bodySmall,
                       ),
                     ],

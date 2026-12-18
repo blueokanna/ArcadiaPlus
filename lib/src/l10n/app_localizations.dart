@@ -231,7 +231,8 @@ class AppLocalizations {
 
   // Service Status
   String get serviceStatus => _getLocalizedString('serviceStatus');
-  String get vpnStatusUnavailable => _getLocalizedString('vpnStatusUnavailable');
+  String get vpnStatusUnavailable =>
+      _getLocalizedString('vpnStatusUnavailable');
   String get running => _getLocalizedString('running');
   String get stopped => _getLocalizedString('stopped');
   String get starting => _getLocalizedString('starting');
@@ -350,11 +351,15 @@ class AppLocalizations {
   String get bypassDomains => _getLocalizedString('bypassDomains');
   String get bypassDomainsDesc => _getLocalizedString('bypassDomainsDesc');
   String get domainFilter => _getLocalizedString('domainFilter');
-  String get domainFilterDescription => _getLocalizedString('domainFilterDescription');
-  String get domainFilterPatternHint => _getLocalizedString('domainFilterPatternHint');
+  String get domainFilterDescription =>
+      _getLocalizedString('domainFilterDescription');
+  String get domainFilterPatternHint =>
+      _getLocalizedString('domainFilterPatternHint');
   String get domainFilterInvalid => _getLocalizedString('domainFilterInvalid');
-  String get domainFilterSaveFailed => _getLocalizedString('domainFilterSaveFailed');
-  String get domainFilterLinuxTun => _getLocalizedString('domainFilterLinuxTun');
+  String get domainFilterSaveFailed =>
+      _getLocalizedString('domainFilterSaveFailed');
+  String get domainFilterLinuxTun =>
+      _getLocalizedString('domainFilterLinuxTun');
   String get tunMode => _getLocalizedString('tunMode');
   String get tunModeDesc => _getLocalizedString('tunModeDesc');
   String get uwpLoopback => _getLocalizedString('uwpLoopback');
@@ -963,7 +968,8 @@ const Map<String, Map<String, String>> _networkStrings = {
     'domainFilterPatternHint': 'example.com matches one hostname. *.example.com also matches its subdomains.',
     'domainFilterInvalid': 'Enter a hostname or *.suffix.',
     'domainFilterSaveFailed': 'Could not apply the domain filter.',
-    'domainFilterLinuxTun': 'Linux TUN and domain filtering cannot run together.',
+    'domainFilterLinuxTun':
+        'Linux TUN and domain filtering cannot run together.',
     'bypassDomainsHint':
         'Host names, *.suffix patterns, addresses and CIDR blocks are all '
         'accepted; where a platform cannot match a block, it is given the '
@@ -976,7 +982,8 @@ const Map<String, Map<String, String>> _networkStrings = {
     'domainFilterPatternHint': 'example.com coincide con un nombre de host. *.example.com también incluye sus subdominios.',
     'domainFilterInvalid': 'Introduce un nombre de host o *.sufijo.',
     'domainFilterSaveFailed': 'No se pudo aplicar el filtro de dominios.',
-    'domainFilterLinuxTun': 'El filtro de dominios y TUN en Linux no se pueden usar a la vez.',
+    'domainFilterLinuxTun':
+        'El filtro de dominios y TUN en Linux no se pueden usar a la vez.',
     'bypassDomainsHint':
         'Se aceptan nombres de host, patrones como *.sufijo, direcciones y '
         'bloques CIDR; si una plataforma no sabe comparar un bloque, recibe '
@@ -989,7 +996,8 @@ const Map<String, Map<String, String>> _networkStrings = {
     'domainFilterPatternHint': 'example.com cible un seul hôte. *.example.com cible aussi ses sous-domaines.',
     'domainFilterInvalid': 'Saisissez un nom d’hôte ou *.suffixe.',
     'domainFilterSaveFailed': 'Impossible d’appliquer le filtre de domaines.',
-    'domainFilterLinuxTun': 'Le mode TUN sous Linux et le filtrage de domaines sont incompatibles.',
+    'domainFilterLinuxTun':
+        'Le mode TUN sous Linux et le filtrage de domaines sont incompatibles.',
     'bypassDomainsHint':
         'Noms d\'hôte, motifs *.suffixe, adresses et blocs CIDR sont tous '
         'acceptés ; si une plateforme ne sait pas comparer un bloc, elle '
@@ -1002,7 +1010,8 @@ const Map<String, Map<String, String>> _networkStrings = {
     'domainFilterPatternHint': 'example.com corrisponde a un host. *.example.com include anche i sottodomini.',
     'domainFilterInvalid': 'Inserisci un nome host o *.suffisso.',
     'domainFilterSaveFailed': 'Impossibile applicare il filtro dei domini.',
-    'domainFilterLinuxTun': 'Il filtro dei domini e TUN su Linux non possono funzionare insieme.',
+    'domainFilterLinuxTun':
+        'Il filtro dei domini e TUN su Linux non possono funzionare insieme.',
     'bypassDomainsHint':
         'Sono accettati nomi host, pattern *.suffisso, indirizzi e blocchi '
         'CIDR; se una piattaforma non sa confrontare un blocco, riceve i '
@@ -1012,7 +1021,8 @@ const Map<String, Map<String, String>> _networkStrings = {
   'ja': {
     'domainFilter': 'ドメインフィルター',
     'domainFilterDescription': 'ArcadiaPlus を通る新規接続をホスト名でブロックします。プロファイルなしでも使えます。IP のみの通信やシステムプロキシの除外対象は通過する場合があります。',
-    'domainFilterPatternHint': 'example.com はそのホスト名に、*.example.com はサブドメインにも一致します。',
+    'domainFilterPatternHint':
+        'example.com はそのホスト名に、*.example.com はサブドメインにも一致します。',
     'domainFilterInvalid': 'ホスト名または *.サフィックスを入力してください。',
     'domainFilterSaveFailed': 'ドメインフィルターを適用できませんでした。',
     'domainFilterLinuxTun': 'Linux の TUN とドメインフィルターは併用できません。',
@@ -1025,7 +1035,8 @@ const Map<String, Map<String, String>> _networkStrings = {
   'ko': {
     'domainFilter': '도메인 필터',
     'domainFilterDescription': 'ArcadiaPlus를 통과하는 새 연결을 호스트 이름으로 차단합니다. 프로필 없이도 작동합니다. IP 전용 트래픽과 시스템 프록시 예외는 통과할 수 있습니다.',
-    'domainFilterPatternHint': 'example.com은 해당 호스트에, *.example.com은 하위 도메인에도 일치합니다.',
+    'domainFilterPatternHint':
+        'example.com은 해당 호스트에, *.example.com은 하위 도메인에도 일치합니다.',
     'domainFilterInvalid': '호스트 이름 또는 *.접미사를 입력하세요.',
     'domainFilterSaveFailed': '도메인 필터를 적용하지 못했습니다.',
     'domainFilterLinuxTun': 'Linux TUN과 도메인 필터는 동시에 사용할 수 없습니다.',
@@ -1041,7 +1052,8 @@ const Map<String, Map<String, String>> _networkStrings = {
     'domainFilterPatternHint': 'example.com corresponde a um host. *.example.com inclui também seus subdomínios.',
     'domainFilterInvalid': 'Digite um nome de host ou *.sufixo.',
     'domainFilterSaveFailed': 'Não foi possível aplicar o filtro de domínios.',
-    'domainFilterLinuxTun': 'O filtro de domínios e o modo TUN no Linux são incompatíveis.',
+    'domainFilterLinuxTun':
+        'O filtro de domínios e o modo TUN no Linux são incompatíveis.',
     'bypassDomainsHint':
         'Aceita nomes de host, padrões como *.sufixo, endereços e blocos '
         'CIDR; quando a plataforma não entende um bloco, recebe os curingas '
@@ -1063,7 +1075,8 @@ const Map<String, Map<String, String>> _networkStrings = {
   },
   'zh_CN': {
     'domainFilter': '域名过滤',
-    'domainFilterDescription': '拦截经 ArcadiaPlus 发起、域名匹配的新连接，无需配置文件。仅使用 IP 或绕过系统代理的连接仍可能通过。',
+    'domainFilterDescription':
+        '拦截经 ArcadiaPlus 发起、域名匹配的新连接，无需配置文件。仅使用 IP 或绕过系统代理的连接仍可能通过。',
     'domainFilterPatternHint': 'example.com 仅匹配该主机。*.example.com 还匹配其子域名。',
     'domainFilterInvalid': '请输入域名或 *.后缀。',
     'domainFilterSaveFailed': '无法应用域名过滤。',
@@ -1075,7 +1088,8 @@ const Map<String, Map<String, String>> _networkStrings = {
   },
   'zh_TW': {
     'domainFilter': '網域過濾',
-    'domainFilterDescription': '封鎖經 ArcadiaPlus 發起且網域相符的新連線，無需設定檔。僅使用 IP 或繞過系統代理的連線仍可能通過。',
+    'domainFilterDescription':
+        '封鎖經 ArcadiaPlus 發起且網域相符的新連線，無需設定檔。僅使用 IP 或繞過系統代理的連線仍可能通過。',
     'domainFilterPatternHint': 'example.com 只比對該主機。*.example.com 也比對其子網域。',
     'domainFilterInvalid': '請輸入網域或 *.後綴。',
     'domainFilterSaveFailed': '無法套用網域過濾。',

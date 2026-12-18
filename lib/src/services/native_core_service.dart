@@ -140,7 +140,9 @@ class NativeCoreService extends ChangeNotifier {
     try {
       if (Platform.isWindows || Platform.isLinux) {
         final executable = File(Platform.resolvedExecutable);
-        final asset = File.fromUri(executable.uri.resolve('data/flutter_assets/$_geoIpAsset'));
+        final asset = File.fromUri(
+          executable.uri.resolve('data/flutter_assets/$_geoIpAsset'),
+        );
         if (await asset.exists()) {
           await setGeoipDatabasePath(path: asset.path);
           _geoIpDatabasePath = asset.path;

@@ -250,7 +250,8 @@ rules: ["MATCH,DIRECT"]
   void _onLifecycleChanged() {
     _syncTimers(refreshOnReturn: true);
     if (AppLifecycle.instance.isActive &&
-        (!_isServiceRunning || (PlatformUtils.isOHOS && _liveStatsClaims == 0))) {
+        (!_isServiceRunning ||
+            (PlatformUtils.isOHOS && _liveStatsClaims == 0))) {
       unawaited(_operations.run(_adoptMobileVpn));
     }
   }
@@ -318,14 +319,16 @@ rules: ["MATCH,DIRECT"]
   void _onVpnStatusChanged(bool running) {
     if (PlatformUtils.isOHOS && !_disposed) {
       // A stop can arrive during a reload. Recheck ownership once it commits.
-      unawaited(_operations.run(() async {
-        if (_disposed) return;
-        if (!running && PlatformProxyService.instance.ohosClient == null) {
-          await _acceptOhosSnapshot(null);
-        } else {
-          await _adoptMobileVpn();
-        }
-      }));
+      unawaited(
+        _operations.run(() async {
+          if (_disposed) return;
+          if (!running && PlatformProxyService.instance.ohosClient == null) {
+            await _acceptOhosSnapshot(null);
+          } else {
+            await _adoptMobileVpn();
+          }
+        }),
+      );
       return;
     }
     if (running && !_isServiceRunning && !_isLoading && !_disposed) {
@@ -490,7 +493,8 @@ rules: ["MATCH,DIRECT"]
   Future<void> _ensureOhosInspectionEngine() async {
     final local = ConfiguredProxyEngine.instance;
     final applied = _appliedConfig;
-    if (applied == null || _ohosSession == null ||
+    if (applied == null ||
+        _ohosSession == null ||
         _ohosSession != PlatformProxyService.instance.ohosClient?.session) {
       throw StateError('Cannot inspect an unverified VPN configuration');
     }
@@ -501,7 +505,8 @@ rules: ["MATCH,DIRECT"]
     });
   }
 
-  static String _readRollback(AppliedConfiguration applied) => applied.rollbackSource!;
+  static String _readRollback(AppliedConfiguration applied) =>
+      applied.rollbackSource!;
 
   /// Materialises the profile's rule sets and converts the profile into the
   /// engine's JSON document, collecting every conversion warning.
@@ -707,7 +712,9 @@ rules: ["MATCH,DIRECT"]
       throw StateError('No verified VPN configuration for rollback');
     }
     final live = await platform.sampleOhosVpn();
-    if (live == null || live.session != _ohosSession || live.profileId != _activeProfileId ||
+    if (live == null ||
+        live.session != _ohosSession ||
+        live.profileId != _activeProfileId ||
         !previous.matchesFingerprint(live.fingerprint)) {
       throw StateError('VPN session changed before reload');
     }
@@ -734,7 +741,8 @@ rules: ["MATCH,DIRECT"]
           await _startOhosSession(ProxyMode.values.byName(live.mode));
         } catch (rollback) {
           if (!_isServiceRunning) _isInitialized = false;
-          _serviceError = 'VPN update failed ($error). Rollback failed ($rollback).';
+          _serviceError =
+              'VPN update failed ($error). Rollback failed ($rollback).';
           ServiceDiagnostics.failure(_serviceError!);
           throw StateError(_serviceError!);
         }
@@ -1168,8 +1176,8 @@ rules: ["MATCH,DIRECT"]
         final session = _ohosSession;
         final stopped = PlatformUtils.isOHOS
             ? session == null
-                ? platform.ohosClient == null
-                : await platform.stopOhosSession(session)
+                  ? platform.ohosClient == null
+                  : await platform.stopOhosSession(session)
             : await platform.disableTunMode();
         if (!stopped) throw StateError('Could not confirm tunnel shutdown');
         debugPrint('VPN disabled automatically');
@@ -1214,7 +1222,9 @@ rules: ["MATCH,DIRECT"]
       debugPrint('Failed to stop service: $e');
       if (PlatformUtils.isOHOS) {
         try {
-          await _acceptOhosSnapshot(await PlatformProxyService.instance.sampleOhosVpn());
+          await _acceptOhosSnapshot(
+            await PlatformProxyService.instance.sampleOhosVpn(),
+          );
         } catch (_) {
           _markVpnUnavailable();
         }
@@ -1256,10 +1266,13 @@ rules: ["MATCH,DIRECT"]
 
   Future<void> _startOhosSession(ProxyMode mode) async {
     final platform = PlatformProxyService.instance;
-    if (platform.ohosClient != null) throw StateError('VPN session changed before startup');
+    if (platform.ohosClient != null)
+      throw StateError('VPN session changed before startup');
     await _prepareOhosEngine();
     if (!await platform.enableTunMode(mode: mode)) {
-      throw StateError(platform.lastTunError ?? 'HarmonyOS VPN could not be established');
+      throw StateError(
+        platform.lastTunError ?? 'HarmonyOS VPN could not be established',
+      );
     }
     final client = platform.ohosClient;
     if (client == null) throw StateError('VPN stopped during startup');
@@ -1361,7 +1374,9 @@ rules: ["MATCH,DIRECT"]
         try {
           await local.stop(stopCorduit);
         } catch (error) {
-          ServiceDiagnostics.maintenance('VPN inspection cleanup failed: $error');
+          ServiceDiagnostics.maintenance(
+            'VPN inspection cleanup failed: $error',
+          );
         }
       }
       notifyListeners();
@@ -1406,7 +1421,8 @@ rules: ["MATCH,DIRECT"]
       _proxyMode = ProxyMode.values.byName(sample.mode);
       changed = true;
     }
-    if (sample.traffic != _trafficStats || sample.totalConnections != _totalConnections ||
+    if (sample.traffic != _trafficStats ||
+        sample.totalConnections != _totalConnections ||
         sample.activeConnections != _activeConnectionCount) {
       _trafficStats = sample.traffic;
       _currentUploadSpeed = sample.traffic.uploadSpeed;
@@ -1441,7 +1457,8 @@ rules: ["MATCH,DIRECT"]
       _isRefreshing = true;
       try {
         final sample = await PlatformProxyService.instance.sampleOhosVpn();
-        if (!_isLoading && !_isRefreshingRuleSets) await _acceptOhosSnapshot(sample);
+        if (!_isLoading && !_isRefreshingRuleSets)
+          await _acceptOhosSnapshot(sample);
       } catch (error) {
         if (!_isLoading && !_isRefreshingRuleSets) _markVpnUnavailable();
         debugPrint('Cannot sample the VPN extension: $error');
@@ -1547,7 +1564,11 @@ rules: ["MATCH,DIRECT"]
 
   /// Re-read the connection list and the lifetime counters that head it.
   Future<void> refreshConnections() async {
-    if (!_isServiceRunning || _isLoading || _isRefreshingRuleSets || _isRefreshingConnections) return;
+    if (!_isServiceRunning ||
+        _isLoading ||
+        _isRefreshingRuleSets ||
+        _isRefreshingConnections)
+      return;
     if (!PlatformUtils.isOHOS && !NativeCoreService.instance.isReady) return;
     _isRefreshingConnections = true;
     final revision = _connectionSnapshotRevision;
@@ -1558,8 +1579,12 @@ rules: ["MATCH,DIRECT"]
         final platform = PlatformProxyService.instance;
         final client = platform.ohosClient;
         if (client == null) return;
-        bool current() => !_disposed && !_isLoading && !_isRefreshingRuleSets &&
-            revision == _connectionSnapshotRevision && identical(client, platform.ohosClient) &&
+        bool current() =>
+            !_disposed &&
+            !_isLoading &&
+            !_isRefreshingRuleSets &&
+            revision == _connectionSnapshotRevision &&
+            identical(client, platform.ohosClient) &&
             _ohosSession == client.session;
         if (!current()) return;
         final connections = await client.connections(isCurrent: current);
@@ -1677,7 +1702,8 @@ rules: ["MATCH,DIRECT"]
 
   /// Close an active connection by ID (using connection tracker)
   Future<bool> closeActiveConnectionById(String connectionId) async {
-    if (!PlatformUtils.isOHOS && !NativeCoreService.instance.isReady) return false;
+    if (!PlatformUtils.isOHOS && !NativeCoreService.instance.isReady)
+      return false;
     try {
       if (PlatformUtils.isOHOS) {
         final client = PlatformProxyService.instance.ohosClient;
@@ -1685,7 +1711,9 @@ rules: ["MATCH,DIRECT"]
         final closed = await client.close(connectionId);
         if (closed && _ohosSession == client.session) {
           _connectionSnapshotRevision++;
-          _activeConnections = List.unmodifiable(_activeConnections.where((row) => row.id != connectionId));
+          _activeConnections = List.unmodifiable(
+            _activeConnections.where((row) => row.id != connectionId),
+          );
           notifyListeners();
         }
         await _refreshStatus();

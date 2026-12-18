@@ -4,8 +4,10 @@ import 'dart:io' show InternetAddress;
 final class DomainFilterSettings {
   const DomainFilterSettings.disabled() : enabled = false, patterns = const [];
 
-  DomainFilterSettings({required this.enabled, required Iterable<String> patterns})
-    : patterns = List.unmodifiable(patterns.map(normalize).toSet());
+  DomainFilterSettings({
+    required this.enabled,
+    required Iterable<String> patterns,
+  }) : patterns = List.unmodifiable(patterns.map(normalize).toSet());
 
   final bool enabled;
   final List<String> patterns;

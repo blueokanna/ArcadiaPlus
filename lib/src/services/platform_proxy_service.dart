@@ -162,7 +162,9 @@ class PlatformProxyService extends ChangeNotifier {
     });
 
     _ohosChannel.setMethodCallHandler((call) async {
-      if (call.method == 'vpnStopped' && _ohosClient != null && call.arguments == _ohosClient!.session) {
+      if (call.method == 'vpnStopped' &&
+          _ohosClient != null &&
+          call.arguments == _ohosClient!.session) {
         _ohosClient = null;
         _publish(tunEnabled: false);
         onVpnStatusChanged?.call(false);
@@ -687,20 +689,33 @@ class PlatformProxyService extends ChangeNotifier {
   OhosVpnClient? get ohosClient => _ohosClient;
   Future<OhosVpnSnapshot?>? _pendingSnapshot;
 
-  Future<OhosVpnSnapshot?> sampleOhosVpn() => _pendingSnapshot ??= _modeChanges.run(() async {
-    final previous = _ohosClient;
-    final result = await _ohosChannel.invokeMapMethod<Object?, Object?>('vpnSnapshot');
-    if (!identical(previous, _ohosClient)) throw StateError('VPN session changed while sampling');
-    final snapshot = result == null ? null : OhosVpnSnapshot.decode(result);
-    if (snapshot == null) {
-      _ohosClient = null;
-    } else if (previous?.session != snapshot.session) {
-      _ohosClient = OhosVpnClient(_ohosChannel, snapshot.session);
-    }
-    _publish(tunEnabled: snapshot != null, mode: snapshot == null ? null : ProxyMode.values.byName(snapshot.mode));
-    if (previous != null && snapshot == null) onVpnStatusChanged?.call(false);
-    return snapshot;
-  }).whenComplete(() { _pendingSnapshot = null; });
+  Future<OhosVpnSnapshot?> sampleOhosVpn() => _pendingSnapshot ??= _modeChanges
+      .run(() async {
+        final previous = _ohosClient;
+        final result = await _ohosChannel.invokeMapMethod<Object?, Object?>(
+          'vpnSnapshot',
+        );
+        if (!identical(previous, _ohosClient))
+          throw StateError('VPN session changed while sampling');
+        final snapshot = result == null ? null : OhosVpnSnapshot.decode(result);
+        if (snapshot == null) {
+          _ohosClient = null;
+        } else if (previous?.session != snapshot.session) {
+          _ohosClient = OhosVpnClient(_ohosChannel, snapshot.session);
+        }
+        _publish(
+          tunEnabled: snapshot != null,
+          mode: snapshot == null
+              ? null
+              : ProxyMode.values.byName(snapshot.mode),
+        );
+        if (previous != null && snapshot == null)
+          onVpnStatusChanged?.call(false);
+        return snapshot;
+      })
+      .whenComplete(() {
+        _pendingSnapshot = null;
+      });
 
   String? _ohosProfileId;
   String? _ohosConfigPath;
@@ -836,7 +851,8 @@ class PlatformProxyService extends ChangeNotifier {
       final client = _ohosClient;
       if (client == null) return !_tunModeEnabled;
       final result = await _ohosChannel.invokeMethod<Map<Object?, Object?>>(
-        'stopVpn', {'session': client.session},
+        'stopVpn',
+        {'session': client.session},
       );
       if (result?['success'] != true) {
         debugPrint('OHOS VPN stop reported: ${result?['error']}');
@@ -857,7 +873,8 @@ class PlatformProxyService extends ChangeNotifier {
     final client = _ohosClient;
     if (client == null) return false;
     try {
-      if (!await client.setMode(mode.name) || !identical(client, _ohosClient)) return false;
+      if (!await client.setMode(mode.name) || !identical(client, _ohosClient))
+        return false;
       _publish(mode: mode);
       return true;
     } catch (e) {

@@ -21,7 +21,9 @@ class ProxySelectionService {
     String group,
     String member, {
     required bool Function() isCurrent,
-  }) => engine.transaction((target) => _select(target, group, member, isCurrent: isCurrent));
+  }) => engine.transaction(
+    (target) => _select(target, group, member, isCurrent: isCurrent),
+  );
 
   static Future<ProxySelectionResult?> _select(
     ProxyEngine engine,

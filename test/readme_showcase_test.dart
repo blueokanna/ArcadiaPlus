@@ -32,7 +32,8 @@ class _DashboardState extends ChangeNotifier implements AppStateProvider {
   @override
   String? get serviceError => null;
   @override
-  DomainFilterSettings get domainFilter => const DomainFilterSettings.disabled();
+  DomainFilterSettings get domainFilter =>
+      const DomainFilterSettings.disabled();
   @override
   bool get isServiceRunning => false;
   @override

@@ -314,7 +314,14 @@ class _StatusSectionState extends State<_StatusSection> {
         );
     return Selector<
       AppStateProvider,
-      ({bool isRunning, bool isLoading, bool unavailable, bool localFilter, String? error, ProbeListener? listener})
+      ({
+        bool isRunning,
+        bool isLoading,
+        bool unavailable,
+        bool localFilter,
+        String? error,
+        ProbeListener? listener,
+      })
     >(
       selector: (_, appState) => (
         isRunning: appState.isServiceRunning,

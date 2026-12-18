@@ -64,11 +64,16 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
     final isServiceRunning = context.select<AppStateProvider, bool>(
       (appState) => appState.isServiceRunning,
     );
-    final unavailable = PlatformUtils.isOHOS &&
-        context.select<AppStateProvider, bool>((app) => app.vpnStatusUnavailable);
-    final serviceBusy = PlatformUtils.isOHOS &&
+    final unavailable =
+        PlatformUtils.isOHOS &&
+        context.select<AppStateProvider, bool>(
+          (app) => app.vpnStatusUnavailable,
+        );
+    final serviceBusy =
+        PlatformUtils.isOHOS &&
         context.select<AppStateProvider, bool>((app) => app.isLoading);
-    final canChangeTun = !_isApplyingTun && !_isApplyingDomainFilter && !serviceBusy;
+    final canChangeTun =
+        !_isApplyingTun && !_isApplyingDomainFilter && !serviceBusy;
     final stoppedHint =
         l10n?.serviceNotRunning ?? 'ArcadiaPlus service is not running';
 
@@ -137,7 +142,8 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
                 ),
               ],
 
-              if (networkSettings.supportsSystemProxy) const SizedBox(height: 16),
+              if (networkSettings.supportsSystemProxy)
+                const SizedBox(height: 16),
               _buildDomainFilter(context),
               const SizedBox(height: 24),
 
@@ -285,7 +291,8 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
                       title: Text(l10n?.tunMode ?? 'TUN Mode'),
                       subtitle: Text(
                         unavailable
-                            ? (l10n?.vpnStatusUnavailable ?? 'VPN status unavailable')
+                            ? (l10n?.vpnStatusUnavailable ??
+                                  'VPN status unavailable')
                             : networkSettings.tunEnabled
                             ? (l10n?.enabled ?? 'Enabled')
                             : PlatformUtils.isOHOS
@@ -314,12 +321,17 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
                           ? IconButton(
                               tooltip: l10n?.stopService ?? 'Stop Service',
                               icon: const Icon(Icons.stop_circle_outlined),
-                              onPressed: canChangeTun ? () => _applyTun(false) : null,
+                              onPressed: canChangeTun
+                                  ? () => _applyTun(false)
+                                  : null,
                             )
                           : Switch(
                               value: networkSettings.tunEnabled,
-                              onChanged: canChangeTun &&
-                                      (PlatformUtils.isOHOS || isServiceRunning || networkSettings.tunEnabled)
+                              onChanged:
+                                  canChangeTun &&
+                                      (PlatformUtils.isOHOS ||
+                                          isServiceRunning ||
+                                          networkSettings.tunEnabled)
                                   ? _applyTun
                                   : null,
                             ),
@@ -412,11 +424,14 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
   }
 
   Widget _buildDomainFilter(BuildContext context) {
-    final l10n = AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
+    final l10n =
+        AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final (filter, serviceBusy) = context.select<AppStateProvider,
-        (DomainFilterSettings, bool)>((app) => (app.domainFilter, app.isLoading));
+    final (filter, serviceBusy) = context
+        .select<AppStateProvider, (DomainFilterSettings, bool)>(
+          (app) => (app.domainFilter, app.isLoading),
+        );
     final busy = serviceBusy || _isApplyingDomainFilter || _isApplyingTun;
     return Card(
       elevation: 0,
@@ -427,7 +442,8 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
             value: filter.enabled,
             onChanged: busy
                 ? null
-                : (value) => _applyDomainFilter(filter.copyWith(enabled: value)),
+                : (value) =>
+                      _applyDomainFilter(filter.copyWith(enabled: value)),
             secondary: const Icon(Icons.filter_alt_outlined),
             title: Text(l10n.domainFilter),
             subtitle: Text(l10n.domainFilterDescription),
@@ -444,7 +460,9 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
                   autocorrect: false,
                   decoration: InputDecoration(
                     hintText: 'example.com',
-                    errorText: _invalidFilterPattern ? l10n.domainFilterInvalid : null,
+                    errorText: _invalidFilterPattern
+                        ? l10n.domainFilterInvalid
+                        : null,
                     errorMaxLines: 3,
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
@@ -475,11 +493,15 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
                       for (final pattern in filter.patterns)
                         InputChip(
                           label: Text(pattern),
-                          onDeleted: busy ? null : () => _applyDomainFilter(
-                            filter.copyWith(patterns: filter.patterns.where(
-                              (entry) => entry != pattern,
-                            )),
-                          ),
+                          onDeleted: busy
+                              ? null
+                              : () => _applyDomainFilter(
+                                  filter.copyWith(
+                                    patterns: filter.patterns.where(
+                                      (entry) => entry != pattern,
+                                    ),
+                                  ),
+                                ),
                         ),
                     ],
                   ),
@@ -507,7 +529,8 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
 
   Future<bool> _applyDomainFilter(DomainFilterSettings filter) async {
     if (_isApplyingDomainFilter) return false;
-    final l10n = AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
+    final l10n =
+        AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
     final app = context.read<AppStateProvider>();
     setState(() => _isApplyingDomainFilter = true);
     try {
@@ -516,9 +539,13 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error is UnsupportedError
-              ? l10n.domainFilterLinuxTun
-              : l10n.domainFilterSaveFailed)),
+          SnackBar(
+            content: Text(
+              error is UnsupportedError
+                  ? l10n.domainFilterLinuxTun
+                  : l10n.domainFilterSaveFailed,
+            ),
+          ),
         );
       }
       return false;
