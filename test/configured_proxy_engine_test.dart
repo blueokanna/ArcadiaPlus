@@ -8,6 +8,15 @@ import 'package:arcadiaplus/src/services/proxy_selection_service.dart';
 
 import 'support/proxy_engine_fake.dart';
 
+class _SessionEngine extends FakeEngine {
+  _SessionEngine(this.target);
+  final FakeEngine target;
+
+  @override
+  Future<T> transaction<T>(Future<T> Function(ProxyEngine engine) action) =>
+      action(target);
+}
+
 Future<void> flush() async {
   for (var i = 0; i < 20; i++) {
     await Future<void>.delayed(Duration.zero);
@@ -57,6 +66,27 @@ void main() {
       expect(provider.canTestLatency, isTrue);
       expect(native.selections['route'], 'node2');
       expect(provider.error, isNull);
+    },
+  );
+
+  test(
+    'selection and recovery both use the engine bound to the transaction',
+    () async {
+      final dispatch = _SessionEngine(native)..isReady = true;
+      final configured = ConfiguredProxyEngine(dispatch);
+      addTearDown(dispatch.dispose);
+      addTearDown(configured.dispose);
+      await configured.configure('profile', (_) async {});
+      native.selections['route'] = 'node0';
+      native.onSelect = (group, member) async {
+        native.selections[group] = member;
+        return false;
+      };
+      final result = await ProxySelectionService(configured)
+          .select('route', 'node1', isCurrent: () => true);
+      expect(result?.member, 'node0');
+      expect(native.calls, ['node1', 'node0']);
+      expect(dispatch.calls, isEmpty);
     },
   );
 

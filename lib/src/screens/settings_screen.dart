@@ -3,6 +3,7 @@ import 'package:arcadiaplus/src/widgets/app_bottom_sheet.dart';
 import '../widgets/page_insets.dart';
 import '../utils/settings_feedback.dart';
 import '../widgets/adaptive_dialog.dart';
+import '../widgets/region_flag.dart';
 
 import 'package:arcadiaplus/src/widgets/theme_picker.dart';
 import 'package:arcadia_expressive/material.dart';
@@ -13,6 +14,8 @@ import 'package:arcadiaplus/src/providers/theme_provider.dart';
 import 'package:arcadiaplus/src/providers/locale_provider.dart';
 import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
 import 'package:arcadiaplus/src/providers/update_provider.dart';
+import 'package:arcadiaplus/src/utils/update_error_messages.dart';
+import 'package:arcadiaplus/src/widgets/update_prompt.dart';
 import 'package:arcadiaplus/src/providers/wallpaper_provider.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_list_tile.dart';
 import 'package:arcadiaplus/src/widgets/settings_choice_tile.dart';
@@ -249,41 +252,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           );
                         },
                       ),
-                      const Divider(height: 1, indent: 16, endIndent: 16),
-                      Consumer<GeneralSettingsProvider>(
-                        builder: (context, generalSettings, child) {
-                          return AdaptiveListTile(
-                            title: Text(
-                              l10n?.hapticFeedback ?? 'Haptic Feedback',
-                            ),
-                            subtitle: Text(
-                              l10n?.hapticFeedbackDesc ??
-                                  'Vibrate on interaction',
-                            ),
-                            leading: Icon(
-                              Icons.vibration_outlined,
-                              color: colorScheme.primary,
-                            ),
-                            trailing: Switch(
-                              value: generalSettings.hapticFeedbackEnabled,
-                              onChanged: (value) async {
-                                if (!await saveSetting(
-                                  context,
-                                  generalSettings.setHapticFeedbackEnabled(
-                                    value,
-                                  ),
-                                )) {
-                                  return;
-                                }
-                                AnimationUtils.setHapticEnabled(value);
-                                if (value) {
-                                  AnimationUtils.mediumHaptic();
-                                }
-                              },
-                            ),
-                          );
-                        },
-                      ),
+                      if (PlatformUtils.supportsHaptics) ...[
+                        const Divider(height: 1, indent: 16, endIndent: 16),
+                        Consumer<GeneralSettingsProvider>(
+                          builder: (context, generalSettings, child) {
+                            return AdaptiveListTile(
+                              title: Text(
+                                l10n?.hapticFeedback ?? 'Haptic Feedback',
+                              ),
+                              subtitle: Text(
+                                l10n?.hapticFeedbackDesc ??
+                                    'Vibrate on interaction',
+                              ),
+                              leading: Icon(
+                                Icons.vibration_outlined,
+                                color: colorScheme.primary,
+                              ),
+                              trailing: Switch(
+                                value: generalSettings.hapticFeedbackEnabled,
+                                onChanged: (value) async {
+                                  if (!await saveSetting(
+                                    context,
+                                    generalSettings.setHapticFeedbackEnabled(
+                                      value,
+                                    ),
+                                  )) {
+                                    return;
+                                  }
+                                  AnimationUtils.setHapticEnabled(value);
+                                  if (value) {
+                                    AnimationUtils.mediumHaptic();
+                                  }
+                                },
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -473,13 +478,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         builder: (context, updater, child) {
                           final update = updater.availableUpdate;
                           final updateVersion = update?.version ?? '';
-                          final busy =
-                              updater.state == UpdateState.checking ||
-                              updater.state == UpdateState.downloading ||
-                              updater.state == UpdateState.installing;
+                          final busy = updater.busy;
+                          final guidance = update == null
+                              ? null
+                              : describeUpdateAvailability(l10n, update);
+                          final installError = updater.installError;
+                          final result = updater.installResult;
+                          final package = updater.activePackage;
                           final subtitle = switch (updater.state) {
                             UpdateState.available =>
-                              l10n?.updateAvailable(updateVersion) ??
+                              guidance ??
+                                  l10n?.updateAvailable(updateVersion) ??
                                   'ArcadiaPlus $updateVersion is available',
                             UpdateState.downloading =>
                               l10n?.downloadingProgress(
@@ -488,9 +497,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   'Downloading ${(updater.downloadProgress * 100).round()}%',
                             UpdateState.installing =>
                               l10n?.openingInstaller ?? 'Opening installer',
+                            UpdateState.error when installError != null =>
+                              describeUpdateInstallError(l10n, installError),
                             UpdateState.error =>
                               l10n?.updateFailed('${updater.lastError}') ??
                                   'Update failed: ${updater.lastError}',
+                            UpdateState.ready
+                                when result != null && package != null =>
+                              describeUpdateResult(l10n, package, result),
                             _ =>
                               l10n?.stableReleaseCheckDescription ??
                                   'Check stable GitHub Releases',
@@ -517,7 +531,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ? null
                                 : update == null
                                 ? () => updater.check()
-                                : () => updater.downloadAndInstall(),
+                                : () => showAvailableUpdateDialog(
+                                    context,
+                                    update.tag,
+                                  ),
                           );
                         },
                       ),
@@ -875,9 +892,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Center(
-                                  child: Text(
-                                    localeInfo.flag,
-                                    style: const TextStyle(fontSize: 16),
+                                  child: RegionFlag(
+                                    countryCode: localeInfo.flagCountryCode,
+                                    fallback: const Icon(
+                                      Icons.language_rounded,
+                                      size: 18,
+                                    ),
                                   ),
                                 ),
                               ),

@@ -7,6 +7,7 @@ import 'package:arcadiaplus/src/providers/dns_settings_provider.dart';
 import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
 import 'package:arcadiaplus/src/rust/api.dart' as core;
 import 'package:arcadiaplus/src/services/config_converter.dart';
+import 'package:arcadiaplus/src/services/domain_filter_settings.dart';
 import 'package:arcadiaplus/src/services/native_core_service.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/services/profile_selections.dart';
@@ -100,6 +101,40 @@ void main() {
         (saved.mode, saved.mixedPort, saved.logLevel),
         ('global', 18080, 'warn'),
       );
+    },
+  );
+
+  test(
+    'the domain filter persists and a rejected write keeps the last policy',
+    () async {
+      final backend = _Preferences();
+      SharedPreferencesStorePlatform.instance = backend;
+      await storage.init();
+      final app = AppStateProvider();
+      addTearDown(app.dispose);
+      final filter = DomainFilterSettings(
+        enabled: true,
+        patterns: ['Example.COM.', '*.ads.example'],
+      );
+      await app.setDomainFilter(filter);
+      backend.rejectNextWrite = true;
+      await expectLater(
+        app.setDomainFilter(filter.copyWith(enabled: false)),
+        throwsStateError,
+      );
+      expect(app.domainFilter.enabled, isTrue);
+      final proxySettings = await storage.getNetworkSettings();
+      await storage.saveNetworkSettings(
+        proxySettings.copyWith(bypassDomains: ['example.com']),
+      );
+      SharedPreferences.resetStatic();
+      await storage.init();
+      final saved = storage.getDomainFilterSettings();
+      expect(saved.enabled, isTrue);
+      expect(saved.patterns, ['example.com', '*.ads.example']);
+      expect((await storage.getNetworkSettings()).bypassDomains, [
+        'example.com',
+      ]);
     },
   );
 
@@ -220,13 +255,17 @@ rules:
         await NativeCoreService.instance.initialize(maxAttempts: 1),
         isTrue,
       );
-      Future<String> fetch(int port, {int status = HttpStatus.ok}) async {
+      Future<String> fetch(
+        int port, {
+        int status = HttpStatus.ok,
+        String host = '127.0.0.1',
+      }) async {
         final client = _LoopbackHttp().createHttpClient(null)
           ..connectionTimeout = const Duration(seconds: 5)
           ..findProxy = (_) => 'PROXY 127.0.0.1:$port';
         try {
           final request = await client.getUrl(
-            Uri.http('127.0.0.1:${origin.port}', '/'),
+            Uri.http('$host:${origin.port}', '/'),
           );
           request.headers.set(
             HttpHeaders.proxyAuthorizationHeader,
@@ -322,6 +361,59 @@ rules:
           'DIRECT',
         );
         expect(await fetch(editedPort), 'local-origin');
+        final filter = DomainFilterSettings(
+          enabled: true,
+          patterns: ['localhost', '*.blocked.localhost'],
+        );
+        await restarted.setDomainFilter(filter);
+        for (final mode in ProxyMode.values) {
+          expect(await restarted.setProxyMode(mode), isTrue);
+          expect(await core.getProxyMode(), 3);
+          await fetch(
+            editedPort,
+            host: 'localhost',
+            status: HttpStatus.badGateway,
+          );
+          await fetch(
+            editedPort,
+            host: 'sub.blocked.localhost',
+            status: HttpStatus.badGateway,
+          );
+          final rules = await core.getRulesWindow(
+            offset: 0,
+            limit: 2,
+            refresh: true,
+          );
+          expect(rules.rules, hasLength(2));
+          expect(
+            rules.rules.every((rule) => rule.matchedCount > BigInt.zero),
+            isTrue,
+          );
+        }
+        expect(await fetch(editedPort), 'local-origin');
+        await restarted.setDomainFilter(filter.copyWith(enabled: false));
+        expect(await core.getProxyMode(), 2);
+
+        await restarted.stopService();
+        await storage.setActiveProfileId(null);
+        await restarted.setDomainFilter(filter);
+        expect(
+          await restarted.startService(),
+          isTrue,
+          reason: restarted.serviceError,
+        );
+        expect(await fetch(editedPort), 'local-origin');
+        await fetch(
+          editedPort,
+          host: 'localhost',
+          status: HttpStatus.badGateway,
+        );
+        final rules = await core.getRulesWindow(
+          offset: 0,
+          limit: 1,
+          refresh: true,
+        );
+        expect(rules.rules.single.matchedCount, greaterThan(BigInt.zero));
       } finally {
         await restarted.stopService();
         restarted.dispose();

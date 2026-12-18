@@ -13,12 +13,13 @@ OHOS_DART_CEILING = (3, 12, 0)
 OHOS_FLUTTER_FLOOR = (3, 41, 9)
 OHOS_FLUTTER_CEILING = (3, 42, 0)
 
-# Packages whose current major uses the extracted Material libraries or a
-# Dart toolchain newer than the fork. Keep all other constraints shared.
+# Package versions that require a newer Flutter or Dart SDK than the fork.
+# Keep all other dependency constraints shared.
 OHOS_PACKAGES = {
     "cupertino_icons": "^1.0.9",
     "dynamic_color": "^1.9.0",
     "go_router": "^17.5.0",
+    "path_provider": "'>=2.1.6 <2.1.7'",
     "ffigen": "^21.0.0",
 }
 

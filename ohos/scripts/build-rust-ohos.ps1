@@ -110,6 +110,9 @@ try {
     foreach ($symbol in @(
             'arcadia_ohos_start',
             'arcadia_ohos_stop',
+            'arcadia_ohos_running',
+            'arcadia_ohos_selector',
+            'arcadia_ohos_query',
             'arcadia_ohos_set_proxy_mode',
             'arcadia_ohos_set_protect_callback'
         )) {

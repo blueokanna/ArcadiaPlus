@@ -14,6 +14,9 @@ import 'package:arcadiaplus/src/utils/serial_task_queue.dart';
 import 'package:arcadiaplus/src/services/proxy_selection_events.dart';
 import 'package:arcadiaplus/src/services/profile_selections.dart';
 
+String _profileFingerprint(String yaml) =>
+    sha256.convert(utf8.encode(yaml)).toString();
+
 class LatencyResult {
   final String proxyName;
   final int? latencyMs;
@@ -90,10 +93,8 @@ class ProxiesProvider extends ChangeNotifier {
         }.contains(group.type.toLowerCase());
   }
 
-  List<Object> getProxiesForGroup(ParsedProxyGroup group) => [
-    for (final name in group.proxies)
-      _groupsByName[name] ?? _proxiesByName[name] ?? name,
-  ];
+  Object nodeForName(String name) =>
+      _groupsByName[name] ?? _proxiesByName[name] ?? name;
 
   bool _current(int generation) => !_disposed && generation == _generation;
   void _notify() {
@@ -135,7 +136,10 @@ class ProxiesProvider extends ChangeNotifier {
         if (id != null) _error = 'The active profile file is missing.';
         return;
       }
-      final digest = sha256.convert(utf8.encode(yaml)).toString();
+      final digest = yaml.length < 65536
+          ? _profileFingerprint(yaml)
+          : await compute(_profileFingerprint, yaml);
+      if (!_current(generation)) return;
       if (_config != null && _profileDigest == '$id:$digest') {
         await _syncSelections(generation);
         return;

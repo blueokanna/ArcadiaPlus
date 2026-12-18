@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/serial_task_queue.dart';
+import 'domain_filter_settings.dart';
 import 'encrypted_dns_policy.dart';
 import 'profile_metadata_migration.dart';
 
@@ -855,6 +856,26 @@ class StorageService {
   Future<void> saveNetworkSettings(NetworkSettings settings) async {
     await _prefs?.setString('networkSettings', jsonEncode(settings.toJson()));
   }
+
+  DomainFilterSettings getDomainFilterSettings() {
+    final json = _prefs?.getString('domainFilterSettings');
+    if (json == null) return const DomainFilterSettings.disabled();
+    try {
+      return DomainFilterSettings.fromJson(jsonDecode(json));
+    } catch (error) {
+      debugPrint('Failed to load domain filter settings: $error');
+      return const DomainFilterSettings.disabled();
+    }
+  }
+
+  Future<void> saveDomainFilterSettings(
+    DomainFilterSettings settings, {
+    Future<void> Function()? afterWrite,
+  }) => _savePreference(
+    'domainFilterSettings',
+    jsonEncode(settings.toJson()),
+    afterWrite: afterWrite,
+  );
 
   // ==================== Language Settings ====================
 

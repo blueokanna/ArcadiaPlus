@@ -6,8 +6,10 @@ import 'package:arcadia_expressive/material.dart';
 import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/network_settings_provider.dart';
+import 'package:arcadiaplus/src/services/domain_filter_settings.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/utils/navigation.dart';
+import 'package:arcadiaplus/src/utils/platform_utils.dart';
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_list_tile.dart';
 import 'package:arcadiaplus/src/widgets/uwp_loopback_dialog.dart';
@@ -22,6 +24,9 @@ class NetworkSettingsScreen extends StatefulWidget {
 class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
   final TextEditingController _bypassDomainsController =
       TextEditingController();
+  final _domainFilterController = TextEditingController();
+  bool _isApplyingDomainFilter = false;
+  bool _invalidFilterPattern = false;
 
   /// Both switches write a route to the local mixed port, and the platform can
   /// take a moment over it. Without this a second tap would race the first one
@@ -35,13 +40,19 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
     // The switches show what the platform is doing, and the platform can have
     // changed while this screen was elsewhere in the stack.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<NetworkSettingsProvider>().refresh();
+      if (!mounted) return;
+      if (PlatformUtils.isOHOS) {
+        context.read<AppStateProvider>().refreshStatus();
+      } else {
+        context.read<NetworkSettingsProvider>().refresh();
+      }
     });
   }
 
   @override
   void dispose() {
     _bypassDomainsController.dispose();
+    _domainFilterController.dispose();
     super.dispose();
   }
 
@@ -53,6 +64,11 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
     final isServiceRunning = context.select<AppStateProvider, bool>(
       (appState) => appState.isServiceRunning,
     );
+    final unavailable = PlatformUtils.isOHOS &&
+        context.select<AppStateProvider, bool>((app) => app.vpnStatusUnavailable);
+    final serviceBusy = PlatformUtils.isOHOS &&
+        context.select<AppStateProvider, bool>((app) => app.isLoading);
+    final canChangeTun = !_isApplyingTun && !_isApplyingDomainFilter && !serviceBusy;
     final stoppedHint =
         l10n?.serviceNotRunning ?? 'ArcadiaPlus service is not running';
 
@@ -121,7 +137,9 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
                 ),
               ],
 
-              const SizedBox(height: 16),
+              if (networkSettings.supportsSystemProxy) const SizedBox(height: 16),
+              _buildDomainFilter(context),
+              const SizedBox(height: 24),
 
               // 绕过域名
               _buildSectionHeader(
@@ -266,8 +284,12 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
                     AdaptiveListTile(
                       title: Text(l10n?.tunMode ?? 'TUN Mode'),
                       subtitle: Text(
-                        networkSettings.tunEnabled
+                        unavailable
+                            ? (l10n?.vpnStatusUnavailable ?? 'VPN status unavailable')
+                            : networkSettings.tunEnabled
                             ? (l10n?.enabled ?? 'Enabled')
+                            : PlatformUtils.isOHOS
+                            ? (l10n?.disabled ?? 'Disabled')
                             : isServiceRunning
                             ? (l10n?.tunModeDesc ??
                                   'Requires administrator privileges')
@@ -276,28 +298,31 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
                       leading: Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: networkSettings.tunEnabled
+                          color: !unavailable && networkSettings.tunEnabled
                               ? colorScheme.primaryContainer
                               : colorScheme.surfaceContainerHighest,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Icon(
                           Icons.router,
-                          color: networkSettings.tunEnabled
+                          color: !unavailable && networkSettings.tunEnabled
                               ? colorScheme.primary
                               : colorScheme.onSurfaceVariant,
                         ),
                       ),
-                      trailing: Switch(
-                        value: networkSettings.tunEnabled,
-                        // Same rule as the system proxy: down is always
-                        // available, up needs the engine.
-                        onChanged:
-                            ((isServiceRunning || networkSettings.tunEnabled) &&
-                                !_isApplyingTun)
-                            ? (value) => _applyTun(value)
-                            : null,
-                      ),
+                      trailing: unavailable
+                          ? IconButton(
+                              tooltip: l10n?.stopService ?? 'Stop Service',
+                              icon: const Icon(Icons.stop_circle_outlined),
+                              onPressed: canChangeTun ? () => _applyTun(false) : null,
+                            )
+                          : Switch(
+                              value: networkSettings.tunEnabled,
+                              onChanged: canChangeTun &&
+                                      (PlatformUtils.isOHOS || isServiceRunning || networkSettings.tunEnabled)
+                                  ? _applyTun
+                                  : null,
+                            ),
                     ),
                   ],
                 ),
@@ -384,6 +409,122 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
         );
       },
     );
+  }
+
+  Widget _buildDomainFilter(BuildContext context) {
+    final l10n = AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final (filter, serviceBusy) = context.select<AppStateProvider,
+        (DomainFilterSettings, bool)>((app) => (app.domainFilter, app.isLoading));
+    final busy = serviceBusy || _isApplyingDomainFilter || _isApplyingTun;
+    return Card(
+      elevation: 0,
+      color: colorScheme.surfaceContainerLow,
+      child: Column(
+        children: [
+          SwitchListTile(
+            value: filter.enabled,
+            onChanged: busy
+                ? null
+                : (value) => _applyDomainFilter(filter.copyWith(enabled: value)),
+            secondary: const Icon(Icons.filter_alt_outlined),
+            title: Text(l10n.domainFilter),
+            subtitle: Text(l10n.domainFilterDescription),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: _domainFilterController,
+                  enabled: !busy,
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  decoration: InputDecoration(
+                    hintText: 'example.com',
+                    errorText: _invalidFilterPattern ? l10n.domainFilterInvalid : null,
+                    errorMaxLines: 3,
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      tooltip: l10n.add,
+                      onPressed: busy ? null : () => _addFilterPattern(filter),
+                      icon: const Icon(Icons.add),
+                    ),
+                  ),
+                  onChanged: (_) {
+                    if (_invalidFilterPattern) {
+                      setState(() => _invalidFilterPattern = false);
+                    }
+                  },
+                  onSubmitted: (_) => _addFilterPattern(filter),
+                ),
+                const SizedBox(height: 8),
+                Text(l10n.domainFilterPatternHint, style: textTheme.bodySmall),
+                if (Platform.isLinux) ...[
+                  const SizedBox(height: 8),
+                  Text(l10n.domainFilterLinuxTun, style: textTheme.bodySmall),
+                ],
+                if (filter.patterns.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final pattern in filter.patterns)
+                        InputChip(
+                          label: Text(pattern),
+                          onDeleted: busy ? null : () => _applyDomainFilter(
+                            filter.copyWith(patterns: filter.patterns.where(
+                              (entry) => entry != pattern,
+                            )),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _addFilterPattern(DomainFilterSettings filter) async {
+    final input = _domainFilterController.text;
+    if (input.trim().isEmpty) return;
+    try {
+      final next = filter.copyWith(patterns: [...filter.patterns, input]);
+      if (await _applyDomainFilter(next) && mounted) {
+        _domainFilterController.clear();
+      }
+    } on FormatException {
+      setState(() => _invalidFilterPattern = true);
+    }
+  }
+
+  Future<bool> _applyDomainFilter(DomainFilterSettings filter) async {
+    if (_isApplyingDomainFilter) return false;
+    final l10n = AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
+    final app = context.read<AppStateProvider>();
+    setState(() => _isApplyingDomainFilter = true);
+    try {
+      await app.setDomainFilter(filter);
+      return true;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error is UnsupportedError
+              ? l10n.domainFilterLinuxTun
+              : l10n.domainFilterSaveFailed)),
+        );
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _isApplyingDomainFilter = false);
+    }
   }
 
   Widget _buildSectionHeader(
@@ -529,7 +670,19 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
 
     setState(() => _isApplyingTun = true);
     try {
-      await provider.setTunEnabled(value);
+      if (PlatformUtils.isOHOS) {
+        final app = context.read<AppStateProvider>();
+        if (value) {
+          await app.startService();
+        } else {
+          await app.stopService();
+        }
+        if (app.isServiceRunning != value || provider.tunEnabled != value) {
+          throw StateError(app.serviceError ?? 'VPN state change failed');
+        }
+      } else {
+        await provider.setTunEnabled(value);
+      }
     } catch (e) {
       if (!mounted) return;
       messenger.showSnackBar(

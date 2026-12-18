@@ -1,7 +1,9 @@
+import 'dart:io' show ProcessInfo;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-import 'dart:io' show Platform, ProcessInfo;
+import 'platform_utils.dart';
 
 /// Bounds retained decoded images, not process RSS or live render surfaces.
 /// Flutter's binding already evicts this cache on OS memory-pressure events.
@@ -47,9 +49,10 @@ abstract final class AppMemoryPolicy {
     final mobile =
         target == TargetPlatform.android ||
         target == TargetPlatform.iOS ||
-        Platform.operatingSystem == 'ohos';
-    cache.maximumSizeBytes = (mobile ? 16 : 32) * 1024 * 1024;
+        PlatformUtils.isOHOS;
+    cache.maximumSizeBytes = (mobile ? 8 : 16) * 1024 * 1024;
     cache.maximumSize = mobile ? 48 : 96;
+    maintain(cache);
   }
 }
 

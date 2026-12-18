@@ -8,7 +8,7 @@ import 'dart:typed_data';
 Future<void> encodeDomainRules(File source, File target, int entries) async {
   // SRS rules are ORed. Encode consecutive 1 MiB blocks as separate matchers
   // so even a 32 MiB input needs only one block of keys and offsets in RAM.
-  final keys = Uint8List(1024 * 1024);
+  final keys = Uint8List(source.lengthSync().clamp(1, 1024 * 1024));
   final input = source.openSync();
   final body = File('${target.parent.path}/body');
   final sink = body.openWrite();
@@ -102,36 +102,34 @@ Stream<List<int>> _matcher(
   final branches = _Bitmap(File('${directory.path}/branches'));
   final labels = _Bytes(File('${directory.path}/labels'));
   try {
-    // Each frontier contains nonempty, disjoint ranges in sorted key order.
-    // Advancing one depth at a time bounds it by the number of source entries.
-    var current = Uint32List(2 * entries);
-    var next = Uint32List(2 * entries);
-    current[1] = entries;
-    var length = 2;
-    for (var depth = 0; length > 0; depth++) {
+    // The high bit marks the first key of each node at this depth. After
+    // sorting, equal child labels are adjacent within each node. Each key
+    // emits at most one next offset, so compaction cannot overwrite unread keys.
+    const firstKey = 1 << 31;
+    offsets[0] |= firstKey;
+    var length = entries;
+    while (length > 0) {
       var nextLength = 0;
-      for (var r = 0; r < length; r += 2) {
-        var pos = current[r];
-        final end = current[r + 1];
-        leaves.bit(keys[offsets[pos] + depth] == 0);
-        while (pos < end && keys[offsets[pos] + depth] == 0) {
-          pos++;
+      var previous = -1;
+      for (var i = 0; i < length; i++) {
+        final entry = offsets[i];
+        final offset = entry & (firstKey - 1);
+        final label = keys[offset];
+        if (entry & firstKey != 0) {
+          if (i > 0) branches.bit(true);
+          leaves.bit(label == 0);
+          previous = -1;
         }
-        while (pos < end) {
-          final label = keys[offsets[pos] + depth];
+        if (label == 0) continue;
+        final startsChild = label != previous;
+        if (startsChild) {
           labels.add(label);
           branches.bit(false);
-          next[nextLength++] = pos;
-          do {
-            pos++;
-          } while (pos < end && keys[offsets[pos] + depth] == label);
-          next[nextLength++] = pos;
+          previous = label;
         }
-        branches.bit(true);
+        offsets[nextLength++] = (offset + 1) | (startsChild ? firstKey : 0);
       }
-      final spare = current;
-      current = next;
-      next = spare;
+      branches.bit(true);
       length = nextLength;
     }
   } finally {

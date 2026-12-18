@@ -28,6 +28,7 @@ import 'package:arcadiaplus/src/providers/update_provider.dart';
 import 'package:arcadiaplus/src/providers/wallpaper_provider.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:arcadiaplus/src/services/native_core_service.dart';
+import 'package:arcadiaplus/src/services/ohos_preferences.dart';
 import 'package:arcadiaplus/src/screens/home_screen.dart';
 import 'package:arcadiaplus/src/screens/settings_screen.dart';
 import 'package:arcadiaplus/src/screens/connections_screen.dart';
@@ -60,6 +61,7 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  if (PlatformUtils.isOHOS) OhosPreferences.register();
   if (Platform.isAndroid) _registerAndroidCommands();
   _showUi();
 }
@@ -273,9 +275,9 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
         ),
         ChangeNotifierProvider(
           create: (context) => NetworkSettingsProvider(
-            enableWindowsProxy: context
+            enableDesktopProxy: context
                 .read<AppStateProvider>()
-                .enableWindowsSystemProxy,
+                .enableDesktopSystemProxy,
           ),
         ),
         ChangeNotifierProvider(create: (_) => LocaleProvider()),

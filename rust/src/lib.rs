@@ -32,6 +32,8 @@ pub mod android_jni;
 pub mod api;
 #[cfg(target_env = "ohos")]
 pub mod ohos_ffi;
+#[cfg(any(target_env = "ohos", test))]
+mod ohos_snapshot;
 pub mod recursive_dns;
 mod rule_index;
 mod types;

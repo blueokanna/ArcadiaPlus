@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:arcadiaplus/src/providers/update_provider.dart';
+import 'package:arcadiaplus/src/services/update_service.dart';
 import 'package:arcadiaplus/src/utils/update_error_messages.dart';
 
 class UpdatePromptHost extends StatefulWidget {
@@ -27,19 +28,20 @@ class _UpdatePromptHostState extends State<UpdatePromptHost> {
     if (update != null && _shownTag != update.tag) {
       _shownTag = update.tag;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _showUpdateDialog(update.tag);
+        if (mounted && updater.availableUpdate?.tag == update.tag) {
+          showAvailableUpdateDialog(context, update.tag);
+        }
       });
     }
     return widget.child;
   }
-
-  Future<void> _showUpdateDialog(String tag) async {
-    await AdaptiveDialog.show<void>(
-      context: context,
-      builder: (dialogContext) => _UpdateDialog(tag: tag),
-    );
-  }
 }
+
+Future<void> showAvailableUpdateDialog(BuildContext context, String tag) =>
+    AdaptiveDialog.show<void>(
+      context: context,
+      builder: (_) => _UpdateDialog(tag: tag),
+    );
 
 /// The one-time prompt for a release found at startup.
 ///
@@ -60,27 +62,36 @@ class _UpdateDialog extends StatefulWidget {
 
 class _UpdateDialogState extends State<_UpdateDialog> {
   bool _popped = false;
+  bool _requestedInstall = false;
 
   @override
   Widget build(BuildContext context) {
     final updater = context.watch<UpdateProvider>();
     final l10n = AppLocalizations.of(context);
     final update = updater.availableUpdate;
-    if (update == null || update.tag != widget.tag) return const SizedBox();
+    if (update == null || update.tag != widget.tag) {
+      _dismiss();
+      return const SizedBox.shrink();
+    }
 
     final state = updater.state;
-    final busy =
-        state == UpdateState.downloading || state == UpdateState.installing;
+    final busy = updater.busy;
     final error = updater.installError;
+    final result = updater.installResult;
+    final package = updater.activePackage;
+    final guidance = describeUpdateAvailability(l10n, update);
+    final manualPath = result == UpdateInstallResult.manualInstallation
+        ? updater.downloadedPath
+        : null;
 
-    if (state == UpdateState.ready && !_popped) {
-      _popped = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).pop();
-      });
+    if (_requestedInstall &&
+        result == UpdateInstallResult.installerOpened &&
+        package == UpdatePackage.apk) {
+      _dismiss();
     }
 
     return AlertDialog(
+      scrollable: true,
       icon: const Icon(Icons.system_update_alt_rounded),
       title: Text('ArcadiaPlus ${update.version}'),
       content: Column(
@@ -102,26 +113,42 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             ),
           ] else if (state == UpdateState.installing)
             Text(l10n?.openingInstaller ?? 'Opening installer')
-          else if (error != null)
+          else if (state == UpdateState.error)
             Text(
-              describeUpdateInstallError(l10n, error),
+              error != null
+                  ? describeUpdateInstallError(l10n, error)
+                  : (l10n?.updateFailed(updater.lastError.toString()) ??
+                        'Update failed: ${updater.lastError}'),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             )
-          else
+          else if (result != null && package != null) ...[
+            Text(describeUpdateResult(l10n, package, result)),
+            if (manualPath != null) ...[
+              const SizedBox(height: 12),
+              SelectableText(manualPath),
+            ],
+          ] else ...[
             Text(
               l10n?.publishedOn(
                     update.publishedAt.toLocal().toString().split('.').first,
                   ) ??
-                  'Published',
+                  'Published ${update.publishedAt.toLocal()}',
             ),
+            if (guidance != null) ...[
+              const SizedBox(height: 12),
+              Text(guidance),
+            ],
+          ],
         ],
       ),
       actions: [
         TextButton(
           onPressed: busy ? null : () => Navigator.pop(context),
-          child: Text(l10n?.cancel ?? 'Cancel'),
+          child: Text(
+            result != null ? l10n?.close ?? 'Close' : l10n?.cancel ?? 'Cancel',
+          ),
         ),
-        if (error != null) ...[
+        if (!busy && (!update.canDownload || state == UpdateState.error))
           TextButton(
             onPressed: () => launchUrl(
               update.releasePage,
@@ -129,21 +156,33 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             ),
             child: Text(l10n?.openReleasesPage ?? 'Open the releases page'),
           ),
-          // The refusal is about the package, not about the download — a
-          // permission prompt that was just granted, for instance, makes the
-          // same file installable, and re-downloading it costs nothing.
-          FilledButton.icon(
-            onPressed: updater.downloadAndInstall,
-            icon: const Icon(Icons.refresh_rounded),
-            label: Text(l10n?.download ?? 'Download'),
+        if (!busy && updater.canUseFallback)
+          TextButton(
+            onPressed: () => updater.downloadAndInstall(useFallback: true),
+            child: Text(diskImageFallbackLabel(l10n)),
           ),
-        ] else
+        if (update.canDownload && result == null)
           FilledButton.icon(
-            onPressed: busy ? null : updater.downloadAndInstall,
+            onPressed: busy
+                ? null
+                : () {
+                    _requestedInstall = true;
+                    updater.downloadAndInstall();
+                  },
             icon: const Icon(Icons.download_rounded),
-            label: Text(l10n?.download ?? 'Download'),
+            label: Text(updateActionLabel(l10n, update.asset!.package)),
           ),
       ],
     );
+  }
+
+  void _dismiss() {
+    if (_popped) return;
+    _popped = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+      }
+    });
   }
 }

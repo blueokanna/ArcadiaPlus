@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:collection' show UnmodifiableListView;
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
@@ -10,8 +12,10 @@ import 'package:arcadiaplus/src/rust/api.dart';
 import 'package:arcadiaplus/src/rust/types.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:arcadiaplus/src/services/config_converter.dart';
+import 'package:arcadiaplus/src/services/domain_filter_settings.dart';
 import 'package:arcadiaplus/src/services/ip_probe_client.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
+import 'package:arcadiaplus/src/services/ohos_vpn_client.dart';
 import 'package:arcadiaplus/src/services/native_core_service.dart';
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:arcadiaplus/src/services/system_dns_service.dart';
@@ -44,11 +48,16 @@ class AppStateProvider extends ChangeNotifier {
   String _version = '';
   String _buildInfo = '';
   ProxyMode _proxyMode = ProxyMode.rule;
+  DomainFilterSettings _domainFilter = const DomainFilterSettings.disabled();
+
+  static const _localFilterProfile = '''
+proxy-groups: [{name: GLOBAL, type: select, proxies: [DIRECT]}]
+rules: ["MATCH,DIRECT"]
+''';
 
   // Auto proxy settings
   bool _autoSystemProxy = true;
   bool _autoVpnClose = true;
-  bool _systemProxyEnabledByUs = false;
   AppLifecycleListener? _windowsExitListener;
 
   // Connection stats from tracker
@@ -79,6 +88,8 @@ class AppStateProvider extends ChangeNotifier {
   // rule set refreshes and for detecting whether a reload is needed.
   String? _activeProfileId;
   AppliedConfiguration? _appliedConfig;
+  String? _ohosSession;
+  bool _vpnStatusUnavailable = false;
   DnsSettings? _appliedDnsSettings;
   GeneralSettings? _appliedGeneralSettings;
   bool _reloadPending = false;
@@ -89,6 +100,8 @@ class AppStateProvider extends ChangeNotifier {
   // Getters
   ThemeMode get themeMode => _themeMode;
   bool get isServiceRunning => _isServiceRunning;
+  String? get vpnSession => _ohosSession;
+  bool get vpnStatusUnavailable => _vpnStatusUnavailable;
   bool get isInitialized => _isInitialized;
   ProxyStatus? get proxyStatus => _proxyStatus;
   ProbeListener? get probeListener => _appliedConfig?.probeListener;
@@ -108,6 +121,12 @@ class AppStateProvider extends ChangeNotifier {
   bool get autoSystemProxy => _autoSystemProxy;
   bool get autoVpnClose => _autoVpnClose;
   ProxyMode get proxyMode => _proxyMode;
+  DomainFilterSettings get domainFilter => _domainFilter;
+
+  ProxyMode get _effectiveProxyMode => _engineMode(_proxyMode, _domainFilter);
+
+  static ProxyMode _engineMode(ProxyMode mode, DomainFilterSettings filter) =>
+      filter.applies ? ProxyMode.rule : mode;
 
   // Version info
   String get version => _version;
@@ -128,11 +147,13 @@ class AppStateProvider extends ChangeNotifier {
     if (Platform.isWindows) {
       _windowsExitListener = AppLifecycleListener(
         onExitRequested: () async {
-          await _operations.run(() async {
+          final restored = await _operations.run(() async {
             await _initialization;
-            await _restoreWindowsProxy();
+            return _restoreWindowsProxy();
           });
-          return AppExitResponse.exit;
+          if (restored) return AppExitResponse.exit;
+          if (!_disposed) notifyListeners();
+          return AppExitResponse.cancel;
         },
       );
     }
@@ -228,12 +249,17 @@ class AppStateProvider extends ChangeNotifier {
 
   void _onLifecycleChanged() {
     _syncTimers(refreshOnReturn: true);
-    if (AppLifecycle.instance.isActive && !_isServiceRunning) {
-      unawaited(_operations.run(_adoptAndroidVpn));
+    if (AppLifecycle.instance.isActive &&
+        (!_isServiceRunning || (PlatformUtils.isOHOS && _liveStatsClaims == 0))) {
+      unawaited(_operations.run(_adoptMobileVpn));
     }
   }
 
-  Future<void> _adoptAndroidVpn() async {
+  Future<void> _adoptMobileVpn() async {
+    if (PlatformUtils.isOHOS) {
+      if (!_disposed && !_isLoading) await _refreshStatus();
+      return;
+    }
     if (!Platform.isAndroid ||
         _disposed ||
         _isLoading ||
@@ -245,11 +271,13 @@ class AppStateProvider extends ChangeNotifier {
       if (!await PlatformProxyService.instance.awaitAndroidVpnReady()) return;
       final status = await getCorduitStatus();
       if (!status.running || _disposed) return;
-      final mode = await getAndroidProxyMode();
-      _proxyMode = ProxyMode.values.firstWhere(
-        (value) => value.name == mode,
-        orElse: () => ProxyMode.rule,
-      );
+      if (!_domainFilter.applies) {
+        final mode = await getAndroidProxyMode();
+        _proxyMode = ProxyMode.values.firstWhere(
+          (value) => value.name == mode,
+          orElse: () => ProxyMode.rule,
+        );
+      }
       _activeProfileId = await StorageService.instance.getActiveProfileId();
       final fingerprint = await PlatformProxyService.instance
           .androidConfigFingerprint();
@@ -288,8 +316,20 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   void _onVpnStatusChanged(bool running) {
+    if (PlatformUtils.isOHOS && !_disposed) {
+      // A stop can arrive during a reload. Recheck ownership once it commits.
+      unawaited(_operations.run(() async {
+        if (_disposed) return;
+        if (!running && PlatformProxyService.instance.ohosClient == null) {
+          await _acceptOhosSnapshot(null);
+        } else {
+          await _adoptMobileVpn();
+        }
+      }));
+      return;
+    }
     if (running && !_isServiceRunning && !_isLoading && !_disposed) {
-      unawaited(_operations.run(_adoptAndroidVpn));
+      unawaited(_operations.run(_adoptMobileVpn));
     }
     if (!running &&
         _isServiceRunning &&
@@ -350,15 +390,15 @@ class AppStateProvider extends ChangeNotifier {
       _configWarnings = const [];
       final activeProfileId = await StorageService.instance
           .getActiveProfileId();
-      if (activeProfileId == null) {
+      if (activeProfileId == null && !_domainFilter.enabled) {
         debugPrint('No active profile found');
         _isInitialized = false;
         return;
       }
 
-      final configContent = await StorageService.instance.getProfileConfig(
-        activeProfileId,
-      );
+      final configContent = activeProfileId == null
+          ? _localFilterProfile
+          : await StorageService.instance.getProfileConfig(activeProfileId);
       if (configContent == null) {
         debugPrint('Active profile config not found');
         _isInitialized = false;
@@ -376,19 +416,24 @@ class AppStateProvider extends ChangeNotifier {
       final (jsonConfig, report) = await _generateConfig(
         activeProfileId,
         configContent,
-        generalSettings,
+        generalSettings.copyWith(mode: _proxyMode.name),
         dnsSettings: dnsSettings,
         preferCachedRules: startResolver,
       );
 
       await NativeCoreService.instance.prepareGeoIp();
-      debugPrint('Calling initializeCorduit...');
-      await ConfiguredProxyEngine.instance.configure(activeProfileId, (
-        engine,
-      ) async {
-        await initializeCorduit(configJson: jsonConfig);
-        await ProfileSelections.restore(activeProfileId, engine);
-      });
+      final local = ConfiguredProxyEngine.instance;
+      if (PlatformUtils.isOHOS && startResolver) {
+        // Only the extension needs a full rule index to forward traffic.
+        if (local.isReady) await local.stop(stopCorduit);
+      } else {
+        await local.configure(activeProfileId, (engine) async {
+          await initializeCorduit(configJson: jsonConfig);
+          if (activeProfileId != null) {
+            await ProfileSelections.restore(activeProfileId, engine);
+          }
+        });
+      }
       _activeProfileId = activeProfileId;
       _appliedConfig = await _rememberApplied(jsonConfig);
       _appliedDnsSettings = dnsSettings;
@@ -412,25 +457,62 @@ class AppStateProvider extends ChangeNotifier {
 
   /// Offline node tests and rule inspection opt into engine construction.
   /// Serialization also prevents a page visit from racing a service start.
-  Future<void> prepareEngine() => _operations.run(() async {
+  Future<void> prepareEngine() => _operations.run(_prepareEngine);
+
+  Future<void> _prepareEngine() async {
     await _initialization;
-    if (_disposed || _isServiceRunning) return;
+    if (_disposed) return;
+    if (_isServiceRunning) {
+      if (PlatformUtils.isOHOS) await _ensureOhosInspectionEngine();
+      return;
+    }
     final profile = await StorageService.instance.getActiveProfileId();
     if (!_isInitialized ||
         !ConfiguredProxyEngine.instance.supportsProfile(profile)) {
       await _initializeFromActiveProfile();
     }
+  }
+
+  /// A local engine cannot report the extension's rule hit counters.
+  Future<OhosVpnClient?> prepareRuleSource() => _operations.run(() async {
+    await _initialization;
+    if (PlatformUtils.isOHOS && _isServiceRunning) {
+      final client = PlatformProxyService.instance.ohosClient;
+      if (client == null || client.session != _ohosSession) {
+        throw StateError('VPN session changed while opening rules');
+      }
+      return client;
+    }
+    await _prepareEngine();
+    return null;
   });
+
+  Future<void> _ensureOhosInspectionEngine() async {
+    final local = ConfiguredProxyEngine.instance;
+    final applied = _appliedConfig;
+    if (applied == null || _ohosSession == null ||
+        _ohosSession != PlatformProxyService.instance.ohosClient?.session) {
+      throw StateError('Cannot inspect an unverified VPN configuration');
+    }
+    if (local.supportsProfile(_activeProfileId)) return;
+    await local.configure(_activeProfileId, (_) async {
+      final config = await compute(_readRollback, applied);
+      await initializeCorduit(configJson: config);
+    });
+  }
+
+  static String _readRollback(AppliedConfiguration applied) => applied.rollbackSource!;
 
   /// Materialises the profile's rule sets and converts the profile into the
   /// engine's JSON document, collecting every conversion warning.
   Future<(String, RuleProviderReport)> _generateConfig(
-    String profileId,
+    String? profileId,
     String configContent,
     GeneralSettings generalSettings, {
     bool forceRuleSets = false,
     bool preferCachedRules = false,
     DnsSettings? dnsSettings,
+    DomainFilterSettings? domainFilter,
     (RuleProviderReport, List<String>)? prepared,
   }) async {
     final warnings = <String>[?_recursiveDnsWarning, ...?prepared?.$2];
@@ -444,13 +526,15 @@ class AppStateProvider extends ChangeNotifier {
         : const <String>[];
     final report =
         prepared?.$1 ??
-        await RuleProviderService.instance.prepare(
-          profileId,
-          configContent,
-          force: forceRuleSets,
-          preferCache: preferCachedRules,
-          onWarning: warnings.add,
-        );
+        (profileId == null
+            ? const RuleProviderReport.empty()
+            : await RuleProviderService.instance.prepare(
+                profileId,
+                configContent,
+                force: forceRuleSets,
+                preferCache: preferCachedRules,
+                onWarning: warnings.add,
+              ));
     final converted = await compute(_convertProfile, (
       configContent,
       generalSettings,
@@ -458,6 +542,7 @@ class AppStateProvider extends ChangeNotifier {
       _recursiveDnsAddress,
       systemDnsServers,
       report.paths,
+      domainFilter ?? _domainFilter,
     ));
     final jsonConfig = converted.$1;
     warnings.addAll(converted.$2);
@@ -506,36 +591,44 @@ class AppStateProvider extends ChangeNotifier {
   Future<bool> _refreshRuleSets({
     bool force = false,
     (RuleProviderReport, List<String>)? prepared,
+    ProxyMode? mode,
+    DomainFilterSettings? domainFilter,
   }) async {
     await _initialization;
     if (_isRefreshingRuleSets) return false;
 
-    final profileId =
-        _activeProfileId ?? await StorageService.instance.getActiveProfileId();
-    if (profileId == null) return false;
+    final storage = StorageService.instance;
+    final profileId = _isServiceRunning
+        ? _activeProfileId
+        : await storage.getActiveProfileId();
+    if (profileId == null && !_isServiceRunning) return false;
+    final nextMode = mode ?? _proxyMode;
+    final nextFilter = domainFilter ?? _domainFilter;
 
     _isRefreshingRuleSets = true;
     notifyListeners();
     try {
-      final configContent = await StorageService.instance.getProfileConfig(
-        profileId,
-      );
+      final configContent = profileId == null
+          ? _localFilterProfile
+          : await storage.getProfileConfig(profileId);
       if (configContent == null) return false;
 
       final generalSettings =
           (_isServiceRunning ? _appliedGeneralSettings : null) ??
-          await StorageService.instance.getGeneralSettings();
+          await storage.getGeneralSettings();
       final (jsonConfig, report) = await _generateConfig(
         profileId,
         configContent,
-        generalSettings.copyWith(mode: _proxyMode.name),
+        generalSettings.copyWith(mode: nextMode.name),
         forceRuleSets: force,
+        preferCachedRules: domainFilter != null,
         dnsSettings: _isServiceRunning ? _appliedDnsSettings : null,
+        domainFilter: nextFilter,
         prepared: prepared,
       );
       if (_isServiceRunning &&
           !(_appliedConfig?.matches(jsonConfig) ?? false)) {
-        await _applyReload(jsonConfig);
+        await _applyReload(jsonConfig, _engineMode(nextMode, nextFilter));
       }
       _ruleSetReport = report;
       _reloadPending = false;
@@ -552,10 +645,10 @@ class AppStateProvider extends ChangeNotifier {
 
   Future<AppliedConfiguration> _rememberApplied(String config) => compute(
     _snapshotApplied,
-    (config, PlatformUtils.isOHOS, Platform.isWindows),
+    (config, PlatformUtils.isOHOS || Platform.isWindows),
   );
 
-  Future<void> _applyReload(String config) async {
+  Future<void> _applyReload(String config, ProxyMode engineMode) async {
     await NativeCoreService.instance.prepareGeoIp();
     if (!PlatformUtils.isOHOS) {
       final next = await _rememberApplied(config);
@@ -599,24 +692,64 @@ class AppStateProvider extends ChangeNotifier {
     }
     final platform = PlatformProxyService.instance;
     final previous = _appliedConfig;
-    if (!await platform.disableTunMode()) {
-      throw StateError('Cannot stop VPN for reload');
-    }
-    try {
-      _appliedConfig = AppliedConfiguration(
-        config,
-        retainSource: PlatformUtils.isOHOS,
+    final next = await _rememberApplied(config);
+    final local = ConfiguredProxyEngine.instance;
+    if (!_isServiceRunning) {
+      await local.configure(
+        _activeProfileId,
+        (_) => initializeCorduit(configJson: config),
       );
-      await _prepareOhosEngine();
-      if (!await platform.enableTunMode(mode: _proxyMode)) {
-        throw StateError('Extension rejected updated configuration');
+      _appliedConfig = next;
+      _isInitialized = true;
+      return;
+    }
+    if (previous == null) {
+      throw StateError('No verified VPN configuration for rollback');
+    }
+    final live = await platform.sampleOhosVpn();
+    if (live == null || live.session != _ohosSession || live.profileId != _activeProfileId ||
+        !previous.matchesFingerprint(live.fingerprint)) {
+      throw StateError('VPN session changed before reload');
+    }
+    final wasReady = local.isReady;
+    try {
+      if (wasReady) await local.stop(stopCorduit);
+      if (!await platform.stopOhosSession(live.session)) {
+        throw StateError('Cannot stop VPN for reload');
+      }
+      _isServiceRunning = false;
+      _ohosSession = null;
+      _resetTraffic();
+      try {
+        _appliedConfig = next;
+        await _startOhosSession(engineMode);
+      } catch (error) {
+        _appliedConfig = previous;
+        try {
+          final active = await platform.sampleOhosVpn();
+          if (active != null) {
+            await _acceptOhosSnapshot(active);
+            throw StateError('An active VPN prevented rollback');
+          }
+          await _startOhosSession(ProxyMode.values.byName(live.mode));
+        } catch (rollback) {
+          if (!_isServiceRunning) _isInitialized = false;
+          _serviceError = 'VPN update failed ($error). Rollback failed ($rollback).';
+          ServiceDiagnostics.failure(_serviceError!);
+          throw StateError(_serviceError!);
+        }
+        rethrow;
       }
       ProxySelectionEvents.applied('profile-reloaded');
-    } catch (_) {
-      _appliedConfig = previous;
-      await _prepareOhosEngine();
-      _isServiceRunning = await platform.enableTunMode(mode: _proxyMode);
-      rethrow;
+    } finally {
+      _syncTimers();
+      if (_isServiceRunning && wasReady && !local.isReady) {
+        try {
+          await _ensureOhosInspectionEngine();
+        } catch (error) {
+          ServiceDiagnostics.maintenance('VPN inspection unavailable: $error');
+        }
+      }
     }
   }
 
@@ -691,6 +824,7 @@ class AppStateProvider extends ChangeNotifier {
     );
     _autoSystemProxy = prefs.getBool('autoSystemProxy') ?? true;
     _autoVpnClose = prefs.getBool('autoVpnClose') ?? true;
+    _domainFilter = StorageService.instance.getDomainFilterSettings();
     _proxyMode = ProxyMode.values.firstWhere(
       (mode) => mode.name == generalSettings.mode,
       orElse: () => ProxyMode.rule,
@@ -703,22 +837,26 @@ class AppStateProvider extends ChangeNotifier {
       );
     }
     if (Platform.isWindows) await _restoreWindowsProxy();
-    await _adoptAndroidVpn();
+    await _adoptMobileVpn();
     if (NativeCoreService.instance.isReady && !_isServiceRunning) {
-      await PlatformProxyService.instance.configureProxyMode(_proxyMode);
+      await PlatformProxyService.instance.configureProxyMode(
+        _effectiveProxyMode,
+      );
     }
     notifyListeners();
   }
 
-  Future<void> _restoreWindowsProxy() async {
+  Future<bool> _restoreWindowsProxy() async {
     try {
       final settings = await StorageService.instance.getGeneralSettings();
       await PlatformProxyService.instance.restoreWindowsSystemProxy(
         settings.mixedPort,
       );
+      return true;
     } catch (e) {
       _serviceError = 'Windows system proxy restoration failed: $e';
       ServiceDiagnostics.failure(_serviceError!);
+      return false;
     }
   }
 
@@ -743,6 +881,85 @@ class AppStateProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setDomainFilter(DomainFilterSettings next) =>
+      _operations.run(() async {
+        await _initialization;
+        final previous = _domainFilter;
+        if (previous.enabled == next.enabled &&
+            listEquals(previous.patterns, next.patterns)) {
+          return;
+        }
+        if (next.applies &&
+            Platform.isLinux &&
+            !PlatformUtils.isOHOS &&
+            await PlatformProxyService.instance.checkTunModeStatus()) {
+          throw UnsupportedError('Linux TUN requires native Global mode');
+        }
+        await StorageService.instance.saveDomainFilterSettings(
+          next,
+          afterWrite: _isServiceRunning && (previous.applies || next.applies)
+              ? () => _applyLiveDomainRouting(
+                  _proxyMode,
+                  previous,
+                  _proxyMode,
+                  next,
+                )
+              : null,
+        );
+        _domainFilter = next;
+        if (!_isServiceRunning) _isInitialized = false;
+        notifyListeners();
+      });
+
+  Future<void> _applyLiveDomainRouting(
+    ProxyMode previousMode,
+    DomainFilterSettings previousFilter,
+    ProxyMode nextMode,
+    DomainFilterSettings nextFilter,
+  ) async {
+    final previousEngineMode = _engineMode(previousMode, previousFilter);
+    final nextEngineMode = _engineMode(nextMode, nextFilter);
+    final platform = PlatformProxyService.instance;
+    // HarmonyOS's extension applies the engine mode when it reloads the config.
+    final changeMode =
+        !PlatformUtils.isOHOS && previousEngineMode != nextEngineMode;
+    var changedMode = false;
+    var reloaded = false;
+    Future<void> applyMode() async {
+      if (!await platform.configureProxyMode(nextEngineMode)) {
+        throw StateError('Native router rejected ${nextEngineMode.name} mode');
+      }
+      changedMode = true;
+    }
+
+    try {
+      // Install the policy before entering Rule mode and switch away before
+      // removing it. The routing fallback stays valid throughout the change.
+      if (changeMode && !nextFilter.applies) await applyMode();
+      reloaded = await _refreshRuleSets(
+        mode: nextMode,
+        domainFilter: nextFilter,
+      );
+      if (!reloaded) throw StateError('Could not reload the domain filter');
+      if (changeMode && nextFilter.applies) await applyMode();
+    } catch (_) {
+      final modeRestored =
+          !changedMode || await platform.configureProxyMode(previousEngineMode);
+      final configRestored =
+          !reloaded ||
+          await _refreshRuleSets(
+            mode: previousMode,
+            domainFilter: previousFilter,
+          );
+      if (!modeRestored || !configRestored) {
+        _serviceError = 'Could not restore the previous routing configuration.';
+        ServiceDiagnostics.failure(_serviceError!);
+        await _stopService();
+      }
+      rethrow;
+    }
+  }
+
   Future<bool> setProxyMode(ProxyMode mode) =>
       _operations.run(() => _setProxyMode(mode));
 
@@ -755,32 +972,40 @@ class AppStateProvider extends ChangeNotifier {
     final live =
         NativeCoreService.instance.isReady &&
         (_isInitialized || _isServiceRunning);
+    final reloadForFilter = _domainFilter.applies && _isServiceRunning;
+    Future<void> applyMode(ProxyMode from, ProxyMode to) async {
+      if (reloadForFilter) {
+        await _applyLiveDomainRouting(from, _domainFilter, to, _domainFilter);
+      } else if (!await PlatformProxyService.instance.configureProxyMode(
+        _engineMode(to, _domainFilter),
+      )) {
+        throw StateError('Native router rejected ${to.name} mode');
+      }
+    }
+
     var changedRouter = false;
     try {
       if (live) {
-        final applied = await PlatformProxyService.instance.configureProxyMode(
-          mode,
-        );
-        if (!applied) {
-          throw StateError('Native router rejected ${mode.name} mode');
-        }
+        await applyMode(previousMode, mode);
         changedRouter = true;
       }
       await StorageService.instance.updateGeneralSettings(
         (current) => current.copyWith(mode: mode.name),
       );
       _proxyMode = mode;
+      if (_domainFilter.applies && !_isServiceRunning) _isInitialized = false;
       ProxySelectionEvents.applied('mode:${mode.name}');
       notifyListeners();
       return true;
     } catch (error) {
-      if (changedRouter &&
-          !await PlatformProxyService.instance.configureProxyMode(
-            previousMode,
-          )) {
-        _serviceError = 'Could not restore the previous routing mode.';
-        ServiceDiagnostics.failure(_serviceError!);
-        await _stopService();
+      if (changedRouter) {
+        try {
+          await applyMode(mode, previousMode);
+        } catch (_) {
+          _serviceError = 'Could not restore the previous routing mode.';
+          ServiceDiagnostics.failure(_serviceError!);
+          await _stopService();
+        }
       }
       _proxyMode = previousMode;
       notifyListeners();
@@ -815,12 +1040,17 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   // Service management
-  Future<bool> enableWindowsSystemProxy(List<String> bypass) => _operations.run(
-    () => PlatformProxyService.instance.useWindowsProxyListener(
+  Future<bool> enableDesktopSystemProxy(List<String> bypass) => _operations.run(
+    () => _enableDesktopSystemProxy(
       _isServiceRunning ? probeListener : null,
       bypass,
     ),
   );
+
+  Future<bool> _enableDesktopSystemProxy(
+    ProbeListener? listener,
+    List<String> bypass,
+  ) => PlatformProxyService.instance.useDesktopProxyListener(listener, bypass);
 
   Future<bool> startService() => _operations.run(_startService);
 
@@ -841,6 +1071,13 @@ class AppStateProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      if (PlatformUtils.isOHOS) {
+        final existing = await PlatformProxyService.instance.sampleOhosVpn();
+        if (existing != null) {
+          await _acceptOhosSnapshot(existing);
+          return _isServiceRunning;
+        }
+      }
       debugPrint('Re-initializing ArcadiaPlus...');
       await _initializeFromActiveProfile(startResolver: true);
 
@@ -852,18 +1089,13 @@ class AppStateProvider extends ChangeNotifier {
 
       debugPrint('Starting ArcadiaPlus proxy...');
       if (PlatformUtils.isOHOS) {
-        await _prepareOhosEngine();
-        if (!await PlatformProxyService.instance.enableTunMode(
-          mode: _proxyMode,
+        await _startOhosSession(_effectiveProxyMode);
+      } else {
+        if (!await PlatformProxyService.instance.configureProxyMode(
+          _effectiveProxyMode,
         )) {
-          throw StateError('HarmonyOS VPN could not be established');
+          throw StateError('Cannot apply the selected routing mode');
         }
-      }
-      if (!await PlatformProxyService.instance.configureProxyMode(_proxyMode)) {
-        throw StateError('Cannot apply the selected routing mode');
-      }
-
-      if (!PlatformUtils.isOHOS) {
         // New connections can arrive as soon as startCorduit opens a listener.
         await startCorduit();
         final status = await getCorduitStatus();
@@ -873,38 +1105,17 @@ class AppStateProvider extends ChangeNotifier {
         _proxyStatus = status;
       }
 
-      if (Platform.isWindows && _autoSystemProxy) {
+      if (PlatformUtils.isDesktop && _autoSystemProxy) {
         final network = await StorageService.instance.getNetworkSettings();
         final platform = PlatformProxyService.instance;
-        if (!await platform.useWindowsProxyListener(
+        if (!await _enableDesktopSystemProxy(
           probeListener,
           network.bypassDomains,
         )) {
-          throw StateError(
-            platform.lastSystemProxyError ??
-                'Cannot enable the Windows system proxy',
-          );
-        }
-      } else if (PlatformUtils.isDesktop && _autoSystemProxy) {
-        final generalSettings = await StorageService.instance
-            .getGeneralSettings();
-        final networkSettings = await StorageService.instance
-            .getNetworkSettings();
-        final port = generalSettings.mixedPort;
-        final proxyHost = generalSettings.bindAddress.contains(':')
-            ? '::1'
-            : '127.0.0.1';
-        debugPrint('Auto enabling system proxy on port $port...');
-        final success = await PlatformProxyService.instance.enableSystemProxy(
-          host: proxyHost,
-          httpPort: port,
-          bypass: networkSettings.bypassDomains,
-        );
-        if (success) {
-          _systemProxyEnabledByUs = true;
-          debugPrint('System proxy enabled automatically');
-        } else {
-          debugPrint('Failed to enable system proxy automatically');
+          final reason =
+              platform.lastSystemProxyError ?? 'Cannot enable the system proxy';
+          if (Platform.isWindows) throw StateError(reason);
+          ServiceDiagnostics.failure(reason);
         }
       }
 
@@ -926,7 +1137,7 @@ class AppStateProvider extends ChangeNotifier {
       ServiceDiagnostics.failure(_serviceError!);
       debugPrint('Failed to start service: $e');
       debugPrint('Stack trace: $stackTrace');
-      await _stopService();
+      if (!PlatformUtils.isOHOS) await _stopService();
       _isInitialized = false;
       return false;
     } finally {
@@ -945,21 +1156,31 @@ class AppStateProvider extends ChangeNotifier {
     try {
       debugPrint('Stopping ArcadiaPlus service...');
 
-      _isServiceRunning = false;
-      _syncTimers();
+      if (!PlatformUtils.isOHOS) {
+        _isServiceRunning = false;
+        _syncTimers();
+      }
 
       if (Platform.isAndroid ||
           PlatformUtils.isOHOS ||
           PlatformProxyService.instance.tunModeEnabled) {
-        if (!await PlatformProxyService.instance.disableTunMode()) {
-          throw StateError(
-            'Tunnel cleanup failed; keeping the proxy available',
-          );
-        }
+        final platform = PlatformProxyService.instance;
+        final session = _ohosSession;
+        final stopped = PlatformUtils.isOHOS
+            ? session == null
+                ? platform.ohosClient == null
+                : await platform.stopOhosSession(session)
+            : await platform.disableTunMode();
+        if (!stopped) throw StateError('Could not confirm tunnel shutdown');
         debugPrint('VPN disabled automatically');
 
-        // Wait for VPN to fully disconnect
-        await Future.delayed(const Duration(milliseconds: 500));
+        if (PlatformUtils.isOHOS) {
+          await _acceptOhosSnapshot(null);
+          _serviceError = null;
+          return;
+        } else {
+          await Future.delayed(const Duration(milliseconds: 500));
+        }
       }
       if (Platform.isWindows) {
         final port =
@@ -967,19 +1188,14 @@ class AppStateProvider extends ChangeNotifier {
             (await StorageService.instance.getGeneralSettings()).mixedPort;
         await PlatformProxyService.instance.restoreWindowsSystemProxy(port);
       } else if (PlatformUtils.isDesktop) {
-        final generalSettings = await StorageService.instance
-            .getGeneralSettings();
-        final platformProxy = PlatformProxyService.instance;
-        final ours =
-            _systemProxyEnabledByUs ||
-            await platformProxy.isSystemProxyPointingAt(
-              generalSettings.mixedPort,
-            );
-        if (ours && await platformProxy.checkSystemProxyStatus()) {
-          debugPrint('Auto disabling system proxy...');
-          await platformProxy.disableSystemProxy();
-          _systemProxyEnabledByUs = false;
-          debugPrint('System proxy disabled automatically');
+        final platform = PlatformProxyService.instance;
+        final listener = probeListener;
+        if (listener != null &&
+            await platform.isSystemProxyPointingAt(listener) &&
+            !await platform.disableSystemProxy()) {
+          throw StateError(
+            'System proxy cleanup failed; keeping the listener available',
+          );
         }
       }
 
@@ -991,31 +1207,30 @@ class AppStateProvider extends ChangeNotifier {
       _appliedConfig = null;
       _isInitialized = false;
       _proxyStatus = null;
-      _trafficStats = null;
-      _activeConnections = const [];
-      _totalConnections = BigInt.zero;
-      _activeConnectionCount = BigInt.zero;
-      _totalUploadBytes = BigInt.zero;
-      _totalDownloadBytes = BigInt.zero;
-      _currentUploadSpeed = BigInt.zero;
-      _currentDownloadSpeed = BigInt.zero;
+      _ohosSession = null;
+      _resetTraffic();
       debugPrint('ArcadiaPlus service stopped');
     } catch (e) {
       debugPrint('Failed to stop service: $e');
+      if (PlatformUtils.isOHOS) {
+        try {
+          await _acceptOhosSnapshot(await PlatformProxyService.instance.sampleOhosVpn());
+        } catch (_) {
+          _markVpnUnavailable();
+        }
+        _serviceError = e.toString();
+        return;
+      }
       try {
-        _isServiceRunning = PlatformUtils.isOHOS
-            ? await PlatformProxyService.instance.checkTunModeStatus()
-            : (await getCorduitStatus()).running;
+        _isServiceRunning = (await getCorduitStatus()).running;
       } catch (_) {
         _isServiceRunning = PlatformProxyService.instance.tunModeEnabled;
       }
       _syncTimers();
-      _isInitialized = false;
-      _currentUploadSpeed = BigInt.zero;
-      _currentDownloadSpeed = BigInt.zero;
-      _activeConnections = const [];
-      _totalConnections = BigInt.zero;
-      _activeConnectionCount = BigInt.zero;
+      if (!_isServiceRunning) {
+        _isInitialized = false;
+        _resetTraffic();
+      }
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -1027,6 +1242,38 @@ class AppStateProvider extends ChangeNotifier {
     await _startService();
   });
 
+  void _resetTraffic() {
+    _vpnStatusUnavailable = false;
+    discardConnectionSnapshot();
+    _trafficStats = null;
+    _totalConnections = BigInt.zero;
+    _activeConnectionCount = BigInt.zero;
+    _totalUploadBytes = BigInt.zero;
+    _totalDownloadBytes = BigInt.zero;
+    _currentUploadSpeed = BigInt.zero;
+    _currentDownloadSpeed = BigInt.zero;
+  }
+
+  Future<void> _startOhosSession(ProxyMode mode) async {
+    final platform = PlatformProxyService.instance;
+    if (platform.ohosClient != null) throw StateError('VPN session changed before startup');
+    await _prepareOhosEngine();
+    if (!await platform.enableTunMode(mode: mode)) {
+      throw StateError(platform.lastTunError ?? 'HarmonyOS VPN could not be established');
+    }
+    final client = platform.ohosClient;
+    if (client == null) throw StateError('VPN stopped during startup');
+    _ohosSession = client.session;
+    _vpnStatusUnavailable = false;
+    _isServiceRunning = true;
+    _isInitialized = true;
+  }
+
+  Future<File> _ohosConfigFile() async {
+    final support = await getApplicationSupportDirectory();
+    return File('${support.path}/engine/config.json');
+  }
+
   /// Materialise what the HarmonyOS extension process needs to run the engine.
   ///
   /// The extension shares the app's sandbox but not this process's memory:
@@ -1035,22 +1282,25 @@ class AppStateProvider extends ChangeNotifier {
   /// beside them, which is also where the settings screen looks when a start
   /// fails.
   Future<void> _prepareOhosEngine() async {
-    final config = _appliedConfig?.retainedSource;
-    if (config == null) {
+    final applied = _appliedConfig;
+    if (applied == null) {
       throw StateError('No configuration for the VPN extension');
     }
     try {
-      final support = await getApplicationSupportDirectory();
-      final directory = Directory(
-        '${support.path}${Platform.pathSeparator}engine',
-      );
-      await directory.create(recursive: true);
-      final file = File(
-        '${directory.path}${Platform.pathSeparator}config.json',
-      );
-      await file.writeAsString(config, flush: true);
+      final file = await _ohosConfigFile();
+      final directory = await file.parent.create(recursive: true);
+      final selections = await ProfileSelections.saved(_activeProfileId);
+      final staging = File('${file.path}.selections.tmp');
+      try {
+        await staging.writeAsString(jsonEncode(selections), flush: true);
+        await staging.rename('${file.path}.selections');
+      } finally {
+        if (await staging.exists()) await staging.delete();
+      }
+      await applied.writeRollback(file);
       PlatformProxyService.instance.prepareOhosEngine(
         configPath: file.path,
+        profileId: _activeProfileId,
         geoipPath: NativeCoreService.instance.geoIpDatabasePath,
         logPath: '${directory.path}${Platform.pathSeparator}engine.log',
       );
@@ -1069,7 +1319,7 @@ class AppStateProvider extends ChangeNotifier {
         (await StorageService.instance.getGeneralSettings()).allowLan;
     for (var attempt = 1; attempt <= attempts; attempt++) {
       if (await PlatformProxyService.instance.enableTunMode(
-        mode: _proxyMode,
+        mode: _effectiveProxyMode,
         allowLan: allowLan,
       )) {
         return true;
@@ -1081,9 +1331,94 @@ class AppStateProvider extends ChangeNotifier {
     return false;
   }
 
-  // Status refresh
-  // Flag to prevent concurrent refresh calls
   bool _isRefreshing = false;
+
+  void _markVpnUnavailable() {
+    if (_disposed || !_isServiceRunning || _vpnStatusUnavailable) return;
+    _vpnStatusUnavailable = true;
+    _trafficStats = null;
+    _currentUploadSpeed = BigInt.zero;
+    _currentDownloadSpeed = BigInt.zero;
+    discardConnectionSnapshot();
+    notifyListeners();
+  }
+
+  Future<void> _acceptOhosSnapshot(OhosVpnSnapshot? sample) async {
+    final platform = PlatformProxyService.instance;
+    if (_disposed || platform.ohosClient?.session != sample?.session) return;
+    if (sample == null) {
+      if (!_isServiceRunning && _ohosSession == null) return;
+      _ohosSession = null;
+      _isServiceRunning = false;
+      _isInitialized = false;
+      _appliedConfig = null;
+      _appliedDnsSettings = null;
+      _appliedGeneralSettings = null;
+      _resetTraffic();
+      _syncTimers();
+      final local = ConfiguredProxyEngine.instance;
+      if (local.isReady) {
+        try {
+          await local.stop(stopCorduit);
+        } catch (error) {
+          ServiceDiagnostics.maintenance('VPN inspection cleanup failed: $error');
+        }
+      }
+      notifyListeners();
+      return;
+    }
+    var changed = !_isServiceRunning || _ohosSession != sample.session;
+    if (changed) {
+      final storage = StorageService.instance;
+      AppliedConfiguration? verified;
+      DnsSettings? dns;
+      GeneralSettings? general;
+      try {
+        final local = ConfiguredProxyEngine.instance;
+        if (local.isReady) await local.stop(stopCorduit);
+        final file = await _ohosConfigFile();
+        final candidate = await _rememberApplied(await file.readAsString());
+        if (!candidate.matchesFingerprint(sample.fingerprint)) {
+          throw StateError('Staged configuration differs from the running VPN');
+        }
+        dns = await storage.getDnsSettings();
+        general = await storage.getGeneralSettings();
+        verified = candidate;
+      } catch (error) {
+        ServiceDiagnostics.maintenance('VPN rollback unavailable: $error');
+      }
+      if (_disposed || platform.ohosClient?.session != sample.session) return;
+      _activeProfileId = sample.profileId;
+      _ohosSession = sample.session;
+      _appliedConfig = verified;
+      _appliedDnsSettings = dns;
+      _appliedGeneralSettings = general;
+      _isInitialized = verified != null;
+      _isServiceRunning = true;
+      discardConnectionSnapshot();
+      _syncTimers();
+    }
+    if (_vpnStatusUnavailable) {
+      _vpnStatusUnavailable = false;
+      changed = true;
+    }
+    if (!_domainFilter.applies && _proxyMode.name != sample.mode) {
+      _proxyMode = ProxyMode.values.byName(sample.mode);
+      changed = true;
+    }
+    if (sample.traffic != _trafficStats || sample.totalConnections != _totalConnections ||
+        sample.activeConnections != _activeConnectionCount) {
+      _trafficStats = sample.traffic;
+      _currentUploadSpeed = sample.traffic.uploadSpeed;
+      _currentDownloadSpeed = sample.traffic.downloadSpeed;
+      _totalUploadBytes = sample.traffic.upload;
+      _totalDownloadBytes = sample.traffic.download;
+      _totalConnections = sample.totalConnections;
+      _activeConnectionCount = sample.activeConnections;
+      changed = true;
+    }
+    if (changed) notifyListeners();
+  }
 
   /// Sample the engine's live figures.
   ///
@@ -1102,12 +1437,16 @@ class AppStateProvider extends ChangeNotifier {
     // A listener being up does not mean the VPN startup transaction committed.
     if (_isLoading || _disposed) return;
     if (PlatformUtils.isOHOS) {
-      if (_isLoading || _isRefreshingRuleSets) return;
-      final running = await PlatformProxyService.instance.checkTunModeStatus();
-      if (!_isLoading && running != _isServiceRunning) {
-        _isServiceRunning = running;
-        _syncTimers();
-        notifyListeners();
+      if (_isRefreshing || _isRefreshingRuleSets) return;
+      _isRefreshing = true;
+      try {
+        final sample = await PlatformProxyService.instance.sampleOhosVpn();
+        if (!_isLoading && !_isRefreshingRuleSets) await _acceptOhosSnapshot(sample);
+      } catch (error) {
+        if (!_isLoading && !_isRefreshingRuleSets) _markVpnUnavailable();
+        debugPrint('Cannot sample the VPN extension: $error');
+      } finally {
+        _isRefreshing = false;
       }
       return;
     }
@@ -1208,13 +1547,29 @@ class AppStateProvider extends ChangeNotifier {
 
   /// Re-read the connection list and the lifetime counters that head it.
   Future<void> refreshConnections() async {
-    if (!NativeCoreService.instance.isReady || !_isServiceRunning) return;
-    if (_isRefreshingConnections) return;
+    if (!_isServiceRunning || _isLoading || _isRefreshingRuleSets || _isRefreshingConnections) return;
+    if (!PlatformUtils.isOHOS && !NativeCoreService.instance.isReady) return;
     _isRefreshingConnections = true;
     final revision = _connectionSnapshotRevision;
     try {
+      if (PlatformUtils.isOHOS) {
+        if (_liveStatsClaims == 0) await _refreshStatus();
+        if (_vpnStatusUnavailable) return;
+        final platform = PlatformProxyService.instance;
+        final client = platform.ohosClient;
+        if (client == null) return;
+        bool current() => !_disposed && !_isLoading && !_isRefreshingRuleSets &&
+            revision == _connectionSnapshotRevision && identical(client, platform.ohosClient) &&
+            _ohosSession == client.session;
+        if (!current()) return;
+        final connections = await client.connections(isCurrent: current);
+        if (current() && !listEquals(connections, _activeConnections)) {
+          _activeConnections = UnmodifiableListView(connections);
+          notifyListeners();
+        }
+        return;
+      }
       var changed = false;
-
       final connections = await getActiveConnections();
       if (_disposed || revision != _connectionSnapshotRevision) return;
       if (!listEquals(connections, _activeConnections)) {
@@ -1223,6 +1578,7 @@ class AppStateProvider extends ChangeNotifier {
       }
 
       final stats = await getConnectionStats();
+      if (_disposed || revision != _connectionSnapshotRevision) return;
       if (stats.$1 != _totalConnections) {
         _totalConnections = stats.$1;
         changed = true;
@@ -1280,17 +1636,22 @@ class AppStateProvider extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
     try {
+      final config = ConfigConverter.withDomainFilter(
+        configJson,
+        _domainFilter,
+        mode: _proxyMode.name,
+      );
       if (reload || _isServiceRunning) {
-        await _applyReload(configJson);
+        await _applyReload(config, _effectiveProxyMode);
       } else {
         await NativeCoreService.instance.prepareGeoIp();
         await ConfiguredProxyEngine.instance.configure(_activeProfileId, (
           _,
         ) async {
-          await initializeCorduit(configJson: configJson);
+          await initializeCorduit(configJson: config);
         });
         _isInitialized = true;
-        _appliedConfig = await _rememberApplied(configJson);
+        _appliedConfig = await _rememberApplied(config);
       }
       await _refreshStatus();
     } finally {
@@ -1301,6 +1662,10 @@ class AppStateProvider extends ChangeNotifier {
 
   // Connection management
   Future<void> closeConnectionById(String connectionId) async {
+    if (PlatformUtils.isOHOS) {
+      await closeActiveConnectionById(connectionId);
+      return;
+    }
     if (!NativeCoreService.instance.isReady) return;
     try {
       await closeConnection(connectionId: connectionId);
@@ -1312,8 +1677,20 @@ class AppStateProvider extends ChangeNotifier {
 
   /// Close an active connection by ID (using connection tracker)
   Future<bool> closeActiveConnectionById(String connectionId) async {
-    if (!NativeCoreService.instance.isReady) return false;
+    if (!PlatformUtils.isOHOS && !NativeCoreService.instance.isReady) return false;
     try {
+      if (PlatformUtils.isOHOS) {
+        final client = PlatformProxyService.instance.ohosClient;
+        if (client == null || client.session != _ohosSession) return false;
+        final closed = await client.close(connectionId);
+        if (closed && _ohosSession == client.session) {
+          _connectionSnapshotRevision++;
+          _activeConnections = List.unmodifiable(_activeConnections.where((row) => row.id != connectionId));
+          notifyListeners();
+        }
+        await _refreshStatus();
+        return closed;
+      }
       final result = await closeActiveConnection(connectionId: connectionId);
       await _refreshStatus();
       return result;
@@ -1324,12 +1701,24 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   Future<void> closeAllActiveConnections() async {
-    if (!NativeCoreService.instance.isReady) return;
+    if (!PlatformUtils.isOHOS && !NativeCoreService.instance.isReady) return;
     try {
+      if (PlatformUtils.isOHOS) {
+        final client = PlatformProxyService.instance.ohosClient;
+        if (client == null || client.session != _ohosSession) return;
+        await client.closeAll();
+        if (_ohosSession == client.session) {
+          discardConnectionSnapshot();
+          notifyListeners();
+          await _refreshStatus();
+        }
+        return;
+      }
       await closeAllConnections();
       await _refreshStatus();
     } catch (e) {
       debugPrint('Failed to close all connections: $e');
+      if (PlatformUtils.isOHOS) return;
       for (final connection in _activeConnections) {
         try {
           await closeActiveConnectionById(connection.id);
@@ -1401,12 +1790,8 @@ class AppStateProvider extends ChangeNotifier {
   }
 }
 
-AppliedConfiguration _snapshotApplied((String, bool, bool) input) =>
-    AppliedConfiguration(
-      input.$1,
-      retainSource: input.$2,
-      keepRollback: input.$3,
-    );
+AppliedConfiguration _snapshotApplied((String, bool) input) =>
+    AppliedConfiguration(input.$1, keepRollback: input.$2);
 
 // Parsing large subscriptions must not compete with gestures and frame layout.
 (String, List<String>) _convertProfile(
@@ -1417,6 +1802,7 @@ AppliedConfiguration _snapshotApplied((String, bool, bool) input) =>
     String?,
     List<String>,
     Map<String, String>,
+    DomainFilterSettings,
   )
   input,
 ) {
@@ -1428,6 +1814,7 @@ AppliedConfiguration _snapshotApplied((String, bool, bool) input) =>
     recursiveDnsAddress: input.$4,
     systemDnsServers: input.$5,
     ruleProviderPaths: input.$6,
+    domainFilter: input.$7,
     requireCompleteRules: true,
     onWarning: warnings.add,
   );

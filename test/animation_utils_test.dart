@@ -1,8 +1,16 @@
 import 'package:arcadia_expressive/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:arcadiaplus/src/utils/platform_utils.dart';
 import 'package:arcadiaplus/src/utils/animation_utils.dart';
 
 void main() {
+  test('haptic feedback is available only on Android and iOS', () {
+    expect(
+      TargetPlatform.values.where(PlatformUtils.supportsHapticsOn),
+      unorderedEquals([TargetPlatform.android, TargetPlatform.iOS]),
+    );
+  });
+
   Widget entrance({bool reduced = false, int index = 3, bool visible = true}) =>
       MaterialApp(
         home: MediaQuery(

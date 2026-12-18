@@ -30,10 +30,8 @@ class _QuickActionsState extends State<QuickActions> {
   @override
   void initState() {
     super.initState();
-    // The switches mirror the platform, and the platform can have changed
-    // while nothing was showing them. One read on appearance is enough: every
-    // change made from inside the app arrives through the service's own
-    // notifications.
+    // Home owns the OHOS traffic sample, which also updates the TUN switch.
+    if (PlatformUtils.isOHOS) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<NetworkSettingsProvider>().refresh();
     });
@@ -326,7 +324,12 @@ class _ServiceStatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
-    final active = isRunning && isTunEnabled;
+    final unavailable =
+        PlatformUtils.isOHOS &&
+        context.select<AppStateProvider, bool>(
+          (app) => app.vpnStatusUnavailable,
+        );
+    final active = !unavailable && isRunning && isTunEnabled;
     final mode = switch (currentMode) {
       ProxyMode.rule => l10n?.ruleMode ?? 'Rule Mode',
       ProxyMode.global => l10n?.globalProxy ?? 'Global Proxy',
@@ -339,7 +342,13 @@ class _ServiceStatusCard extends StatelessWidget {
           color: active ? colors.primary : colors.onSurfaceVariant,
         ),
         title: Text(l10n?.vpnProxy ?? 'VPN Proxy'),
-        subtitle: Text(active ? mode : (l10n?.disabled ?? 'Disabled')),
+        subtitle: Text(
+          unavailable
+              ? (l10n?.vpnStatusUnavailable ?? 'VPN status unavailable')
+              : active
+              ? mode
+              : (l10n?.disabled ?? 'Disabled'),
+        ),
         trailing: active
             ? Icon(Icons.check_rounded, color: colors.primary)
             : null,

@@ -1,0 +1,200 @@
+import 'dart:convert';
+
+import 'package:arcadiaplus/src/services/ohos_vpn_client.dart';
+import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
+import 'package:arcadiaplus/src/utils/applied_configuration.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Map<String, Object> sample(String session, {String upload = '9007199254740993'}) => {
+  'session': session,
+  'profileId': '配置/a',
+  'data': jsonEncode({
+    'fingerprint': AppliedConfiguration.fingerprint('{"inbounds":[]}'),
+    'mode': 1,
+    'direct_upload': upload,
+    'direct_download': '2',
+    'proxy_upload': '1',
+    'proxy_download': '37',
+    'upload_speed': '12',
+    'download_speed': '50',
+    'total_connections': '18446744073709551615',
+    'active_connections': '3',
+  }),
+};
+
+Map<String, Object> row(String id) => {
+  'id': id,
+  'inbound_tag': 'tun',
+  'outbound_tag': 'DIRECT',
+  'host': '测试.example',
+  'destination_port': 443,
+  'protocol': 'tls',
+  'network': 'tcp',
+  'upload_bytes': '18446744073709551615',
+  'download_bytes': '9007199254740993',
+  'start_time': '1712894321890',
+  'rule': 'MATCH',
+  'rule_payload': '',
+};
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('com.arcadiaplus/ohos_proxy');
+  const client = OhosVpnClient(channel, 'active');
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+  test('only matching rollback content is trusted and uint64 survives IPC', () {
+    final status = OhosVpnSnapshot.decode(sample('active'));
+    expect(AppliedConfiguration('{"inbounds":[]}').matchesFingerprint(status.fingerprint), isTrue);
+    expect(AppliedConfiguration('{}').matchesFingerprint(status.fingerprint), isFalse);
+    expect(status.traffic.upload, BigInt.parse('9007199254740994'));
+    expect(status.traffic.download, BigInt.from(39));
+    expect(status.totalConnections, (BigInt.one << 64) - BigInt.one);
+    for (final invalid in ['-1', '18446744073709551616', '1.5']) {
+      expect(() => OhosVpnSnapshot.decode(sample('active', upload: invalid)), throwsFormatException);
+    }
+  });
+
+  test('one live sample serves concurrent readers and a timeout preserves the session', () async {
+    final platform = PlatformProxyService.instance;
+    final changes = <bool>[];
+    platform.onVpnStatusChanged = changes.add;
+    addTearDown(() => platform.onVpnStatusChanged = null);
+    var requests = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'vpnSnapshot');
+      switch (++requests) {
+        case 1: return sample('active');
+        case 2: throw PlatformException(code: 'vpn_status');
+        case 3: return sample('replacement');
+        default: return null;
+      }
+    });
+    final results = await Future.wait([platform.sampleOhosVpn(), platform.sampleOhosVpn()]);
+    expect(requests, 1);
+    expect(results.first, same(results.last));
+    expect(platform.currentProxyMode, ProxyMode.global);
+    final previous = platform.ohosClient;
+    await expectLater(platform.sampleOhosVpn(), throwsA(isA<PlatformException>()));
+    expect(platform.ohosClient, same(previous));
+    expect(changes, isEmpty);
+    await platform.sampleOhosVpn();
+    expect(await platform.stopOhosSession('active'), isFalse);
+    expect(platform.ohosClient?.session, 'replacement');
+    await platform.sampleOhosVpn();
+    expect(platform.ohosClient, isNull);
+    expect(platform.tunModeEnabled, isFalse);
+    expect(changes, [false]);
+  });
+
+  test('pages stay bound to the same extension and preserve counters', () async {
+    final cursors = <String?>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'connections');
+      final args = call.arguments as Map;
+      expect(args['session'], 'active');
+      cursors.add(args['argument'] as String?);
+      return jsonEncode({'rows': [row('conn-${cursors.length}')], if (cursors.length == 1) 'next': '73'});
+    });
+    final rows = await client.connections(isCurrent: () => true);
+    expect(cursors, [null, '73']);
+    expect(rows.map((r) => r.id), ['active/conn-1', 'active/conn-2']);
+    expect(rows.first.uploadBytes, (BigInt.one << 64) - BigInt.one);
+    expect(rows.last.downloadBytes, BigInt.parse('9007199254740993'));
+  });
+
+  test('rule windows and searches use the extension and preserve live hit counts', () async {
+    final requests = <Map>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'rules');
+      final args = call.arguments as Map;
+      expect(args['session'], 'active');
+      final query = jsonDecode(args['argument'] as String) as Map;
+      requests.add(query);
+      final start = query['offset'] as int;
+      return jsonEncode({
+        'total': 3,
+        'offset': start.clamp(0, 3),
+        'total_matches': '18446744073709551615',
+        'rows': [
+          if (start < 3)
+            {
+              'rule_type': 'DOMAIN',
+              'payload': '规则-$start',
+              'outbound': '线路',
+              'matched_count': '9007199254740993',
+            },
+        ],
+      });
+    });
+    final page = await client.ruleWindow(offset: 1, limit: 200, refresh: true);
+    expect(page.rules.map((rule) => rule.payload), ['规则-1', '规则-2']);
+    expect(page.totalMatches, (BigInt.one << 64) - BigInt.one);
+    expect(page.rules.last.matchedCount, BigInt.parse('9007199254740993'));
+    expect(requests.map((request) => request['refresh']), [true, false]);
+    final found = await client.searchRules(needle: '规则', limit: 2);
+    expect(found.truncated, isTrue);
+    expect(found.matched, 3);
+    expect(found.rules.length, 2);
+    expect(requests.last['needle'], '规则');
+    expect(requests.last['limit'], 1);
+    final pastEnd = await client.ruleWindow(offset: 4, limit: 10, refresh: false);
+    expect(pastEnd.offset, 3);
+    expect(pastEnd.rules, isEmpty);
+  });
+
+  test('rule reads reject a stalled window and stop on session loss', () async {
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (++calls > 1) throw PlatformException(code: 'vpn_session');
+      return jsonEncode({'total': 2, 'offset': 0, 'total_matches': '0', 'rows': []});
+    });
+    await expectLater(
+      client.ruleWindow(offset: 0, limit: 2, refresh: false),
+      throwsFormatException,
+    );
+    await expectLater(client.searchRules(needle: 'x', limit: 10), throwsA(isA<PlatformException>()));
+    expect(calls, 2);
+  });
+
+  test('a reused native ID cannot be closed from an old detail sheet', () async {
+    final closed = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'connections') return jsonEncode({'rows': [row('conn-1')]});
+      closed.add((call.arguments as Map)['argument'] as String);
+      return 'true';
+    });
+    final connection = (await client.connections(isCurrent: () => true)).single;
+    const replacement = OhosVpnClient(channel, 'next');
+    expect(await replacement.close(connection.id), isFalse);
+    expect(await client.close(connection.id), isTrue);
+    expect(closed, ['conn-1']);
+  });
+
+  test('discard during a page fetch releases the partial snapshot', () async {
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls++;
+      return calls == 1 ? jsonEncode({'rows': [row('conn-1')], 'next': '2'}) : 'obsolete';
+    });
+    expect(await client.connections(isCurrent: () => calls < 2), isEmpty);
+    expect(calls, 2);
+  });
+
+  test('failed close and unconfirmed selector replies are never reported as success', () async {
+    final methods = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      methods.add(call.method);
+      expect((call.arguments as Map)['session'], 'active');
+      if (call.method == 'selector') throw PlatformException(code: 'vpn_session');
+      return 'false';
+    });
+    expect(await client.close(''), isFalse);
+    expect(await client.close('active/conn-4'), isFalse);
+    await expectLater(client.closeAll(), throwsStateError);
+    await expectLater(client.selector('线路', '香港'), throwsA(isA<PlatformException>()));
+    expect(methods, ['close', 'close-all', 'selector']);
+  });
+}

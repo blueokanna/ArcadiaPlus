@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:arcadia_expressive/material.dart';
 import 'package:flutter/services.dart';
 import 'package:arcadiaplus/src/theme/app_motion.dart';
 
 import '../widgets/fluid_page.dart';
+import 'platform_utils.dart';
 
 /// Shared motion tokens and optional platform feedback. Press physics lives in
 /// SpringPress; color and decoration transitions use bounded Material curves.
@@ -23,10 +23,7 @@ abstract final class AnimationUtils {
   static void selectionHaptic() => _feedback(HapticFeedback.selectionClick);
 
   static void _feedback(Future<void> Function() feedback) {
-    if (!_hapticEnabled ||
-        kIsWeb ||
-        (defaultTargetPlatform != TargetPlatform.android &&
-            defaultTargetPlatform != TargetPlatform.iOS)) {
+    if (!_hapticEnabled || !PlatformUtils.supportsHaptics) {
       return;
     }
     // Feedback is optional; an unsupported platform channel must not fail the

@@ -10,18 +10,18 @@ class LocaleProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
 
   static const List<LocaleInfo> supportedLocales = [
-    LocaleInfo(null, 'System Default', 'System Default', '🌐'),
-    LocaleInfo(Locale('en'), 'English', 'English', '🇺🇸'),
-    LocaleInfo(Locale('zh', 'CN'), '中文（简体）', 'Simplified Chinese', '🇨🇳'),
-    LocaleInfo(Locale('zh', 'TW'), '中文（繁體）', 'Traditional Chinese', '🇹🇼'),
-    LocaleInfo(Locale('de'), 'Deutsch', 'German', '🇩🇪'),
-    LocaleInfo(Locale('es'), 'Español', 'Spanish', '🇪🇸'),
-    LocaleInfo(Locale('fr'), 'Français', 'French', '🇫🇷'),
-    LocaleInfo(Locale('it'), 'Italiano', 'Italian', '🇮🇹'),
-    LocaleInfo(Locale('ja'), '日本語', 'Japanese', '🇯🇵'),
-    LocaleInfo(Locale('ko'), '한국어', 'Korean', '🇰🇷'),
-    LocaleInfo(Locale('pt'), 'Português', 'Portuguese', '🇧🇷'),
-    LocaleInfo(Locale('ru'), 'Русский', 'Russian', '🇷🇺'),
+    LocaleInfo(null, 'System Default', 'System Default', null),
+    LocaleInfo(Locale('en'), 'English', 'English', 'US'),
+    LocaleInfo(Locale('zh', 'CN'), '中文（简体）', 'Simplified Chinese', 'CN'),
+    LocaleInfo(Locale('zh', 'TW'), '中文（繁體）', 'Traditional Chinese', 'TW'),
+    LocaleInfo(Locale('de'), 'Deutsch', 'German', 'DE'),
+    LocaleInfo(Locale('es'), 'Español', 'Spanish', 'ES'),
+    LocaleInfo(Locale('fr'), 'Français', 'French', 'FR'),
+    LocaleInfo(Locale('it'), 'Italiano', 'Italian', 'IT'),
+    LocaleInfo(Locale('ja'), '日本語', 'Japanese', 'JP'),
+    LocaleInfo(Locale('ko'), '한국어', 'Korean', 'KR'),
+    LocaleInfo(Locale('pt'), 'Português', 'Portuguese', 'BR'),
+    LocaleInfo(Locale('ru'), 'Русский', 'Russian', 'RU'),
   ];
 
   LocaleProvider() {
@@ -83,7 +83,12 @@ class LocaleInfo {
   final Locale? locale;
   final String name;
   final String englishName;
-  final String flag;
+  final String? flagCountryCode;
 
-  const LocaleInfo(this.locale, this.name, this.englishName, this.flag);
+  const LocaleInfo(
+    this.locale,
+    this.name,
+    this.englishName,
+    this.flagCountryCode,
+  );
 }

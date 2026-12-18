@@ -134,17 +134,20 @@ class NativeCoreService extends ChangeNotifier {
     });
   }
 
-  /// Unpacks the bundled GeoIP database and registers its real path with the
-  /// engine.
-  ///
-  /// corduit resolves `Country.mmdb` from `CORDUIT_GEOIP_DB` or from the
-  /// executable's directory, neither of which exists for a Flutter app: the
-  /// asset is sealed inside the APK / `.app` / install directory. Without this
-  /// step a `GEOIP` rule never matches and China-direct profiles quietly route
-  /// everything through the proxy, so a failure here is recorded and logged
-  /// rather than swallowed.
+  /// Register desktop assets in place. Packaged mobile assets need a real
+  /// filesystem path before Corduit or a VPN extension can open them.
   Future<void> _installGeoIpDatabase() async {
     try {
+      if (Platform.isWindows || Platform.isLinux) {
+        final executable = File(Platform.resolvedExecutable);
+        final asset = File.fromUri(executable.uri.resolve('data/flutter_assets/$_geoIpAsset'));
+        if (await asset.exists()) {
+          await setGeoipDatabasePath(path: asset.path);
+          _geoIpDatabasePath = asset.path;
+          _geoIpError = null;
+          return;
+        }
+      }
       final data = await rootBundle.load(_geoIpAsset);
       final bytes = data.buffer.asUint8List(
         data.offsetInBytes,

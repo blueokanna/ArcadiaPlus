@@ -99,8 +99,8 @@ fi
 # them here instead of at the ninja link that consumes the library. The check
 # is a marker search, not a symbol-table read: the NDK's llvm-nm predates the
 # LLVM rustc emits and refuses those object files.
-for symbol in arcadia_ohos_start arcadia_ohos_stop \
-              arcadia_ohos_set_proxy_mode arcadia_ohos_set_protect_callback; do
+for symbol in arcadia_ohos_start arcadia_ohos_stop arcadia_ohos_running \
+              arcadia_ohos_selector arcadia_ohos_query arcadia_ohos_set_proxy_mode arcadia_ohos_set_protect_callback; do
   if ! grep -aq -- "$symbol" "$STATIC"; then
     echo "error: $symbol is missing from $STATIC; rust/src/lib.rs must declare the ohos_ffi module" >&2
     exit 1

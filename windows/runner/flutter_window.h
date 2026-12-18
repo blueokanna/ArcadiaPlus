@@ -30,6 +30,7 @@ class FlutterWindow : public Win32Window {
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> proxy_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> update_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

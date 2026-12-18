@@ -9,6 +9,7 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "system_proxy.cpp"
+  "update_installer.cpp"
   "main.cpp"
   "utils.cpp"
   "win32_window.cpp"
@@ -25,7 +26,8 @@ apply_standard_settings(${BINARY_NAME})
 # product name. Keep the workload's profile and caches separate from the app.
 include("${FLUTTER_MANAGED_DIR}/ephemeral/generated_config.cmake")
 foreach(setting IN LISTS FLUTTER_TOOL_ENVIRONMENT)
-  if(setting MATCHES "^FLUTTER_TARGET=(.*/)?scripts/verify_memory_budget\\.dart$")
+  string(REPLACE "\\" "/" normalized_setting "${setting}")
+  if(normalized_setting MATCHES "^FLUTTER_TARGET=(.*/)?scripts/+verify_memory_budget\\.dart$")
     target_compile_definitions(${BINARY_NAME} PRIVATE ARCADIA_MEMORY_BENCHMARK)
   endif()
 endforeach()
@@ -44,7 +46,7 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
-target_link_libraries(${BINARY_NAME} PRIVATE "wininet.lib" "shell32.lib" "propsys.lib" "uuid.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE "wininet.lib" "advapi32.lib" "shell32.lib" "propsys.lib" "uuid.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.

@@ -52,6 +52,10 @@ ArcadiaPlus 将订阅管理、出口选择、DNS 策略和连接诊断集成在�
 | 界面 | 中英文、明暗主题、动态配色、自定义背景，以及手机、平板和桌面的响应式布局 |
 | 系统集成 | Android VPN 与快捷设置磁贴、Windows 系统代理与 Wintun、Linux 与 macOS 系统代理 |
 
+### 域名过滤
+
+在「设置 → 网络 → 域名过滤」启用全局拒绝列表。`example.com` 精确匹配单个主机名，`*.example.com` 匹配根域名及其子域名。国际化域名使用 Punycode。列表适用于所有配置，也支持未导入配置时启动本地过滤服务。它对进入 Corduit 且可识别域名的新连接生效，优先于订阅路由规则。系统代理旁路流量、纯 IP 目标和已建立的连接不受此列表影响。Linux TUN 需使用内核原生全局模式，域名过滤可通过本地 HTTP/SOCKS 代理使用。
+
 ### 加密 DNS
 
 订阅未配置 DNS，或启用「覆盖 DNS」并使用默认列表时，客户端使用阿里云公网 DNS 的 IPv4 DoH 和 IPv6 DoT。快捷添加提供阿里云 IPv4／IPv6 DoQ（UDP 853）、Quad9 恶意域名拦截、Control D Malware 和 AdGuard 标准版（同时拦截广告与跟踪）。这些预设均未启用成人内容分类过滤。需要恶意域名拦截时，主用和备用列表应选用同一过滤策略。
@@ -114,6 +118,20 @@ Fake-IP 使用 IPv4 地址池。启用 IPv6 后，可通过真实地址模式或
 
 Android 用户可从快捷设置磁贴启停当前配置。VPN 通知折叠时显示实时上下行速率，展开后显示本次隧道的累计流量及底层网络的 IPv4、IPv6 地址。ColorOS 流体云的呈现取决于 ROM 与系统设置。
 
+## 应用更新
+
+客户端按发行清单选择平台安装包，校验发行标签、产物名和 SHA-256 摘要后移交系统安装程序。发行页链接是独立操作。
+
+| 平台 | 安装方式 |
+| --- | --- |
+| Windows | 已通过安装程序部署的版本打开本地安装程序，并正常退出应用。便携版使用本地 ZIP 手动替换 |
+| Linux | Debian 安装版将 `.deb` 交给 PackageKit。压缩包安装提供本地产物路径 |
+| macOS | 使用系统安装程序打开 `.pkg`。也可通过 DMG 中的应用程序手动替换 |
+| Android | 由系统安装程序处理 APK，需要相同的签名和更高的 `versionCode` |
+| HarmonyOS NEXT | 通过对应的分发渠道或 DevEco 安装已签名的 HAP。应用内显示发行信息与安装说明 |
+
+实际可用的安装包取决于该版本的构建和签名配置。[发行页](https://github.com/blueokanna/ArcadiaPlus/releases)、[HarmonyOS 签名与安装](ohos/README.md)
+
 ## 配置更新与出口诊断
 
 启用自动更新的订阅在启动时检查，之后按各自的间隔更新。应用运行期间每 15 分钟检查到期规则，Android 另向系统登记每 24 小时一次的联网后台作业。规则内容变化后，运行中的服务热重载。离线启动、下载失败或服务器返回 `304` 时，应用会核对缓存文件的内容摘要。缺少有效的必需规则时显示错误。
@@ -128,7 +146,29 @@ Android VPN 断开后，系统恢复正常路由。Corduit 0.4.5 在发往 HTTP 
 
 HLS 下载应分别检查播放列表与媒体分片域名。Fake-IP 有助于保留共享 CDN 地址背后的域名，但不能恢复应用自带 DoH 或缓存真实 IP 中隐藏的域名。相关边界与测试方法见[分流验证记录](docs/routing-and-android-validation.md)。
 
+## 桌面渲染
+
+Windows 主导航切换时只挂载当前页面，滚动位置单独保存。启动时向 Flutter 引擎请求高性能 GPU，实际选用的适配器取决于 Windows 和显卡驱动。节点和策略组按需构建，旗帜由本地图形资源渲染。震动反馈设置仅在 Android 和 iOS 显示。
+
+胶囊导航将 `BackdropFilter` 的高斯模糊限制在圆角边界内，叠加 Aero 风格的半透明渐变和镜面高光。支持 `ImageFilter.shader` 时，选中指示器逐帧采样背景纹理，按曲面法线偏移采样点，形成 Liquid Glass 风格的折射。着色器不可用时保留模糊和渐变。高对比度模式关闭背景过滤，改用不透明底色。
+
+拖动以按下时的指示器位置为起点，用实际单元格宽度换算相对位移。只有绘制位置受边界限制，越界后回拉仍与手指对齐。布局从右向左时位移方向相反。松手后吸附到最近项，系统取消手势时保留原路由。
+
+Flutter 解码图片缓存上限为移动端 8 MiB、48 项，桌面端 16 MiB、96 项。强模糊壁纸的解码长边限制为 1024 像素。Windows 和 Linux 可直接打开安装目录中的 GeoIP 文件。域名规则复用 64 KiB 输出缓冲区，SRS 编码原地更新偏移量，每条规则少分配 16 字节临时数组。Windows 和 HarmonyOS 用压缩快照保留回滚配置。
+
 ## 性能实测
+
+### Windows 玻璃导航与内存复测
+
+[原始采样、基准源码与公开规则样本校验值](docs/benchmarks/2026-12-19-windows-glass.json)
+
+Windows x64 Release 使用隔离的测试目录和 Impeller OpenGL ES 后端。[帧时间基准](scripts/verify_memory_budget.dart)在 1184 × 761、60 Hz 下切换首页与设置 10 次。最近一轮采集 359 帧，构建和光栅化 P95 分别为 **1.525 ms** 和 **1.547 ms**。上一轮采集 361 帧，对应数值为 5.378 ms 和 1.933 ms。两轮均未发现任一阶段超过 16.67 ms 的样本。
+
+[玻璃像素测试](scripts/verify_glass.dart)在 390 × 600 窗口内将背景滚动 160 像素。胶囊内固定位置的红减蓝通道差从 `-59` 变为 `46`。保持渐变和高光不变，仅切换折射滤镜，再反转背景色块的排列，镜片下缘有 **544 个像素**的差值随之反向。该机的模糊、折射和着色器能力检查均通过。
+
+三次独立启动各加载 150,001 条域名规则，每次 16 个回环请求全部命中。进程峰值 RSS 分别为 **183.0、187.4、195.3 MiB**，中位数 187.4 MiB，均低于 384,000,000 字节的预算。此前单轮记录为 187.6 和 189.2 MiB。进程峰值有波动，单项分配减少不能证明每次运行的峰值都会下降。
+
+### 历史基准
 
 2026 年 12 月 12 日至 13 日，使用 Windows 11 x64（10.0.26300）、Intel Core i7-11850H、Flutter 3.50.2 和 Rust 1.100.1 进行测试。ArcadiaPlus 1.1.2+3 Release 使用 crates.io 发行的 Corduit 0.4.5 和 NextJson 0.1.6。[本轮原始样本与构建校验值](docs/benchmarks/2026-12-12-corduit-0.4.5.json)和[此前的相邻源码测试](docs/benchmarks/2026-12-12.json)分别记录。
 
@@ -182,8 +222,9 @@ flutter build windows --release --target scripts/verify_memory_budget.dart
 $dir = 'build/windows/x64/runner/Release'
 & "$dir/arcadiaplus.exe" --write-global | Out-Host
 & "$dir/arcadiaplus.exe" --verify-global | Out-Host
-& "$dir/arcadiaplus.exe" | Out-Host
-1..2 | ForEach-Object { & "$dir/arcadiaplus.exe" --frames | Out-Host }
+1..3 | ForEach-Object { & "$dir/arcadiaplus.exe" | Out-Host }
+& "$dir/arcadiaplus.exe" --glass | Out-Host
+& "$dir/arcadiaplus.exe" --frames | Out-Host
 python scripts/benchmark_proxy_latency.py "$dir/rust_lib_arcadiaplus.dll" $mihomo --baseline-dll $baseline --samples first.json
 python scripts/benchmark_proxy_latency.py "$dir/rust_lib_arcadiaplus.dll" $mihomo --baseline-dll $baseline --match-last --samples last.json
 python scripts/benchmark_proxy_latency.py "$dir/rust_lib_arcadiaplus.dll" $mihomo --samples pair-first.json
@@ -236,7 +277,7 @@ cargo +stable test --manifest-path rust/Cargo.toml --all-features --locked
 
 Android 发布前还应运行 `python scripts/check_android_page_sizes.py build/app/outputs/flutter-apk/app-release.apk`。依赖准备、签名和打包流程见[发行工作流](.github/workflows/release.yml)。公开分发前须核验签名。
 
-推送版本标签和手动发布默认都跳过 macOS。如需发布 macOS 版，请在推送标签前，从默认分支手动运行 **Stable App Release** 并勾选 `build_macos`。该次发布会包含 DMG 和 ZIP，并将 DMG 写入应用更新清单。
+推送版本标签和手动发布默认都跳过 macOS。如需发布 macOS 版，请在推送标签前，从默认分支手动运行 **Stable App Release** 并勾选 `build_macos`。该次发布包含 PKG、DMG 和 ZIP，其中 PKG 与 DMG 记录在应用更新清单中。
 
 ### 代码导航
 
@@ -253,9 +294,17 @@ scripts/                     构建检查、图标生成与设备验证
 
 ## 参与贡献
 
-欢迎提交可复现的问题、范围明确的修复、设备验证结果与文档改进。当前重点包括分流与 DNS 边界回归、HLS 与长连接验证、平台隧道集成、辅助功能与本地化。
+欢迎提交可复现的问题、范围明确的修复、设备验证结果与文档改进。当前重点包括分流与 DNS 边界回归、HLS 与长连接验证、平台隧道集成、辅助功能与本地化。如果有任何问题，请将 bug 和功能请求提交至
+[GitHub Issues](https://github.com/blueokanna/ArcadiaPlus/issues)。
 
 界面改动应附更新后的预览。网络改动应说明命中规则、实际出口和验证环境。请勿在 Issue、日志或截图中提交订阅地址、密码、令牌与私有节点信息。
+
+<a href="https://star-history.com/#blueokanna/ArcadiaPlus&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=blueokanna/ArcadiaPlus&type=Date&theme=dark">
+    <img alt="收藏历史" src="https://api.star-history.com/svg?repos=blueokanna/ArcadiaPlus&type=Date" width="640">
+  </picture>
+</a>
 
 ## 许可证与依赖
 

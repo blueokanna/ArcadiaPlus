@@ -1,10 +1,53 @@
 import 'package:arcadia_expressive/material.dart';
+import 'package:arcadiaplus/src/utils/page_transitions.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_scaffold.dart';
 
 void main() {
+  testWidgets(
+    'Windows unmounts the previous destination and restores its scroll offset',
+    (tester) async {
+      final router = GoRouter(
+        routes: [
+          for (final path in ['/', '/proxies'])
+            GoRoute(
+              path: path,
+              pageBuilder: (context, state) => buildAppPage(
+                state,
+                ListView.builder(
+                  key: PageStorageKey(path),
+                  itemExtent: 50,
+                  itemCount: 100,
+                  itemBuilder: (_, index) => Text('$path item $index'),
+                ),
+                transition: AppPageTransition.destination,
+              ),
+            ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      ScrollPosition position() =>
+          tester.state<ScrollableState>(find.byType(Scrollable)).position;
+      position().jumpTo(450);
+      await tester.pump();
+
+      router.go('/proxies');
+      await tester.pump();
+      expect(find.byKey(const PageStorageKey('/')), findsNothing);
+      expect(position().pixels, 0);
+
+      router.go('/');
+      await tester.pump();
+      expect(find.byKey(const PageStorageKey('/proxies')), findsNothing);
+      expect(position().pixels, 450);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
   for (final reduced in [false, true]) {
     testWidgets(
       'navigation retargets and supports keyboard; reduced=$reduced',
@@ -101,6 +144,89 @@ void main() {
       },
     );
   }
+  for (final direction in TextDirection.values) {
+    testWidgets('relative drag, cancellation and snap in $direction', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final router = GoRouter(
+        routes: [
+          ShellRoute(
+            builder: (_, _, child) => AdaptiveScaffold(body: child),
+            routes: [
+              for (final path in ['/', '/proxies', '/profiles'])
+                GoRoute(path: path, builder: (_, _) => Text('page:$path')),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: ThemeData(platform: TargetPlatform.android),
+          routerConfig: router,
+          builder: (context, child) => Directionality(
+            textDirection: direction,
+            child: MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(highContrast: direction == TextDirection.rtl),
+              child: child!,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final sign = direction == TextDirection.rtl ? -1.0 : 1.0;
+      expect(
+        find.byType(BackdropFilter),
+        sign < 0 ? findsNothing : findsWidgets,
+      );
+      final home = tester.getCenter(find.byKey(const ValueKey('nav-/')));
+      final proxies = tester.getCenter(
+        find.byKey(const ValueKey('nav-/proxies')),
+      );
+      final halfway = (home.dx + proxies.dx) / 2;
+      final lens = find.byKey(const ValueKey('navigation-indicator'));
+      final original = tester.state(lens);
+      final reverse = await tester.startGesture(home);
+      await reverse.moveTo(home - Offset(sign * 45, 0));
+      await tester.pump();
+      await reverse.moveTo(home - Offset(sign * 10, 0));
+      await tester.pump();
+      expect(tester.getCenter(lens).dx, closeTo(home.dx, .1));
+      await reverse.moveTo(proxies);
+      await tester.pump();
+      expect(tester.getCenter(lens).dx, closeTo(proxies.dx, .1));
+      await reverse.cancel();
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(lens).dx, closeTo(home.dx, .1));
+      expect(tester.state(lens), same(original));
+      final gesture = await tester.startGesture(home);
+      await gesture.moveTo(Offset(halfway, home.dy));
+      await tester.pump();
+
+      final indicator = tester.getCenter(
+        find.byKey(const ValueKey('navigation-indicator')),
+      );
+      expect(indicator.dx, closeTo(halfway, 0.1));
+      expect(find.text('page:/'), findsOneWidget);
+      await gesture.moveTo(proxies - Offset(sign * 10, 0));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(
+        tester.getCenter(find.byKey(const ValueKey('navigation-indicator'))).dx,
+        closeTo(proxies.dx, 0.1),
+      );
+      expect(find.text('page:/proxies'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   for (final platform in [TargetPlatform.android, TargetPlatform.windows]) {
     for (final size in [
       const Size(390, 844),

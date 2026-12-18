@@ -190,7 +190,7 @@ class _MemoryDetails extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        zh ? '可清理的图像缓存' : 'Reclaimable image cache',
+                        zh ? '已缓存的解码图像' : 'Cached decoded images',
                         style: t.titleMedium,
                       ),
                       const SizedBox(height: 12),
@@ -208,7 +208,9 @@ class _MemoryDetails extends StatelessWidget {
                       const SizedBox(height: 8),
                       Text('${_mib(bytes)} / ${_mib(cache.maximumSizeBytes)}'),
                       Text(
-                        zh ? '缓存达到容量的 95% 或达到图像数量上限时自动清理。' : 'Clears automatically at 95% capacity or when the image count limit is reached.',
+                        zh
+                            ? '超出容量或数量上限时，优先淘汰最久未使用的图像。正在显示的图像可能仍占用内存。'
+                            : 'The cache evicts least recently used images when either limit is exceeded. Visible images can remain in memory.',
                         style: t.bodySmall,
                       ),
                     ],

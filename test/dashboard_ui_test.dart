@@ -1,3 +1,4 @@
+import 'package:arcadiaplus/src/services/domain_filter_settings.dart';
 import 'package:arcadiaplus/src/services/exit_ip_service.dart';
 import 'package:arcadiaplus/src/services/ip_probe_client.dart';
 import 'package:dio/dio.dart';
@@ -41,6 +42,8 @@ class _DashboardState extends ChangeNotifier implements AppStateProvider {
   bool isServiceRunning = false;
   @override
   bool isLoading = false;
+  @override
+  DomainFilterSettings get domainFilter => const DomainFilterSettings.disabled();
   @override
   ProbeListener? probeListener;
   @override
@@ -307,6 +310,28 @@ void main() {
     );
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('unconfirmed VPN status keeps stop available without claiming it is running', (tester) async {
+    var stopped = false;
+    await tester.pumpWidget(app(StatusCard(
+      isRunning: true,
+      isLoading: false,
+      statusUnavailable: true,
+      onStartStop: () => stopped = true,
+    )));
+    expect(find.text('VPN status unavailable'), findsOneWidget);
+    expect(find.text('Running'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('service-toggle')));
+    expect(stopped, isTrue);
+    await tester.pumpWidget(app(StatusCard(
+      isRunning: true,
+      isLoading: false,
+      onStartStop: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('VPN status unavailable'), findsNothing);
+    expect(find.text('Running'), findsOneWidget);
   });
 
   testWidgets('running state settles without a permanent animation ticker', (

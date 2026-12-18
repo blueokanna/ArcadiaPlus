@@ -1,6 +1,7 @@
 // Exit assessment, route accounting and palette copy for every supported locale.
 const dashboardStrings = {
   "en": {
+    "vpnStatusUnavailable": "VPN status unavailable",
     "directTraffic": "Direct traffic",
     "proxyTraffic": "Proxy traffic",
     "directSession": "This session · Direct",
@@ -32,6 +33,7 @@ const dashboardStrings = {
     "palette_cyan": "Cyan",
   },
   "zh_CN": {
+    "vpnStatusUnavailable": "暂时无法确认 VPN 状态",
     "directTraffic": "直连流量",
     "proxyTraffic": "代理流量",
     "directSession": "本次运行 · 直连",
@@ -63,6 +65,7 @@ const dashboardStrings = {
     "palette_cyan": "青蓝",
   },
   "zh_TW": {
+    "vpnStatusUnavailable": "暫時無法確認 VPN 狀態",
     "directTraffic": "直連流量",
     "proxyTraffic": "代理流量",
     "directSession": "本次執行 · 直連",
@@ -94,6 +97,7 @@ const dashboardStrings = {
     "palette_cyan": "青藍",
   },
   "de": {
+    "vpnStatusUnavailable": "VPN-Status nicht verfügbar",
     "directTraffic": "Direkter Datenverkehr",
     "proxyTraffic": "Proxy-Datenverkehr",
     "directSession": "Diese Sitzung · Direkt",
@@ -126,6 +130,7 @@ const dashboardStrings = {
     "palette_cyan": "Cyan",
   },
   "es": {
+    "vpnStatusUnavailable": "Estado de la VPN no disponible",
     "directTraffic": "Tráfico directo",
     "proxyTraffic": "Tráfico por proxy",
     "directSession": "Esta sesión · Directo",
@@ -158,6 +163,7 @@ const dashboardStrings = {
     "palette_cyan": "Cian",
   },
   "fr": {
+    "vpnStatusUnavailable": "État du VPN indisponible",
     "directTraffic": "Trafic direct",
     "proxyTraffic": "Trafic via proxy",
     "directSession": "Cette session · Direct",
@@ -190,6 +196,7 @@ const dashboardStrings = {
     "palette_cyan": "Cyan",
   },
   "it": {
+    "vpnStatusUnavailable": "Stato della VPN non disponibile",
     "directTraffic": "Traffico diretto",
     "proxyTraffic": "Traffico tramite proxy",
     "directSession": "Questa sessione · Diretto",
@@ -221,6 +228,7 @@ const dashboardStrings = {
     "palette_cyan": "Ciano",
   },
   "ja": {
+    "vpnStatusUnavailable": "VPN の状態を確認できません",
     "directTraffic": "直接通信量",
     "proxyTraffic": "プロキシ通信量",
     "directSession": "今回の接続 · 直接",
@@ -253,6 +261,7 @@ const dashboardStrings = {
     "palette_cyan": "シアン",
   },
   "ko": {
+    "vpnStatusUnavailable": "VPN 상태를 확인할 수 없습니다",
     "directTraffic": "직접 연결 트래픽",
     "proxyTraffic": "프록시 트래픽",
     "directSession": "현재 세션 · 직접 연결",
@@ -285,6 +294,7 @@ const dashboardStrings = {
     "palette_cyan": "시안",
   },
   "pt": {
+    "vpnStatusUnavailable": "Estado da VPN indisponível",
     "directTraffic": "Tráfego direto",
     "proxyTraffic": "Tráfego por proxy",
     "directSession": "Nesta sessão · Direto",
@@ -317,6 +327,7 @@ const dashboardStrings = {
     "palette_cyan": "Ciano",
   },
   "ru": {
+    "vpnStatusUnavailable": "Статус VPN недоступен",
     "directTraffic": "Прямой трафик",
     "proxyTraffic": "Трафик через прокси",
     "directSession": "Этот сеанс · Напрямую",

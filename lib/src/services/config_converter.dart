@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io' show InternetAddress;
 
 import 'package:yaml/yaml.dart';
+import 'package:arcadiaplus/src/services/domain_filter_settings.dart';
 import 'package:arcadiaplus/src/services/encrypted_dns_policy.dart';
 import 'package:arcadiaplus/src/services/dns_transport_compatibility.dart';
 import 'package:arcadiaplus/src/services/rule_catalog.dart';
@@ -249,6 +250,7 @@ class ConfigConverter {
     String yamlContent, {
     GeneralSettings? generalSettings,
     DnsSettings? dnsSettings,
+    DomainFilterSettings? domainFilter,
     String? recursiveDnsAddress,
     List<String> systemDnsServers = const [],
     Map<String, String>? ruleProviderPaths,
@@ -267,6 +269,7 @@ class ConfigConverter {
         config,
         generalSettings: generalSettings,
         dnsSettings: dnsSettings,
+        domainFilter: domainFilter,
         recursiveDnsAddress: recursiveDnsAddress,
         systemDnsServers: systemDnsServers,
         ruleProviderPaths: ruleProviderPaths,
@@ -305,6 +308,7 @@ class ConfigConverter {
     Map<String, dynamic> clash, {
     GeneralSettings? generalSettings,
     DnsSettings? dnsSettings,
+    DomainFilterSettings? domainFilter,
     String? recursiveDnsAddress,
     List<String> systemDnsServers = const [],
     Map<String, String>? ruleProviderPaths,
@@ -335,7 +339,7 @@ class ConfigConverter {
       generalSettings: generalSettings,
       onWarning: onWarning,
     );
-    return {
+    final config = <String, dynamic>{
       'general': general,
       'dns': _extractDnsConfig(
         clash,
@@ -360,6 +364,48 @@ class ConfigConverter {
       ),
       'rule_providers': ruleProviders,
     };
+    if (domainFilter != null && domainFilter.applies) {
+      _applyDomainFilter(config, domainFilter, general['mode'] as String);
+    }
+    return config;
+  }
+
+  static String withDomainFilter(
+    String configJson,
+    DomainFilterSettings filter, {
+    required String mode,
+  }) {
+    if (!filter.applies) return configJson;
+    final config = jsonDecode(configJson) as Map<String, dynamic>;
+    _applyDomainFilter(config, filter, mode);
+    return jsonEncode(config);
+  }
+
+  static void _applyDomainFilter(
+    Map<String, dynamic> config,
+    DomainFilterSettings filter,
+    String mode,
+  ) {
+    // Native Direct and Global skip the rule table. These fallbacks preserve
+    // their routing when the engine evaluates the domain filter in Rule mode.
+    final modeFallback = switch (mode) {
+      'direct' => 'DIRECT',
+      'global' => 'GLOBAL',
+      _ => null,
+    };
+    final general = (config['general'] ??= <String, dynamic>{}) as Map;
+    general['mode'] = 'rule';
+    config['rules'] = [
+      for (final pattern in filter.patterns)
+        {
+          'rule_type': pattern.startsWith('*.') ? 'domain_suffix' : 'domain',
+          'payload': pattern.startsWith('*.') ? pattern.substring(2) : pattern,
+          'outbound': 'REJECT',
+        },
+      if (modeFallback != null)
+        {'rule_type': 'match', 'payload': '', 'outbound': modeFallback},
+      ...?config['rules'] as List?,
+    ];
   }
 
   /// Builds the engine's `rule_providers` section from the profile and the

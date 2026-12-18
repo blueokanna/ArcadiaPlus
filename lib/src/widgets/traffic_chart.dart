@@ -4,6 +4,9 @@ import 'dart:collection';
 import 'package:dio/dio.dart';
 import 'package:arcadiaplus/src/services/ip_probe_client.dart';
 import 'package:arcadia_expressive/material.dart';
+
+import 'region_flag.dart';
+
 import 'package:flutter/services.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:arcadiaplus/src/rust/types.dart';
@@ -130,15 +133,6 @@ class IpInfo {
     if (city != null && city!.isNotEmpty) parts.add(city!);
     if (country != null && country!.isNotEmpty) parts.add(country!);
     return parts.isEmpty ? 'Unknown' : parts.join(', ');
-  }
-
-  String get flag {
-    if (countryCode == null || countryCode!.length != 2) return '🌐';
-    // Convert country code to flag emoji
-    final code = countryCode!.toUpperCase();
-    final firstLetter = code.codeUnitAt(0) - 0x41 + 0x1F1E6;
-    final secondLetter = code.codeUnitAt(1) - 0x41 + 0x1F1E6;
-    return String.fromCharCodes([firstLetter, secondLetter]);
   }
 }
 
@@ -1022,9 +1016,9 @@ class _IpInfoCard extends StatelessWidget {
                   ),
                   const Spacer(),
                   if (primaryInfo != null) ...[
-                    Text(
-                      primaryInfo.flag,
-                      style: const TextStyle(fontSize: 16),
+                    RegionFlag(
+                      countryCode: primaryInfo.countryCode,
+                      fallback: const Icon(Icons.public_rounded, size: 16),
                     ),
                     SizedBox(width: spacing * 0.5),
                     Flexible(

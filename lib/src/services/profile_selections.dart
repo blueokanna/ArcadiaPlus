@@ -3,9 +3,34 @@ import 'package:arcadiaplus/src/services/proxy_engine_service.dart';
 import 'package:arcadiaplus/src/services/proxy_selection_service.dart';
 
 abstract final class ProfileSelections {
+  static String _prefix(String profileId) =>
+      'profile.${Uri.encodeComponent(profileId)}.selection.';
+
   static String key(String? profileId, String group) => profileId == null
       ? 'selected_proxy_$group'
-      : 'profile.${Uri.encodeComponent(profileId)}.selection.${Uri.encodeComponent(group)}';
+      : '${_prefix(profileId)}${Uri.encodeComponent(group)}';
+
+  /// Only the extension has the new group's membership during a live reload.
+  static Future<Map<String, String>> saved(String? profileId) async {
+    if (profileId == null) return const {};
+    final prefs = await SharedPreferences.getInstance();
+    final prefix = _prefix(profileId);
+    final selections = <String, String>{};
+    for (final key in prefs.getKeys()) {
+      if (!key.startsWith(prefix)) continue;
+      final value = prefs.get(key);
+      if (value is! String || value.isEmpty) continue;
+      try {
+        final group = Uri.decodeComponent(key.substring(prefix.length));
+        if (group.isNotEmpty) selections[group] = value;
+      } on ArgumentError {
+        continue;
+      } on FormatException {
+        continue;
+      }
+    }
+    return selections;
+  }
 
   static String groupKey(String? profileId) => profileId == null
       ? 'selected_proxy_group'

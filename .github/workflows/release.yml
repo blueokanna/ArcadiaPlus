@@ -387,7 +387,9 @@ jobs:
           ArchitecturesAllowed=x64
           ArchitecturesInstallIn64BitMode=x64
           PrivilegesRequired=lowest
-          PrivilegesRequiredOverridesAllowed=dialog
+          PrivilegesRequiredOverridesAllowed=dialog commandline
+          CloseApplications=yes
+          RestartApplications=no
           [Languages]
           Name: "english"; MessagesFile: "compiler:Default.isl"
           [Tasks]
@@ -399,9 +401,25 @@ jobs:
           Name: "{autodesktop}\ArcadiaPlus"; Filename: "{app}\arcadiaplus.exe"; Tasks: desktopicon
           [Run]
           Filename: "{app}\arcadiaplus.exe"; Description: "{cm:LaunchProgram,ArcadiaPlus}"; Flags: nowait postinstall skipifsilent
+          [Code]
+          function PrepareToInstall(var NeedsRestart: Boolean): String;
+          var
+            Attempt: Integer;
+          begin
+            Result := '';
+            for Attempt := 1 to 60 do
+            begin
+              if not CheckForMutexes('Local\ArcadiaPlus.Desktop') then
+                Exit;
+              Sleep(250);
+            end;
+            if CheckForMutexes('Local\ArcadiaPlus.Desktop') then
+              Result := 'Close ArcadiaPlus and run Setup again.';
+          end;
           "@
           Set-Content -Path "$env:RUNNER_TEMP\arcadiaplus.iss" -Value $iss -Encoding utf8
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "$env:RUNNER_TEMP\arcadiaplus.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
           Get-ChildItem dist
 
       - name: Upload the Windows artifacts
@@ -412,7 +430,7 @@ jobs:
           if-no-files-found: error
 
   macos:
-    name: macOS disk image and archive
+    name: macOS installer, disk image, and archive
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_macos }}
     needs: [validate, quality]
     runs-on: macos-latest
@@ -456,8 +474,10 @@ jobs:
       - name: Build the macOS release bundle
         run: flutter build macos --release
 
-      - name: Stage the disk image and the archive
+      - name: Stage the installer, disk image, and archive
         shell: bash
+        env:
+          BUILD_NUMBER: ${{ needs.validate.outputs.build_number }}
         run: |
           set -euo pipefail
           tag='${{ needs.validate.outputs.tag }}'
@@ -465,7 +485,19 @@ jobs:
           app='build/macos/Build/Products/Release/ArcadiaPlus.app'
           test -d "$app"
           mkdir -p dist
-          hdiutil create -volname "ArcadiaPlus $version" -srcfolder "$app" -ov -format UDZO "dist/ArcadiaPlus-${tag}-macos-universal.dmg"
+          image_root='dist/macos-image'
+          components='dist/macos-components.plist'
+          mkdir "$image_root"
+          ditto "$app" "$image_root/ArcadiaPlus.app"
+          pkgbuild --analyze --root "$image_root" "$components"
+          /usr/libexec/PlistBuddy -c 'Set :0:BundleIsRelocatable false' "$components"
+          pkgbuild --root "$image_root" --component-plist "$components" --install-location /Applications \
+            --identifier com.blueokanna.arcadiaplus.pkg --version "$version.$BUILD_NUMBER" \
+            "dist/ArcadiaPlus-${tag}-macos-universal.pkg"
+          rm "$components"
+          ln -s /Applications "$image_root/Applications"
+          hdiutil create -volname "ArcadiaPlus $version" -srcfolder "$image_root" -ov -format UDZO "dist/ArcadiaPlus-${tag}-macos-universal.dmg"
+          rm -r "$image_root"
           ditto -c -k --sequesterRsrc --keepParent "$app" "dist/ArcadiaPlus-${tag}-macos-universal.zip"
           ls -lh dist
 
@@ -588,6 +620,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
 
+    outputs:
+      hap_signing: ${{ steps.hap.outputs.signing }}
     steps:
       - name: Checkout tagged source
         uses: actions/checkout@v5
@@ -721,6 +755,31 @@ jobs:
       - name: Build the Rust engine for HarmonyOS arm64
         run: bash ohos/scripts/build-rust-ohos.sh
 
+      - name: Set the HarmonyOS bundle version
+        shell: bash
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          BUILD_NUMBER: ${{ needs.validate.outputs.build_number }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+
+          path = pathlib.Path('ohos/AppScope/app.json5')
+          data = json.loads(path.read_text())
+          version = os.environ['VERSION']
+          major, minor, patch = map(int, version.split('.'))
+          build = int(os.environ['BUILD_NUMBER'])
+          if not (0 <= minor < 100 and 0 <= patch < 100 and 0 <= build < 10000):
+              raise SystemExit('Version components do not fit the HAP version-code layout')
+          code = major * 100000000 + minor * 1000000 + patch * 10000 + build
+          if not 0 < code <= 2147483647:
+              raise SystemExit('HAP version code is out of range')
+          data['app'].update(versionName=version, versionCode=code)
+          path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n')
+          PY
+
       - name: Build the release HAP
         shell: bash
         run: |
@@ -778,6 +837,7 @@ jobs:
           fi
 
       - name: Verify and stage the HAP
+        id: hap
         shell: bash
         env:
           TAG: ${{ needs.validate.outputs.tag }}
@@ -845,6 +905,13 @@ jobs:
             echo "::warning title=Unsigned label on a signed package::$hap verifies as signed although the build ran without signing material; the artifact name understates it. Publishing anyway."
           fi
 
+          signing="unsigned"
+          if [[ "$verified" == "yes" ]]; then
+            signing="verified"
+          elif [[ "$suffix" == "signed" ]]; then
+            signing="unverified"
+          fi
+          echo "signing=$signing" >> "$GITHUB_OUTPUT"
           mkdir -p dist
           cp "$hap" "dist/ArcadiaPlus-${TAG}-ohos-arm64-${suffix}.hap"
           ls -lh dist
@@ -897,6 +964,7 @@ jobs:
           )
           if [[ "$INCLUDE_MACOS" == "true" ]]; then
             expected+=(
+              "ArcadiaPlus-${TAG}-macos-universal.pkg"
               "ArcadiaPlus-${TAG}-macos-universal.dmg"
               "ArcadiaPlus-${TAG}-macos-universal.zip"
             )
@@ -922,6 +990,7 @@ jobs:
       - name: Create the update manifest and checksums
         shell: bash
         env:
+          HAP_SIGNING: ${{ needs.ohos.outputs.hap_signing }}
           TAG: ${{ needs.validate.outputs.tag }}
           VERSION: ${{ needs.validate.outputs.version }}
           BUILD_NUMBER: ${{ needs.validate.outputs.build_number }}
@@ -935,15 +1004,23 @@ jobs:
               --arg name "$name" \
               --arg url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name}" \
               --arg sha256 "$(sha256sum "dist/$name" | cut -d' ' -f1)" \
-              '{platform:$platform,name:$name,url:$url,sha256:$sha256}'
+              --arg signing "${3:-}" \
+              '{platform:$platform,name:$name,url:$url,sha256:$sha256} +
+                (if $signing == "" then {} else {signing:$signing} end)'
           }
           {
             asset android "ArcadiaPlus-${TAG}-android-release.apk"
             asset windows "ArcadiaPlus-${TAG}-windows-x64-setup.exe"
+            asset windows "ArcadiaPlus-${TAG}-windows-x64-portable.zip"
             if [[ "$INCLUDE_MACOS" == "true" ]]; then
               asset macos "ArcadiaPlus-${TAG}-macos-universal.dmg"
+              asset macos "ArcadiaPlus-${TAG}-macos-universal.pkg"
             fi
             asset linux "ArcadiaPlus-${TAG}-linux-x64.deb"
+            asset linux "ArcadiaPlus-${TAG}-linux-x64.tar.gz"
+            for hap in dist/"ArcadiaPlus-${TAG}-ohos-arm64-"*.hap; do
+              asset ohos "${hap##*/}" "$HAP_SIGNING"
+            done
           } | jq -e -s \
             --arg tag "$TAG" \
             --arg version "$VERSION" \

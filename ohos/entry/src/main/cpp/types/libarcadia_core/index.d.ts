@@ -10,8 +10,14 @@ export const startVpn: (
   geoipPath: string,
   logPath: string,
   tunFd: number,
-  protectProcess: boolean
-) => number;
-export const stopVpn: () => number;
+  protectProcess: boolean,
+  mode: string
+) => Promise<number>;
+export const stopVpn: () => Promise<number>;
+export const isRunning: () => boolean;
+export const query: (command: string, argument: string) => string | null;
+export const rules: (argument: string) => Promise<string | null>;
+export const selector: (group: string, member?: string) => string | null;
 export const setProxyMode: (mode: string) => number;
-export const setProtectCallback: (callback?: (fd: number) => void) => number;
+export const setProtectCallback: (callback?: (fd: number, ticket: number) => void) => number;
+export const completeProtect: (ticket: number, success: boolean) => void;

@@ -9,6 +9,7 @@ import 'package:arcadiaplus/src/utils/platform_utils.dart';
 import 'package:arcadiaplus/src/utils/serial_task_queue.dart';
 
 import 'ip_probe_client.dart';
+import 'ohos_vpn_client.dart';
 import 'windows_system_proxy.dart';
 
 enum ProxyMode { global, rule, direct }
@@ -111,6 +112,9 @@ class PlatformProxyService extends ChangeNotifier {
       _modeChanges.run(() => _configureProxyMode(mode));
 
   Future<bool> _configureProxyMode(ProxyMode mode) async {
+    if (PlatformUtils.isOHOS && _tunModeEnabled) {
+      return setOhosProxyMode(mode);
+    }
     final previous = _currentProxyMode;
     try {
       await rust_api.setProxyMode(mode: _runtimeModeValue(mode));
@@ -158,18 +162,12 @@ class PlatformProxyService extends ChangeNotifier {
     });
 
     _ohosChannel.setMethodCallHandler((call) async {
-      switch (call.method) {
-        case 'vpnStatusChanged':
-          if (call.arguments is Map) {
-            final args = call.arguments as Map;
-            _vpnFd = (args['fd'] as num?)?.toInt() ?? -1;
-            _publish(tunEnabled: args['isRunning'] as bool? ?? false);
-            onVpnStatusChanged?.call(_tunModeEnabled);
-          }
-          return null;
-        default:
-          return null;
+      if (call.method == 'vpnStopped' && _ohosClient != null && call.arguments == _ohosClient!.session) {
+        _ohosClient = null;
+        _publish(tunEnabled: false);
+        onVpnStatusChanged?.call(false);
       }
+      return null;
     });
 
     debugPrint('PlatformProxyService: MethodChannel handlers set up');
@@ -302,9 +300,9 @@ class PlatformProxyService extends ChangeNotifier {
     _publish(systemProxy: await _readWindowsProxyEnabled());
   }
 
-  /// Windows clients use the current HTTP-capable listener. Confirm it is
-  /// reachable before redirecting any of the user's traffic to it.
-  Future<bool> useWindowsProxyListener(
+  /// Confirms the applied HTTP-capable listener is reachable before
+  /// redirecting system traffic to it.
+  Future<bool> useDesktopProxyListener(
     ProbeListener? listener,
     List<String> bypass,
   ) async {
@@ -320,11 +318,16 @@ class PlatformProxyService extends ChangeNotifier {
         timeout: const Duration(seconds: 2),
       );
       socket.destroy();
-      return await enableSystemProxy(
+      lastSystemProxyError = null;
+      final applied = await enableSystemProxy(
         host: host,
         httpPort: listener.port,
         bypass: bypass,
       );
+      if (!applied) {
+        lastSystemProxyError ??= 'The system proxy could not be applied. Check operating system permissions and desktop proxy support.';
+      }
+      return applied;
     } catch (e) {
       lastSystemProxyError =
           'Cannot reach the local proxy at $host:${listener.port}: $e';
@@ -342,14 +345,13 @@ class PlatformProxyService extends ChangeNotifier {
         ? '[$host]'
         : host;
     final endpoint = '$endpointHost:$port';
-    final entries = <String>[
-      ...expandBypassForGlobMatching(bypass),
-      // WinINET's own shorthand for "any host name without a dot".
-      '<local>',
-    ];
-    final override = _uniquePreservingOrder(entries).join(';');
-
     try {
+      final entries = <String>[
+        ...expandBypassForGlobMatching(bypass),
+        // WinINET's own shorthand for "any host name without a dot".
+        '<local>',
+      ];
+      final override = _uniquePreservingOrder(entries).join(';');
       await _windowsProxy.enable(endpoint, override);
       lastSystemProxyError = null;
       _publish(systemProxy: true);
@@ -681,6 +683,26 @@ class PlatformProxyService extends ChangeNotifier {
   String? get lastTunError => _lastTunError;
   String? _lastTunError;
 
+  OhosVpnClient? _ohosClient;
+  OhosVpnClient? get ohosClient => _ohosClient;
+  Future<OhosVpnSnapshot?>? _pendingSnapshot;
+
+  Future<OhosVpnSnapshot?> sampleOhosVpn() => _pendingSnapshot ??= _modeChanges.run(() async {
+    final previous = _ohosClient;
+    final result = await _ohosChannel.invokeMapMethod<Object?, Object?>('vpnSnapshot');
+    if (!identical(previous, _ohosClient)) throw StateError('VPN session changed while sampling');
+    final snapshot = result == null ? null : OhosVpnSnapshot.decode(result);
+    if (snapshot == null) {
+      _ohosClient = null;
+    } else if (previous?.session != snapshot.session) {
+      _ohosClient = OhosVpnClient(_ohosChannel, snapshot.session);
+    }
+    _publish(tunEnabled: snapshot != null, mode: snapshot == null ? null : ProxyMode.values.byName(snapshot.mode));
+    if (previous != null && snapshot == null) onVpnStatusChanged?.call(false);
+    return snapshot;
+  }).whenComplete(() { _pendingSnapshot = null; });
+
+  String? _ohosProfileId;
   String? _ohosConfigPath;
   String? _ohosGeoipPath;
   String? _ohosLogPath;
@@ -692,9 +714,11 @@ class PlatformProxyService extends ChangeNotifier {
   /// reach it as paths carried in the start request, not as objects in memory.
   void prepareOhosEngine({
     required String configPath,
+    required String? profileId,
     String? geoipPath,
     String? logPath,
   }) {
+    _ohosProfileId = profileId;
     _ohosConfigPath = configPath;
     _ohosGeoipPath = geoipPath;
     _ohosLogPath = logPath;
@@ -762,13 +786,13 @@ class PlatformProxyService extends ChangeNotifier {
     try {
       debugPrint('_enableOhosVpn: Starting with mode=$mode');
 
-      if (_tunModeEnabled || _vpnFd >= 0) {
-        await _disableOhosVpn();
-        await Future.delayed(const Duration(milliseconds: 1000));
+      _lastTunError = null;
+      if (_tunModeEnabled || _ohosClient != null) {
+        _lastTunError = 'A HarmonyOS VPN session is already active';
+        return false;
       }
 
       _vpnFd = -1;
-      _publish(tunEnabled: false);
       final configPath = _ohosConfigPath;
       if (configPath == null) {
         debugPrint(
@@ -781,43 +805,48 @@ class PlatformProxyService extends ChangeNotifier {
         {
           'mode': mode.name,
           'configPath': configPath,
+          'profileId': ?_ohosProfileId,
           if (_ohosGeoipPath != null) 'geoipPath': _ohosGeoipPath,
           if (_ohosLogPath != null) 'logPath': _ohosLogPath,
         },
       );
-      final success = result?['success'] == true;
-      if (!success) {
-        final error = result?['error']?.toString();
-        if (error != null && error.isNotEmpty) {
-          debugPrint('_enableOhosVpn: $error');
-        }
+      final session = result?['session'] as String?;
+      if (result?['success'] != true || session == null || session.isEmpty) {
+        _lastTunError = result?['error']?.toString();
         return false;
       }
-
+      _ohosClient = OhosVpnClient(_ohosChannel, session);
       _publish(tunEnabled: true, mode: mode);
       debugPrint('_enableOhosVpn: VPN enabled successfully');
       return true;
     } on PlatformException catch (e) {
+      _lastTunError = e.message;
       debugPrint('_enableOhosVpn: ${e.code}: ${e.message}');
-      _vpnFd = -1;
-      _publish(tunEnabled: false);
       return false;
     }
   }
 
+  Future<bool> stopOhosSession(String session) => _modeChanges.run(() async {
+    if (_ohosClient?.session != session) return false;
+    return _disableOhosVpn();
+  });
+
   Future<bool> _disableOhosVpn() async {
     try {
+      final client = _ohosClient;
+      if (client == null) return !_tunModeEnabled;
       final result = await _ohosChannel.invokeMethod<Map<Object?, Object?>>(
-        'stopVpn',
+        'stopVpn', {'session': client.session},
       );
+      if (result?['success'] != true) {
+        debugPrint('OHOS VPN stop reported: ${result?['error']}');
+        return false;
+      }
+      if (!identical(client, _ohosClient)) return _ohosClient == null;
+      _ohosClient = null;
       _vpnFd = -1;
       _publish(tunEnabled: false);
-      final success = result?['success'] == true;
-      if (!success) {
-        final error = result?['error']?.toString();
-        debugPrint('OHOS VPN stop reported: $error');
-      }
-      return success;
+      return true;
     } on PlatformException catch (e) {
       debugPrint('OHOS VPN disable error: ${e.message}');
       return false;
@@ -825,20 +854,12 @@ class PlatformProxyService extends ChangeNotifier {
   }
 
   Future<bool> setOhosProxyMode(ProxyMode mode) async {
-    if (!PlatformUtils.isOHOS) return false;
+    final client = _ohosClient;
+    if (client == null) return false;
     try {
-      final result = await _ohosChannel.invokeMethod('setProxyMode', {
-        'mode': mode.name,
-      });
-      final accepted = result == true;
-      if (!accepted) return false;
-      try {
-        await rust_api.setAndroidProxyMode(mode: mode.name);
-      } catch (e) {
-        debugPrint('OHOS: the local engine did not take mode $mode: $e');
-      }
+      if (!await client.setMode(mode.name) || !identical(client, _ohosClient)) return false;
       _publish(mode: mode);
-      return accepted;
+      return true;
     } catch (e) {
       debugPrint('Failed to set OHOS proxy mode: $e');
       return false;
@@ -991,8 +1012,11 @@ class PlatformProxyService extends ChangeNotifier {
     return false;
   }
 
-  /// Whether any enabled macOS proxy targets [port].
-  Future<bool> _macOSProxyTargets(List<String> services, int port) async {
+  Future<bool> _macOSProxyTargets(
+    List<String> services,
+    String host,
+    int port,
+  ) async {
     for (final service in services) {
       for (final verb in const [
         '-getwebproxy',
@@ -1011,7 +1035,11 @@ class PlatformProxyService extends ChangeNotifier {
           r'^Port:\s*(\d+)\s*$',
           multiLine: true,
         ).firstMatch(output)?.group(1);
-        if (portValue == '$port') return true;
+        final server = RegExp(
+          r'^Server:\s*(\S+)\s*$',
+          multiLine: true,
+        ).firstMatch(output)?.group(1);
+        if (portValue == '$port' && _sameProxyHost(server, host)) return true;
       }
     }
     return false;
@@ -1159,7 +1187,6 @@ class PlatformProxyService extends ChangeNotifier {
       }.toList(growable: false);
 
       final commands = <List<String>>[
-        ['set', 'org.gnome.system.proxy', 'mode', 'manual'],
         ['set', 'org.gnome.system.proxy.http', 'host', host],
         ['set', 'org.gnome.system.proxy.http', 'port', '$port'],
         ['set', 'org.gnome.system.proxy.https', 'host', host],
@@ -1172,6 +1199,7 @@ class PlatformProxyService extends ChangeNotifier {
           'ignore-hosts',
           _gvariantArray(ignoreHosts),
         ],
+        ['set', 'org.gnome.system.proxy', 'mode', 'manual'],
       ];
 
       for (final command in commands) {
@@ -1219,15 +1247,26 @@ class PlatformProxyService extends ChangeNotifier {
     }
   }
 
-  /// Whether GNOME's HTTP proxy port is the one this app listens on.
-  Future<bool> _linuxProxyTargets(int port) async {
-    final result = await Process.run('gsettings', [
-      'get',
-      'org.gnome.system.proxy.http',
-      'port',
+  Future<bool> _linuxProxyTargets(String host, int port) async {
+    final results = await Future.wait([
+      Process.run('gsettings', ['get', 'org.gnome.system.proxy', 'mode']),
+      Process.run('gsettings', ['get', 'org.gnome.system.proxy.http', 'host']),
+      Process.run('gsettings', ['get', 'org.gnome.system.proxy.http', 'port']),
     ]);
-    if (result.exitCode != 0) return false;
-    return result.stdout.toString().trim() == '$port';
+    if (results.any((result) => result.exitCode != 0)) return false;
+    return results[0].stdout.toString().trim() == "'manual'" &&
+        _sameProxyHost(
+          results[1].stdout.toString().trim().replaceAll("'", ''),
+          host,
+        ) &&
+        results[2].stdout.toString().trim() == '$port';
+  }
+
+  static bool _sameProxyHost(String? configured, String expected) {
+    if (configured == null) return false;
+    if (configured.toLowerCase() == expected.toLowerCase()) return true;
+    final address = InternetAddress.tryParse(configured);
+    return address != null && address == InternetAddress.tryParse(expected);
   }
 
   /// Builds the GVariant array literal `gsettings set` expects.
@@ -1287,16 +1326,14 @@ class PlatformProxyService extends ChangeNotifier {
         return isRunning;
       }
       if (PlatformUtils.isOHOS) {
-        final result = await _ohosChannel.invokeMethod('isVpnRunning');
-        _publish(tunEnabled: result == true);
-        return result == true;
+        return await sampleOhosVpn() != null;
       }
       final status = await rust_api.getTunStatus();
       _publish(tunEnabled: status.enabled);
       return status.enabled && status.error == null;
     } catch (e) {
       debugPrint('Failed to check TUN status: $e');
-      return false;
+      return PlatformUtils.isOHOS && _tunModeEnabled;
     }
   }
 
@@ -1307,13 +1344,20 @@ class PlatformProxyService extends ChangeNotifier {
   /// the service: one pointing at a closed port takes the machine's
   /// networking down with it, while one somebody else configured is none of
   /// this app's business.
-  Future<bool> isSystemProxyPointingAt(int port) async {
+  Future<bool> isSystemProxyPointingAt(ProbeListener listener) async {
+    final host = localProxyHost(listener.host);
     try {
-      if (Platform.isWindows) return await _windowsProxyTargets(port);
+      if (Platform.isWindows) return await _windowsProxyTargets(listener.port);
       if (Platform.isMacOS) {
-        return await _macOSProxyTargets(await _macOSNetworkServices(), port);
+        return await _macOSProxyTargets(
+          await _macOSNetworkServices(),
+          host,
+          listener.port,
+        );
       }
-      if (Platform.isLinux) return await _linuxProxyTargets(port);
+      if (Platform.isLinux) {
+        return await _linuxProxyTargets(host, listener.port);
+      }
       return false;
     } catch (e) {
       debugPrint('Failed to inspect the system proxy target: $e');

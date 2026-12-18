@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:arcadiaplus/src/services/config_converter.dart';
+import 'package:arcadiaplus/src/services/domain_filter_settings.dart';
+import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const profile = '''
@@ -25,6 +27,94 @@ List<dynamic> globalMembers(Map<String, dynamic> config) {
 }
 
 void main() {
+  test('domain filter rules precede profile rules and mode fallbacks', () {
+    final filter = DomainFilterSettings(
+      enabled: true,
+      patterns: [' Example.com. ', '*.Ads.Example', 'example.com'],
+    );
+    for (final (mode, fallback) in [
+      ('rule', 'Domestic'),
+      ('direct', 'DIRECT'),
+      ('global', 'GLOBAL'),
+    ]) {
+      final config = jsonDecode(
+        ConfigConverter.convertClashYamlToJson(
+          profile,
+          generalSettings: GeneralSettings(mode: mode),
+          domainFilter: filter,
+          requireCompleteRules: true,
+        ),
+      ) as Map;
+      final rules = config['rules'] as List;
+      expect(config['general']['mode'], 'rule');
+      expect(
+        rules
+            .take(3)
+            .map(
+              (rule) => (rule['rule_type'], rule['payload'], rule['outbound']),
+            ),
+        [
+          ('domain', 'example.com', 'REJECT'),
+          ('domain_suffix', 'ads.example', 'REJECT'),
+          mode == 'rule'
+              ? ('domain_suffix', 'bilibili.com', fallback)
+              : ('match', '', fallback),
+        ],
+      );
+      expect(rules.last['outbound'], 'node');
+    }
+  });
+
+  test('disabled or empty filtering preserves native modes and routes', () {
+    final settings = GeneralSettings(mode: 'global');
+    final original = ConfigConverter.convertClashYamlToJson(
+      profile,
+      generalSettings: settings,
+    );
+    for (final filter in [
+      DomainFilterSettings(enabled: false, patterns: ['example.com']),
+      DomainFilterSettings(enabled: true, patterns: []),
+    ]) {
+      expect(
+        ConfigConverter.convertClashYamlToJson(
+          profile,
+          generalSettings: settings,
+          domainFilter: filter,
+        ),
+        original,
+      );
+    }
+  });
+
+  test('domain filter validates hostnames before serializing rules', () {
+    for (final pattern in [
+      'https://example.com',
+      'example.com:80',
+      'example.com/a',
+      'example.com,REJECT',
+      '127.0.0.1',
+      '*.192.168.0.0',
+      '::1',
+      '192.168.0.0/16',
+      '*',
+      '*example.com',
+      'bad..example',
+      '-bad.example',
+      'bad-.example',
+      'bad_name.example',
+    ]) {
+      expect(
+        () => DomainFilterSettings.normalize(pattern),
+        throwsFormatException,
+        reason: pattern,
+      );
+    }
+    expect(
+      DomainFilterSettings.normalize(' *.XN--BCHER-KVA.example. '),
+      '*.xn--bcher-kva.example',
+    );
+  });
+
   test(
     'global selector exposes usable nodes without changing domestic rules',
     () {

@@ -121,6 +121,39 @@ void main() {
     );
   });
 
+  test('release manifests keep primary assets compatible and add local alternatives', () {
+    final workflow = loadYaml(
+      File('.github/workflows/release.yml').readAsStringSync(),
+    ) as YamlMap;
+    final jobs = workflow['jobs'] as YamlMap;
+    final steps = (jobs['publish']['steps'] as YamlList).cast<YamlMap>();
+    final manifest = steps.singleWhere(
+      (step) => step['name'] == 'Create the update manifest and checksums',
+    );
+    final script = manifest['run'] as String;
+    for (final (primary, alternative) in [
+      ('windows-x64-setup.exe', 'windows-x64-portable.zip'),
+      ('linux-x64.deb', 'linux-x64.tar.gz'),
+      ('macos-universal.dmg', 'macos-universal.pkg'),
+    ]) {
+      expect(script.indexOf(primary), greaterThanOrEqualTo(0));
+      expect(script.indexOf(alternative), greaterThan(script.indexOf(primary)));
+    }
+    expect(
+      manifest['env']['HAP_SIGNING'],
+      r'${{ needs.ohos.outputs.hap_signing }}',
+    );
+    expect(script, contains(r'asset ohos "${hap##*/}" "$HAP_SIGNING"'));
+    final windows = (jobs['windows']['steps'] as YamlList).cast<YamlMap>();
+    final setup = windows.singleWhere(
+      (step) => step['name'] == 'Build the installer',
+    );
+    expect(
+      setup['run'],
+      contains(r"CheckForMutexes('Local\ArcadiaPlus.Desktop')"),
+    );
+  });
+
   test('Windows checks unzip in Git Bash before Flutter downloads the SDK', () {
     final workflow = loadYaml(
       File('.github/workflows/release.yml').readAsStringSync(),
@@ -341,6 +374,9 @@ void main() {
     for (final symbol in [
       'arcadia_ohos_start',
       'arcadia_ohos_stop',
+      'arcadia_ohos_running',
+      'arcadia_ohos_selector',
+      'arcadia_ohos_query',
       'arcadia_ohos_set_proxy_mode',
       'arcadia_ohos_set_protect_callback',
     ]) {

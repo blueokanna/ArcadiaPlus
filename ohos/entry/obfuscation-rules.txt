@@ -1,9 +1,7 @@
-# HarmonyOS obfuscation rules for ArcadiaPlus
-# Add your obfuscation rules here
-
-# Keep Flutter related classes
--keep class io.flutter.** { *; }
--keep class com.aspect.flutter_ohos.** { *; }
-
-# Keep ArcadiaPlus plugin classes
--keep class com.blueokanna.arcadiaplus.** { *; }
+# ArkGuard takes source paths relative to this file. Preserve names used by
+# the system ability loader, Flutter platform channels and CommonEvent.
+-keep
+./src/main/ets/entryability/EntryAbility.ets
+./src/main/ets/plugins/ArcadiaPlusPlugin.ets
+./src/main/ets/plugins/AppDirectories.ets
+./src/main/ets/vpnextension/ArcadiaPlusVpnAbility.ets

@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:async';
-import 'dart:io';
 
 import 'package:arcadia_expressive/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -355,13 +354,7 @@ rules:
     const base =
         'https://github.com/blueokanna/ArcadiaPlus/releases/download/$tag';
     const date = '2026-11-09T00:00:00Z';
-    final platform = Platform.isWindows
-        ? 'windows'
-        : Platform.isMacOS
-        ? 'macos'
-        : Platform.isAndroid
-        ? 'android'
-        : 'linux';
+    const name = 'ArcadiaPlus-$tag-android-release.apk';
     final client = MockClient(
       (request) async => http.Response(
         jsonEncode(
@@ -377,9 +370,9 @@ rules:
                       'browser_download_url': '$base/update-manifest.json',
                     },
                     {
-                      'name': 'app',
+                      'name': name,
                       'browser_download_url':
-                          '${base.replaceAll('+', '%2B')}/app',
+                          '${base.replaceAll('+', '%2B')}/$name',
                     },
                   ],
                 }
@@ -391,9 +384,9 @@ rules:
                   'published_at': date,
                   'assets': [
                     {
-                      'platform': platform,
-                      'name': 'app',
-                      'url': '$base/app',
+                      'platform': 'android',
+                      'name': name,
+                      'url': '$base/$name',
                       'sha256': 'a' * 64,
                     },
                   ],
@@ -404,7 +397,10 @@ rules:
     );
     addTearDown(client.close);
     expect(
-      (await UpdateService(client: client).checkForUpdate())?.version,
+      (await UpdateService(
+        client: client,
+        operatingSystem: 'android',
+      ).checkForUpdate())?.version,
       '1.0.8+2',
     );
   });

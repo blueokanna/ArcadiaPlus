@@ -4,6 +4,7 @@ import 'package:arcadiaplus/src/theme/app_shapes.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_button.dart';
 
 import 'expressive_shape.dart';
+import 'region_flag.dart';
 
 /// Material owns focus, keyboard activation, ink and disabled semantics.
 /// Selection changes color without changing the card's geometry.
@@ -17,6 +18,7 @@ class ProxyNodeTile extends StatelessWidget {
     this.latency,
     this.failed = false,
     this.icon = Icons.public_rounded,
+    this.countryCode,
     this.selectable = true,
   });
 
@@ -27,6 +29,7 @@ class ProxyNodeTile extends StatelessWidget {
   final String? latency;
   final bool failed;
   final IconData icon;
+  final String? countryCode;
   final bool selectable;
 
   @override
@@ -89,12 +92,17 @@ class ProxyNodeTile extends StatelessWidget {
                               ? colors.primary
                               : colors.surfaceContainer,
                         ),
-                        child: Icon(
-                          icon,
-                          size: 19,
-                          color: selected
-                              ? colors.onPrimary
-                              : colors.onSurfaceVariant,
+                        child: Center(
+                          child: RegionFlag(
+                            countryCode: countryCode,
+                            fallback: Icon(
+                              icon,
+                              size: 19,
+                              color: selected
+                                  ? colors.onPrimary
+                                  : colors.onSurfaceVariant,
+                            ),
+                          ),
                         ),
                       ),
                     ),

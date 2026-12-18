@@ -109,7 +109,9 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     _syncClaim();
     if (onTop) {
       _appState?.refreshStatus();
-      unawaited(context.read<NetworkSettingsProvider>().refresh());
+      if (!PlatformUtils.isOHOS) {
+        unawaited(context.read<NetworkSettingsProvider>().refresh());
+      }
     }
   }
 
@@ -312,19 +314,22 @@ class _StatusSectionState extends State<_StatusSection> {
         );
     return Selector<
       AppStateProvider,
-      ({bool isRunning, bool isLoading, String? error, ProbeListener? listener})
+      ({bool isRunning, bool isLoading, bool unavailable, bool localFilter, String? error, ProbeListener? listener})
     >(
       selector: (_, appState) => (
         isRunning: appState.isServiceRunning,
         isLoading: appState.isLoading,
+        unavailable: PlatformUtils.isOHOS && appState.vpnStatusUnavailable,
+        localFilter: appState.domainFilter.enabled,
         error: appState.serviceError,
         listener: appState.isServiceRunning ? appState.probeListener : null,
       ),
       builder: (context, snapshot, _) {
-        final listener = snapshot.listener;
+        final listener = snapshot.unavailable ? null : snapshot.listener;
         final chooseProfile =
             !snapshot.isRunning &&
             !snapshot.isLoading &&
+            !snapshot.localFilter &&
             profile.needsSelection;
         final l10n = AppLocalizations.of(context);
         exit.configure(
@@ -370,6 +375,7 @@ class _StatusSectionState extends State<_StatusSection> {
                 ),
           isRunning: snapshot.isRunning,
           isLoading: snapshot.isLoading,
+          statusUnavailable: snapshot.unavailable,
           onStartStop: () {
             final appState = context.read<AppStateProvider>();
             if (appState.isServiceRunning) {

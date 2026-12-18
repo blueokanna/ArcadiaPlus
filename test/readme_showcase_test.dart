@@ -1,3 +1,4 @@
+import 'package:arcadiaplus/src/services/domain_filter_settings.dart';
 import 'package:arcadiaplus/src/services/exit_ip_service.dart';
 
 import 'dart:io';
@@ -30,6 +31,8 @@ import 'package:arcadiaplus/src/theme/app_theme.dart';
 class _DashboardState extends ChangeNotifier implements AppStateProvider {
   @override
   String? get serviceError => null;
+  @override
+  DomainFilterSettings get domainFilter => const DomainFilterSettings.disabled();
   @override
   bool get isServiceRunning => false;
   @override

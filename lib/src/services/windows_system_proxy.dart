@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -49,6 +50,12 @@ class WindowsSystemProxy {
       (state['flags'] as int) & 2 != 0 &&
       (state['server'] as String).trim().isNotEmpty;
 
+  static List<String> _normalizedEntries(Object? value) => (value as String)
+      .split(';')
+      .map((entry) => entry.trim().toLowerCase())
+      .where((entry) => entry.isNotEmpty)
+      .toList(growable: false);
+
   // WinINET may retain dormant server/PAC strings after their flags are off.
   // Compare the selected modes and their active values, not unused cache data.
   static bool _matches(
@@ -58,8 +65,14 @@ class WindowsSystemProxy {
     final flags = expected['flags'] as int;
     return flags == actual['flags'] &&
         (flags & 2 == 0 ||
-            (expected['server'] == actual['server'] &&
-                expected['bypass'] == actual['bypass'])) &&
+            (listEquals(
+                  _normalizedEntries(expected['server']),
+                  _normalizedEntries(actual['server']),
+                ) &&
+                listEquals(
+                  _normalizedEntries(expected['bypass']),
+                  _normalizedEntries(actual['bypass']),
+                ))) &&
         (flags & 4 == 0 ||
             expected['autoConfigUrl'] == actual['autoConfigUrl']);
   }
@@ -135,9 +148,18 @@ class WindowsSystemProxy {
       // owner. Only undo an active endpoint attributable to this call.
       final current = await read();
       if (enabled(current) &&
-          current['server'] == endpoint &&
-          (current['bypass'] == bypass ||
-              current['bypass'] == previous['bypass']) &&
+          listEquals(
+            _normalizedEntries(current['server']),
+            _normalizedEntries(endpoint),
+          ) &&
+          (listEquals(
+                _normalizedEntries(current['bypass']),
+                _normalizedEntries(bypass),
+              ) ||
+              listEquals(
+                _normalizedEntries(current['bypass']),
+                _normalizedEntries(previous['bypass']),
+              )) &&
           ((current['flags'] as int) & 4 == 0 ||
               current['autoConfigUrl'] == previous['autoConfigUrl'])) {
         await _apply(previous);

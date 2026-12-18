@@ -1,4 +1,5 @@
 import 'package:arcadia_expressive/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 
 import '../widgets/fluid_page.dart';
@@ -26,9 +27,20 @@ Page<void> buildAppPage(
       state.pageKey == ValueKey<String>(state.matchedLocation)) {
     return MaterialPage<void>(
       key: const ValueKey('primary-destinations'),
-      child: FluidPage(
-        child: DestinationTransition(destination: destination, child: child),
-      ),
+      // Keep the Windows destination on a single surface while the rail
+      // animates selection. PageStorage keeps offsets after the page unmounts.
+      child: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows
+          ? PageStorage(
+              key: ValueKey(destination),
+              bucket: RoutePageState.forPath(path),
+              child: child,
+            )
+          : FluidPage(
+              child: DestinationTransition(
+                destination: destination,
+                child: child,
+              ),
+            ),
     );
   }
   return MaterialPage<void>(

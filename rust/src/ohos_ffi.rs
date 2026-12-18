@@ -20,12 +20,9 @@
 //!
 //! # Failure policy
 //!
-//! Every entry point returns `0` on success and a negative code on failure,
-//! and every failure is also logged through `tracing` — a process without a UI
-//! can only explain itself that way. Panics are caught at the boundary: an
-//! unwind that crossed an `extern "C"` frame would abort the extension, which
-//! the system reads as "the VPN app crashed" and answers by tearing the tunnel
-//! down.
+//! Commands return `0` on success and negative codes on failure. The health
+//! check returns `1` only while both workers are running. Catch unwinding
+//! panics before they can cross the C ABI.
 
 use std::ffi::{CStr, c_char, c_int};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -85,12 +82,11 @@ fn init_logging(path: &str) {
 ///
 /// Returns `0` when the tunnel is up; negative codes name the stage that
 /// failed (`-2` arguments, `-3` config unreadable, `-4` engine init, `-5`
-/// engine start, `-6` packet path) so the ArkTS side can report something
-/// more useful than "failed".
+/// engine start, `-6` packet path, `-7` protection, `-8` mode, `-9` selectors).
 ///
 /// # Safety
 ///
-/// The three string pointers must be NUL-terminated UTF-8 or null;
+/// All string pointers must be NUL-terminated UTF-8 or null;
 /// `tun_fd` must be a valid descriptor owned by the calling process.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn arcadia_ohos_start(
@@ -99,6 +95,7 @@ pub unsafe extern "C" fn arcadia_ohos_start(
     log_path: *const c_char,
     tun_fd: c_int,
     protect_process: c_int,
+    mode: *const c_char,
 ) -> c_int {
     guarded(|| {
         if tun_fd < 0 {
@@ -129,19 +126,33 @@ pub unsafe extern "C" fn arcadia_ohos_start(
             None => warn!("no Geo database path was provided; GEO rules stay inert"),
         }
 
+        if protect_process == 0 && !corduit::netstack::has_protect_callback() {
+            error!("no outbound socket protection registered");
+            return -7;
+        }
+        let mut session = StartingSession { committed: false };
+        corduit::api::set_ohos_process_protected(protect_process != 0);
+        corduit::api::set_ohos_vpn_fd(tun_fd);
+        let fingerprint = corduit::crypto::hash::Sha256::digest(config.as_bytes());
         if let Err(error) = corduit::api::initialize_corduit(config) {
             error!("engine initialization failed: {error}");
             return -4;
+        }
+        if let Err(error) = restore_selections(&config_path) {
+            error!("cannot restore VPN selectors: {error}");
+            return -9;
+        }
+        if unsafe { arcadia_ohos_set_proxy_mode(mode) } != 0 {
+            return -8;
         }
         if let Err(error) = corduit::api::start_corduit() {
             error!("engine start failed: {error}");
             return -5;
         }
-        corduit::api::set_ohos_process_protected(protect_process != 0);
-        corduit::api::set_ohos_vpn_fd(tun_fd);
-
         match corduit::api::start_ohos_vpn() {
             Ok(true) => {
+                crate::ohos_snapshot::installed(fingerprint);
+                session.committed = true;
                 info!("HarmonyOS packet path started on fd {tun_fd}");
                 0
             }
@@ -157,15 +168,139 @@ pub unsafe extern "C" fn arcadia_ohos_start(
     })
 }
 
-/// Stop the packet path and the engine. Idempotent.
+fn restore_selections(config_path: &str) -> Result<(), String> {
+    let bytes = std::fs::read(format!("{config_path}.selections")).map_err(|e| e.to_string())?;
+    let saved: std::collections::BTreeMap<String, String> =
+        nextjson::from_slice(&bytes).map_err(|e| e.to_string())?;
+    if saved.is_empty() {
+        return Ok(());
+    }
+    for group in corduit::api::get_proxy_groups()? {
+        if !matches!(group.group_type.as_str(), "selector" | "select") {
+            continue;
+        }
+        // Subscriptions can remove a member between two sessions.
+        if let Some(member) = saved.get(&group.tag)
+            && group.proxies.contains(member)
+            && select_member(group.tag, Some(member.clone())).as_ref() != Some(member)
+        {
+            return Err("selector did not retain its saved member".into());
+        }
+    }
+    Ok(())
+}
+
+fn select_member(group: String, member: Option<String>) -> Option<String> {
+    if let Some(member) = member
+        && !corduit::api::select_proxy_in_group(group.clone(), member).ok()?
+    {
+        return None;
+    }
+    corduit::api::get_selected_proxy_in_group(group)
+        .ok()
+        .flatten()
+}
+
+/// Read the active member, optionally changing it first.
+///
+/// # Safety
+/// `group` and non-null `member` must be NUL-terminated UTF-8. `receive` must
+/// copy the result synchronously and must not retain the borrowed data.
 #[unsafe(no_mangle)]
-pub extern "C" fn arcadia_ohos_stop() -> c_int {
+pub unsafe extern "C" fn arcadia_ohos_selector(
+    group: *const c_char,
+    member: *const c_char,
+    context: *mut std::ffi::c_void,
+    receive: extern "C" fn(*mut std::ffi::c_void, *const u8, usize),
+) -> c_int {
     guarded(|| {
-        let _ = corduit::api::stop_ohos_vpn();
-        let _ = corduit::api::stop_corduit();
-        info!("HarmonyOS engine stopped");
+        let Some(group) = (unsafe { read_cstr(group) }) else {
+            return -2;
+        };
+        let choice = unsafe { read_cstr(member) };
+        if !member.is_null() && choice.is_none() {
+            return -2;
+        }
+        let Some(active) = select_member(group, choice) else {
+            return -9;
+        };
+        receive(context, active.as_ptr(), active.len());
         0
     })
+}
+
+/// Execute a tracker operation inside the VPN process.
+///
+/// # Safety
+/// The two strings must be NUL-terminated UTF-8. The receiver must copy the
+/// reply before returning. Its buffer is owned by this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn arcadia_ohos_query(
+    command: *const c_char,
+    argument: *const c_char,
+    context: *mut std::ffi::c_void,
+    receive: extern "C" fn(*mut std::ffi::c_void, *const u8, usize),
+) -> c_int {
+    guarded(|| {
+        let (Some(command), Some(argument)) = (unsafe { read_cstr(command) }, unsafe {
+            read_cstr(argument)
+        }) else {
+            return -2;
+        };
+        let Some(reply) = crate::ohos_snapshot::query(&command, &argument) else {
+            return -10;
+        };
+        receive(context, reply.as_ptr(), reply.len());
+        0
+    })
+}
+
+/// Query both workers in the process that owns the tunnel.
+#[unsafe(no_mangle)]
+pub extern "C" fn arcadia_ohos_running() -> c_int {
+    guarded(|| {
+        c_int::from(
+            corduit::api::get_ohos_vpn_fd() >= 0
+                && corduit::api::is_proxy_running() == Ok(true)
+                && corduit::get_ohos_vpn_processor().is_some_and(|worker| worker.is_running()),
+        )
+    })
+}
+
+struct StartingSession {
+    committed: bool,
+}
+
+impl Drop for StartingSession {
+    fn drop(&mut self) {
+        if !self.committed && arcadia_ohos_stop() != 0 {
+            error!("failed to roll back HarmonyOS startup");
+        }
+    }
+}
+
+/// Stop both stages even if one fails. Keep the socket guard until the last dial.
+#[unsafe(no_mangle)]
+pub extern "C" fn arcadia_ohos_stop() -> c_int {
+    let engine = guarded(|| match corduit::api::stop_corduit() {
+        Ok(()) => 0,
+        Err(error) => {
+            error!("HarmonyOS engine stop failed: {error}");
+            -5
+        }
+    });
+    let tunnel = guarded(|| match corduit::api::stop_ohos_vpn() {
+        Ok(true) => 0,
+        result => {
+            error!("HarmonyOS packet path stop failed: {result:?}");
+            -6
+        }
+    });
+    crate::ohos_snapshot::clear();
+    crate::rule_index::invalidate();
+    corduit::api::clear_ohos_vpn_fd();
+    corduit::api::set_ohos_process_protected(false);
+    engine.min(tunnel)
 }
 
 #[cfg(test)]
@@ -189,7 +324,14 @@ mod tests {
         let config = CString::new("").expect("no interior nul");
         assert_eq!(
             unsafe {
-                arcadia_ohos_start(config.as_ptr(), std::ptr::null(), std::ptr::null(), -1, 0)
+                arcadia_ohos_start(
+                    config.as_ptr(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    -1,
+                    0,
+                    std::ptr::null(),
+                )
             },
             -2
         );
@@ -199,9 +341,8 @@ mod tests {
 /// Register (or clear, with a null pointer) the per-fd tunnel exemption.
 ///
 /// The callback reaches `vpnConnection.protect` through the NAPI thread-safe
-/// function the wrapper installed, so it is asynchronous by construction: the
-/// engine is told "treated as protected" and the ArkTS side reports its own
-/// failures. Devices that offer `protectProcessNet` do not need this at all.
+/// function the wrapper installed. Only an acknowledged exemption allows a
+/// dial. Process-wide protection does not need a callback.
 ///
 /// # Safety
 ///
@@ -213,7 +354,7 @@ pub extern "C" fn arcadia_ohos_set_protect_callback(
 ) -> c_int {
     guarded(|| match callback {
         Some(callback) => {
-            corduit::netstack::set_protect_callback(move |fd| callback(fd) != 0);
+            corduit::netstack::set_protect_callback(move |fd| callback(fd) == 1);
             0
         }
         None => {
@@ -248,7 +389,8 @@ pub unsafe extern "C" fn arcadia_ohos_set_proxy_mode(mode: *const c_char) -> c_i
             }
         };
         match corduit::api::set_proxy_mode(mode_int) {
-            Ok(()) => 0,
+            Ok(()) if corduit::api::get_proxy_mode() == Ok(mode_int) => 0,
+            Ok(()) => -1,
             Err(error) => {
                 error!("proxy mode '{mode}' was rejected: {error}");
                 -1

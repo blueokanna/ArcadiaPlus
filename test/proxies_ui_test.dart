@@ -109,10 +109,20 @@ proxy-groups:
           );
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          expect(
-            find.byType(ChoiceChip),
-            width >= 1000 && scale == 1 ? findsNothing : findsNWidgets(3),
-          );
+          if (width >= 1000 && scale == 1) {
+            expect(find.byType(ChoiceChip), findsNothing);
+          } else {
+            expect(find.widgetWithText(ChoiceChip, 'Route'), findsOneWidget);
+            final groups = find.byKey(const PageStorageKey('proxy-groups'));
+            await tester.drag(groups, Offset(-width, 0));
+            await tester.pumpAndSettle();
+            expect(
+              find.widgetWithText(ChoiceChip, 'Automatic').hitTestable(),
+              findsOneWidget,
+            );
+            await tester.drag(groups, Offset(width, 0));
+            await tester.pumpAndSettle();
+          }
           final semantics = tester.ensureSemantics();
           await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
           await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));

@@ -55,7 +55,7 @@ void main() {
       expect(find.text('219.0 MiB'), findsWidgets);
       expect(find.text('Rust core heap · 32.0 MiB'), findsOneWidget);
       expect(find.text('Memory budget exceeded this session'), findsOneWidget);
-      expect(find.textContaining('Clears automatically'), findsOneWidget);
+      expect(find.textContaining('least recently used'), findsOneWidget);
       expect(find.byIcon(Icons.cleaning_services_rounded), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     });

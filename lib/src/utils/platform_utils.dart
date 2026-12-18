@@ -103,6 +103,13 @@ class PlatformUtils {
     return !kIsWeb && Platform.isIOS;
   }
 
+  static bool get supportsHaptics => supportsHapticsOn(defaultTargetPlatform);
+
+  static bool supportsHapticsOn(TargetPlatform platform) =>
+      !kIsWeb &&
+      !isOHOS &&
+      (platform == TargetPlatform.android || platform == TargetPlatform.iOS);
+
   static bool get isLinux {
     return !kIsWeb && Platform.isLinux;
   }
@@ -115,7 +122,8 @@ class PlatformUtils {
   static bool get isOHOS {
     if (kIsWeb) return false;
     try {
-      return Platform.operatingSystem.toLowerCase() == 'ohos';
+      final os = Platform.operatingSystem.toLowerCase();
+      return os == 'ohos' || os == 'harmonyos';
     } catch (e) {
       return false;
     }
@@ -289,7 +297,7 @@ class PlatformUtils {
 
   // Platform-specific haptic feedback
   static void performHapticFeedback() {
-    if (isMobile) {
+    if (supportsHaptics) {
       HapticFeedback.lightImpact();
     }
   }

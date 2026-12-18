@@ -1,26 +1,57 @@
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:arcadiaplus/src/utils/release_version.dart';
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
+
+enum UpdatePackage {
+  apk('android', 'android-release.apk'),
+  windowsSetup('windows', 'windows-x64-setup.exe'),
+  windowsZip('windows', 'windows-x64-portable.zip'),
+  macosPkg('macos', 'macos-universal.pkg'),
+  macosDmg('macos', 'macos-universal.dmg'),
+  linuxDeb('linux', 'linux-x64.deb'),
+  linuxArchive('linux', 'linux-x64.tar.gz'),
+  harmonySigned('ohos', 'ohos-arm64-signed.hap'),
+  harmonyUnsigned('ohos', 'ohos-arm64-unsigned.hap');
+
+  const UpdatePackage(this.platform, this.suffix);
+
+  final String platform;
+  final String suffix;
+
+  bool get isHarmony => platform == 'ohos';
+  String filename(String tag) => 'ArcadiaPlus-$tag-$suffix';
+}
+
+enum UpdateInstallResult {
+  installerOpened,
+  packageInstalled,
+  diskImageOpened,
+  manualInstallation,
+}
 
 class UpdateAsset {
   const UpdateAsset({
     required this.name,
     required this.url,
     required this.sha256,
+    required this.package,
+    this.verifiedHarmonySignature = false,
   });
 
   final String name;
   final Uri url;
   final String sha256;
+  final UpdatePackage package;
+  final bool verifiedHarmonySignature;
 }
 
 class AvailableUpdate {
@@ -30,22 +61,35 @@ class AvailableUpdate {
     required this.publishedAt,
     required this.releasePage,
     required this.asset,
+    required this.platform,
+    this.fallbackAsset,
   });
 
   final String tag;
   final String version;
   final DateTime publishedAt;
   final Uri releasePage;
-  final UpdateAsset asset;
+  final UpdateAsset? asset;
+  final String platform;
+  final UpdateAsset? fallbackAsset;
+
+  bool get canDownload => asset != null && !asset!.package.isHarmony;
+
+  AvailableUpdate? get fallback {
+    final fallback = fallbackAsset;
+    if (fallback == null) return null;
+    return AvailableUpdate(
+      tag: tag,
+      version: version,
+      publishedAt: publishedAt,
+      releasePage: releasePage,
+      asset: fallback,
+      platform: platform,
+    );
+  }
 }
 
-/// Why a downloaded build cannot replace the installed app.
-///
-/// Android decides both cases before any installer dialog is shown, and the
-/// system's wording for them ("the same version is already installed",
-/// "signatures do not match") is the point at which the user has already paid
-/// for the download. The native check reports the case instead, so the
-/// interface can explain it in the user's own language and say what to do.
+/// Why a downloaded update could not be handed to the local installer.
 enum UpdateInstallBlock {
   /// The APK's version code is not greater than the installed one. A release
   /// that carries a newer version name but the same code would install as a
@@ -66,6 +110,9 @@ enum UpdateInstallBlock {
 
   /// The installer activity did not start.
   notLaunched,
+
+  invalidDownload,
+  unsupported,
 }
 
 class UpdateInstallException implements Exception {
@@ -89,9 +136,18 @@ class UpdateInstallException implements Exception {
 }
 
 class UpdateService {
-  UpdateService({http.Client? client, Dio? dio})
-    : _client = client ?? http.Client(),
-      _dio = dio ?? Dio();
+  UpdateService({
+    http.Client? client,
+    Dio? dio,
+    String? operatingSystem,
+    String? executable,
+  }) : _client = client ?? http.Client(),
+       _dio = dio ?? Dio(),
+       _executable = executable ?? Platform.resolvedExecutable,
+       _platform = switch (operatingSystem ?? Platform.operatingSystem) {
+         'harmonyos' => 'ohos',
+         final platform => platform,
+       };
 
   static const String repositorySlug = 'blueokanna/ArcadiaPlus';
   static const String repositoryUrl = 'https://github.com/$repositorySlug';
@@ -104,16 +160,16 @@ class UpdateService {
     'com.arcadiaplus/proxy',
   );
 
+  static const _windowsUpdater = MethodChannel('com.arcadiaplus/update');
+  static const _harmonyProxy = MethodChannel('com.arcadiaplus/ohos_proxy');
+
+  final String _platform;
+  final String _executable;
   final http.Client _client;
   final Dio _dio;
 
   Future<AvailableUpdate?> checkForUpdate() async {
-    final package = await PackageInfo.fromPlatform();
-    final currentVersion = ReleaseVersion.installed(
-      package.version,
-      package.buildNumber,
-      android: Platform.isAndroid,
-    );
+    final currentVersion = await _installedVersion();
     final releaseResponse = await _client
         .get(
           Uri.parse(_latestReleaseApi),
@@ -158,7 +214,7 @@ class UpdateService {
     final manifestUri = Uri.parse(
       manifestReleaseAsset['browser_download_url'] as String,
     );
-    if (!_isReleaseAsset(manifestUri, tag)) {
+    if (!_isReleaseAsset(manifestUri, tag, 'update-manifest.json')) {
       throw const FormatException(
         'Update manifest is not part of this release',
       );
@@ -188,97 +244,189 @@ class UpdateService {
       throw const FormatException('Update publication date mismatch');
     }
 
-    final platform = Platform.isAndroid
-        ? 'android'
-        : Platform.isWindows
-        ? 'windows'
-        : Platform.isMacOS
-        ? 'macos'
-        : Platform.isLinux
-        ? 'linux'
-        : 'unsupported';
     final assets = (manifest['assets'] as List<dynamic>? ?? const [])
         .cast<Map<String, dynamic>>();
-    final assetJson = assets.cast<Map<String, dynamic>?>().firstWhere(
-      (asset) => asset?['platform'] == platform,
-      orElse: () => null,
-    );
-    if (assetJson == null) return null;
-
-    final name = assetJson['name'] as String;
-    if (name.isEmpty ||
-        name == '.' ||
-        name == '..' ||
-        RegExp(r'[<>:"/\\|?*\x00-\x1f]').hasMatch(name)) {
-      throw const FormatException('Unsafe update filename');
-    }
-    final url = Uri.parse(assetJson['url'] as String);
-    final checksum = (assetJson['sha256'] as String).toLowerCase();
-    if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(checksum)) {
-      throw const FormatException('Invalid update SHA256');
-    }
-
-    final matchingReleaseAsset = releaseAssets
-        .cast<Map<String, dynamic>?>()
-        .firstWhere(
-          (asset) =>
-              asset?['name'] == name &&
-              asset?['browser_download_url'] is String &&
-              _sameAsset(
-                Uri.parse(asset!['browser_download_url'] as String),
-                url,
-              ),
-          orElse: () => null,
+    UpdateAsset? asset;
+    UpdateAsset? fallbackAsset;
+    for (final package in await _supportedPackages()) {
+      final name = package.filename(tag);
+      final metadata = assets.where(
+        (entry) =>
+            entry['platform'] == package.platform && entry['name'] == name,
+      );
+      if (metadata.isEmpty) continue;
+      final entry = metadata.single;
+      final url = Uri.parse(entry['url'] as String);
+      final checksum = (entry['sha256'] as String).toLowerCase();
+      if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(checksum)) {
+        throw const FormatException('Invalid update SHA256');
+      }
+      final matchingReleaseAssets = releaseAssets.where(
+        (candidate) =>
+            candidate['name'] == name &&
+            candidate['browser_download_url'] is String &&
+            _sameAsset(
+              Uri.parse(candidate['browser_download_url'] as String),
+              url,
+            ),
+      );
+      if (matchingReleaseAssets.length != 1 ||
+          !_isReleaseAsset(url, tag, name)) {
+        throw const FormatException('Update asset is not part of this release');
+      }
+      final digest = matchingReleaseAssets.single['digest'];
+      if (digest != null && digest != 'sha256:$checksum') {
+        throw const FormatException(
+          'Update asset SHA256 disagrees with GitHub',
         );
-    if (matchingReleaseAsset == null || !_isReleaseAsset(url, tag)) {
-      throw const FormatException('Update asset is not part of this release');
+      }
+      final candidate = UpdateAsset(
+        name: name,
+        url: url,
+        sha256: checksum,
+        package: package,
+        verifiedHarmonySignature:
+            package.isHarmony && entry['signing'] == 'verified',
+      );
+      if (asset != null) {
+        fallbackAsset = candidate;
+        break;
+      }
+      asset = candidate;
+      if (package != UpdatePackage.macosPkg) break;
     }
 
-    await _rejectRollback(tag, manifestDate, checksum);
+    if (asset != null && !asset.package.isHarmony) {
+      await _rejectRollback(tag, manifestDate, [asset, ?fallbackAsset]);
+    }
     return AvailableUpdate(
       tag: tag,
       version: version.toString(),
       publishedAt: manifestDate,
-      releasePage: Uri.parse(release['html_url'] as String),
-      asset: UpdateAsset(name: name, url: url, sha256: checksum),
+      releasePage: Uri.parse('$releasesUrl/tag/$tag'),
+      asset: asset,
+      platform: _platform,
+      fallbackAsset: fallbackAsset,
     );
+  }
+
+  Future<ReleaseVersion> _installedVersion() async {
+    if (_platform == 'ohos') {
+      final version = await _harmonyProxy.invokeListMethod<String>(
+        'getUpdateVersion',
+      );
+      if (version == null || version.length != 2) {
+        throw const FormatException('Missing installed HarmonyOS version');
+      }
+      return ReleaseVersion.installed(version[0], version[1], android: true);
+    }
+    final package = await PackageInfo.fromPlatform();
+    return ReleaseVersion.installed(
+      package.version,
+      package.buildNumber,
+      android: _platform == 'android',
+    );
+  }
+
+  Future<List<UpdatePackage>> _supportedPackages() async {
+    switch (_platform) {
+      case 'android':
+        return [UpdatePackage.apk];
+      case 'windows' when Abi.current() == Abi.windowsX64:
+        final installed = await _windowsUpdater.invokeMethod<bool>(
+          'isInstallerManaged',
+        );
+        return installed == true
+            ? [UpdatePackage.windowsSetup]
+            : [UpdatePackage.windowsZip];
+      case 'macos':
+        return [
+          if (_executable.startsWith(
+            '/Applications/ArcadiaPlus.app/Contents/MacOS/',
+          ))
+            UpdatePackage.macosPkg,
+          UpdatePackage.macosDmg,
+        ];
+      case 'linux' when Abi.current() == Abi.linuxX64:
+        return await _isDebianInstallation()
+            ? [UpdatePackage.linuxDeb]
+            : [UpdatePackage.linuxArchive];
+      case 'ohos':
+        return [UpdatePackage.harmonySigned, UpdatePackage.harmonyUnsigned];
+      default:
+        return [];
+    }
+  }
+
+  Future<bool> _isDebianInstallation() async {
+    if (!await File('/usr/bin/dpkg-query').exists()) return false;
+    final executable = await File(_executable).resolveSymbolicLinks();
+    final result = await Process.run('/usr/bin/dpkg-query', [
+      '-S',
+      '--',
+      executable,
+    ]);
+    return result.exitCode == 0 &&
+        (result.stdout as String).startsWith('arcadiaplus: $executable');
   }
 
   Future<File> download(
     AvailableUpdate update, {
     void Function(double progress)? onProgress,
   }) async {
-    final cache = await getTemporaryDirectory();
-    final destination = File(
-      '${cache.path}${Platform.pathSeparator}${update.asset.name}',
-    );
-    final partial = File('${destination.path}.part');
-    if (await partial.exists()) await partial.delete();
-
-    await _dio.download(
-      update.asset.url.toString(),
-      partial.path,
-      deleteOnError: true,
-      options: Options(
-        followRedirects: true,
-        receiveTimeout: const Duration(minutes: 5),
-        headers: const {'User-Agent': 'ArcadiaPlus-Updater'},
-      ),
-      onReceiveProgress: (received, total) {
-        if (total > 0) onProgress?.call(received / total);
-      },
-    );
-
-    final digest = await sha256.bind(partial.openRead()).first;
-    if (digest.toString().toLowerCase() != update.asset.sha256) {
-      await partial.delete();
-      throw const FormatException('Downloaded update SHA256 mismatch');
+    final asset = update.asset;
+    if (asset == null ||
+        !update.canDownload ||
+        asset.name != asset.package.filename(update.tag)) {
+      throw const UpdateInstallException(UpdateInstallBlock.unsupported);
     }
-    if (await destination.exists()) await destination.delete();
-    return partial.rename(destination.path);
+    final cache = _platform == 'android'
+        ? await getTemporaryDirectory()
+        : await getApplicationSupportDirectory();
+    await cache.create(recursive: true);
+    final staging = await cache.createTemp('arcadiaplus-update-');
+    final destination = File.fromUri(staging.uri.resolve(asset.name)).path;
+    final partial = File('$destination.part');
+    try {
+      await _dio.download(
+        asset.url.toString(),
+        partial.path,
+        options: Options(
+          followRedirects: true,
+          receiveTimeout: const Duration(minutes: 5),
+          headers: const {'User-Agent': 'ArcadiaPlus-Updater'},
+        ),
+        onReceiveProgress: (received, total) {
+          if (total > 0) onProgress?.call(received / total);
+        },
+      );
+      await _validateDownload(partial, asset);
+      return await partial.rename(destination);
+    } catch (_) {
+      try {
+        await staging.delete(recursive: true);
+      } on FileSystemException {
+        // Preserve the download error when cleanup also fails.
+      }
+      rethrow;
+    }
   }
 
-  static bool _isReleaseAsset(Uri uri, String tag) =>
+  static Future<void> _validateDownload(File file, UpdateAsset asset) async {
+    try {
+      if (await FileSystemEntity.type(file.path, followLinks: false) ==
+              FileSystemEntityType.file &&
+          (await sha256.bind(file.openRead()).first).toString() ==
+              asset.sha256) {
+        return;
+      }
+    } on FileSystemException {
+      // A missing or unreadable cached file needs to be downloaded again.
+    }
+    throw const UpdateInstallException(UpdateInstallBlock.invalidDownload);
+  }
+
+  static bool _isReleaseAsset(Uri uri, String tag, String name) =>
       uri.scheme == 'https' &&
       uri.host == 'github.com' &&
       uri.port == 443 &&
@@ -287,7 +435,8 @@ class UpdateService {
       !uri.hasFragment &&
       uri.pathSegments.length == 6 &&
       uri.pathSegments.take(5).join('/') ==
-          '$repositorySlug/releases/download/$tag';
+          '$repositorySlug/releases/download/$tag' &&
+      uri.pathSegments.last == name;
 
   static bool _sameAsset(Uri left, Uri right) =>
       left.scheme == right.scheme &&
@@ -298,13 +447,78 @@ class UpdateService {
       left.query == right.query &&
       left.fragment == right.fragment;
 
-  Future<bool> install(File file, AvailableUpdate update) async {
-    if (!Platform.isAndroid) {
-      return launchUrl(
-        update.releasePage,
-        mode: LaunchMode.externalApplication,
-      );
+  Future<UpdateInstallResult> install(File file, AvailableUpdate update) async {
+    final asset = update.asset;
+    if (asset == null ||
+        asset.package.platform != _platform ||
+        !update.canDownload ||
+        file.uri.pathSegments.last != asset.name) {
+      throw const UpdateInstallException(UpdateInstallBlock.unsupported);
     }
+    await _validateDownload(file, asset);
+    switch (asset.package) {
+      case UpdatePackage.apk:
+        await _installApk(file);
+        return UpdateInstallResult.installerOpened;
+      case UpdatePackage.windowsSetup:
+        try {
+          if (await _windowsUpdater.invokeMethod<bool>(
+                'launchInstaller',
+                file.absolute.path,
+              ) ==
+              true) {
+            return UpdateInstallResult.installerOpened;
+          }
+        } on PlatformException {
+          return UpdateInstallResult.manualInstallation;
+        }
+        return UpdateInstallResult.manualInstallation;
+      case UpdatePackage.macosPkg:
+        if (await _runInstaller('/usr/bin/open', [
+          '-a',
+          '/System/Library/CoreServices/Installer.app',
+          file.absolute.path,
+        ])) {
+          return UpdateInstallResult.installerOpened;
+        }
+        return UpdateInstallResult.manualInstallation;
+      case UpdatePackage.macosDmg:
+        if (await _runInstaller('/usr/bin/open', [
+          '-a',
+          '/System/Library/CoreServices/DiskImageMounter.app',
+          file.absolute.path,
+        ])) {
+          return UpdateInstallResult.diskImageOpened;
+        }
+        return UpdateInstallResult.manualInstallation;
+      case UpdatePackage.linuxDeb:
+        if (await _runInstaller('/usr/bin/pkcon', [
+          '-y',
+          'install-local',
+          file.absolute.path,
+        ])) {
+          return UpdateInstallResult.packageInstalled;
+        }
+        return UpdateInstallResult.manualInstallation;
+      case UpdatePackage.windowsZip:
+      case UpdatePackage.linuxArchive:
+        return UpdateInstallResult.manualInstallation;
+      case UpdatePackage.harmonySigned:
+      case UpdatePackage.harmonyUnsigned:
+        throw const UpdateInstallException(UpdateInstallBlock.unsupported);
+    }
+  }
+
+  Future<bool> _runInstaller(String executable, List<String> arguments) async {
+    try {
+      final result = await Process.run(executable, arguments);
+      return result.exitCode == 0;
+    } on ProcessException {
+      return false;
+    }
+  }
+
+  Future<void> _installApk(File file) async {
     final result = await _installer.invokeMethod<dynamic>('installApk', {
       'path': file.path,
     });
@@ -334,9 +548,10 @@ class UpdateService {
           _ => const UpdateInstallException(UpdateInstallBlock.notLaunched),
         };
       }
-      if (result['launched'] == true) return true;
+      if (result['launched'] == true) return;
     }
-    return result == true;
+    if (result == true) return;
+    throw const UpdateInstallException(UpdateInstallBlock.notLaunched);
   }
 
   static int? _asInt(Object? value) {
@@ -349,29 +564,50 @@ class UpdateService {
   Future<void> _rejectRollback(
     String tag,
     DateTime publishedAt,
-    String checksum,
+    List<UpdateAsset> assets,
   ) async {
     final prefs = await SharedPreferences.getInstance();
     final acceptedDate = DateTime.tryParse(
       prefs.getString('update.acceptedPublishedAt') ?? '',
     );
     final acceptedTag = prefs.getString('update.acceptedTag');
-    final acceptedChecksum = prefs.getString('update.acceptedSha256');
-    if (acceptedTag == tag &&
-        acceptedChecksum != null &&
-        acceptedChecksum != checksum) {
-      throw const FormatException('Published update checksum changed');
-    }
     if (acceptedDate != null &&
         publishedAt.isBefore(acceptedDate) &&
         acceptedTag != tag) {
       throw const FormatException('Older release metadata was rejected');
+    }
+
+    final legacyChecksum = prefs.getString('update.acceptedSha256');
+    final acceptedAssets = <String, String>{};
+    for (final asset in assets) {
+      final key = 'update.acceptedRelease.${asset.package.name}';
+      final acceptance = '$tag:${asset.sha256}';
+      final accepted = prefs.getString(key);
+      final previouslyOffered = switch (asset.package) {
+        UpdatePackage.apk ||
+        UpdatePackage.windowsSetup ||
+        UpdatePackage.macosDmg ||
+        UpdatePackage.linuxDeb => true,
+        _ => false,
+      };
+      if ((accepted?.startsWith('$tag:') == true && accepted != acceptance) ||
+          (acceptedTag == tag &&
+              accepted == null &&
+              previouslyOffered &&
+              legacyChecksum != null &&
+              legacyChecksum != asset.sha256)) {
+        throw const FormatException('Published update checksum changed');
+      }
+      acceptedAssets[key] = acceptance;
+    }
+    for (final asset in acceptedAssets.entries) {
+      await prefs.setString(asset.key, asset.value);
     }
     await prefs.setString('update.acceptedTag', tag);
     await prefs.setString(
       'update.acceptedPublishedAt',
       publishedAt.toIso8601String(),
     );
-    await prefs.setString('update.acceptedSha256', checksum);
+    await prefs.remove('update.acceptedSha256');
   }
 }

@@ -117,7 +117,9 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
 
   Future<void> _refresh() async {
     final appState = context.read<AppStateProvider>();
-    await appState.refreshStatus();
+    if (!PlatformUtils.isOHOS || !appState.isServiceRunning) {
+      await appState.refreshStatus();
+    }
     await appState.refreshConnections();
   }
 
@@ -652,6 +654,8 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
 
   void _showCloseAllDialog(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final app = context.read<AppStateProvider>();
+    final session = PlatformUtils.isOHOS ? app.vpnSession : null;
 
     AdaptiveDialog.show(
       context: context,
@@ -668,7 +672,9 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
           ),
           FilledButton(
             onPressed: () {
-              context.read<AppStateProvider>().closeAllActiveConnections();
+              if (!PlatformUtils.isOHOS || (session != null && session == app.vpnSession)) {
+                app.closeAllActiveConnections();
+              }
               Navigator.of(context).pop();
             },
             style: FilledButton.styleFrom(backgroundColor: colorScheme.error),

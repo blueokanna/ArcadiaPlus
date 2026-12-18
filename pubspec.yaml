@@ -2,11 +2,11 @@ name: arcadiaplus
 description: "A modern cross-platform proxy client built with Flutter and Rust."
 publish_to: "none"
 
-version: 1.1.2+3
+version: 1.1.3+1
 
 environment:
   sdk: ^3.14.0
-  flutter: ">=3.50.0 <4.0.0"
+  flutter: ">=3.47.0 <4.0.0"
 
 dependencies:
   flutter:
@@ -15,6 +15,7 @@ dependencies:
     sdk: flutter
 
   cupertino_icons: ^2.0.0
+  country_flags: ^4.2.0
   rust_lib_arcadiaplus:
     path: rust_builder
   flutter_rust_bridge: 2.13.0
@@ -26,18 +27,18 @@ dependencies:
   material_new_shapes: ^1.0.0
 
   # State management
-  provider: ^6.1.5
-
-  go_router: ^18.2.0
+  provider: ^6.1.6
+  go_router: ^18.2.1
 
   intl: ^0.20.2
-  path_provider: ^2.1.5
+  path_provider: ^2.1.7
   shared_preferences: ^2.5.3
+  shared_preferences_platform_interface: ^2.4.2
   url_launcher: ^6.3.1
   package_info_plus: ^10.2.1
   device_info_plus: ^13.2.0
 
-  http: ^1.6.0
+  http: ^1.7.0
   dio: ^5.11.1
   crypto: ^3.0.6
 
@@ -51,7 +52,7 @@ dependencies:
   flutter_animate: ^4.5.2
 
   # File operations
-  file_picker: ^13.4.1
+  file_picker: ^13.6.3
 
 dev_dependencies:
   flutter_test:
@@ -59,7 +60,6 @@ dev_dependencies:
 
   ffigen: ^23.0.0
   flutter_lints: ^6.0.0
-  shared_preferences_platform_interface: ^2.4.2
   flutter_launcher_icons: ^0.14.3
 
 flutter_launcher_icons:
@@ -81,6 +81,9 @@ flutter_launcher_icons:
 
 flutter:
   uses-material-design: true
+
+  shaders:
+    - assets/liquid_lens.frag
 
   assets:
     - assets/AcadiaPlusLight.jpg

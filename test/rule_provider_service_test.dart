@@ -49,6 +49,34 @@ void main() {
       RuleProviderService(client: client, storageRoot: () async => support);
 
   test(
+    'domain blocks keep Unicode and newlines across long payloads',
+    () async {
+      final service = serviceWith(
+        MockClient((_) async => throw StateError('offline')),
+      );
+      addTearDown(service.dispose);
+      final large = 'keyword:${'字' * 22000}';
+      final entries = ['a.test', large, '+.after.test', 'keyword:東京'];
+      final report = await service.prepare(
+        'buffer',
+        jsonEncode({
+          'rule-providers': {
+            'local': {
+              'type': 'inline',
+              'behavior': 'domain',
+              'payload': entries,
+            },
+          },
+        }),
+      );
+      expect(await File(report.paths['local']!).readAsLines(), [
+        'full:a.test',
+        ...entries.skip(1),
+      ]);
+    },
+  );
+
+  test(
     'a rejected subscription keeps its old rules available offline',
     () async {
       final service = serviceWith(

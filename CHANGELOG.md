@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.3+1
+
+- Render node and language flags from bundled assets on all supported Flutter platforms. Show haptic feedback controls on Android and iOS.
+- Keep one primary page mounted during Windows navigation, preserve scroll positions, and request the high-performance graphics adapter. Build proxy groups and nodes lazily and hash large profiles off the UI isolate.
+- Apply desktop proxy settings to the active HTTP listener and tolerate WinINET's formatting of proxy and bypass lists during verification and recovery.
+- Add a persistent domain blocklist with exact and suffix matches. Apply it to new connections in every supported routing mode, including when no profile is loaded.
+- Hand verified updates to the local installer on Windows, macOS, Debian-compatible Linux, and Android. Show the local artifact or platform installation instructions for portable builds and HarmonyOS NEXT.
+
 ## 1.1.2+3
 
 - Update Corduit to 0.4.5 and NextJson and its derive macro to 0.1.6. Windows tunnel cleanup preserves the selected mode. HTTP proxy requests now use bracketed IPv6 literals in CONNECT authorities.

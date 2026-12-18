@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data' show BytesBuilder;
 
 import 'package:arcadiaplus/src/utils/serial_task_queue.dart';
 import 'package:crypto/crypto.dart';
@@ -1010,7 +1009,8 @@ class RuleProviderService {
         ? _fileEntries(File(sourcePath))
         : Stream<Object?>.fromIterable(inline);
     final output = File(outputPath).openSync(mode: FileMode.write);
-    final buffer = BytesBuilder(copy: false);
+    final buffer = Uint8List(65536);
+    var used = 0;
     var count = 0;
     var skipped = 0;
     var size = 0;
@@ -1050,20 +1050,35 @@ class RuleProviderService {
           continue;
         }
         final line = behavior == 'domain' ? _domainPattern(entry) : entry;
-        if (packDomains &&
-            !line.startsWith('full:') &&
-            !line.startsWith('+.')) {
-          packDomains = false;
-        }
-        final bytes = utf8.encode('$line\n');
-        size += bytes.length;
+        // Validated exact and suffix keys are ASCII. Copy them straight into
+        // the reusable output block without retaining one byte array per key.
+        final asciiDomain =
+            behavior == 'domain' &&
+            (line.startsWith('full:') || line.startsWith('+.'));
+        if (!asciiDomain) packDomains = false;
+        final bytes = asciiDomain ? null : utf8.encode(line);
+        final length = bytes?.length ?? line.length;
+        size += length + 1;
         if (size > _maxPayloadBytes) {
           throw const FormatException(
             'normalised rule set exceeds the 32 MiB limit',
           );
         }
-        buffer.add(bytes);
-        if (buffer.length >= 65536) output.writeFromSync(buffer.takeBytes());
+        if (used + length + 1 > buffer.length) {
+          output.writeFromSync(buffer, 0, used);
+          used = 0;
+        }
+        if (bytes == null) {
+          for (var i = 0; i < length; i++) {
+            buffer[used++] = line.codeUnitAt(i);
+          }
+        } else if (length >= buffer.length) {
+          output.writeFromSync(bytes);
+        } else {
+          buffer.setRange(used, used + length, bytes);
+          used += length;
+        }
+        buffer[used++] = 10;
         count++;
         if (count > 1 << 21) {
           throw const FormatException(
@@ -1077,7 +1092,7 @@ class RuleProviderService {
         );
       }
       if (count == 0) throw const FormatException('no usable rules');
-      output.writeFromSync(buffer.takeBytes());
+      output.writeFromSync(buffer, 0, used);
       output.flushSync();
     } finally {
       output.closeSync();

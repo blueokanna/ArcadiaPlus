@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:arcadia_expressive/material.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
@@ -31,12 +29,11 @@ class NetworkSettingsProvider extends ChangeNotifier {
   bool get tunEnabled => _settings.tunEnabled;
 
   /// Whether this platform has a system-wide proxy concept at all.
-  bool get supportsSystemProxy =>
-      !Platform.isAndroid && !Platform.isIOS && !PlatformUtils.isOHOS;
+  bool get supportsSystemProxy => PlatformUtils.isDesktop;
 
-  final Future<bool> Function(List<String>)? enableWindowsProxy;
+  final Future<bool> Function(List<String>) enableDesktopProxy;
 
-  NetworkSettingsProvider({this.enableWindowsProxy}) {
+  NetworkSettingsProvider({required this.enableDesktopProxy}) {
     PlatformProxyService.instance.addListener(_mirrorPlatformState);
     _loadSettings();
   }
@@ -96,7 +93,11 @@ class NetworkSettingsProvider extends ChangeNotifier {
 
     try {
       _settings = await StorageService.instance.getNetworkSettings();
-      await refresh();
+      if (PlatformUtils.isOHOS) {
+        _mirrorPlatformState();
+      } else {
+        await refresh();
+      }
     } catch (e) {
       debugPrint('Failed to load network settings: $e');
     } finally {
@@ -188,6 +189,12 @@ class NetworkSettingsProvider extends ChangeNotifier {
   ///
   /// Throws when the platform refuses, and stores the tunnel's own state.
   Future<void> setTunEnabled(bool value) async {
+    if (value &&
+        PlatformUtils.isLinux &&
+        !PlatformUtils.isOHOS &&
+        StorageService.instance.getDomainFilterSettings().applies) {
+      throw UnsupportedError('Linux TUN requires native Global mode');
+    }
     final service = PlatformProxyService.instance;
     final applied = value
         ? await service.enableTunMode(
@@ -210,18 +217,6 @@ class NetworkSettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> _applySystemProxy() async {
-    final service = PlatformProxyService.instance;
-    if (Platform.isWindows) {
-      return enableWindowsProxy?.call(_settings.bypassDomains) ??
-          Future.value(false);
-    }
-    final general = await StorageService.instance.getGeneralSettings();
-    final host = general.bindAddress.contains(':') ? '::1' : '127.0.0.1';
-    return service.enableSystemProxy(
-      host: host,
-      httpPort: general.mixedPort,
-      bypass: _settings.bypassDomains,
-    );
-  }
+  Future<bool> _applySystemProxy() =>
+      enableDesktopProxy(_settings.bypassDomains);
 }

@@ -1,29 +1,25 @@
 # ArcadiaPlus · HarmonyOS NEXT 构建与集成指南
 
-> VPN 数据面已完成：隧道与引擎运行在 `VpnExtensionAbility` 进程内，UI 进程只负责启停与状态镜像。
-> 本文档描述构建链路、进程架构与真机验证清单。
+> 当前代码已完成扩展进程内的 TUN、socket 保护、Rust 数据面、选择回读和生命周期桥接，并已通过真实 arm64 原生链接与未签名 HAP 构建。
+> 本文档描述构建链路、进程架构与真机验证清单。HarmonyOS 真机授权、出口网络、系统回收和设备级性能仍需在目标设备上验证。
 
-## 架构（先读这一节，构建问题九成源于误解它）
+## 进程边界
 
 ```
 ┌─ UI 进程（Flutter）──────────────────────────────┐      ┌─ VpnExtension 进程（ArkTS + Rust 引擎）──────────┐
 │ ArcadiaPlusPlugin (com.arcadiaplus/ohos_proxy)    │      │ ArcadiaPlusVpnAbility                             │
-│  · startVpn / stopVpn / isVpnRunning              │      │  · vpnConnection.create() → tun fd                │
+│  · startVpn / stopVpn / vpnSnapshot               │      │  · vpnConnection.create() → tun fd                │
 │  · 订阅 com.arcadiaplus.VPN_STATUS                │      │  · protectProcessNet / protect(fd)                │
-│  · 发布 com.arcadiaplus.VPN_COMMAND               │      │  · libarcadia_core.so（NAPI）→ Rust 引擎          │
+│  · 发布 com.arcadiaplus.VPN_COMMAND               │      │  · selector 读写与真实成员回读                    │
+│  · 应用目录通道与 Dart 偏好文件                    │      │  · libarcadia_core.so（NAPI）→ Rust 引擎          │
 └──────────────┬────────────────────────────────────┘      │      · corduit 引擎 + solidtcp 用户态协议栈        │
-               │ Want（configPath / geoipPath / logPath / mode）│      · 读写 tun fd，按规则分流                     │
+               │ Want（session / profileId / 路径 / 模式）  │      · 读写 tun fd，按规则分流                     │
                └─────────────────────────────────────────► └───────────────────────────────────────────────────┘
 ```
 
-三个不可协商的约束，决定了上述结构：
+VPN 扩展持有 `VpnExtensionContext`，负责创建系统 TUN、保护出站 socket 并运行 Corduit。UI 进程通过限定应用包名的 CommonEvent 收发命令和状态。VPN 运行时，流量、代理组选择、连接管理和规则命中数都来自扩展。查看规则无需在 UI 进程另建引擎。节点测速和服务停止时的规则检查仍按需加载本地引擎。
 
-1. **tun fd 只能由 `VpnConnection.create()` 产生**，而它只能在携带 `VpnExtensionContext` 的扩展进程里调用。
-2. **`protect` / `protectProcessNet` 同样只有扩展进程能调**：引擎自己的出站 socket 必须豁免于刚装上的隧道，
-   否则「连代理服务器」这一跳会被路由回自己的 TUN，形成自环。
-3. **两个进程之间只共享沙箱文件，不共享内存**：
-   引擎配置、GeoIP 数据库、引擎日志都以路径形式随启动请求传入扩展进程；
-   状态与命令通过公共事件（CommonEvent）双向传递。
+`AppDirectories.ets` 通过 `path_provider` 通道返回应用级目录。Dart 的 `OhosPreferences` 实现 `SharedPreferencesStorePlatform`，使用 `StandardMessageCodec` 保存值类型，串行写入临时文件再原子替换。两个进程通过应用沙箱中的配置和数据库文件交换数据。
 
 ## 目录结构
 
@@ -76,7 +72,7 @@ flutter test --no-pub
 ```
 
 脚本在构建副本中选择 SDK 范围、`arcadia_expressive` 路径，以及兼容该 SDK 的
-`cupertino_icons`、`dynamic_color`、`go_router` 和 `ffigen` 版本。
+`cupertino_icons`、`dynamic_color`、`go_router`、`path_provider` 和 `ffigen` 版本。
 鸿蒙的 `ohos/compat/arcadia_expressive` 使用 SDK 自带的 Material 3，支持按钮
 选择状态、按压形状过渡、键盘焦点、无障碍语义和减少动画。上游 Flutter 构建使用
 `packages/arcadia_expressive` 和 `material_ui 1.13.0`。两套构建共用状态图形与应用动画。
@@ -127,17 +123,29 @@ HarmonyOS NEXT 真机。
 
 ## 运行流程
 
-1. Dart 侧在启动服务时生成引擎配置，写入 `<沙箱>/engine/config.json`，
-   并把 GeoIP 路径与日志路径一并登记（`PlatformProxyService.prepareOhosEngine`）。
-2. `startVpn` → 插件携带四个参数唤起 `ArcadiaPlusVpnAbility`；
-   首次启动时系统弹出 VPN 授权对话框（等待用户操作不会触发超时误报：60s 预算）。
-3. 扩展进程内：`create()` 拿到 tun fd → 尽可能调用 `protectProcessNet()`（API 22+），
-   否则注册按 fd 的 `protect` 回调（线程安全函数，逐 socket 异步保护）→
-   `arcadiaCore.startVpn(...)` 启动引擎与数据面。
-4. 扩展以 `com.arcadiaplus.VPN_STATUS` 广播 `started/failed/stopped`；
-   插件据此应答 Dart 的启动/停止请求，并让 `isVpnRunning` 反映真实状态。
-5. 运行中切换分流模式：插件广播 `VPN_COMMAND {command:'set-mode'}`，
-   扩展直接调用引擎的 `set_proxy_mode`，无需重启隧道。
+1. Dart 在应用沙箱的 `engine` 目录分别原子替换 `config.json` 和 `config.json.selections`。插件通过 Want 传递会话 UUID、配置标识、模式、配置路径、GeoIP 路径和日志路径。启动预算为 60 秒，包含系统授权。扩展按开机单调时间核对截止时间，在授权、保护、TUN 创建或原生启动耗时过长时中止并释放已取得的资源。
+2. 扩展校验沙箱路径，订阅控制命令并创建 VPN 连接对象。优先尝试 `protectProcessNet()`（API 22+）。系统不支持或调用失败时注册逐 socket 保护回调，然后调用 `create()` 取得 TUN 描述符。
+3. Rust 安装 TUN 描述符，加载配置并恢复仍然有效的代理组成员，设置并回读模式，启动 Corduit 和数据包处理器。扩展确认两者运行后发送 `started`。正常停止时先等待原生数据面退出，注销保护回调并调用 `destroy()`。UI 收到本次会话的停止回执后才按名称请求系统结束扩展。
+
+### Socket 保护
+
+逐 socket 保护最多允许 64 个在途请求。原生线程在连接前等待系统 `protect(fd)` 的实际结果，最长 3 秒。超时、队列已满或保护失败都会拒绝本次连接。交给系统的描述符是副本，超时后仍由对应的异步回调负责关闭，避免迟到回调操作复用后的描述符。系统调用一直不返回时，该槽会持续占用。
+
+### 跨进程状态和诊断
+
+- `vpnSnapshot` 返回运行配置的 SHA-256、会话、模式、直连和代理流量、速度及连接计数。计数以十进制字符串传递，保留完整 `u64` 精度。流量来自 Corduit 连接统计，网卡链路层开销不在统计范围内。UI 重建后先校验配置指纹，文件与扩展不一致时禁用该文件的回滚用途。
+- 状态请求等待 1500 ms。已确认的会话超时后，只有此前观察到扩展 PID 且本次进程列表能看到 UI、看不到该 PID，才据此确认进程退出。无法核实时保留会话和停止操作，清空实时速度和连接列表。首次发现超时表示尚未发现活动会话。
+- `set-mode`、`selector`、规则查询和连接操作均绑定会话及请求 ID，单次命令等待 5 秒。扩展回读实际模式和成员。连接 ID 带会话前缀，上一会话的详情页无法关闭新会话中同名的连接。
+- 规则窗口、搜索及连接列表按每条 JSON 回复最多 24 KiB 分页。规则查询在 NAPI 工作线程读取转发引擎的规则和命中数。连接游标只能消费一次。最后一次请求结束 5 秒后清理残留快照。单行编码已超过页面容量时，查询报告失败，避免截断规则或返回虚假的空列表。
+
+## 已完成的本机验证
+
+- 仓库与 CI 固定 Rust 1.97.0。本机使用 Rust 1.100.1 stable 运行主机测试，使用 `nightly-2026-11-08` 和 `-Z build-std=std,panic_abort` 交叉编译 `aarch64-unknown-linux-ohos`。已用 DevEco NDK 严格链接 NAPI 共享库并核对七个 `arcadia_ohos_*` 导出入口。
+- C++ socket 保护桥接在主机上覆盖未注册拒绝、过期 ticket、重复完成、延迟回调、取消唤醒、64 槽饱和和迟到回调，连续 10 轮通过。
+- 固定 Flutter-OHOS `3.41.10-ohos-1.0.0` 通过静态分析和 139 项主机定向测试。`flutter build hap --release --no-codesign` 生成 94,023,602 字节的未签名 HAP，SHA-256 为 `FBA47153AF44C275A3F5DB56BF3ED3E212C89484B780C039768FFAD1CF9C9060`。该校验值仅对应这次构建。
+- 已核对包内 `libflutter.so`、`libapp.so`、`libarcadia_core.so`、`librust_lib_arcadiaplus.so` 和 `libc++_shared.so` 的 AArch64 架构，以及 ArkTS 命令绑定、配置为非公开的 VPN 扩展、`Country.mmdb` 校验值和 `liquid_lens.frag` 资源。
+- 当前没有连接 HarmonyOS 真机，因此授权弹窗、真实移动网络、IPv6 出口、系统回收、socket 豁免和设备 GPU 性能仍未完成设备级验证。
+- 这条数据路径使用系统 VPN TUN、用户态 Corduit/solidtcp 和 socket 保护。仓库没有证据证明专有网卡卸载、内核级转发或跨设备零拷贝，文档和发布说明不会把这些能力写成已支持。
 
 ## 权限说明
 
@@ -149,27 +157,16 @@ HarmonyOS NEXT 真机。
 
 ## 真机验证清单（发布前逐项执行）
 
-1. 首次开启 VPN：出现系统授权弹窗，允许后状态栏出现钥匙图标。
-2. 引擎日志出现 `HarmonyOS packet path started on fd`；
-   应用内网络页 TUN 开关为开；退出应用后 VPN 图标消失（系统会随宿主进程回收扩展）。
-3. `hdc shell` 内 `curl -x http://127.0.0.1:<mixed_port> https://www.gstatic.com/generate_204`
-   返回 204（混合端口可直接验证代理链路）。
-4. 规则模式：访问大陆站点直连、境外站点走代理（用应用内连接列表核对 outbound）。
-5. 关闭 VPN：开关收起、图标消失、无残留隧道路由。
+1. 在已签名的真机包上分别测试同意、拒绝、授权超过 60 秒和超时后再次启动。核对会话 ID 和系统 VPN 状态，确认旧请求不能中断新隧道。
+2. 检查 `HarmonyOS packet path started on fd` 日志。分别验证进程级保护与逐 socket 保护，确认代理出站不会回流到 TUN，保护被拒绝的连接不能继续拨号。
+3. 从未显式配置 HTTP 代理的应用发起 IPv4、IPv6、DNS、TCP 和 UDP 请求。核对服务端观察到的出口、规则命中和连接记录。显式访问混合端口只验证监听与代理链路。
+4. 在 Wi-Fi、蜂窝网络和断网恢复之间切换。切换模式、选择节点、分页搜索规则和关闭连接后，对照实际流量及转发结果。
+5. 分别重建 UI、回收扩展、撤销系统授权和主动停止。核对会话恢复、状态未知提示、旧连接操作拒绝及路由清理。系统销毁回调返回后能否完成异步清理需要单独记录。
+6. 记录设备型号、引擎后端、帧时间及两个进程的内存，滚动背景并拖动导航，检查可用时的折射和不支持着色器时的回退。
 
 ## 已知边界（有意为之，不做静默降级）
 
-- **IPv6 已纳入隧道（双栈）**：`VpnConfig` 同时声明 v4（`198.18.0.1/16`）与 v6
-  （`fd7a:115c:a1e0:1::1/64`）地址、两条默认路由（`0.0.0.0/0`、`::/0`）与两个 DNS
-  地址（v4/v6 各一），`isIPv6Accepted = true`。引擎的 netstack（solidtcp）本来就解析
-  v6 报文，本轮补齐了**构建**侧：新增 `build_ipv6_tcp` / `build_ipv6_udp`（含 v6
-  伪头校验和、UDP 校验和禁止为 0 的规则）与地址族分发器，TCP SYN/SYN-ACK/数据段/FIN、
-  UDP 回复、SOCKS5 UDP relay 回复全部按目的地址族发包；客户端拿到 AAAA（v4 fake-ip
-  策略下仍被抑制）时按地址直连并走代理，不再泄漏出隧道。
-  边界依旧明确：ICMPv6（含 ping6）与带扩展头（分片等）的 v6 报文不处理——计入
-  引擎统计后丢弃，不伪造回复；IPv6 的 AAAA 在 fake-ip 模式下仍返回空，客户端因此
-  优先走被代理的 v4，而缓存中的旧 AAAA、v6 字面量与 v6-only 目标会被按地址接入
-  隧道，而不是泄漏到隧道之外。
+- **双栈配置**。`VpnConfig` 声明 `198.18.0.1/16` 与 `fd7a:115c:a1e0:1::1/64`、两条默认路由 `0.0.0.0/0` 和 `::/0`，以及两种地址族的 DNS。配置声明无法证明系统实际安装了所有路由。IPv6 字面量、缓存的 AAAA 记录、IPv6-only 网络、扩展头、分片和 ICMPv6 都需要真机逐项验证。
 - **分应用代理未暴露**：`trustedApplications / blockedApplications` 能力系统侧具备，
   但尚未在 UI 上提供入口，配置序列不做无据声明。
 - **插件注册**：`ArcadiaPlusPlugin` 采用标准 `FlutterPlugin` 生命周期实现，

@@ -1,0 +1,135 @@
+{
+  "base_commit": "e004609fc5231eafd4c6920f722c8e97f21d1ca1",
+  "working_tree": "Local changes, measured before the final HarmonyOS rule viewer and VPN lifecycle updates",
+  "platform": "Windows x64 Release",
+  "backend": "[IMPORTANT:flutter/shell/platform/embedder/embedder_surface_gl_impeller.cc(127)] Using the Impeller rendering backend (OpenGLESSDF).",
+  "flutter": "3.50.2",
+  "rust": "1.100.1",
+  "benchmark_source_sha256": {
+    "scripts/verify_memory_budget.dart": "6011b07a7e3bb01bc50a4011a4cb9fc1186815484e126cbee2ad3a2d4eca50a5",
+    "scripts/verify_glass.dart": "2d45f0fd0de58a4e4750bb0f9e7d6b8f0933541415393a7a8bc47360c6245b18",
+    "lib/src/widgets/navigation_bar.dart": "ac1243272f3fc4a334a7a8ad97ee86a6560a82bb53a21a00998c8fcdd433dace",
+    "lib/src/widgets/glass_surface.dart": "ecb55f1480e000b37ad176343fc03a308258dd3f6f34bf7dd4c119954e8d2cf8",
+    "assets/liquid_lens.frag": "cb869c9fcddc4bc9e8e956c634b8c7d10721071ee29408fb21857c47c4fbbf20",
+    "lib/src/services/domain_ruleset_encoder.dart": "2a212d93cd04ea3f1e97d7e4268928674d1c2f1553d6de3d57b4fbd551e14801",
+    "lib/src/services/rule_provider_service.dart": "e03079c567a5a3b836952acbd60413fc2826240de8114d859071d6998ee497c8",
+    "lib/src/utils/app_memory_policy.dart": "1e12499c5de7aacc6919e31e338590093995875970f51b4fe35a121e66cfe5ee"
+  },
+  "memory": [
+    {
+      "captured": "2026-12-19T00:17:49+08:00",
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "dashboardPeakBytes": 150048768,
+        "providerPeakBytes": 167317504,
+        "coreHeapBytes": 19646753,
+        "peakRssBytes": 191873024,
+        "budgetBytes": 384000000
+      }
+    },
+    {
+      "captured": "2026-12-19T00:17:52+08:00",
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "dashboardPeakBytes": 131809280,
+        "providerPeakBytes": 163725312,
+        "coreHeapBytes": 19756881,
+        "peakRssBytes": 196452352,
+        "budgetBytes": 384000000
+      }
+    },
+    {
+      "captured": "2026-12-19T00:17:54+08:00",
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "dashboardPeakBytes": 130629632,
+        "providerPeakBytes": 172478464,
+        "coreHeapBytes": 19764685,
+        "peakRssBytes": 204742656,
+        "budgetBytes": 384000000
+      }
+    }
+  ],
+  "frames": [
+    {
+      "captured": "2026-12-19T00:05:00+08:00",
+      "result": {
+        "transitions": 10,
+        "frames": 361,
+        "refreshHz": 60,
+        "widthPx": 1184,
+        "heightPx": 761,
+        "buildP95Us": 5378,
+        "rasterP95Us": 1933,
+        "overBudget": 0
+      }
+    },
+    {
+      "captured": "2026-12-19T00:18:06+08:00",
+      "result": {
+        "transitions": 10,
+        "frames": 359,
+        "refreshHz": 60,
+        "widthPx": 1184,
+        "heightPx": 761,
+        "buildP95Us": 1525,
+        "rasterP95Us": 1547,
+        "overBudget": 0
+      }
+    }
+  ],
+  "glass": {
+    "captured": "2026-12-19T00:17:56+08:00",
+    "result": {
+      "displacedRimPixels": 544,
+      "blur": true,
+      "lens": true,
+      "shaderSupported": true,
+      "redMinusBlue": [
+        -59,
+        46
+      ]
+    }
+  },
+  "routing": [
+    {
+      "captured": "2026-12-19T00:18:07+08:00",
+      "result": {
+        "phase": "write",
+        "pid": 19916,
+        "mode": "global",
+        "port": 52376
+      }
+    },
+    {
+      "captured": "2026-12-19T00:18:09+08:00",
+      "result": {
+        "phase": "verified",
+        "pid": 39900,
+        "mode": "global",
+        "port": 52376
+      }
+    }
+  ],
+  "rule_fixture_sha256": {
+    "cncidr.txt": "f13cb031d35ecdc00ee5306e1631ed60b213053cc28646e4f229362c99e075a7",
+    "direct.txt": "0e0819163c3bf076ee531c223386b41e61388339edea1b43947bd2f27c27297c",
+    "geoip-cn.mrs": "aa4ca144d92cb78fe57d5dec51a18968e09513cbd56e525cb994808ab272eab7",
+    "geosite-apple@cn.list": "fd5211409065802e719fde84ded1227942415c38edaf05829436cd4452fd474e",
+    "geosite-cn.list": "64d115b13c843307c2fc29378972cc1be7950ce5cde85e46d7cd4c6be75abacd",
+    "geosite-cn.mrs": "0b8c7c4d9773471991dd65737fdb16f3bf1baf2512c8b764d4c235318f01b7c6",
+    "geosite-geolocation-!cn.list": "47229c20bb6c5396089d9f2d58f5dac90268257e69db2a8356ab7cdfaa856a0c",
+    "gfw.txt": "df57c2d259bf89eafcaaa7c80aa6d5e539856d3e54b7d99c5b999976206a85d9",
+    "lancidr.txt": "a5e833af11e66049c1b1e06dbb47aa3e02df2cea7fcdebf46b59fefb6087525a",
+    "private.txt": "f20b46983ebd1e1db63a4ee8296cfda07dcfb1cedb63517396c385c960fff7ac",
+    "proxy.txt": "08a05e45841de9d6e7f546ce457ce06cd4155f69bee9e7fab699f86d8965fc45",
+    "reject.txt": "7fcfb7d422296ea55683de94caf596fa92ab7e92abaa3ab6e067828554120201",
+    "telegramcidr.txt": "328fca88c675763111c7f7585ec504e5c21ab9afb7a8ce6df33b7ac01b8a3ee0"
+  }
+}

@@ -43,7 +43,7 @@ void main() {
   test('image cache retention has a mobile budget', () {
     final cache = ImageCache();
     AppMemoryPolicy.configure(cache, platform: TargetPlatform.android);
-    expect(cache.maximumSizeBytes, 16 * 1024 * 1024);
+    expect(cache.maximumSizeBytes, 8 * 1024 * 1024);
     expect(cache.maximumSize, 48);
   });
 
@@ -75,8 +75,10 @@ void main() {
                   '/wallpaper.jpg',
                   zoom: 2.4,
                 ) as ResizeImage;
-                expect(first.width, 1536);
-                expect(first.height, 1536);
+                expect(
+                  first.width! * first.height! * 4,
+                  lessThanOrEqualTo(4 << 20),
+                );
                 expect(zoomed.width, first.width);
                 expect(zoomed.height, first.height);
                 expect(sharp.width, 2048);

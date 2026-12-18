@@ -137,6 +137,22 @@ void main() {
     },
   );
 
+  test('formatted bypass lists still verify and restore ownership', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'read') return state;
+          state = Map<String, Object>.from(call.arguments as Map);
+          if (state['flags'] == 3) {
+            state['bypass'] = ' <LOCAL>; 10.*; ';
+          }
+          return null;
+        });
+    await proxy.enable('127.0.0.1:7890', '<local>;10.*');
+    expect(await proxy.isManaged(), isTrue);
+    await proxy.disable();
+    expect(state, original);
+  });
+
   test('read-back failure rolls back the successful write', () async {
     var failNextRead = false;
     var writes = 0;

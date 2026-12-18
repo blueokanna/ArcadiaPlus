@@ -19,6 +19,8 @@ import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'verify_glass.dart';
+
 /// Release-mode workload with the dashboard, GeoIP and native bridge loaded.
 /// Uses a temporary provider and loopback sockets. Exit status includes the
 /// lifetime RSS high-water mark, so a spike between snapshots still fails.
@@ -37,6 +39,11 @@ Future<void> main(List<String> arguments) async {
         (arguments.contains('--write-global') ||
             arguments.contains('--verify-global'))) {
       await _verifyRoutingRestart(write: arguments.contains('--write-global'));
+      exit(0);
+    }
+    if (arguments.contains('--glass')) {
+      final sample = await verifyGlass();
+      debugPrint('ARCADIA_GLASS ${jsonEncode(sample)}');
       exit(0);
     }
     app.main();

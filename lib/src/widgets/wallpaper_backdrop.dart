@@ -33,7 +33,7 @@ class WallpaperBackdrop extends StatelessWidget {
   /// Above roughly this size the extra pixels are not visible after a blur of
   /// any reasonable radius, and the memory they cost is.
   static const int maxDecodeWidth = 2048;
-  static const int maxBlurredDecodeExtent = 1536;
+  static const int maxBlurredDecodeExtent = 1024;
 
   @override
   Widget build(BuildContext context) {

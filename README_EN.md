@@ -52,6 +52,10 @@ Users supply their own servers, nodes and subscriptions. ArcadiaPlus translates 
 | Interface | English and Chinese, light and dark themes, dynamic colors, custom backgrounds and responsive layouts |
 | Native integration | Android VPN and Quick Settings tile, Windows system proxy and Wintun, Linux and macOS system proxy |
 
+### Domain filtering
+
+Enable the shared blocklist in **Settings → Network → Domain filtering**. `example.com` matches one hostname. `*.example.com` matches the apex and its subdomains. Enter internationalized names in Punycode. The filter applies across profiles and supports local filtering without an imported profile. It takes precedence over subscription routing rules for new connections whose hostnames reach Corduit. Traffic bypassing the proxy, IP-only destinations and established connections are unaffected. Linux TUN requires the engine's native Global mode. Use the local HTTP or SOCKS proxy for domain filtering on Linux.
+
 ### Encrypted DNS
 
 Profiles without DNS settings and the default DNS override use AliDNS over IPv4 DoH and IPv6 DoT. Quick add offers AliDNS DoQ over both address families (UDP 853), Quad9 threat blocking, Control D Malware, and AdGuard Standard, which also blocks ads and trackers. These presets have no adult-content category filter. To keep threat blocking consistent, use the same filtering policy for primary and fallback resolvers.
@@ -114,6 +118,20 @@ Available installation packages are listed under each version in [Releases](http
 
 The Android Quick Settings tile starts or stops the current profile. The collapsed VPN notification shows upload and download rates. Expand it for tunnel byte totals and the underlying network’s IPv4 and IPv6 addresses. ColorOS Fluid Cloud presentation depends on the ROM and system settings.
 
+## Application updates
+
+The client selects the package for the current platform from the release manifest. It validates the release tag, artifact name and SHA-256 digest before handing the local file to the system installer. The release page remains available as a separate action.
+
+| Platform | Installation |
+| --- | --- |
+| Windows | An installer-managed installation opens the local setup executable and closes the running application normally. Portable installations use a local ZIP for manual replacement |
+| Linux | Debian installations use PackageKit with the local `.deb`. Archive installations surface the verified local artifact path |
+| macOS | macOS Installer opens the verified `.pkg`. The DMG supports manual application replacement in Finder |
+| Android | The system installer handles the APK and requires a compatible signing key and a higher `versionCode` |
+| HarmonyOS NEXT | Install a signed HAP through the applicable distribution channel or DevEco. The app displays the release and installation guidance |
+
+Package availability depends on each release's build and signing configuration. [Releases](https://github.com/blueokanna/ArcadiaPlus/releases) · [HarmonyOS signing and installation](ohos/README.md)
+
 ## Profile updates and routing diagnostics
 
 Subscriptions with automatic updates enabled refresh at launch and on their configured intervals. The running app checks for due rules every 15 minutes. Android also schedules a network-connected background job every 24 hours. Changed rules trigger a live reload. The client checks cached file contents against their digests on offline startup, after a download failure and after a `304` response. It reports an error if a required set has no valid copy.
@@ -128,7 +146,29 @@ The bridge supports Shadowsocks, VMess, VLESS, Trojan, Hysteria2, TUIC, WireGuar
 
 For HLS downloads, inspect both playlist and media-segment domains. Fake-IP helps retain domain identity behind shared CDN addresses. It cannot recover names hidden by an application's own DoH or cached real IPs. See the [routing validation notes](docs/routing-and-android-validation.md) for limitations and testing instructions.
 
+## Desktop rendering
+
+Windows primary navigation keeps only the active page mounted and preserves scroll offsets separately. The runner requests a high-performance GPU from the Flutter engine. Adapter selection depends on Windows and the graphics driver. The proxy browser builds nodes and policy groups on demand and renders flags from bundled assets. Haptic feedback controls are available on Android and iOS.
+
+The navigation capsule clips Gaussian blur to its rounded outline and adds an Aero-style translucent gradient and specular highlights. When the renderer supports `ImageFilter.shader`, the selected indicator samples the live backdrop each frame. Its curved surface displaces those samples to create Liquid Glass-style refraction. If the shader is unavailable, the blur and gradient remain. High contrast disables both filters and uses an opaque surface.
+
+Dragging starts at the indicator’s current position. The gesture uses the actual cell width and reverses direction in right-to-left layouts. Only the painted position is clamped, so the indicator stays aligned when the pointer moves back from beyond an edge. Releasing snaps to the nearest item. Cancelling keeps the current route.
+
+Flutter retains up to 8 MiB or 48 decoded images on mobile and 16 MiB or 96 images on desktop, whichever limit comes first. Heavily blurred wallpapers decode at up to 1024 pixels on the longer side. Windows and Linux can open the packaged GeoIP database in place. Domain conversion reuses a 64 KiB output buffer. Updating SRS offsets in place saves 16 bytes of temporary arrays per entry. Windows and HarmonyOS retain compressed rollback snapshots.
+
 ## Performance measurements
+
+### Windows glass navigation and memory
+
+[Recorded measurements and checksums for benchmark sources and public rule fixtures](docs/benchmarks/2026-12-19-windows-glass.json)
+
+The Windows x64 Release [frame benchmark](scripts/verify_memory_budget.dart) used an isolated home directory and the Impeller OpenGL ES backend. Ten switches between Home and Settings at 1184 × 761 and 60 Hz yielded 359 frames. Build and raster P95 were **1.525 ms** and **1.547 ms**. The preceding run yielded 361 frames with P95 values of 5.378 ms and 1.933 ms. Neither phase exceeded 16.67 ms in either run.
+
+The [glass pixel test](scripts/verify_glass.dart) scrolled the backdrop by 160 pixels in a 390 × 600 window. The red-minus-blue value at a fixed point in the capsule changed from `-59` to `46`. The test toggled refraction alone, keeping the gradient and highlights constant. When the background colors swapped positions, the measured difference reversed at **544 pixels** along the lower rim. Blur, refraction and shader support checks passed on this machine.
+
+Three independent runs each loaded 150,001 domain entries. All 16 loopback requests matched in each run. Peak process RSS reached **183.0, 187.4 and 195.3 MiB**, with a median of 187.4 MiB. All three stayed within the 384,000,000-byte budget. Earlier single runs recorded 187.6 and 189.2 MiB. With this variation, lower individual allocations do not establish a consistent reduction in peak process RSS.
+
+### Historical benchmarks
 
 Tests ran on 12–13 December 2026 on Windows 11 x64 (10.0.26300) with an Intel Core i7-11850H, Flutter 3.50.2 and Rust 1.100.1. The ArcadiaPlus 1.1.2+3 Release builds used Corduit 0.4.5 and NextJson 0.1.6 from crates.io. The [raw samples and build checksums](docs/benchmarks/2026-12-12-corduit-0.4.5.json) are recorded separately from the [earlier local source measurements](docs/benchmarks/2026-12-12.json).
 
@@ -182,8 +222,9 @@ flutter build windows --release --target scripts/verify_memory_budget.dart
 $dir = 'build/windows/x64/runner/Release'
 & "$dir/arcadiaplus.exe" --write-global | Out-Host
 & "$dir/arcadiaplus.exe" --verify-global | Out-Host
-& "$dir/arcadiaplus.exe" | Out-Host
-1..2 | ForEach-Object { & "$dir/arcadiaplus.exe" --frames | Out-Host }
+1..3 | ForEach-Object { & "$dir/arcadiaplus.exe" | Out-Host }
+& "$dir/arcadiaplus.exe" --glass | Out-Host
+& "$dir/arcadiaplus.exe" --frames | Out-Host
 python scripts/benchmark_proxy_latency.py "$dir/rust_lib_arcadiaplus.dll" $mihomo --baseline-dll $baseline --samples first.json
 python scripts/benchmark_proxy_latency.py "$dir/rust_lib_arcadiaplus.dll" $mihomo --baseline-dll $baseline --match-last --samples last.json
 python scripts/benchmark_proxy_latency.py "$dir/rust_lib_arcadiaplus.dll" $mihomo --samples pair-first.json
@@ -236,7 +277,7 @@ The [Cargo override](.cargo/sibling-engines.toml) selects the local sources. Mov
 
 Before distributing Android builds, also run `python scripts/check_android_page_sizes.py build/app/outputs/flutter-apk/app-release.apk`. The [release workflow](.github/workflows/release.yml) covers dependency setup, signing and packaging. Verify the signature before public distribution.
 
-Tag pushes and manual releases skip macOS by default. To include macOS, run **Stable App Release** manually from the default branch with `build_macos` checked before pushing a tag. The release includes both the DMG and ZIP and lists the DMG in the app update manifest.
+Tag pushes and manual releases skip macOS by default. To include macOS, run **Stable App Release** manually from the default branch with `build_macos` checked before pushing a tag. The release includes PKG, DMG and ZIP artifacts. The update manifest lists the PKG and DMG.
 
 ### Repository map
 
@@ -253,9 +294,16 @@ scripts/                     Build checks, icon generation and device validation
 
 ## Contributing
 
-Contributions are welcome in the form of reproducible reports, focused fixes, device validation and documentation improvements. Useful areas include routing and DNS edge cases, HLS and long-connection verification, native tunnel integration, accessibility and localization.
+Contributions are welcome in the form of reproducible reports, focused fixes, device validation and documentation improvements. Useful areas include routing and DNS edge cases, HLS and long-connection verification, native tunnel integration, accessibility and localization. If you have any issues, please hand in [GitHub Issues](https://github.com/blueokanna/ArcadiaPlus/issues).
 
 Interface changes should include updated previews. Networking changes should identify the matched rule, actual outbound and test environment. Do not include subscription URLs, passwords, tokens or private node information in issues, logs or images.
+
+<a href="https://star-history.com/#blueokanna/ArcadiaPlus&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=blueokanna/ArcadiaPlus&type=Date&theme=dark">
+    <img alt="Star history" src="https://api.star-history.com/svg?repos=blueokanna/ArcadiaPlus&type=Date" width="640">
+  </picture>
+</a>
 
 ## License and dependencies
 

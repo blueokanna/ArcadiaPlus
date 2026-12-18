@@ -1,5 +1,6 @@
 import '../widgets/page_insets.dart';
 import '../widgets/fluid_page.dart';
+import '../widgets/region_flag.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:arcadia_expressive/material.dart';
@@ -208,30 +209,35 @@ class _ProxiesScreenState extends State<ProxiesScreen> {
                     if (provider.proxyGroups.isNotEmpty) ...[
                       if (!wide)
                         SliverToBoxAdapter(
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 24,
-                              vertical: 8,
-                            ),
-                            child: Row(
-                              children: [
-                                for (final candidate in provider.proxyGroups)
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 8),
-                                    child: ChoiceChip(
-                                      showCheckmark: false,
-                                      selected: candidate.name == group?.name,
-                                      label: Text(candidate.name),
-                                      avatar: Icon(
-                                        _groupIcon(candidate.type),
-                                        size: 18,
-                                      ),
-                                      onSelected: (_) =>
-                                          provider.selectGroup(candidate.name),
+                          child: SizedBox(
+                            height:
+                                42 + MediaQuery.textScalerOf(context).scale(14),
+                            child: ListView.separated(
+                              key: const PageStorageKey('proxy-groups'),
+                              primary: false,
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                              ),
+                              itemCount: provider.proxyGroups.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(width: 8),
+                              itemBuilder: (context, index) {
+                                final candidate = provider.proxyGroups[index];
+                                return Center(
+                                  child: ChoiceChip(
+                                    showCheckmark: false,
+                                    selected: candidate.name == group?.name,
+                                    label: Text(candidate.name),
+                                    avatar: Icon(
+                                      _groupIcon(candidate.type),
+                                      size: 18,
                                     ),
+                                    onSelected: (_) =>
+                                        provider.selectGroup(candidate.name),
                                   ),
-                              ],
+                                );
+                              },
                             ),
                           ),
                         ),
@@ -375,19 +381,13 @@ class _NodeGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = context
-        .read<ProxiesProvider>()
-        .getProxiesForGroup(group)
-        .where((item) {
-          final name = switch (item) {
-            ParsedProxy p => p.name,
-            ParsedProxyGroup g => g.name,
-            _ => item.toString(),
-          };
-          return name.toLowerCase().contains(query);
-        })
-        .toList(growable: false);
-    if (items.isEmpty) {
+    final provider = context.read<ProxiesProvider>();
+    final names = query.isEmpty
+        ? group.proxies
+        : group.proxies
+              .where((name) => name.toLowerCase().contains(query))
+              .toList(growable: false);
+    if (names.isEmpty) {
       return SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -410,25 +410,21 @@ class _NodeGrid extends StatelessWidget {
                   .clamp(1, 4);
           final columns = preferredColumns == 0 ? capacity : preferredColumns;
           Widget itemBuilder(BuildContext context, int index) {
-            final item = items[index];
-            final name = switch (item) {
-              ParsedProxy p => p.name,
-              ParsedProxyGroup g => g.name,
-              _ => item.toString(),
-            };
+            final name = names[index];
             return MotionSection(
+              key: ValueKey((group.name, name)),
               index: index,
               child: _NodeItem(
-                key: ValueKey('${group.name}:$name'),
                 group: group.name,
-                item: item,
+                name: name,
+                item: provider.nodeForName(name),
               ),
             );
           }
 
           if (columns == 1) {
             return SliverList.separated(
-              itemCount: items.length,
+              itemCount: names.length,
               itemBuilder: itemBuilder,
               separatorBuilder: (_, _) => const SizedBox(height: 12),
             );
@@ -436,7 +432,7 @@ class _NodeGrid extends StatelessWidget {
           return SliverGrid(
             delegate: SliverChildBuilderDelegate(
               itemBuilder,
-              childCount: items.length,
+              childCount: names.length,
             ),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
@@ -452,17 +448,17 @@ class _NodeGrid extends StatelessWidget {
 }
 
 class _NodeItem extends StatelessWidget {
-  const _NodeItem({super.key, required this.group, required this.item});
+  const _NodeItem({
+    required this.group,
+    required this.name,
+    required this.item,
+  });
   final String group;
+  final String name;
   final Object item;
 
   @override
   Widget build(BuildContext context) {
-    final name = switch (item) {
-      ParsedProxy p => p.name,
-      ParsedProxyGroup g => g.name,
-      _ => item.toString(),
-    };
     final state = context.select<ProxiesProvider, (bool, bool, LatencyResult?)>(
       (p) => (
         p.getSelectedProxyForGroup(group) == name,
@@ -491,8 +487,12 @@ class _NodeItem extends StatelessWidget {
         name == 'DIRECT' ||
         name == 'REJECT';
     final selectable = context.read<ProxiesProvider>().canSelectGroup(group);
+    final label = item is ParsedProxy
+        ? proxyRegionLabel(name)
+        : (name: name, countryCode: null);
     return ProxyNodeTile(
-      name: name,
+      name: label.name,
+      countryCode: label.countryCode,
       subtitle: subtitle,
       selected: state.$1,
       selectable: selectable,

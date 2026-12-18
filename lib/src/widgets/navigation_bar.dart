@@ -1,10 +1,13 @@
 import 'package:arcadia_expressive/material.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:arcadiaplus/src/utils/platform_utils.dart';
 import 'package:arcadiaplus/src/utils/animation_utils.dart';
 
+import '../theme/app_theme.dart';
 import '../utils/navigation.dart';
+import 'glass_surface.dart';
 import 'spring_motion.dart';
 import 'motion_translation.dart';
 import 'material_press.dart';
@@ -99,50 +102,57 @@ class AppNavigationBar extends StatelessWidget {
         width: expanded ? 224 : 88,
         child: SafeArea(
           right: false,
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              expanded ? 12 : 6,
-              20,
-              expanded ? 12 : 6,
-              20,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 28),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: colors.primaryContainer,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          Icons.shield_rounded,
-                          color: colors.onPrimaryContainer,
-                          size: 23,
-                        ),
-                      ),
-                      if (expanded) ...[
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'ArcadiaPlus',
-                            maxLines: 2,
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
+          child: GlassSurface(
+            borderRadius: BorderRadius.circular(28),
+            tint: colors.surface,
+            blur: Theme.of(context).extension<WallpaperSurface>() == null
+                ? 0
+                : 12,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                expanded ? 12 : 6,
+                20,
+                expanded ? 12 : 6,
+                20,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 28),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: colors.primaryContainer,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            Icons.shield_rounded,
+                            color: colors.onPrimaryContainer,
+                            size: 23,
                           ),
                         ),
+                        if (expanded) ...[
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'ArcadiaPlus',
+                              maxLines: 2,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                strip,
-              ],
+                  strip,
+                ],
+              ),
             ),
           ),
         ),
@@ -155,19 +165,13 @@ class AppNavigationBar extends StatelessWidget {
         heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
-          child: Material(
+          child: GlassSurface(
             key: const ValueKey('floating-navigation'),
-            color: colors.surfaceContainerLow,
-            elevation: 0,
-            shadowColor: colors.shadow.withValues(alpha: 0.18),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(36),
-              side: BorderSide(
-                color: colors.outlineVariant.withValues(alpha: 0.35),
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Padding(padding: const EdgeInsets.all(6), child: strip),
+            borderRadius: BorderRadius.circular(extent / 2 + 6),
+            tint: colors.surfaceContainerLow,
+            blur: 12,
+            padding: const EdgeInsets.all(6),
+            child: strip,
           ),
         ),
       ),
@@ -177,7 +181,7 @@ class AppNavigationBar extends StatelessWidget {
 
 /// Only the indicator moves each frame. Destination buttons and routed content
 /// remain outside the animation builder, including during an interrupted spring.
-class _DestinationStrip extends StatelessWidget {
+class _DestinationStrip extends StatefulWidget {
   const _DestinationStrip({
     required this.destinations,
     required this.selected,
@@ -194,86 +198,117 @@ class _DestinationStrip extends StatelessWidget {
   final ValueChanged<int> onSelected;
 
   @override
+  State<_DestinationStrip> createState() => _DestinationStripState();
+}
+
+class _DestinationStripState extends State<_DestinationStrip> {
+  late final ValueNotifier<double> _dragPosition = ValueNotifier<double>(
+    widget.selected.toDouble(),
+  );
+  // Keep the GPU lens alive when switching between the drag and spring trees.
+  final _indicatorKey = GlobalKey();
+  Animation<double>? _motion;
+  double? _dragOrigin;
+  double _startPosition = 0;
+
+  @override
+  void didUpdateWidget(_DestinationStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selected != oldWidget.selected ||
+        widget.destinations.length != oldWidget.destinations.length ||
+        widget.vertical != oldWidget.vertical) {
+      _dragOrigin = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _dragPosition.dispose();
+    super.dispose();
+  }
+
+  void _startDrag(DragStartDetails details) {
+    _startPosition = _motion?.value ?? widget.selected.toDouble();
+    _dragPosition.value = _startPosition;
+    setState(() => _dragOrigin = details.localPosition.dx);
+  }
+
+  void _updateDrag(DragUpdateDetails details, double cellWidth) {
+    final origin = _dragOrigin;
+    if (origin == null || cellWidth == 0) return;
+    // Keep the unclamped displacement so overshooting an end then reversing
+    // does not pull the lens away from the finger.
+    final cells = (details.localPosition.dx - origin) / cellWidth;
+    _dragPosition.value = (_startPosition + cells).clamp(
+      0.0,
+      widget.destinations.length - 1.0,
+    );
+  }
+
+  void _finishDrag({bool cancelled = false}) {
+    if (_dragOrigin == null) return;
+    setState(() => _dragOrigin = null);
+    final target = _dragPosition.value.round();
+    if (!cancelled && target != widget.selected) widget.onSelected(target);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final buttons = [
-      for (var i = 0; i < destinations.length; i++) _button(context, i),
+      for (var i = 0; i < widget.destinations.length; i++) _button(context, i),
     ];
-    void step(int delta) =>
-        onSelected((selected + delta) % destinations.length);
+    void step(int delta) => widget.onSelected(
+      (widget.selected + delta) % widget.destinations.length,
+    );
     return CallbackShortcuts(
       bindings: {
         SingleActivator(
-          vertical
+          widget.vertical
               ? LogicalKeyboardKey.arrowDown
               : LogicalKeyboardKey.arrowRight,
         ): () => step(
-          Directionality.of(context) == TextDirection.rtl && !vertical ? -1 : 1,
+          Directionality.of(context) == TextDirection.rtl && !widget.vertical
+              ? -1
+              : 1,
         ),
         SingleActivator(
-          vertical ? LogicalKeyboardKey.arrowUp : LogicalKeyboardKey.arrowLeft,
+          widget.vertical
+              ? LogicalKeyboardKey.arrowUp
+              : LogicalKeyboardKey.arrowLeft,
         ): () => step(
-          Directionality.of(context) == TextDirection.rtl && !vertical ? 1 : -1,
+          Directionality.of(context) == TextDirection.rtl && !widget.vertical
+              ? 1
+              : -1,
         ),
-        const SingleActivator(LogicalKeyboardKey.home): () => onSelected(0),
+        const SingleActivator(LogicalKeyboardKey.home): () =>
+            widget.onSelected(0),
         const SingleActivator(LogicalKeyboardKey.end): () =>
-            onSelected(destinations.length - 1),
+            widget.onSelected(widget.destinations.length - 1),
       },
       child: SizedBox(
-        height: vertical ? extent * buttons.length : extent,
+        height: widget.vertical
+            ? widget.extent * buttons.length
+            : widget.extent,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final cellWidth = vertical
+            final cellWidth = widget.vertical
                 ? constraints.maxWidth
                 : constraints.maxWidth / buttons.length;
             final reverse =
-                !vertical && Directionality.of(context) == TextDirection.rtl;
-            return RepaintBoundary(
+                !widget.vertical &&
+                Directionality.of(context) == TextDirection.rtl;
+            final strip = RepaintBoundary(
               child: Stack(
                 children: [
                   Positioned(
                     left: 0,
                     top: 0,
                     width: cellWidth,
-                    height: extent,
-                    child: SpringMotion(
-                      target: selected.toDouble(),
-                      builder: (motion, indicator) => MotionTranslation(
-                        fractional: true,
-                        position: motion.drive(
-                          Animatable<Offset>.fromCallback((value) {
-                            final position = value.clamp(
-                              0.0,
-                              buttons.length - 1.0,
-                            );
-                            if (vertical) return Offset(0, position);
-                            return Offset(
-                              reverse
-                                  ? buttons.length - 1 - position
-                                  : position,
-                              0,
-                            );
-                          }),
-                        ),
-                        child: indicator,
-                      ),
-                      child: Padding(
-                        padding: expanded
-                            ? const EdgeInsets.symmetric(vertical: 4)
-                            : const EdgeInsets.symmetric(horizontal: 2),
-                        child: DecoratedBox(
-                          key: const ValueKey('navigation-indicator'),
-                          decoration: BoxDecoration(
-                            color: colors.secondaryContainer,
-                            borderRadius: BorderRadius.circular(
-                              expanded ? 18 : 30,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                    height: widget.extent,
+                    child: _indicator(context, colors, buttons.length, reverse),
                   ),
-                  if (vertical)
+                  if (widget.vertical)
                     Column(children: buttons)
                   else
                     Row(
@@ -284,25 +319,88 @@ class _DestinationStrip extends StatelessWidget {
                 ],
               ),
             );
+            if (widget.vertical) return strip;
+            // An accepted horizontal drag reports onEnd even on pointer
+            // cancellation. Cancel first so that onEnd cannot commit a route.
+            return Listener(
+              onPointerCancel: (_) => _finishDrag(cancelled: true),
+              child: GestureDetector(
+                excludeFromSemantics: true,
+                dragStartBehavior: DragStartBehavior.down,
+                onHorizontalDragStart: _startDrag,
+                onHorizontalDragUpdate: (details) =>
+                    _updateDrag(details, reverse ? -cellWidth : cellWidth),
+                onHorizontalDragEnd: (_) => _finishDrag(),
+                onHorizontalDragCancel: () => _finishDrag(cancelled: true),
+                child: strip,
+              ),
+            );
           },
         ),
       ),
     );
   }
 
+  Widget _indicator(
+    BuildContext context,
+    ColorScheme colors,
+    int count,
+    bool reverse,
+  ) {
+    final child = Padding(
+      key: _indicatorKey,
+      padding: widget.expanded
+          ? const EdgeInsets.symmetric(vertical: 4)
+          : const EdgeInsets.symmetric(horizontal: 2),
+      child: widget.vertical
+          ? DecoratedBox(
+              key: const ValueKey('navigation-indicator'),
+              decoration: BoxDecoration(
+                color: colors.secondaryContainer,
+                borderRadius: BorderRadius.circular(widget.expanded ? 18 : 30),
+              ),
+            )
+          : const LiquidIndicator(key: ValueKey('navigation-indicator')),
+    );
+    Offset translation(double position) {
+      final value = position.clamp(0.0, count - 1.0);
+      if (widget.vertical) return Offset(0, value);
+      return Offset(reverse ? count - 1 - value : value, 0);
+    }
+
+    Widget track(Animation<double> motion, Widget indicator) {
+      _motion = motion;
+      return MotionTranslation(
+        fractional: true,
+        position: motion.drive(Animatable<Offset>.fromCallback(translation)),
+        child: indicator,
+      );
+    }
+
+    if (_dragOrigin != null) {
+      return track(Animation<double>.fromValueListenable(_dragPosition), child);
+    }
+    return SpringMotion(
+      initialValue: _dragPosition.value,
+      target: widget.selected.toDouble(),
+      builder: track,
+      child: child,
+    );
+  }
+
   Widget _button(BuildContext context, int index) {
-    final item = destinations[index];
-    final isSelected = index == selected;
+    final item = widget.destinations[index];
+    final isSelected = index == widget.selected;
     final colors = Theme.of(context).colorScheme;
     final label = Text(
       item.label,
-      maxLines: expanded ? 2 : 1,
+      maxLines: widget.expanded ? 2 : 1,
       overflow: TextOverflow.ellipsis,
-      textAlign: expanded ? TextAlign.start : TextAlign.center,
+      textAlign: widget.expanded ? TextAlign.start : TextAlign.center,
     );
     final icon = Icon(
       isSelected ? item.selected : item.icon,
-      size: expanded ? 22 : 24,
+      size: widget.expanded ? 22 : 24,
     );
     return Semantics(
       selected: isSelected,
@@ -310,20 +408,20 @@ class _DestinationStrip extends StatelessWidget {
         message: item.label,
         excludeFromSemantics: true,
         child: SizedBox(
-          height: extent,
+          height: widget.extent,
           width: double.infinity,
           child: MaterialPress(
             enabled: true,
             builder: (states, _) => TextButton(
               statesController: states,
               key: ValueKey('nav-${item.path}'),
-              onPressed: () => onSelected(index),
+              onPressed: () => widget.onSelected(index),
               style: TextButton.styleFrom(
                 foregroundColor: isSelected
                     ? colors.onSecondaryContainer
                     : colors.onSurfaceVariant,
                 textStyle:
-                    (expanded
+                    (widget.expanded
                             ? Theme.of(context).textTheme.labelLarge
                             : Theme.of(context).textTheme.labelSmall)
                         ?.copyWith(
@@ -332,16 +430,18 @@ class _DestinationStrip extends StatelessWidget {
                               : FontWeight.w500,
                         ),
                 padding: EdgeInsets.symmetric(
-                  horizontal: expanded ? 16 : 2,
+                  horizontal: widget.expanded ? 16 : 2,
                   vertical: 4,
                 ),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(expanded ? 18 : 30),
+                  borderRadius: BorderRadius.circular(
+                    widget.expanded ? 18 : 30,
+                  ),
                 ),
                 minimumSize: const Size(48, 48),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: expanded
+              child: widget.expanded
                   ? Row(
                       children: [
                         icon,

@@ -16,6 +16,7 @@ class StatusCard extends StatelessWidget {
     required this.isRunning,
     required this.isLoading,
     required this.onStartStop,
+    this.statusUnavailable = false,
     this.setupAction,
     this.identity,
     this.error,
@@ -23,6 +24,7 @@ class StatusCard extends StatelessWidget {
   });
   final bool isRunning;
   final bool isLoading;
+  final bool statusUnavailable;
   final VoidCallback onStartStop;
   final String? setupAction;
   final Widget? identity;
@@ -38,6 +40,8 @@ class StatusCard extends StatelessWidget {
         ? (isRunning
               ? (l10n?.stopping ?? 'Stopping...')
               : (l10n?.starting ?? 'Starting...'))
+        : statusUnavailable
+        ? (l10n?.vpnStatusUnavailable ?? 'VPN status unavailable')
         : (isRunning
               ? (l10n?.running ?? 'Running')
               : (l10n?.stopped ?? 'Stopped'));
@@ -109,7 +113,7 @@ class StatusCard extends StatelessWidget {
                 width: 64,
                 height: 64,
                 child: ExpressiveStatusShape(
-                  running: isRunning,
+                  running: isRunning && !statusUnavailable,
                   busy: isLoading,
                   child: Material(
                     color: c.primary,

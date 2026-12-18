@@ -316,6 +316,7 @@ class _AboutScreenState extends State<AboutScreen> {
                   : 'assets/AcadiaPlusLight.jpg',
               width: 44,
               height: 44,
+              cacheWidth: (44 * MediaQuery.devicePixelRatioOf(context)).ceil(),
               filterQuality: FilterQuality.medium,
             ),
           ),
@@ -651,11 +652,13 @@ class _UpdatesCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final update = updater.availableUpdate;
     final state = updater.state;
-    final busy =
-        state == UpdateState.checking ||
-        state == UpdateState.downloading ||
-        state == UpdateState.installing;
+    final busy = updater.busy;
     final installError = updater.installError;
+    final installResult = updater.installResult;
+    final package = updater.activePackage;
+    final manualPath = installResult == UpdateInstallResult.manualInstallation
+        ? updater.downloadedPath
+        : null;
 
     final String status;
     if (state == UpdateState.downloading) {
@@ -666,18 +669,22 @@ class _UpdatesCard extends StatelessWidget {
       status = l10n?.openingInstaller ?? 'Opening installer';
     } else if (installError != null) {
       status = describeUpdateInstallError(l10n, installError);
-    } else if (update != null) {
-      status =
-          l10n?.updateAvailable(update.version) ??
-          'ArcadiaPlus ${update.version} is available';
-    } else if (updater.hasChecked) {
-      status = l10n?.updateUpToDate ?? 'ArcadiaPlus is up to date';
-    } else if (state == UpdateState.checking) {
-      status = l10n?.stableReleaseCheckDescription ?? 'Checking GitHub';
-    } else if (updater.lastError != null) {
+    } else if (state == UpdateState.error && updater.lastError != null) {
       status =
           l10n?.updateFailed(updater.lastError.toString()) ??
           'Update failed: ${updater.lastError}';
+    } else if (state == UpdateState.checking) {
+      status = l10n?.stableReleaseCheckDescription ?? 'Checking GitHub';
+    } else if (installResult != null && package != null) {
+      status = describeUpdateResult(l10n, package, installResult);
+    } else if (update != null) {
+      final available =
+          l10n?.updateAvailable(update.version) ??
+          'ArcadiaPlus ${update.version} is available';
+      final guidance = describeUpdateAvailability(l10n, update);
+      status = guidance == null ? available : '$available\n$guidance';
+    } else if (updater.hasChecked) {
+      status = l10n?.updateUpToDate ?? 'ArcadiaPlus is up to date';
     } else {
       status =
           l10n?.stableReleaseCheckDescription ?? 'Check stable GitHub Releases';
@@ -690,10 +697,10 @@ class _UpdatesCard extends StatelessWidget {
         children: [
           ListTile(
             leading: Icon(
-              installError != null
+              state == UpdateState.error
                   ? Icons.error_outline
                   : Icons.system_update_alt_rounded,
-              color: installError != null
+              color: state == UpdateState.error
                   ? colorScheme.error
                   : colorScheme.primary,
             ),
@@ -719,7 +726,10 @@ class _UpdatesCard extends StatelessWidget {
                     : updater.downloadProgress,
               ),
             ),
-          if (update != null && !busy && state != UpdateState.ready)
+          if (update != null &&
+              update.canDownload &&
+              !busy &&
+              installResult == null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Row(
@@ -742,12 +752,23 @@ class _UpdatesCard extends StatelessWidget {
                   FilledButton.icon(
                     onPressed: updater.downloadAndInstall,
                     icon: const Icon(Icons.download_rounded),
-                    label: Text(l10n?.download ?? 'Download'),
+                    label: Text(updateActionLabel(l10n, update.asset!.package)),
                   ),
                 ],
               ),
             ),
-          if (installError != null)
+          if (!busy && updater.canUseFallback)
+            TextButton(
+              onPressed: () => updater.downloadAndInstall(useFallback: true),
+              child: Text(diskImageFallbackLabel(l10n)),
+            ),
+          if (manualPath != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: SelectableText(manualPath),
+            ),
+          if (!busy &&
+              (update?.canDownload == false || state == UpdateState.error))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Align(

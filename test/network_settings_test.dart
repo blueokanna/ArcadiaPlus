@@ -1,8 +1,71 @@
-import 'package:flutter_test/flutter_test.dart';
+import 'package:arcadia_expressive/material.dart';
+import 'package:arcadiaplus/src/providers/app_state_provider.dart';
+import 'package:arcadiaplus/src/providers/network_settings_provider.dart';
+import 'package:arcadiaplus/src/screens/network_settings_screen.dart';
+import 'package:arcadiaplus/src/services/domain_filter_settings.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
+class _FilterState extends ChangeNotifier implements AppStateProvider {
+  @override
+  DomainFilterSettings domainFilter = const DomainFilterSettings.disabled();
+  @override
+  bool get isLoading => false;
+  @override
+  bool get isServiceRunning => false;
+  @override
+  Future<void> setDomainFilter(DomainFilterSettings next) async {
+    domainFilter = next;
+    notifyListeners();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _NetworkState extends ChangeNotifier implements NetworkSettingsProvider {
+  @override
+  bool get supportsSystemProxy => false;
+  @override
+  bool get tunEnabled => false;
+  @override
+  List<String> get bypassDomains => const [];
+  @override
+  Future<void> refresh() async {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
+  testWidgets('domain filtering accepts normalized patterns and rejects URLs', (tester) async {
+    final app = _FilterState();
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AppStateProvider>(create: (_) => app),
+        ChangeNotifierProvider<NetworkSettingsProvider>(create: (_) => _NetworkState()),
+      ],
+      child: const MaterialApp(home: NetworkSettingsScreen()),
+    ));
+    final toggle = find.widgetWithText(SwitchListTile, 'Domain filtering');
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(app.domainFilter.enabled, isTrue);
+
+    final field = find.byType(TextField).first;
+    await tester.enterText(field, 'https://ads.example');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a hostname or *.suffix.'), findsOneWidget);
+    expect(app.domainFilter.patterns, isEmpty);
+
+    await tester.enterText(field, ' *.ADS.EXAMPLE. ');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(app.domainFilter.patterns, ['*.ads.example']);
+    expect(find.widgetWithText(InputChip, '*.ads.example'), findsOneWidget);
+  });
   group('NetworkSettings bypass defaults', () {
     test('a fresh record carries the local ranges', () {
       final settings = NetworkSettings();

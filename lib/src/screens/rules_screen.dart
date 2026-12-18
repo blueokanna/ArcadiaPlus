@@ -4,12 +4,14 @@ import '../widgets/page_insets.dart';
 
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
-import 'package:arcadiaplus/src/rust/api.dart';
+import 'package:arcadiaplus/src/rust/api.dart' as native;
 import 'package:arcadiaplus/src/rust/types.dart';
+import 'package:arcadiaplus/src/services/ohos_vpn_client.dart';
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/utils/app_lifecycle.dart';
 import 'package:arcadiaplus/src/utils/navigation.dart';
+import 'package:arcadiaplus/src/utils/platform_utils.dart';
 import 'package:arcadiaplus/src/utils/responsive_utils.dart';
 import 'package:arcadia_expressive/material.dart';
 import 'package:provider/provider.dart';
@@ -30,14 +32,39 @@ import 'package:provider/provider.dart';
 /// The snapshot and the search live in the Rust bridge; this screen keeps the
 /// rows it is showing plus a bounded tail for smooth scrolling, and reaches
 /// the rest of the table through search.
-class RulesScreen extends StatefulWidget {
+class RulesScreen extends StatelessWidget {
   const RulesScreen({super.key});
 
   @override
-  State<RulesScreen> createState() => _RulesScreenState();
+  Widget build(BuildContext context) {
+    // A replacement session may have the same row count but different rules.
+    final session = PlatformUtils.isOHOS
+        ? context.select<AppStateProvider, String?>((app) => app.vpnSession)
+        : null;
+    return _RuleTable(key: ValueKey(session));
+  }
 }
 
-class _RulesScreenState extends State<RulesScreen> {
+class _RuleTable extends StatefulWidget {
+  const _RuleTable({super.key});
+
+  @override
+  State<_RuleTable> createState() => _RulesScreenState();
+}
+
+class _RulesScreenState extends State<_RuleTable> {
+  late Future<OhosVpnClient?> _source;
+
+  Future<RuleWindowDto> _window({
+    required int offset,
+    required bool refresh,
+  }) async {
+    final client = await _source;
+    if (!mounted) throw StateError('Rule viewer closed');
+    final read = client?.ruleWindow ?? native.getRulesWindow;
+    return read(offset: offset, limit: _pageSize, refresh: refresh);
+  }
+
   /// Rows requested per window. Two screenfuls: enough that scrolling does
   /// not hit the loader at every frame, small enough that one message stays
   /// cheap to decode.
@@ -103,13 +130,8 @@ class _RulesScreenState extends State<RulesScreen> {
       _error = null;
     });
     try {
-      await context.read<AppStateProvider>().prepareEngine();
-      if (!mounted) return;
-      final window = await getRulesWindow(
-        offset: 0,
-        limit: _pageSize,
-        refresh: refresh,
-      );
+      _source = context.read<AppStateProvider>().prepareRuleSource();
+      final window = await _window(offset: 0, refresh: refresh);
       if (!mounted || generation != _generation) return;
       setState(() {
         _rules = window.rules;
@@ -144,11 +166,7 @@ class _RulesScreenState extends State<RulesScreen> {
     final generation = _generation;
     _refreshingHead = true;
     try {
-      final window = await getRulesWindow(
-        offset: 0,
-        limit: _pageSize,
-        refresh: false,
-      );
+      final window = await _window(offset: 0, refresh: false);
       if (!mounted || generation != _generation || _query.isNotEmpty) return;
       setState(() {
         final tableChanged = _total != window.total;
@@ -178,11 +196,7 @@ class _RulesScreenState extends State<RulesScreen> {
     _loadingMore = true;
     final generation = _generation;
     try {
-      final window = await getRulesWindow(
-        offset: _rules.length,
-        limit: _pageSize,
-        refresh: false,
-      );
+      final window = await _window(offset: _rules.length, refresh: false);
       if (!mounted || generation != _generation) return;
       if (_total != window.total) {
         await _loadFirstPage(refresh: false);
@@ -241,7 +255,10 @@ class _RulesScreenState extends State<RulesScreen> {
       _searchFailed = false;
     });
     try {
-      final result = await searchRules(needle: needle, limit: 500);
+      final client = await _source;
+      if (!mounted || generation != _searchGeneration) return;
+      final search = client?.searchRules ?? native.searchRules;
+      final result = await search(needle: needle, limit: 500);
       if (!mounted || generation != _searchGeneration) return;
       setState(() {
         _searchResults = result.rules;
