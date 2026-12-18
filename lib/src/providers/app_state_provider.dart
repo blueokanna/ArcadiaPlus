@@ -1266,8 +1266,9 @@ rules: ["MATCH,DIRECT"]
 
   Future<void> _startOhosSession(ProxyMode mode) async {
     final platform = PlatformProxyService.instance;
-    if (platform.ohosClient != null)
+    if (platform.ohosClient != null) {
       throw StateError('VPN session changed before startup');
+    }
     await _prepareOhosEngine();
     if (!await platform.enableTunMode(mode: mode)) {
       throw StateError(
@@ -1457,8 +1458,9 @@ rules: ["MATCH,DIRECT"]
       _isRefreshing = true;
       try {
         final sample = await PlatformProxyService.instance.sampleOhosVpn();
-        if (!_isLoading && !_isRefreshingRuleSets)
+        if (!_isLoading && !_isRefreshingRuleSets) {
           await _acceptOhosSnapshot(sample);
+        }
       } catch (error) {
         if (!_isLoading && !_isRefreshingRuleSets) _markVpnUnavailable();
         debugPrint('Cannot sample the VPN extension: $error');
@@ -1567,8 +1569,9 @@ rules: ["MATCH,DIRECT"]
     if (!_isServiceRunning ||
         _isLoading ||
         _isRefreshingRuleSets ||
-        _isRefreshingConnections)
+        _isRefreshingConnections) {
       return;
+    }
     if (!PlatformUtils.isOHOS && !NativeCoreService.instance.isReady) return;
     _isRefreshingConnections = true;
     final revision = _connectionSnapshotRevision;
@@ -1702,8 +1705,9 @@ rules: ["MATCH,DIRECT"]
 
   /// Close an active connection by ID (using connection tracker)
   Future<bool> closeActiveConnectionById(String connectionId) async {
-    if (!PlatformUtils.isOHOS && !NativeCoreService.instance.isReady)
+    if (!PlatformUtils.isOHOS && !NativeCoreService.instance.isReady) {
       return false;
+    }
     try {
       if (PlatformUtils.isOHOS) {
         final client = PlatformProxyService.instance.ohosClient;

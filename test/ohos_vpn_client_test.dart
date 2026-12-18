@@ -213,10 +213,11 @@ void main() {
     () async {
       final closed = <String>[];
       messenger.setMockMethodCallHandler(channel, (call) async {
-        if (call.method == 'connections')
+        if (call.method == 'connections') {
           return jsonEncode({
             'rows': [row('conn-1')],
           });
+        }
         closed.add((call.arguments as Map)['argument'] as String);
         return 'true';
       });
@@ -249,8 +250,9 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       methods.add(call.method);
       expect((call.arguments as Map)['session'], 'active');
-      if (call.method == 'selector')
+      if (call.method == 'selector') {
         throw PlatformException(code: 'vpn_session');
+      }
       return 'false';
     });
     expect(await client.close(''), isFalse);

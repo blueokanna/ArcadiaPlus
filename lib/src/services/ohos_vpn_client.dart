@@ -98,8 +98,9 @@ final class OhosVpnClient {
       ...arguments,
       'session': session,
     });
-    if (reply == null || reply.isEmpty)
+    if (reply == null || reply.isEmpty) {
       throw StateError('Missing VPN response');
+    }
     return reply;
   }
 
@@ -193,8 +194,9 @@ final class OhosVpnClient {
   }
 
   Future<void> closeAll() async {
-    if (await _request('close-all') != 'true')
+    if (await _request('close-all') != 'true') {
       throw StateError('Could not close VPN connections');
+    }
   }
 
   Future<List<ActiveConnection>> connections({

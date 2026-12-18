@@ -166,8 +166,6 @@ fn bind_front_end(
     };
     for attempt in 1..=attempts {
         let server = Server::with_config(resolver.clone(), server_config());
-        // Let TCP choose first: Windows may reserve a TCP port that its UDP
-        // allocator still offers. Keep the listener open while binding UDP.
         let bound = match server.bind_tcp(requested) {
             Ok(bound) => bound,
             Err(error) => {
@@ -179,8 +177,6 @@ fn bind_front_end(
         match server.bind_udp(bound) {
             Ok(_) => return Ok((server, bound)),
             Err(error) => {
-                // A bind can fail after spawning some workers. Join every
-                // partial attempt before retrying or returning to the caller.
                 server.shutdown();
                 server.join();
                 let retryable = matches!(
@@ -236,7 +232,6 @@ pub fn status() -> RecursiveDnsStatus {
                 queries: stats.queries,
                 cache_hits: stats.cache_hits,
                 upstream_queries: stats.upstream_queries,
-                // Upstream SERVFAIL retries are not failed client queries.
                 failures: stats.errors,
             }
         }
@@ -287,7 +282,6 @@ mod tests {
     use std::net::{TcpListener, TcpStream, UdpSocket};
     use std::time::{Duration, Instant};
 
-    /// Serialises the tests that touch the global front-end.
     static FRONT_END_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn lock_front_end() -> std::sync::MutexGuard<'static, ()> {
@@ -322,8 +316,6 @@ mod tests {
         let snapshot = status();
         assert!(snapshot.running);
         assert_eq!(snapshot.listen.as_deref(), Some(address.as_str()));
-
-        // Starting again while running reports the existing listener.
         assert_eq!(
             start("127.0.0.1:0", None).expect("idempotent start"),
             address

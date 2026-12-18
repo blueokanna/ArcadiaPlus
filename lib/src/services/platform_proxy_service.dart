@@ -695,8 +695,9 @@ class PlatformProxyService extends ChangeNotifier {
         final result = await _ohosChannel.invokeMapMethod<Object?, Object?>(
           'vpnSnapshot',
         );
-        if (!identical(previous, _ohosClient))
+        if (!identical(previous, _ohosClient)) {
           throw StateError('VPN session changed while sampling');
+        }
         final snapshot = result == null ? null : OhosVpnSnapshot.decode(result);
         if (snapshot == null) {
           _ohosClient = null;
@@ -709,8 +710,9 @@ class PlatformProxyService extends ChangeNotifier {
               ? null
               : ProxyMode.values.byName(snapshot.mode),
         );
-        if (previous != null && snapshot == null)
+        if (previous != null && snapshot == null) {
           onVpnStatusChanged?.call(false);
+        }
         return snapshot;
       })
       .whenComplete(() {
@@ -873,8 +875,9 @@ class PlatformProxyService extends ChangeNotifier {
     final client = _ohosClient;
     if (client == null) return false;
     try {
-      if (!await client.setMode(mode.name) || !identical(client, _ohosClient))
+      if (!await client.setMode(mode.name) || !identical(client, _ohosClient)) {
         return false;
+      }
       _publish(mode: mode);
       return true;
     } catch (e) {
