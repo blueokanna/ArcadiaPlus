@@ -1,6 +1,7 @@
 package com.blueokanna.arcadiaplus
 
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.VpnService
@@ -117,12 +118,47 @@ internal object AndroidRuntime {
         }
     }
 
+    private fun hasOtherVpn(context: Context): Boolean {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val active = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+        return !ArcadiaPlusVpnService.isRunning &&
+            active?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+    }
+
+    private fun rootCapture(context: Context, activate: Boolean): Map<String, Any> {
+        val session = RootBackend.session(context)
+        return synchronized(session) {
+            val blocked = when {
+                activate && (ArcadiaPlusVpnService.isRunning || ArcadiaPlusVpnService.transitioning) ->
+                    "Android VPN has not stopped"
+                hasOtherVpn(context) -> "Another VPN is active on this device"
+                else -> null
+            }
+            if (blocked == null) {
+                if (activate) session.start() else session.probe()
+            } else {
+                session.status() + mapOf(
+                    "ready" to false, "active" to false, "tcpRedirect" to false,
+                    "cleanupPending" to session.hasResources(), "reason" to blocked,
+                )
+            }
+        }
+    }
+
     private fun handle(context: Context, call: MethodCall, result: MethodChannel.Result) {
         fun worker(block: () -> Any?) {
             scope.launch {
                 try { result.success(withContext(Dispatchers.IO) { block() }) }
                 catch (error: Exception) { result.error("VPN_SERVICE", error.message, null) }
             }
+        }
+        fun rootWorker(block: () -> Any?) = worker {
+            val busy = RootBackend.hasResources()
+            val status = block()
+            if (busy != RootBackend.hasResources()) {
+                context.sendBroadcast(Intent(ArcadiaPlusTileService.ACTION_STATE_CHANGED).setPackage(context.packageName))
+            }
+            status
         }
         when (call.method) {
             "startVpn" -> {
@@ -144,12 +180,7 @@ internal object AndroidRuntime {
             "confirmVpnStarted" -> worker { ArcadiaPlusVpnService.confirmStarted() }
             "configFingerprint" -> worker { ArcadiaPlusVpnService.configFingerprint() }
             "isVpnRunning" -> result.success(ArcadiaPlusVpnService.connected)
-            "isOtherVpnActive" -> {
-                val connectivity = context.getSystemService(ConnectivityManager::class.java)
-                val active = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
-                result.success(!ArcadiaPlusVpnService.isRunning &&
-                    active?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true)
-            }
+            "isOtherVpnActive" -> result.success(hasOtherVpn(context))
             "getVpnFd" -> result.success(ArcadiaPlusVpnService.vpnFd)
             "getProxyMode" -> result.success(ArcadiaPlusVpnService.proxyMode.name.lowercase())
             "setProxyMode" -> {
@@ -161,8 +192,15 @@ internal object AndroidRuntime {
                 ArcadiaPlusVpnService.setProxyMode(mode)
                 result.success(true)
             }
+            "installGeoIpAsset" -> worker {
+                GeoIpAsset.install(java.io.File(context.applicationInfo.sourceDir), context.filesDir)
+            }
             "getNativeLibraryInfo" -> result.success(ArcadiaPlusVpnService.getLibraryInfo(context))
             "isNativeLibraryLoaded" -> result.success(ArcadiaPlusVpnService.isLibraryLoaded)
+            "rootStatus" -> rootWorker { RootBackend.session(context).status() }
+            "rootCapability" -> rootWorker { rootCapture(context, activate = false) }
+            "startRootBackend" -> rootWorker { rootCapture(context, activate = true) }
+            "stopRootBackend" -> rootWorker { RootBackend.session(context).stop() }
             else -> activity?.handleUiCall(call, result) ?: result.notImplemented()
         }
     }

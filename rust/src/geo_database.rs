@@ -50,16 +50,11 @@ pub(crate) fn install(path: &Path) -> Result<DatabaseKind, String> {
             geoip::set_default_database_path(path).map_err(|error| error.to_string())?;
             Ok(kind)
         }
-        // `install_file` refuses anything it cannot classify, so this arm only
-        // runs if the engine grows a kind this module has not been taught.
         Ok(kind) => Err(format!(
             "{} is a '{}' database, which this build has no setter for",
             path.display(),
             kind.as_str()
         )),
-        // The engine's own reason is the useful half of this message: it names
-        // which of the three formats it wanted, or what parsing the file failed
-        // on. Restating it would only bury that.
         Err(error) => Err(format!(
             "{} cannot be used as a Geo database ({error}); expected a MaxMind \
              Country.mmdb, a geoip.dat or a geosite.dat",

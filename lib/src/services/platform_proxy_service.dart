@@ -8,8 +8,10 @@ import 'package:arcadiaplus/src/rust/api.dart' as rust_api;
 import 'package:arcadiaplus/src/utils/platform_utils.dart';
 import 'package:arcadiaplus/src/utils/serial_task_queue.dart';
 
+import 'android_root_session.dart';
 import 'ip_probe_client.dart';
 import 'ohos_vpn_client.dart';
+import 'storage_service.dart';
 import 'windows_system_proxy.dart';
 
 enum ProxyMode { global, rule, direct }
@@ -48,6 +50,10 @@ class PlatformProxyService extends ChangeNotifier {
   bool _tunModeEnabled = false;
   ProxyMode _currentProxyMode = ProxyMode.rule;
   int _vpnFd = -1;
+  late final _root = AndroidRootSession(
+    (method) => _channel.invokeMapMethod<Object?, Object?>(method),
+    notifyListeners,
+  );
   final _modeChanges = SerialTaskQueue();
   final _windowsProxy = WindowsSystemProxy();
 
@@ -56,7 +62,38 @@ class PlatformProxyService extends ChangeNotifier {
   ProxyMode get currentProxyMode => _currentProxyMode;
   int get vpnFd => _vpnFd;
   int get androidVpnFd => _vpnFd;
+  bool get rootCapabilityReady => _root.ready;
+  bool get rootBackendActive => _root.active;
+  bool get rootBackendRequested => _root.requested;
+  bool get rootCleanupPending => _root.cleanupPending;
+  bool get rootSwitching => _root.switching;
+  String? get rootCapabilityReason => _root.reason;
   Function(bool isRunning)? onVpnStatusChanged;
+
+  Future<void> refreshRootCapability() async {
+    if (Platform.isAndroid) await _modeChanges.run(_root.refresh);
+  }
+
+  Future<bool> setRootBackendEnabled(bool enabled) =>
+      _modeChanges.run(() async {
+        if (!Platform.isAndroid) return false;
+        return _root.setEnabled(
+          enabled,
+          vpnEnabled: _tunModeEnabled,
+          engineRunning: rust_api.isProxyRunning,
+          stopVpn: _disableAndroidVpn,
+          restoreVpn: () async {
+            final restored = await _enableAndroidVpn(
+              mode: _currentProxyMode,
+              allowLan: await _configuredAllowLan(),
+            );
+            if (!restored) onVpnStatusChanged?.call(false);
+            return restored;
+          },
+        );
+      });
+
+  Future<bool> enableRootBackend() => _modeChanges.run(_root.start);
 
   Future<int> requestQuickSettingsTile() async {
     if (!Platform.isAndroid) return -1;
@@ -65,6 +102,20 @@ class PlatformProxyService extends ChangeNotifier {
 
   Future<bool> awaitAndroidVpnReady() async {
     if (!Platform.isAndroid) return false;
+    if (await _modeChanges.run(_root.adopt)) {
+      if (!await rust_api.isProxyRunning()) return false;
+      final mode = await rust_api.getProxyMode();
+      _vpnFd = -1;
+      _publish(
+        tunEnabled: false,
+        mode: switch (mode) {
+          1 => ProxyMode.global,
+          2 => ProxyMode.direct,
+          _ => ProxyMode.rule,
+        },
+      );
+      return true;
+    }
     if (await _channel.invokeMethod<bool>('awaitVpnReady') != true) {
       return false;
     }
@@ -153,7 +204,9 @@ class PlatformProxyService extends ChangeNotifier {
             final fd = (args['fd'] as num?)?.toInt() ?? -1;
             _vpnFd = fd;
             _publish(tunEnabled: isRunning);
-            onVpnStatusChanged?.call(isRunning);
+            if (isRunning || !_root.handlesVpnDisconnect) {
+              onVpnStatusChanged?.call(isRunning);
+            }
           }
           return null;
         default:
@@ -242,6 +295,7 @@ class PlatformProxyService extends ChangeNotifier {
         return await _enableWindowsTun(mode);
       }
       if (Platform.isAndroid) {
+        if (!await _root.stop()) return false;
         return await _enableAndroidVpn(mode: mode, allowLan: allowLan);
       }
       if (PlatformUtils.isOHOS) {
@@ -274,6 +328,10 @@ class PlatformProxyService extends ChangeNotifier {
         return await _disableWindowsTun();
       }
       if (Platform.isAndroid) {
+        if (_root.hasResources) {
+          if (!await _root.stop()) return false;
+          if (!_tunModeEnabled && _vpnFd < 0) return true;
+        }
         return await _disableAndroidVpn();
       }
       if (PlatformUtils.isOHOS) {
@@ -477,6 +535,9 @@ class PlatformProxyService extends ChangeNotifier {
     if (!Platform.isWindows) return false;
     return enableTunMode(mode: mode);
   }
+
+  Future<bool> _configuredAllowLan() async =>
+      (await StorageService.instance.getGeneralSettings()).allowLan;
 
   Future<bool> _enableAndroidVpn({
     ProxyMode mode = ProxyMode.rule,

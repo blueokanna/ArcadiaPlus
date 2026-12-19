@@ -559,40 +559,43 @@ class _GroupPanel extends StatelessWidget {
         color: colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(24),
         clipBehavior: Clip.antiAlias,
-        child: ListView(
+        child: ListView.builder(
           padding: const EdgeInsets.all(12),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
-              child: Text(
-                AppLocalizations.of(context)?.proxyGroups ?? 'Proxy groups',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-            for (final group in groups)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  selected: group.name == selected,
-                  selectedTileColor: colors.secondaryContainer,
-                  selectedColor: colors.onSecondaryContainer,
-                  leading: Icon(_groupIcon(group.type), size: 20),
-                  title: Text(
-                    group.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    '${group.proxies.length} ${AppLocalizations.of(context)?.nodes ?? 'nodes'}',
-                  ),
-                  onTap: () =>
-                      context.read<ProxiesProvider>().selectGroup(group.name),
+          itemCount: groups.length + 1,
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+                child: Text(
+                  AppLocalizations.of(context)?.proxyGroups ?? 'Proxy groups',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
+              );
+            }
+            final group = groups[index - 1];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                selected: group.name == selected,
+                selectedTileColor: colors.secondaryContainer,
+                selectedColor: colors.onSecondaryContainer,
+                leading: Icon(_groupIcon(group.type), size: 20),
+                title: Text(
+                  group.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  '${group.proxies.length} ${AppLocalizations.of(context)?.nodes ?? 'nodes'}',
+                ),
+                onTap: () =>
+                    context.read<ProxiesProvider>().selectGroup(group.name),
               ),
-          ],
+            );
+          },
         ),
       ),
     );

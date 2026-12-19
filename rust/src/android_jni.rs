@@ -114,6 +114,41 @@ pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nat
     });
 }
 
+/// Bind the Corduit transparent TCP listener used by the Android root backend.
+/// The firewall transaction stays in Kotlin, while this call owns only the
+/// engine-side socket and relay path.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nativeStartRootTransparentProxy(
+    _env: EnvUnowned<'_>,
+    _service: JObject<'_>,
+) -> jint {
+    catch_unwind(|| match corduit::api::start_root_transparent_proxy() {
+        Ok(port) => jint::from(port),
+        Err(error) => {
+            tracing::error!("Cannot start Corduit transparent listener: {error}");
+            -1
+        }
+    })
+    .unwrap_or(-1)
+}
+
+/// Stop only the Corduit root transparent listener. The configured engine is
+/// left alive so the caller can roll back to the ordinary Android VpnService.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nativeStopRootTransparentProxy(
+    _env: EnvUnowned<'_>,
+    _service: JObject<'_>,
+) -> jboolean {
+    catch_unwind(|| match corduit::api::stop_root_transparent_proxy() {
+        Ok(()) => true,
+        Err(error) => {
+            tracing::error!("Cannot stop Corduit transparent listener: {error}");
+            false
+        }
+    })
+    .unwrap_or(false)
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nativeForgetSession(
     _env: EnvUnowned<'_>,

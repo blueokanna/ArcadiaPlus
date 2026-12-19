@@ -1017,12 +1017,12 @@ class RuleProviderService {
     var packDomains = behavior == 'domain';
     try {
       await for (final item in entries) {
-        if (item is! String || item.trim().isEmpty) {
+        var entry = item is String ? item.trim() : '';
+        if (item is! String || entry.isEmpty) {
           throw const FormatException(
             'every rule payload entry must be a non-empty string',
           );
         }
-        var entry = item.trim();
         if (item.contains('\n') ||
             item.contains('\r') ||
             item.contains('\x00')) {
@@ -1050,14 +1050,19 @@ class RuleProviderService {
           continue;
         }
         final line = behavior == 'domain' ? _domainPattern(entry) : entry;
-        // Validated exact and suffix keys are ASCII. Copy them straight into
-        // the reusable output block without retaining one byte array per key.
+        // Write the exact-match prefix directly into the shared output buffer.
+        final plain =
+            behavior == 'domain' &&
+            !line.startsWith('+.') &&
+            !line.contains(':');
         final asciiDomain =
             behavior == 'domain' &&
-            (line.startsWith('full:') || line.startsWith('+.'));
+            (plain || line.startsWith('full:') || line.startsWith('+.'));
         if (!asciiDomain) packDomains = false;
         final bytes = asciiDomain ? null : utf8.encode(line);
-        final length = bytes?.length ?? line.length;
+        const prefix = 'full:';
+        final length =
+            bytes?.length ?? line.length + (plain ? prefix.length : 0);
         size += length + 1;
         if (size > _maxPayloadBytes) {
           throw const FormatException(
@@ -1069,7 +1074,12 @@ class RuleProviderService {
           used = 0;
         }
         if (bytes == null) {
-          for (var i = 0; i < length; i++) {
+          if (plain) {
+            for (var i = 0; i < prefix.length; i++) {
+              buffer[used++] = prefix.codeUnitAt(i);
+            }
+          }
+          for (var i = 0; i < line.length; i++) {
             buffer[used++] = line.codeUnitAt(i);
           }
         } else if (length >= buffer.length) {
@@ -1211,8 +1221,7 @@ class RuleProviderService {
     final domain = entry.endsWith('.')
         ? entry.substring(0, entry.length - 1)
         : entry;
-    if (domain.startsWith('+.') && !domain.contains('*')) return domain;
-    if (!domain.startsWith('.') && !domain.contains('*')) return 'full:$domain';
+    if (!domain.startsWith('.') && !domain.contains('*')) return domain;
     final labels = domain.split('.');
     final prefix = switch (labels.first) {
       '' => r'(?:[^.]+\.)+',
@@ -1250,25 +1259,7 @@ class RuleProviderService {
             return entry.length > prefix.length;
           }
         }
-        var domain = entry;
-        for (final prefix in const ['full:', '+.', '.']) {
-          if (domain.startsWith(prefix)) {
-            domain = domain.substring(prefix.length);
-            break;
-          }
-        }
-        if (domain.endsWith('.')) {
-          domain = domain.substring(0, domain.length - 1);
-        }
-        return domain.isNotEmpty &&
-            domain.length <= 253 &&
-            domain
-                .split('.')
-                .every(
-                  (label) =>
-                      (label == '*' && !entry.startsWith('full:')) ||
-                      (label.length <= 63 && _domainLabel.hasMatch(label)),
-                );
+        return _validDomain(entry);
     }
   }
 
@@ -1295,9 +1286,45 @@ class RuleProviderService {
   }
 
   static final _prefixLength = RegExp(r'^\d{1,3}$');
-  static final _domainLabel = RegExp(
-    r'^[a-zA-Z0-9_](?:[a-zA-Z0-9_-]*[a-zA-Z0-9_])?$',
-  );
+
+  // Scan the original string so a large provider needs no per-label lists or substrings.
+  static bool _validDomain(String entry) {
+    const dot = 0x2e, hyphen = 0x2d, star = 0x2a, underscore = 0x5f;
+    final exact = entry.startsWith('full:');
+    var start = 0;
+    if (exact) {
+      start = 5;
+    } else if (entry.startsWith('+.')) {
+      start = 2;
+    } else if (entry.startsWith('.')) {
+      start = 1;
+    }
+    final end = entry.length - (entry.endsWith('.') ? 1 : 0);
+    if (end <= start || end - start > 253) return false;
+    for (var i = start; i <= end; i++) {
+      final c = i == end ? dot : entry.codeUnitAt(i);
+      if (c == dot) {
+        if (i == start || i - start > 63 || entry.codeUnitAt(i - 1) == hyphen) {
+          return false;
+        }
+        start = i + 1;
+      } else if (c == star) {
+        if (exact ||
+            i != start ||
+            (i + 1 < end && entry.codeUnitAt(i + 1) != dot)) {
+          return false;
+        }
+      } else if (c == hyphen) {
+        if (i == start) return false;
+      } else if (c != underscore &&
+          !(c >= 48 && c <= 57) &&
+          !(c >= 65 && c <= 90) &&
+          !(c >= 97 && c <= 122)) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   Future<RuleProviderState?> _cachedState(
     RuleProviderSpec spec,

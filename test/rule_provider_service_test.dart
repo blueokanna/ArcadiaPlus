@@ -440,6 +440,25 @@ rule-providers:
     );
   });
 
+  test('domain labels retain exact, suffix and wildcard semantics', () async {
+    final longest = '${'a' * 63}.example';
+    final service = serviceWith(
+      MockClient((_) async => http.Response(
+        '$longest\n_A.b-1.test.\n+.local.test.\nfull:other.test.\n*.test\n',
+        200,
+      )),
+    );
+    addTearDown(service.dispose);
+    final report = await service.prepare('labels', httpProfile());
+    expect(await File(report.paths['reject']!).readAsLines(), [
+      'full:$longest',
+      'full:_A.b-1.test',
+      '+.local.test',
+      'full:other.test',
+      r'regexp:^[^.]+\.test$',
+    ]);
+  });
+
   test('partial refresh keeps the complete previous set', () async {
     var calls = 0;
     final service = serviceWith(
@@ -470,6 +489,12 @@ rule-providers:
     'full:',
     '+.',
     'a..example',
+    'full:*.example',
+    'prefix*.example',
+    '*x.example',
+    '+.-a.example',
+    'a-.example.',
+    '${'a' * 64}.example',
     'https://example.com',
   ]) {
     test(

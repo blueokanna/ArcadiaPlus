@@ -36,7 +36,6 @@ struct Snapshot {
 impl Snapshot {
     fn new(rules: Vec<engine::RuleDto>) -> Self {
         let taken_at = Instant::now();
-        // The Flutter bridge runs diagnostics on a Tokio blocking worker.
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn(async move {
                 tokio::time::sleep_until((taken_at + SNAPSHOT_TTL).into()).await;

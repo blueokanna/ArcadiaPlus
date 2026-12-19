@@ -13,7 +13,7 @@ name = "rust_lib_arcadiaplus"
 crate-type = ["rlib", "cdylib", "staticlib"]
 
 [dependencies]
-corduit = { version = "0.4.5", features = [
+corduit = { version = "0.4.7", default-features = false, features = [
     "std",
     "tls",
     "tls13",
@@ -35,14 +35,27 @@ flutter_rust_bridge = { version = "2.13.0", default-features = false, features =
     "thread-pool",
     "wasm-start",
 ] }
-nextjson = "0.1.6"
+nextjson = { version = "0.1.6", default-features = false, features = [
+    "derive",
+] }
 parking_lot = "0.13.0"
-recurse-x = "0.2.6"
+recurse-x = { version = "0.2.7", default-features = false, features = [
+    "std",
+    "dot",
+    "doh",
+    "doh3",
+    "doq",
+    "masque",
+    "dnssec",
+    "persist",
+] }
 tokio = { version = "1.54.2", features = ["rt", "time"] }
-tracing = "0.1.45"
-tracing-subscriber = { version = "0.3.24", features = [
+tracing = { version = "0.1.45", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = [
     "env-filter",
+    "fmt",
     "registry",
+    "tracing-log",
 ] }
 
 [target.'cfg(target_os = "android")'.dependencies]
@@ -51,3 +64,8 @@ tracing-android = "0.2"
 
 [profile.dev]
 debug = "line-tables-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

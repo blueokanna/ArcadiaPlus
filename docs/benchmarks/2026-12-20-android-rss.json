@@ -1,0 +1,126 @@
+{
+  "base_commit": "4bfe9b24eece7b67fb17c4ae33d448b629171cb9",
+  "app": "1.1.3+1",
+  "bridge": "1.1.7",
+  "corduit": "0.4.7",
+  "target": "com.blueokanna.arcadiaplus.memorybench",
+  "platform": "Android API 35, x86_64 Release, Google APIs emulator",
+  "device": {
+    "cores": 2,
+    "effective_ram_mib": 2560,
+    "resolution": "1080x2340",
+    "density_dpi": 440,
+    "gpu": "host GLES",
+    "vulkan": false,
+    "airplane_mode": true
+  },
+  "protocol": "Install each APK, clear benchmark storage, grant POST_NOTIFICATIONS, force-stop, verify a cold launch and collect ARCADIA_MEMORY for the new PID. No VPN or root capture.",
+  "before": {
+    "working_tree": "Before native GeoIP installation, domain scanner and root foreground service",
+    "apk_sha256": "6975102ff716fa18e7d2c84bdc6d21ec3307968ad82ade684332352a04c4392a"
+  },
+  "final": {
+    "working_tree": "Native GeoIP installation, domain scanner and root foreground service",
+    "apk_sha256": "2d6c36f83af7052cececaeff522daf52d06facc111f2310000ed17238f9caa7a",
+    "source_sha256": {
+      "scripts/verify_memory_budget.dart": "6011b07a7e3bb01bc50a4011a4cb9fc1186815484e126cbee2ad3a2d4eca50a5",
+      "lib/src/utils/app_memory_policy.dart": "19154cccd8642e158cc65237f971eeac135dc7132c2e30fe8aa9b3e6371ebd70",
+      "lib/src/services/rule_provider_service.dart": "94a9d33a83615b5954c75653e0914fa1032183aaef0ef81c52c1f5affe41c424",
+      "lib/src/services/domain_ruleset_encoder.dart": "2a212d93cd04ea3f1e97d7e4268928674d1c2f1553d6de3d57b4fbd551e14801",
+      "lib/src/services/native_core_service.dart": "5d6dd2dc0525e106a889f54ae711ab7caa94894eabaac3b0788c1aee2071469d",
+      "android/app/src/main/kotlin/com/blueokanna/arcadiaplus/GeoIpAsset.kt": "deeaf2de97f3c3ccafe52751f48c12c87551cf2da3f9db2d2a9b803d275425f4"
+    }
+  },
+  "samples": [
+    {
+      "variant": "before",
+      "pid": 4520,
+      "captured": "2026-12-20T03:21:13.3089015+08:00",
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "dashboardPeakBytes": 236892160,
+        "providerPeakBytes": 244797440,
+        "coreHeapBytes": 10514770,
+        "peakRssBytes": 255549440,
+        "budgetBytes": 157286400
+      }
+    },
+    {
+      "variant": "final",
+      "pid": 4726,
+      "captured": "2026-12-20T03:21:24.6667307+08:00",
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "dashboardPeakBytes": 231641088,
+        "providerPeakBytes": 243879936,
+        "coreHeapBytes": 10497766,
+        "peakRssBytes": 258338816,
+        "budgetBytes": 157286400
+      }
+    },
+    {
+      "variant": "final",
+      "pid": 4933,
+      "captured": "2026-12-20T03:21:35.9961233+08:00",
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "dashboardPeakBytes": 233295872,
+        "providerPeakBytes": 243531776,
+        "coreHeapBytes": 10514562,
+        "peakRssBytes": 257794048,
+        "budgetBytes": 157286400
+      }
+    },
+    {
+      "variant": "before",
+      "pid": 5128,
+      "captured": "2026-12-20T03:21:47.4962634+08:00",
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "dashboardPeakBytes": 238432256,
+        "providerPeakBytes": 247681024,
+        "coreHeapBytes": 10497856,
+        "peakRssBytes": 257675264,
+        "budgetBytes": 157286400
+      }
+    },
+    {
+      "variant": "before",
+      "pid": 5327,
+      "captured": "2026-12-20T03:21:59.0405623+08:00",
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "dashboardPeakBytes": 240005120,
+        "providerPeakBytes": 240005120,
+        "coreHeapBytes": 10498210,
+        "peakRssBytes": 249647104,
+        "budgetBytes": 157286400
+      }
+    },
+    {
+      "variant": "final",
+      "pid": 5523,
+      "captured": "2026-12-20T03:22:11.1246372+08:00",
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "dashboardPeakBytes": 228077568,
+        "providerPeakBytes": 235782144,
+        "coreHeapBytes": 10498021,
+        "peakRssBytes": 250363904,
+        "budgetBytes": 157286400
+      }
+    }
+  ]
+}

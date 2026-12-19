@@ -268,7 +268,7 @@ class AppTheme {
         iconButtonTheme: _createIconButtonTheme(colorScheme),
         segmentedButtonTheme: _createSegmentedButtonTheme(colorScheme),
         elevatedButtonTheme: _createElevatedButtonTheme(colorScheme),
-        filledButtonTheme: _createFilledButtonTheme(colorScheme),
+        filledButtonTheme: _createFilledButtonTheme(),
         outlinedButtonTheme: _createOutlinedButtonTheme(colorScheme),
         textButtonTheme: _createTextButtonTheme(colorScheme),
         floatingActionButtonTheme: _createFabTheme(colorScheme),
@@ -562,6 +562,12 @@ class AppTheme {
     );
   }
 
+  static final _buttonShape = WidgetStateProperty.resolveWith<OutlinedBorder>(
+    (states) => states.contains(WidgetState.pressed)
+        ? AppShapes.control
+        : AppShapes.pill,
+  );
+
   static ElevatedButtonThemeData _createElevatedButtonTheme(
     ColorScheme colorScheme,
   ) {
@@ -571,25 +577,19 @@ class AppTheme {
         backgroundColor: colorScheme.surfaceContainerHigh,
         foregroundColor: colorScheme.primary,
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        shape: AppShapes.pill,
         minimumSize: const Size(48, 48),
         textStyle: _textStyle(fontWeight: FontWeight.w500, fontSize: 14),
-      ),
+      ).copyWith(shape: _buttonShape),
     );
   }
 
-  static FilledButtonThemeData _createFilledButtonTheme(
-    ColorScheme colorScheme,
-  ) {
+  static FilledButtonThemeData _createFilledButtonTheme() {
     return FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: colorScheme.primary,
-        foregroundColor: colorScheme.onPrimary,
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        shape: AppShapes.pill,
         minimumSize: const Size(48, 48),
         textStyle: _textStyle(fontWeight: FontWeight.w500, fontSize: 14),
-      ),
+      ).copyWith(shape: _buttonShape),
     );
   }
 
@@ -600,10 +600,10 @@ class AppTheme {
       style: OutlinedButton.styleFrom(
         foregroundColor: colorScheme.primary,
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        shape: AppShapes.pill,
+        minimumSize: const Size(48, 48),
         side: BorderSide(color: colorScheme.outline, width: 1),
         textStyle: _textStyle(fontWeight: FontWeight.w500, fontSize: 14),
-      ),
+      ).copyWith(shape: _buttonShape),
     );
   }
 
@@ -612,10 +612,9 @@ class AppTheme {
       style: TextButton.styleFrom(
         foregroundColor: colorScheme.primary,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        shape: AppShapes.pill,
         minimumSize: const Size(48, 48),
         textStyle: _textStyle(fontWeight: FontWeight.w500, fontSize: 14),
-      ),
+      ).copyWith(shape: _buttonShape),
     );
   }
 
@@ -701,6 +700,7 @@ class AppTheme {
   static BottomSheetThemeData _createBottomSheetTheme(ColorScheme colorScheme) {
     return BottomSheetThemeData(
       backgroundColor: colorScheme.surfaceContainerLow,
+      modalBackgroundColor: colorScheme.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       modalElevation: 1,

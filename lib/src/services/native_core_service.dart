@@ -150,6 +150,17 @@ class NativeCoreService extends ChangeNotifier {
           return;
         }
       }
+      if (Platform.isAndroid) {
+        final path = await _androidChannel.invokeMethod<String>(
+          'installGeoIpAsset',
+        );
+        if (path != null) {
+          await setGeoipDatabasePath(path: path);
+          _geoIpDatabasePath = path;
+          _geoIpError = null;
+          return;
+        }
+      }
       final data = await rootBundle.load(_geoIpAsset);
       final bytes = data.buffer.asUint8List(
         data.offsetInBytes,

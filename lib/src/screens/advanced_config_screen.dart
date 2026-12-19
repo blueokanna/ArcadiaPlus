@@ -7,10 +7,12 @@ import '../widgets/adaptive_dialog.dart';
 
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
+import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
 import 'package:arcadiaplus/src/utils/navigation.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_list_tile.dart';
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
+import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 
 class AdvancedConfigScreen extends StatefulWidget {
   const AdvancedConfigScreen({super.key});
@@ -19,7 +21,32 @@ class AdvancedConfigScreen extends StatefulWidget {
   State<AdvancedConfigScreen> createState() => _AdvancedConfigScreenState();
 }
 
-class _AdvancedConfigScreenState extends State<AdvancedConfigScreen> {
+class _AdvancedConfigScreenState extends State<AdvancedConfigScreen>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    PlatformProxyService.instance.refreshRootCapability();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final platform = PlatformProxyService.instance;
+    if (state == AppLifecycleState.resumed &&
+        platform.rootCapabilityReady &&
+        !platform.rootSwitching &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      platform.refreshRootCapability();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -175,6 +202,85 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen> {
               ),
 
               const SizedBox(height: 24),
+
+              ListenableBuilder(
+                listenable: PlatformProxyService.instance,
+                builder: (context, child) {
+                  final platform = PlatformProxyService.instance;
+                  final reason = platform.rootCapabilityReason;
+                  if (platform.rootCleanupPending) {
+                    return AdaptiveListTile(
+                      leading: const Icon(Icons.warning_amber_rounded),
+                      title: Text(
+                        l10n?.rootCleanupPending ?? 'Root cleanup incomplete',
+                      ),
+                      subtitle: Text(
+                        reason ?? l10n?.rootCleanupRetry ?? 'Retry cleanup',
+                      ),
+                      trailing: IconButton(
+                        tooltip: l10n?.rootCleanupRetry ?? 'Retry cleanup',
+                        icon: const Icon(Icons.refresh),
+                        onPressed: platform.rootSwitching
+                            ? null
+                            : () => context
+                                  .read<AppStateProvider>()
+                                  .setRootBackendEnabled(false),
+                      ),
+                    );
+                  }
+                  if (!platform.rootCapabilityReady) {
+                    return const SizedBox.shrink();
+                  }
+                  return Column(
+                    children: [
+                      _buildSectionHeader(
+                        context,
+                        'Root',
+                        Icons.admin_panel_settings_outlined,
+                      ),
+                      Card(
+                        elevation: 0,
+                        color: colorScheme.surfaceContainerLow,
+                        child: AdaptiveListTile(
+                          title: Text(
+                            l10n?.rootCapture ?? 'Transparent TCP capture',
+                          ),
+                          subtitle: Text(
+                            l10n?.rootCaptureScope ?? 'Replaces Android VPN and captures only new IPv4 TCP connections. IPv6 and UDP bypass ArcadiaPlus.',
+                          ),
+                          leading: Icon(
+                            Icons.shield_outlined,
+                            color: colorScheme.primary,
+                          ),
+                          trailing: Switch(
+                            value: platform.rootBackendRequested,
+                            onChanged: platform.rootSwitching
+                                ? null
+                                : (value) async {
+                                    final success = await context
+                                        .read<AppStateProvider>()
+                                        .setRootBackendEnabled(value);
+                                    if (!success && context.mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                platform.rootCapabilityReason ??
+                                                    platform.lastTunError ??
+                                                    'Could not switch Android capture mode.',
+                                              ),
+                                            ),
+                                          );
+                                    }
+                                  },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                    ],
+                  );
+                },
+              ),
 
               // 规则诊断
               _buildSectionHeader(

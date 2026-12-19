@@ -43,8 +43,9 @@ void main() {
   test('image cache retention has a mobile budget', () {
     final cache = ImageCache();
     AppMemoryPolicy.configure(cache, platform: TargetPlatform.android);
-    expect(cache.maximumSizeBytes, 8 * 1024 * 1024);
-    expect(cache.maximumSize, 48);
+    expect(cache.maximumSizeBytes, 6 * 1024 * 1024);
+    expect(cache.maximumSize, 32);
+    expect(AppMemoryPolicy.processBudgetBytes, 150 * 1024 * 1024);
   });
 
   testWidgets(
@@ -95,9 +96,39 @@ void main() {
     },
   );
 
+  testWidgets('backgrounding pauses the image cache monitor until resume', (
+    tester,
+  ) async {
+    final binding = tester.binding;
+    final timers = <Timer>[];
+    final zone = ZoneSpecification(
+      createPeriodicTimer: (self, parent, zone, duration, callback) {
+        final timer = parent.createPeriodicTimer(zone, duration, callback);
+        timers.add(timer);
+        return timer;
+      },
+    );
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    try {
+      runZoned(() {
+        AppMemoryPolicy.start();
+        expect(timers.single.isActive, isTrue);
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        expect(timers.single.isActive, isFalse);
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        expect(timers.where((timer) => timer.isActive), hasLength(1));
+      }, zoneSpecification: zone);
+    } finally {
+      AppMemoryPolicy.stop();
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+    expect(timers.any((timer) => timer.isActive), isFalse);
+  });
+
   testWidgets(
     'system memory pressure clears retained image accounting automatically',
     (tester) async {
+      addTearDown(AppMemoryPolicy.stop);
       AppMemoryPolicy.start();
       final cache = PaintingBinding.instance.imageCache;
       final recorder = ui.PictureRecorder();
@@ -117,6 +148,7 @@ void main() {
       tester.binding.handleMemoryPressure();
       expect(cache.currentSizeBytes, 0);
       expect(AppMemoryPolicy.retainedBytes.value, 0);
+      AppMemoryPolicy.stop();
     },
   );
 

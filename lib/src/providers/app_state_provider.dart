@@ -273,7 +273,10 @@ rules: ["MATCH,DIRECT"]
       final status = await getCorduitStatus();
       if (!status.running || _disposed) return;
       if (!_domainFilter.applies) {
-        final mode = await getAndroidProxyMode();
+        final platform = PlatformProxyService.instance;
+        final mode = platform.rootBackendActive || platform.rootCleanupPending
+            ? platform.currentProxyMode.name
+            : await getAndroidProxyMode();
         _proxyMode = ProxyMode.values.firstWhere(
           (value) => value.name == mode,
           orElse: () => ProxyMode.rule,
@@ -1060,10 +1063,23 @@ rules: ["MATCH,DIRECT"]
     List<String> bypass,
   ) => PlatformProxyService.instance.useDesktopProxyListener(listener, bypass);
 
+  Future<bool> setRootBackendEnabled(bool enabled) => _operations.run(() async {
+    await _initialization;
+    return PlatformProxyService.instance.setRootBackendEnabled(enabled);
+  });
+
   Future<bool> startService() => _operations.run(_startService);
 
   Future<bool> _startService() async {
     await _initialization;
+    final platform = PlatformProxyService.instance;
+    if (Platform.isAndroid && platform.rootCleanupPending) {
+      _serviceError =
+          platform.rootCapabilityReason ?? 'Root cleanup is incomplete';
+      ServiceDiagnostics.failure(_serviceError!);
+      notifyListeners();
+      return false;
+    }
     if (_isServiceRunning) return true;
     if (!NativeCoreService.instance.isReady) {
       _serviceError =
@@ -1115,7 +1131,6 @@ rules: ["MATCH,DIRECT"]
 
       if (PlatformUtils.isDesktop && _autoSystemProxy) {
         final network = await StorageService.instance.getNetworkSettings();
-        final platform = PlatformProxyService.instance;
         if (!await _enableDesktopSystemProxy(
           probeListener,
           network.bypassDomains,
@@ -1128,10 +1143,18 @@ rules: ["MATCH,DIRECT"]
       }
 
       if (Platform.isAndroid) {
-        if (!await _enableAndroidVpnWithRetry()) {
+        final captureStarted =
+            platform.rootBackendRequested && await platform.enableRootBackend();
+        if (platform.rootCleanupPending) {
           throw StateError(
-            PlatformProxyService.instance.lastTunError ??
-                'Android VPN could not be established',
+            platform.rootCapabilityReason ?? 'Root cleanup is incomplete',
+          );
+        }
+        if (!captureStarted &&
+            !platform.tunModeEnabled &&
+            !await _enableAndroidVpnWithRetry()) {
+          throw StateError(
+            platform.lastTunError ?? 'Android VPN could not be established',
           );
         }
       }

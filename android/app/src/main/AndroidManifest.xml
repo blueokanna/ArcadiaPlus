@@ -52,6 +52,12 @@
         <service android:name=".RuleUpdateJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <service android:name=".RootCaptureService" android:exported="false"
+            android:stopWithTask="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled local IPv4 TCP proxy for rooted devices" />
+        </service>
+
         <!-- VPN 服务 -->
         <service
             android:name=".ArcadiaPlusVpnService"

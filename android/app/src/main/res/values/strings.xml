@@ -2,6 +2,9 @@
     <string name="vpn_changing">Connecting…</string>
     <string name="vpn_connected">Connected</string>
     <string name="vpn_disconnected">Disconnected</string>
+    <string name="vpn_root_session">Manage root capture in ArcadiaPlus</string>
+    <string name="root_channel">Root TCP proxy</string>
+    <string name="root_notification">IPv4 TCP proxy · Open ArcadiaPlus to manage capture</string>
     <string name="vpn_start_failed">Could not start VPN. Check the selected profile in ArcadiaPlus.</string>
     <string name="vpn_rule">Rule mode</string>
     <string name="vpn_global">Global mode</string>

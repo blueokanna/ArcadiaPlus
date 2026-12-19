@@ -697,7 +697,6 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
     showAppBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: colorScheme.surface,
       builder: (context) => DraggableScrollableSheet(
         initialChildSize: 0.7,
         minChildSize: 0.5,

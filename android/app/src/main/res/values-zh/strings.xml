@@ -2,6 +2,9 @@
     <string name="vpn_changing">正在连接…</string>
     <string name="vpn_connected">已连接</string>
     <string name="vpn_disconnected">未连接</string>
+    <string name="vpn_root_session">请在 ArcadiaPlus 中管理 Root 接管</string>
+    <string name="root_channel">Root TCP 代理</string>
+    <string name="root_notification">IPv4 TCP 代理 · 点按打开 ArcadiaPlus 管理接管状态</string>
     <string name="vpn_start_failed">VPN 启动失败，请在 ArcadiaPlus 中检查当前配置。</string>
     <string name="vpn_rule">规则模式</string>
     <string name="vpn_global">全局模式</string>

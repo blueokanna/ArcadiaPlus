@@ -1,8 +1,166 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:arcadiaplus/src/services/android_root_session.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 
 void main() {
+  group('Android capture transitions', () {
+    const idle = {'ready': true, 'active': false, 'cleanupPending': false};
+    const running = {'ready': true, 'active': true, 'cleanupPending': false};
+    const pending = {'ready': false, 'active': false, 'cleanupPending': true};
+    late AndroidRootSession session;
+    late List<String> calls;
+    late RootStatus? Function(String) reply;
+
+    setUp(() {
+      calls = [];
+      reply = (method) => switch (method) {
+        'rootCapability' || 'stopRootBackend' => idle,
+        'startRootBackend' => running,
+        _ => throw StateError(method),
+      };
+      session = AndroidRootSession((method) async {
+        calls.add(method);
+        return reply(method);
+      }, () {});
+    });
+
+    Future<bool> switchMode(
+      bool enabled, {
+      bool vpn = true,
+      bool engine = true,
+    }) => session.setEnabled(
+      enabled,
+      vpnEnabled: vpn,
+      engineRunning: () async => engine,
+      stopVpn: () async {
+        calls.add('stopVpn');
+        expect(session.handlesVpnDisconnect, isTrue);
+        return true;
+      },
+      restoreVpn: () async {
+        calls.add('restoreVpn');
+        return true;
+      },
+    );
+
+    test('denied authorization keeps the VPN and the switch hidden', () async {
+      reply = (_) => {...idle, 'ready': false};
+      expect(await switchMode(true), isFalse);
+      expect(calls, ['rootCapability']);
+      expect(session.ready, isFalse);
+      expect(session.requested, isFalse);
+      expect(session.handlesVpnDisconnect, isFalse);
+    });
+
+    test('revocation after opening settings keeps the working VPN', () async {
+      await session.refresh();
+      expect(session.ready, isTrue);
+      reply = (_) => {...idle, 'ready': false};
+      expect(await switchMode(true), isFalse);
+      expect(calls, ['rootCapability', 'rootCapability']);
+      expect(session.ready, isFalse);
+    });
+
+    test('an unavailable root channel permits ordinary VPN adoption', () async {
+      reply = (_) => throw StateError('channel disconnected');
+      expect(await session.adopt(), isFalse);
+      expect(session.ready, isFalse);
+      expect(session.handlesVpnDisconnect, isFalse);
+      reply = (_) => idle;
+      expect(await session.adopt(), isFalse);
+      expect(session.ready, isFalse);
+    });
+
+    test('a missing status cannot forget a running capture', () async {
+      reply = (_) => running;
+      expect(await session.adopt(), isTrue);
+      reply = (_) => null;
+      expect(await session.adopt(), isTrue);
+      expect(session.cleanupPending, isTrue);
+      await session.refresh();
+      expect(calls, ['rootStatus', 'rootStatus']);
+      expect(session.handlesVpnDisconnect, isTrue);
+    });
+
+    test('confirmed native cleanup clears stale capture on reattach', () async {
+      reply = (_) => running;
+      expect(await session.adopt(), isTrue);
+      reply = (_) => idle;
+      expect(await session.adopt(), isFalse);
+      expect(session.requested, isFalse);
+      expect(session.handlesVpnDisconnect, isFalse);
+    });
+
+    test('a late VPN stop notification leaves root capture running', () async {
+      expect(await switchMode(true), isTrue);
+      expect(session.handlesVpnDisconnect, isTrue);
+      expect(await switchMode(false, vpn: false), isTrue);
+      expect(session.handlesVpnDisconnect, isFalse);
+      expect(calls, [
+        'rootCapability',
+        'stopVpn',
+        'startRootBackend',
+        'stopRootBackend',
+        'restoreVpn',
+      ]);
+    });
+
+    test(
+      'a lost start reply requires confirmed cleanup before VPN recovery',
+      () async {
+        reply = (method) => method == 'startRootBackend' ? null : idle;
+        expect(await switchMode(true), isFalse);
+        expect(calls, [
+          'rootCapability',
+          'stopVpn',
+          'startRootBackend',
+          'stopRootBackend',
+          'restoreVpn',
+        ]);
+        expect(session.hasResources, isFalse);
+        expect(session.requested, isFalse);
+      },
+    );
+
+    test(
+      'failed rollback blocks fallback and survives a failed refresh',
+      () async {
+        reply = (method) => method == 'rootCapability' ? idle : pending;
+        expect(await switchMode(true), isFalse);
+        expect(calls, isNot(contains('restoreVpn')));
+        reply = (_) => throw StateError('channel disconnected');
+        await session.refresh();
+        expect(session.cleanupPending, isTrue);
+        expect(session.ready, isFalse);
+        reply = (_) => {...idle, 'ready': false};
+        expect(await switchMode(false, vpn: false), isTrue);
+        expect(calls.last, 'restoreVpn');
+        expect(session.hasResources, isFalse);
+      },
+    );
+
+    test('an idle engine defers capture until startup', () async {
+      expect(await switchMode(true, vpn: false, engine: false), isTrue);
+      expect(session.requested, isTrue);
+      expect(session.active, isFalse);
+      expect(calls, ['rootCapability']);
+      expect(await session.start(), isTrue);
+      expect(session.active, isTrue);
+    });
+
+    test(
+      'reattaching Flutter adopts the live session without a new start',
+      () async {
+        reply = (_) => running;
+        expect(await session.adopt(), isTrue);
+        expect(session.requested, isTrue);
+        expect(session.handlesVpnDisconnect, isTrue);
+        expect(calls, ['rootStatus']);
+      },
+    );
+  });
+
   group('WinINET ProxyEnable parsing', () {
     test('reads the hexadecimal form reg query prints', () {
       // A REG_DWORD comes back from `reg query` as 0x1 when the proxy is on,

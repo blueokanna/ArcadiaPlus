@@ -46,7 +46,7 @@ class ArcadiaPlusVpnService : VpnService() {
         val transitioning: Boolean get() = quickRequested.get() || stopRequested.get() || _isStarting.get() || (isRunning && !connected)
 
         fun quickStart(context: Context) {
-            if (connected || !quickRequested.compareAndSet(false, true)) return
+            if (connected || RootBackend.hasResources() != false || !quickRequested.compareAndSet(false, true)) return
             try {
                 ContextCompat.startForegroundService(context,
                     Intent(context, ArcadiaPlusVpnService::class.java).setAction(ACTION_QUICK_START))
@@ -93,6 +93,12 @@ class ArcadiaPlusVpnService : VpnService() {
         private val _libraryLoaded = AtomicBoolean(false)
         val isLibraryLoaded: Boolean
             get() = _libraryLoaded.get()
+
+        @JvmStatic
+        external fun nativeStartRootTransparentProxy(): Int
+
+        @JvmStatic
+        external fun nativeStopRootTransparentProxy(): Boolean
 
         private var _libraryLoadError: String? = null
         val libraryLoadError: String?
@@ -489,6 +495,9 @@ class ArcadiaPlusVpnService : VpnService() {
     private fun startVpn(recovering: Boolean = false) {
         try {
             check(!destroyed.get()) { "VPN service was destroyed during startup" }
+            check(RootBackend.session(this).canStartVpn()) {
+                "Stop root capture before starting the VPN"
+            }
             acquireWakeLock()
             Log.d(TAG, "=== Starting VPN with mode: $currentMode ===")
 
@@ -633,7 +642,7 @@ class ArcadiaPlusVpnService : VpnService() {
 
     @Synchronized
     private fun stopVpnInternal(stopProxy: Boolean = false) {
-        if (stopped) return
+        if (stopped || instance !== this) return
         stopped = true
         stopRequested.set(true)
         Log.d(TAG, "=== stopVpnInternal called ===")
@@ -668,7 +677,9 @@ class ArcadiaPlusVpnService : VpnService() {
         }
         vpnInterface = null
 
-        if (stopProxy && isLibraryLoaded) nativeStopProxy()
+        if (stopProxy && isLibraryLoaded) {
+            RootBackend.session(this).stopProxyIfIdle(::nativeStopProxy)
+        }
         stopRequested.set(false)
         AndroidRuntime.publishVpnState()
         publishTileState()

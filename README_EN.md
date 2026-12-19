@@ -109,7 +109,7 @@ Available installation packages are listed under each version in [Releases](http
 
 | Platform | Implementation | Limits |
 | --- | --- | --- |
-| Android | Dual-stack `VpnService`, Quick Settings tile, live traffic notification and background rule updates | First use requires VPN consent. Public IPv6 reachability depends on the underlying network, proxy node and destination |
+| Android | Dual-stack `VpnService`, optional root TCP capture, Quick Settings tile, live traffic notification and background rule updates | The standard VPN requires consent on first use. The root switch appears after UID 0 and firewall verification. Enabling it stops the VPN and captures only IPv4 TCP. Use the standard VPN for IPv6 or UDP |
 | Windows | System proxy and Wintun | TUN requires elevation and validation on the target Windows environment |
 | Linux | GNOME `gsettings` system proxy and IPv4 TUN | TUN requires privileges and global mode. Other desktop environments may require manual proxy configuration |
 | macOS | System proxy through `networksetup` | The app lacks a Network Extension for a system-wide full-tunnel VPN |
@@ -117,6 +117,16 @@ Available installation packages are listed under each version in [Releases](http
 | HarmonyOS NEXT | `VpnExtensionAbility` and Rust data-path integration | Requires a dedicated toolchain. Authorization, tunneling and routing still require device validation |
 
 The Android Quick Settings tile starts or stops the current profile. The collapsed VPN notification shows upload and download rates. Expand it for tunnel byte totals and the underlying network’s IPv4 and IPv6 addresses. ColorOS Fluid Cloud presentation depends on the ROM and system settings.
+
+### Android root backend
+
+**Root mode stops the standard VPN.** `iptables REDIRECT` captures only new IPv4 TCP connections. IPv6 and UDP traffic, including typical UDP DNS queries, follows system routes and may reach the internet directly. Keep the standard `VpnService` enabled for dual-stack or UDP coverage.
+
+Opening Advanced Settings checks for UID 0 through `su` and tests connection tracking, UID matching, local address exclusion and port redirection in a temporary chain detached from `OUTPUT`. The switch appears only after all checks pass. When you enable capture, the app waits for Android to confirm that a separate foreground service has started. Corduit then binds an IPv4 loopback listener. The app excludes its own sockets and local destinations inside `ARCPLUS_<uid>` before attaching that chain to `OUTPUT`. If Android denies the service request, the app installs no redirect. Reopening settings during capture checks live rules without rewriting them. The preference lasts for the current session.
+
+Before installing rules, the app records the firewall executable path in private storage. Shutdown and rollback remove the redirect, close the listener, then clear the record. If rule removal fails, the listener stays open and VPN fallback waits for cleanup. The Quick Settings tile stays unavailable while the app reads this record, while capture is active and while cleanup is pending.
+
+A forced process exit can leave rules pointing to a closed port. Reopen Advanced Settings and retry cleanup. The app checks the saved path against its allowlist and verifies UID 0. The record never reactivates capture. JVM tests cover process recreation, command failures and rollback. An API 35 emulator confirmed that the switch stayed hidden without authorization, the foreground service started and stopped, and its notification disappeared on shutdown. Traffic forwarding, authorization providers, ROMs and SELinux policies still require validation on rooted devices.
 
 ## Application updates
 
@@ -138,7 +148,7 @@ Subscriptions with automatic updates enabled refresh at launch and on their conf
 
 The dashboard checks the exit address through the local HTTP proxy. Checks pause when the service disconnects or the listener becomes unavailable. In rule mode, different destinations may use different exits. Inspect individual connection details to determine the route. The [Android verification script](scripts/verify_android_device.py) checks DNS resolution through the system VPN and compares public IPv4 and IPv6 addresses with the expected exits.
 
-Android resumes normal routing when the VPN disconnects. Corduit 0.4.5 encloses IPv6 literals in brackets in both the `CONNECT` request target and the `Host` header sent to an HTTP proxy. Windows preserves the selected routing mode during TUN cleanup.
+Android resumes normal routing when the VPN disconnects. Corduit 0.4.7 encloses IPv6 literals in brackets in both the `CONNECT` request target and the `Host` header sent to an HTTP proxy. Windows preserves the selected routing mode during TUN cleanup.
 
 On import, the application checks that routing rules reference declared outbounds and rule sets. The engine validates subscription changes and manual edits with their rule sets before saving. If validation or saving fails, the previous profile, traffic quota and cached rules remain available. If the subscription changes while the editor is open, the application prevents the older draft from overwriting the new version.
 
@@ -154,9 +164,25 @@ The navigation capsule clips Gaussian blur to its rounded outline and adds an Ae
 
 Dragging starts at the indicator’s current position. The gesture uses the actual cell width and reverses direction in right-to-left layouts. Only the painted position is clamped, so the indicator stays aligned when the pointer moves back from beyond an edge. Releasing snaps to the nearest item. Cancelling keeps the current route.
 
-Flutter retains up to 8 MiB or 48 decoded images on mobile and 16 MiB or 96 images on desktop, whichever limit comes first. Heavily blurred wallpapers decode at up to 1024 pixels on the longer side. Windows and Linux can open the packaged GeoIP database in place. Domain conversion reuses a 64 KiB output buffer. Updating SRS offsets in place saves 16 bytes of temporary arrays per entry. Windows and HarmonyOS retain compressed rollback snapshots.
+Flutter retains up to 6 MiB or 32 decoded images on mobile and 12 MiB or 64 images on desktop, whichever limit comes first. While the app is visible and the cache contains images, it samples process RSS every five seconds and clears the cache at 135 MiB. Backgrounding the app clears the cache and suspends polling. The Release benchmark uses a 150 MiB acceptance threshold. Cache eviction cannot cap RSS allocated by the Flutter engine, system libraries or native networking code. Measure the Release build on the target device.
+
+Heavily blurred wallpapers decode at up to 1024 pixels on the longer side. Domain validation scans the original string and writes exact-match prefixes into a reusable 64 KiB output buffer. SRS encoding updates offsets in place. Windows and HarmonyOS retain compressed rollback snapshots.
+
+Windows and Linux open the packaged GeoIP database in place. On Android, a background worker uses a 64 KiB buffer to compare the installed file’s length and CRC32 with the APK entry. A matching file stays in place. If content changes or the local copy is damaged, the worker verifies and syncs a temporary file before replacing the database atomically. Standard APKs avoid loading the entire file into Dart. When the base APK lacks the entry, the app falls back to the Flutter asset loader. Corduit validates the database format.
 
 ## Performance measurements
+
+### Android cold starts and peak RSS
+
+[Six cold starts and APK checksums](docs/benchmarks/2026-12-20-android-rss.json) were recorded on one Android API 35 emulator with x86_64 Release builds, two cores, 2560 MiB of RAM, a 1080 × 2340 display at 440 dpi and host GLES. Vulkan and external networking were disabled. The test installed the builds in A/B, B/A, A/B order, clearing benchmark storage and granting notification permission before each launch. A used the previous Dart asset loader and domain validator. B used native GeoIP installation and scanned domain labels in place. Both used Corduit 0.4.7.
+
+| Median peak process RSS through each stage | A | B |
+| --- | ---: | ---: |
+| Dashboard and GeoIP ready | 227.4 MiB | 220.9 MiB |
+| Rule set ready | 233.5 MiB | 232.3 MiB |
+| Full workload | 243.7 MiB | 245.9 MiB |
+
+Every run loaded 150,001 entries and matched all 16 concurrent loopback requests. B peaked at 246.4, 245.9 and 238.8 MiB. **All three runs exceeded the 150 MiB budget.** The lower startup peak did not carry through to the full workload. VPN and root capture were off. Process RSS includes shared mappings. PSS and the native heap counter measure different quantities. These emulator results cannot predict memory use on ARM64 hardware.
 
 ### Windows glass navigation and memory
 
@@ -166,13 +192,13 @@ The Windows x64 Release [frame benchmark](scripts/verify_memory_budget.dart) use
 
 The [glass pixel test](scripts/verify_glass.dart) scrolled the backdrop by 160 pixels in a 390 × 600 window. The red-minus-blue value at a fixed point in the capsule changed from `-59` to `46`. The test toggled refraction alone, keeping the gradient and highlights constant. When the background colors swapped positions, the measured difference reversed at **544 pixels** along the lower rim. Blur, refraction and shader support checks passed on this machine.
 
-Three independent runs each loaded 150,001 domain entries. All 16 loopback requests matched in each run. Peak process RSS reached **183.0, 187.4 and 195.3 MiB**, with a median of 187.4 MiB. All three stayed within the 384,000,000-byte budget. Earlier single runs recorded 187.6 and 189.2 MiB. With this variation, lower individual allocations do not establish a consistent reduction in peak process RSS.
+Historical runs each loaded 150,001 domain entries and matched all 16 loopback requests. Peak process RSS reached **183.0, 187.4 and 195.3 MiB**, with a median of 187.4 MiB. Those measurements exceed the current 150 MiB validation budget and cannot certify the current budget. The cache policy is now tighter. A new Release benchmark must cover the dashboard, GeoIP, rule loading, concurrent requests and root/VPN lifecycle before the budget can be claimed.
 
 ### Historical benchmarks
 
 Tests ran on 12–13 December 2026 on Windows 11 x64 (10.0.26300) with an Intel Core i7-11850H, Flutter 3.50.2 and Rust 1.100.1. The ArcadiaPlus 1.1.2+3 Release builds used Corduit 0.4.5 and NextJson 0.1.6 from crates.io. The [raw samples and build checksums](docs/benchmarks/2026-12-12-corduit-0.4.5.json) are recorded separately from the [earlier local source measurements](docs/benchmarks/2026-12-12.json).
 
-**Windows routing and memory.** Two separate processes saved and restored global mode, listener ports and the selected `GLOBAL` member. The first HTTP request after restart reached the local test server through the mixed port. A separate run loaded the dashboard, the GeoIP database and 150,001 domain entries. All 16 concurrent HTTP requests matched the intended rule set. Peak process RSS reached **191.9 MiB** (201,199,616 bytes), within the test budget of 384,000,000 bytes.
+**Windows routing and memory.** Two separate processes saved and restored global mode, listener ports and the selected `GLOBAL` member. The first HTTP request after restart reached the local test server through the mixed port. A separate run loaded the dashboard, the GeoIP database and 150,001 domain entries. All 16 concurrent HTTP requests matched the intended rule set. Peak process RSS reached **191.9 MiB** (201,199,616 bytes). This historical measurement exceeds the current 150 MiB validation budget and cannot certify the current budget.
 
 **Windows connection latency.** Mihomo v1.19.33, bundled with Clash Verge 2.5.10, ran independently with a temporary configuration. All three engines used 10,001 `IP-CIDR` rules. Matches routed directly to a loopback echo server. Unmatched requests were rejected. Each measurement included a new TCP connection, SOCKS5 negotiation and a 256-byte echo. The test rotated the engine order and recorded 200 samples per engine after 20 warm-up requests each.
 
@@ -235,7 +261,9 @@ flutter build windows --release
 
 Mean host CPU usage was calculated as `100 × (1 − ΔIdle / (ΔKernel + ΔUser))` from Windows `GetSystemTimes` counters sampled before and after each command, including setup and cleanup.
 
-For the Android comparison, install the x86_64 APK produced by `flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64` and the MetaClash x86_64 release on a dedicated emulator. The local ArcadiaPlus build used the Android debug signing certificate. Disable networking, clear both test applications’ data and grant identical notification permissions. Run `python scripts/benchmark_android_dashboard.py <serial>`. The script alternately starts and force-stops both applications.
+Build the Android RSS workload with `flutter build apk --release --target-platform android-x64 --split-per-abi --target scripts\verify_memory_budget.dart`. Install the x86_64 APK on a dedicated offline emulator. Before each run, clear data for `com.blueokanna.arcadiaplus.memorybench` and grant it notification permission. Run `adb -s <serial> shell am start -S -W -n com.blueokanna.arcadiaplus.memorybench/com.blueokanna.arcadiaplus.MainActivity`. Verify that `LaunchState` is `COLD` and read `ARCADIA_MEMORY` from that process’s logcat output. Check the entry, request and hit counts before comparing `peakRssBytes` with `budgetBytes`.
+
+For the historical dashboard PSS comparison, install the x86_64 APK produced by `flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64` and the MetaClash x86_64 release on a dedicated emulator. The local ArcadiaPlus build used the Android debug signing certificate. Disable networking, clear both test applications’ data and grant identical notification permissions. Run `python scripts/benchmark_android_dashboard.py <serial>`. The script alternately starts and force-stops both applications.
 
 </details>
 
@@ -265,7 +293,9 @@ Windows builds require Visual Studio's Desktop development with C++ workload and
 
 ### Engine sources and local development
 
-The default build resolves Corduit `0.4.5`, NextJson `0.1.6` and nextjson-derive `0.1.6` from crates.io through `rust/Cargo.lock`. To develop all three repositories together, place `ArcadiaPlus`, `Corduit` and `NextJson` under the same parent directory. Run the following PowerShell commands from the ArcadiaPlus root to generate a separate lockfile at `.build/local-engines/Cargo.lock`.
+[Cargo.lock](rust/Cargo.lock) pins the crates.io releases of Corduit `0.4.7`, RecurseX `0.2.7`, Courierust `1.1.3`, NextJson `0.1.6` and nextjson-derive `0.1.6`. Corduit includes the Android transparent listener API, so a standard build needs no sibling checkout. The bridge and engine share the same JNI and DNS dependencies. The Corduit protocol core supports `no_std + alloc`. The full engine and Flutter bridge use `std` for sockets, threads and system interfaces.
+
+For local development across repositories, place `ArcadiaPlus`, `Corduit` and `NextJson` under the same parent directory. Run the following PowerShell commands from the ArcadiaPlus root to generate a separate lockfile at `.build/local-engines/Cargo.lock`.
 
 ```powershell
 Set-Content .cargo/local-engines.toml 'include = ["sibling-engines.toml"]' -Encoding ascii

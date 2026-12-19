@@ -109,7 +109,7 @@ Fake-IP 使用 IPv4 地址池。启用 IPv6 后，可通过真实地址模式或
 
 | 平台 | 当前实现 | 使用边界 |
 | --- | --- | --- |
-| Android | 双栈 `VpnService`、快捷设置磁贴、实时流量通知、后台规则更新 | 首次启用需要 VPN 授权。公网 IPv6 连通性取决于底层网络、节点和目标服务 |
+| Android | 双栈 `VpnService`、可选的 root TCP 接管、快捷设置磁贴、实时流量通知、后台规则更新 | 普通模式首次启用需要 VPN 授权。root 开关仅在 UID 0 与防火墙验证通过后显示。启用后会停止普通 VPN，仅接管 IPv4 TCP。需要代理 IPv6 或 UDP 时请使用普通 VPN |
 | Windows | 系统代理、Wintun | TUN 需要管理员权限，需在目标 Windows 环境验证 |
 | Linux | GNOME `gsettings` 系统代理、IPv4 TUN | TUN 仅支持全局模式，需要相应权限。其他桌面环境可能需要手动配置系统代理 |
 | macOS | `networksetup` 系统代理 | 尚无 Network Extension，不提供系统级全隧道 VPN |
@@ -117,6 +117,16 @@ Fake-IP 使用 IPv4 地址池。启用 IPv6 后，可通过真实地址模式或
 | HarmonyOS NEXT | `VpnExtensionAbility` 与 Rust 数据面接入 | 使用专用工具链，仍需真机验证授权、隧道和分流 |
 
 Android 用户可从快捷设置磁贴启停当前配置。VPN 通知折叠时显示实时上下行速率，展开后显示本次隧道的累计流量及底层网络的 IPv4、IPv6 地址。ColorOS 流体云的呈现取决于 ROM 与系统设置。
+
+### Android root backend
+
+**root 模式会停止普通 VPN。** `iptables REDIRECT` 仅接管新建的 IPv4 TCP 连接。IPv6、UDP 和常见的 UDP DNS 查询按系统路由发送，可能直接访问公网。需要双栈或 UDP 代理时，请保留普通 `VpnService`。
+
+打开高级设置时，应用通过 `su` 验证 UID 0，并在未接入 `OUTPUT` 的临时链中测试连接跟踪、UID 匹配、本地地址排除和端口重定向。全部通过后才显示开关。启用接管时，应用等待 Android 确认独立的前台服务已启动，再由 Corduit 监听 IPv4 回环地址。应用在 `ARCPLUS_<uid>` 链中排除自身套接字和本地目的地址，最后接入 `OUTPUT`。系统拒绝启动前台服务时，应用不会安装重定向规则。运行期间重新打开设置只复核现有规则。开关偏好仅在当前会话内有效。
+
+应用在安装规则前将防火墙程序的路径写入私有存储。停止或回滚时，先解除重定向，再关闭监听器，最后清除记录。如果无法移除规则，应用会保留监听器和重试入口，暂停 VPN 回退。快捷设置磁贴在读取记录期间、接管运行中及清理完成前均不可用。
+
+进程被强制终止后，系统规则可能继续指向已关闭的端口。重新打开应用后，请在高级设置中重试清理。应用会校验原路径和 UID 0，不会根据这条记录自动恢复接管。JVM 测试覆盖进程重建、命令失败与回滚。API 35 模拟器验证了未授权时隐藏开关、前台服务启停和通知撤销。不同 `su` 实现、ROM、SELinux 策略及真实流量转发仍需在已授权的设备上验证。
 
 ## 应用更新
 
@@ -138,7 +148,7 @@ Android 用户可从快捷设置磁贴启停当前配置。VPN 通知折叠时�
 
 首页出口地址来自通过本地 HTTP 代理发起的独立请求。服务断开或监听器不可用时暂停查询。规则模式下，不同目标可能使用不同出口，具体连接应以连接详情为准。[Android 设备验证脚本](scripts/verify_android_device.py)可通过系统 VPN 检查 DNS 解析，并将公网 IPv4 和 IPv6 与预期出口比较。
 
-Android VPN 断开后，系统恢复正常路由。Corduit 0.4.5 在发往 HTTP 代理的 `CONNECT` 请求和 `Host` 请求头中为 IPv6 字面地址保留方括号。Windows 在清理 TUN 时保留用户选择的代理模式。
+Android VPN 断开后，系统恢复正常路由。Corduit 0.4.7 在发往 HTTP 代理的 `CONNECT` 请求和 `Host` 请求头中为 IPv6 字面地址保留方括号。Windows 在清理 TUN 时保留用户选择的代理模式。
 
 导入时，应用检查规则引用的出口和规则集是否已声明。更新订阅或手动保存配置时，应用会将变更后的配置及其规则集交给内核校验。校验或保存失败时保留原配置、流量信息和规则缓存。编辑期间若订阅内容发生变化，应用会阻止旧草稿覆盖新版。
 
@@ -154,9 +164,25 @@ Windows 主导航切换时只挂载当前页面，滚动位置单独保存。启
 
 拖动以按下时的指示器位置为起点，用实际单元格宽度换算相对位移。只有绘制位置受边界限制，越界后回拉仍与手指对齐。布局从右向左时位移方向相反。松手后吸附到最近项，系统取消手势时保留原路由。
 
-Flutter 解码图片缓存上限为移动端 8 MiB、48 项，桌面端 16 MiB、96 项。强模糊壁纸的解码长边限制为 1024 像素。Windows 和 Linux 可直接打开安装目录中的 GeoIP 文件。域名规则复用 64 KiB 输出缓冲区，SRS 编码原地更新偏移量，每条规则少分配 16 字节临时数组。Windows 和 HarmonyOS 用压缩快照保留回滚配置。
+Flutter 解码图片缓存上限为移动端 6 MiB、32 项，桌面端 12 MiB、64 项。应用可见且缓存非空时，每 5 秒检查一次进程 RSS，达到 135 MiB 即清理缓存。应用进入后台时清空缓存并暂停轮询。150 MiB 是 Release 基准的验收阈值。缓存策略无法限制 Flutter 引擎、系统库或内核分配的 RSS，应以目标设备实测为准。
+
+强模糊壁纸的解码长边限制为 1024 像素。域名校验直接扫描原字符串，精确匹配前缀写入复用的 64 KiB 输出缓冲区。SRS 编码原地更新偏移量。Windows 和 HarmonyOS 用压缩快照保留回滚配置。
+
+Windows 和 Linux 可直接打开安装目录中的 GeoIP 文件。Android 在后台用 64 KiB 缓冲区核对本地数据库与 APK 条目的长度和 CRC32。内容一致时复用已有文件。检测到等长更新或文件损坏时，先校验并同步临时文件，再原子替换数据库。标准 APK 路径无需将整份数据库载入 Dart。基础 APK 缺少该条目时，应用改用 Flutter 资源加载器。Corduit 负责校验数据库格式。
 
 ## 性能实测
+
+### Android 冷启动与峰值 RSS
+
+[六次冷启动的原始记录与 APK 校验值](docs/benchmarks/2026-12-20-android-rss.json)来自同一台 Android API 35 模拟器，使用 x86_64 Release、2 核、2560 MiB 内存、1080 × 2340、440 dpi 和宿主 GLES。测试关闭 Vulkan 和外部网络，按 A/B、B/A、A/B 顺序安装并启动两个版本。每次启动前清空基准包数据并授予通知权限。A 使用原有 Dart 资源加载和域名校验路径，B 使用原生 GeoIP 安装与逐字符域名校验。两版均使用 Corduit 0.4.7。
+
+| 截至各阶段的进程峰值 RSS 中位数 | A | B |
+| --- | ---: | ---: |
+| 首页与 GeoIP 准备完成 | 227.4 MiB | 220.9 MiB |
+| 规则集准备完成 | 233.5 MiB | 232.3 MiB |
+| 进程全程 | 243.7 MiB | 245.9 MiB |
+
+六次均加载 150,001 条规则，16 个并发回环请求全部命中。B 的全程峰值依次为 246.4、245.9、238.8 MiB，**均超过 150 MiB 预算**。启动阶段的下降未延续至全程。基准未启用系统 VPN 或 root 接管。模拟器进程 RSS 包含共享映射，不能用 PSS 或内核堆计数替代，也不能据此推断 ARM64 真机占用。
 
 ### Windows 玻璃导航与内存复测
 
@@ -166,13 +192,13 @@ Windows x64 Release 使用隔离的测试目录和 Impeller OpenGL ES 后端。[
 
 [玻璃像素测试](scripts/verify_glass.dart)在 390 × 600 窗口内将背景滚动 160 像素。胶囊内固定位置的红减蓝通道差从 `-59` 变为 `46`。保持渐变和高光不变，仅切换折射滤镜，再反转背景色块的排列，镜片下缘有 **544 个像素**的差值随之反向。该机的模糊、折射和着色器能力检查均通过。
 
-三次独立启动各加载 150,001 条域名规则，每次 16 个回环请求全部命中。进程峰值 RSS 分别为 **183.0、187.4、195.3 MiB**，中位数 187.4 MiB，均低于 384,000,000 字节的预算。此前单轮记录为 187.6 和 189.2 MiB。进程峰值有波动，单项分配减少不能证明每次运行的峰值都会下降。
+历史三次独立启动各加载 150,001 条域名规则，每次 16 个回环请求全部命中。进程峰值 RSS 分别为 **183.0、187.4、195.3 MiB**，中位数 187.4 MiB。这些数据高于当前 150 MiB 验证预算，不能作为当前预算通过证据。当前缓存策略已收紧，新的 Release 基准必须重新采样并覆盖首页、GeoIP、规则加载、并发请求和 root/VPN 生命周期。
 
 ### 历史基准
 
 2026 年 12 月 12 日至 13 日，使用 Windows 11 x64（10.0.26300）、Intel Core i7-11850H、Flutter 3.50.2 和 Rust 1.100.1 进行测试。ArcadiaPlus 1.1.2+3 Release 使用 crates.io 发行的 Corduit 0.4.5 和 NextJson 0.1.6。[本轮原始样本与构建校验值](docs/benchmarks/2026-12-12-corduit-0.4.5.json)和[此前的相邻源码测试](docs/benchmarks/2026-12-12.json)分别记录。
 
-**Windows 路由与内存。** 两个独立进程分别写入和恢复全局模式、监听端口及 `GLOBAL` 成员。恢复后的首个 HTTP 请求经混合端口到达本地测试服务。另一次测试加载首页、GeoIP 数据库及 150,001 条域名记录，16 次并发 HTTP 请求全部命中指定规则集。进程峰值 RSS 为 **191.9 MiB**（201,199,616 字节），低于该测试的 384,000,000 字节预算。
+**Windows 路由与内存。** 两个独立进程分别写入和恢复全局模式、监听端口及 `GLOBAL` 成员。恢复后的首个 HTTP 请求经混合端口到达本地测试服务。另一次测试加载首页、GeoIP 数据库及 150,001 条域名记录，16 次并发 HTTP 请求全部命中指定规则集。进程峰值 RSS 为 **191.9 MiB**（201,199,616 字节）。该历史数据高于当前 150 MiB 验证预算，不能作为当前预算通过证据。
 
 **Windows 新连接耗时。** 对照内核为 Clash Verge 2.5.10 随附的 Mihomo v1.19.33，单独启动并使用临时配置。三方均配置 10,001 条 `IP-CIDR` 规则，命中后直连本机回显服务，未命中则拒绝。每次计时包括建立 TCP 连接、SOCKS5 协商和 256 字节回显。各内核轮换测试顺序，分别预热 20 次、采样 200 次。
 
@@ -235,7 +261,9 @@ flutter build windows --release
 
 主机 CPU 占用按每条测试命令执行前后的 Windows `GetSystemTimes` 计数差计算，包含启动和清理时间。计算方式为 `100 × (1 − ΔIdle / (ΔKernel + ΔUser))`。
 
-Android 对比使用独立模拟器，安装 `flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64` 生成的 x86_64 包和 MetaClash 的 x86_64 发行包。本地 ArcadiaPlus 包使用 Android 调试证书签名。关闭网络，清空两款测试应用的数据并授予相同的通知权限后运行 `python scripts/benchmark_android_dashboard.py <设备序列号>`。脚本会交替启动并强制停止两款测试应用。
+使用 `flutter build apk --release --target-platform android-x64 --split-per-abi --target scripts\verify_memory_budget.dart` 构建 Android RSS 基准。将生成的 x86_64 APK 安装到专用离线模拟器，包名为 `com.blueokanna.arcadiaplus.memorybench`。每轮清空该包数据，授予通知权限，再用 `adb -s <序列号> shell am start -S -W -n com.blueokanna.arcadiaplus.memorybench/com.blueokanna.arcadiaplus.MainActivity` 启动。确认 `LaunchState` 为 `COLD`，从该进程的 logcat 读取 `ARCADIA_MEMORY`。只计入规则数、请求数及命中数均完整的样本，用 `peakRssBytes` 与 `budgetBytes` 判定是否达标。
+
+历史首页 PSS 对比使用独立模拟器，安装 `flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64` 生成的 x86_64 包和 MetaClash 的 x86_64 发行包。本地 ArcadiaPlus 包使用 Android 调试证书签名。关闭网络，清空两款测试应用的数据并授予相同的通知权限后运行 `python scripts/benchmark_android_dashboard.py <设备序列号>`。脚本会交替启动并强制停止两款测试应用。
 
 </details>
 
@@ -265,7 +293,9 @@ Windows 构建需要 Visual Studio 的 C++ 桌面开发工具，以及创建 Flu
 
 ### 引擎来源与本地联调
 
-默认构建使用 `rust/Cargo.lock` 锁定的 crates.io 版本，包括 Corduit `0.4.5`、NextJson `0.1.6` 和 nextjson-derive `0.1.6`。同时开发三个仓库时，将 `ArcadiaPlus`、`Corduit` 和 `NextJson` 放在同一父目录，在 ArcadiaPlus 根目录执行以下 PowerShell 命令。首次解析会生成独立的 `.build/local-engines/Cargo.lock`。
+[Cargo.lock](rust/Cargo.lock) 锁定 crates.io 发布的 Corduit `0.4.7`、RecurseX `0.2.7`、Courierust `1.1.3`、NextJson 与 nextjson-derive `0.1.6`。该版本的 Corduit 已提供 Android 透明监听接口，默认构建无需相邻源码仓库。桥接层与内核共享同一份 JNI 和 DNS 依赖。Corduit 的协议核心支持 `no_std + alloc`，完整引擎及 Flutter 桥接层依赖 `std` 提供套接字、线程和系统接口。
+
+仅在联调本地源码时，将 `ArcadiaPlus`、`Corduit` 和 `NextJson` 放在同一父目录，在 ArcadiaPlus 根目录执行以下 PowerShell 命令。首次解析会生成独立的 `.build/local-engines/Cargo.lock`。
 
 ```powershell
 Set-Content .cargo/local-engines.toml 'include = ["sibling-engines.toml"]' -Encoding ascii

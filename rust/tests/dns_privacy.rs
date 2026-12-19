@@ -1,17 +1,12 @@
 use corduit::dns::engine_resolver::{self, EngineDnsSettings};
 use std::io::Read;
-use std::net::{TcpListener, ToSocketAddrs};
+use std::net::TcpListener;
 use std::time::Duration;
+
+const PROBE_HOST: &str = "example.com";
 
 #[test]
 fn encrypted_lookup_failure_does_not_use_the_system_answer() {
-    assert!(
-        ("localhost", 80)
-            .to_socket_addrs()
-            .unwrap()
-            .next()
-            .is_some()
-    );
     for role in ["primary", "bootstrap", "fallback"] {
         assert_encrypted_failure(role);
     }
@@ -71,12 +66,12 @@ fn assert_encrypted_failure(role: &str) {
         "fallback" => {
             settings.nameservers = vec!["tls://127.0.0.1:1#unused.test".into()];
             settings.fallback = vec![endpoint];
-            settings.fallback_domain = vec!["localhost".into()];
+            settings.fallback_domain = vec![PROBE_HOST.into()];
         }
         _ => unreachable!(),
     }
     engine_resolver::configure(settings);
-    let result = corduit::common::socket::resolve_host("localhost", 80, Duration::from_secs(8));
+    let result = corduit::common::socket::resolve_host(PROBE_HOST, 80, Duration::from_secs(8));
     engine_resolver::clear();
     assert!(
         result.is_err(),

@@ -339,6 +339,10 @@ class AppLocalizations {
   String get basicConfig => _getLocalizedString('basicConfig');
   String get basicConfigDesc => _getLocalizedString('basicConfigDesc');
   String get advancedConfig => _getLocalizedString('advancedConfig');
+  String get rootCapture => _getLocalizedString('rootCapture');
+  String get rootCaptureScope => _getLocalizedString('rootCaptureScope');
+  String get rootCleanupPending => _getLocalizedString('rootCleanupPending');
+  String get rootCleanupRetry => _getLocalizedString('rootCleanupRetry');
   String get advancedConfigDesc => _getLocalizedString('advancedConfigDesc');
   String get dnsSettings => _getLocalizedString('dnsSettings');
   String get dnsSettingsDesc => _getLocalizedString('dnsSettingsDesc');
@@ -1632,6 +1636,10 @@ const Map<String, String> _deStrings = {
   'basicConfig': 'Grundkonfiguration',
   'basicConfigDesc': 'Port, Modus, Protokoll und andere Grundeinstellungen',
   'advancedConfig': 'Erweiterte Konfiguration',
+  'rootCapture': 'Transparenter TCP-Proxy',
+  'rootCaptureScope': 'Ersetzt das Android-VPN und erfasst nur neue IPv4-TCP-Verbindungen. IPv6 und UDP umgehen ArcadiaPlus.',
+  'rootCleanupPending': 'Root-Bereinigung unvollständig',
+  'rootCleanupRetry': 'Bereinigung wiederholen',
   'advancedConfigDesc':
       'TCP, Geschwindigkeitstest, Prozess und andere erweiterte Einstellungen',
   'dnsSettings': 'DNS-Einstellungen',
@@ -1917,6 +1925,10 @@ const Map<String, String> _enStrings = {
   'basicConfig': 'Basic Config',
   'basicConfigDesc': 'Port, mode, log and other basic settings',
   'advancedConfig': 'Advanced Config',
+  'rootCapture': 'Transparent TCP capture',
+  'rootCaptureScope': 'Replaces Android VPN and captures only new IPv4 TCP connections. IPv6 and UDP bypass ArcadiaPlus.',
+  'rootCleanupPending': 'Root cleanup incomplete',
+  'rootCleanupRetry': 'Retry cleanup',
   'advancedConfigDesc': 'TCP, speed test, process and other advanced settings',
   'dnsSettings': 'DNS Settings',
   'dnsSettingsDesc': 'DNS server, Fake-IP, Fallback, etc.',
@@ -2235,6 +2247,10 @@ const Map<String, String> _esStrings = {
   'basicConfig': 'Configuración básica',
   'basicConfigDesc': 'Puerto, modo, registro y otras configuraciones básicas',
   'advancedConfig': 'Configuración avanzada',
+  'rootCapture': 'Captura transparente de TCP',
+  'rootCaptureScope': 'Sustituye la VPN de Android y solo captura conexiones TCP nuevas sobre IPv4. IPv6 y UDP no pasan por ArcadiaPlus.',
+  'rootCleanupPending': 'Limpieza de root incompleta',
+  'rootCleanupRetry': 'Reintentar limpieza',
   'advancedConfigDesc':
       'TCP, prueba de velocidad, proceso y otras configuraciones avanzadas',
   'dnsSettings': 'Configuración DNS',
@@ -2524,6 +2540,10 @@ const Map<String, String> _frStrings = {
   'basicConfig': 'Configuration de base',
   'basicConfigDesc': 'Port, mode, journal et autres paramètres de base',
   'advancedConfig': 'Configuration avancée',
+  'rootCapture': 'Capture TCP transparente',
+  'rootCaptureScope': 'Remplace le VPN Android et ne capture que les nouvelles connexions TCP sur IPv4. IPv6 et UDP contournent ArcadiaPlus.',
+  'rootCleanupPending': 'Nettoyage du mode root incomplet',
+  'rootCleanupRetry': 'Réessayer le nettoyage',
   'advancedConfigDesc':
       'TCP, test de vitesse, processus et autres paramètres avancés',
   'dnsSettings': 'Paramètres DNS',
@@ -2812,6 +2832,10 @@ const Map<String, String> _itStrings = {
   'basicConfig': 'Configurazione base',
   'basicConfigDesc': 'Porta, modalità, log e altre impostazioni di base',
   'advancedConfig': 'Configurazione avanzata',
+  'rootCapture': 'Acquisizione TCP trasparente',
+  'rootCaptureScope': 'Sostituisce la VPN di Android e intercetta solo le nuove connessioni TCP su IPv4. IPv6 e UDP non passano per ArcadiaPlus.',
+  'rootCleanupPending': 'Pulizia della modalità root incompleta',
+  'rootCleanupRetry': 'Riprova la pulizia',
   'advancedConfigDesc':
       'TCP, test velocità, processo e altre impostazioni avanzate',
   'dnsSettings': 'Impostazioni DNS',
@@ -3098,6 +3122,10 @@ const Map<String, String> _jaStrings = {
   'basicConfig': '基本設定',
   'basicConfigDesc': 'ポート、モード、ログなどの基本設定',
   'advancedConfig': '詳細設定',
+  'rootCapture': '透過 TCP プロキシ',
+  'rootCaptureScope': 'Android VPN を停止し、新規の IPv4 TCP 接続のみを処理します。IPv6 と UDP は ArcadiaPlus を経由しません。',
+  'rootCleanupPending': 'root モードの後処理が未完了です',
+  'rootCleanupRetry': '後処理を再試行',
   'advancedConfigDesc': 'TCP、速度テスト、プロセスなどの詳細設定',
   'dnsSettings': 'DNS設定',
   'dnsSettingsDesc': 'DNSサーバー、Fake-IP、Fallbackなど',
@@ -3373,6 +3401,10 @@ const Map<String, String> _koStrings = {
   'basicConfig': '기본 설정',
   'basicConfigDesc': '포트, 모드, 로그 및 기타 기본 설정',
   'advancedConfig': '고급 설정',
+  'rootCapture': '투명 TCP 프록시',
+  'rootCaptureScope': 'Android VPN을 중지하고 새로운 IPv4 TCP 연결만 처리합니다. IPv6 및 UDP는 ArcadiaPlus를 거치지 않습니다.',
+  'rootCleanupPending': '루트 모드 정리 미완료',
+  'rootCleanupRetry': '정리 다시 시도',
   'advancedConfigDesc': 'TCP, 속도 테스트, 프로세스 및 기타 고급 설정',
   'dnsSettings': 'DNS 설정',
   'dnsSettingsDesc': 'DNS 서버, Fake-IP, Fallback 등',
@@ -3648,6 +3680,10 @@ const Map<String, String> _ptStrings = {
   'basicConfig': 'Configuração básica',
   'basicConfigDesc': 'Porta, modo, log e outras configurações básicas',
   'advancedConfig': 'Configuração avançada',
+  'rootCapture': 'Captura transparente de TCP',
+  'rootCaptureScope': 'Substitui a VPN do Android e captura apenas novas conexões TCP por IPv4. IPv6 e UDP não passam pelo ArcadiaPlus.',
+  'rootCleanupPending': 'Limpeza do modo root incompleta',
+  'rootCleanupRetry': 'Tentar limpar novamente',
   'advancedConfigDesc':
       'TCP, teste de velocidade, processo e outras configurações avançadas',
   'dnsSettings': 'Configurações DNS',
@@ -3935,6 +3971,10 @@ const Map<String, String> _ruStrings = {
   'basicConfig': 'Базовая конфигурация',
   'basicConfigDesc': 'Порт, режим, логи и другие базовые настройки',
   'advancedConfig': 'Расширенная конфигурация',
+  'rootCapture': 'Прозрачный TCP-прокси',
+  'rootCaptureScope': 'Заменяет VPN Android и обрабатывает только новые подключения TCP по IPv4. Трафик IPv6 и UDP идёт в обход ArcadiaPlus.',
+  'rootCleanupPending': 'Очистка правил root не завершена',
+  'rootCleanupRetry': 'Повторить очистку',
   'advancedConfigDesc':
       'TCP, тест скорости, процесс и другие расширенные настройки',
   'dnsSettings': 'Настройки DNS',
@@ -4220,6 +4260,10 @@ const Map<String, String> _zhCNStrings = {
   'basicConfig': '基本配置',
   'basicConfigDesc': '端口、模式、日志等基本设置',
   'advancedConfig': '高级配置',
+  'rootCapture': '透明 TCP 接管',
+  'rootCaptureScope': '启用后会停止 Android VPN，仅接管新建的 IPv4 TCP 连接。IPv6 和 UDP 流量不经过 ArcadiaPlus。',
+  'rootCleanupPending': 'Root 规则尚未清理完毕',
+  'rootCleanupRetry': '重试清理',
   'advancedConfigDesc': 'TCP、测速、进程等高级设置',
   'dnsSettings': 'DNS 设置',
   'dnsSettingsDesc': 'DNS 服务器、Fake-IP、Fallback 等',
@@ -4528,6 +4572,10 @@ const Map<String, String> _zhTWStrings = {
   'basicConfig': '基本設定',
   'basicConfigDesc': '連接埠、模式、日誌等基本設定',
   'advancedConfig': '進階設定',
+  'rootCapture': '透明 TCP 代理',
+  'rootCaptureScope': '啟用後會停止 Android VPN，僅接管新建立的 IPv4 TCP 連線。IPv6 和 UDP 流量不會經過 ArcadiaPlus。',
+  'rootCleanupPending': 'Root 規則尚未清理完畢',
+  'rootCleanupRetry': '重試清理',
   'advancedConfigDesc': 'TCP、測速、程序等進階設定',
   'dnsSettings': 'DNS 設定',
   'dnsSettingsDesc': 'DNS 伺服器、Fake-IP、Fallback 等',

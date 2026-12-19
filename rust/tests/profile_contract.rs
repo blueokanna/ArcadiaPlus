@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use corduit::api as engine_api;
 use corduit::engine::config::{OutboundType, RuleType};
+use corduit::engine::geoip::set_default_database_path;
 
 fn free_port() -> u16 {
     std::net::TcpListener::bind(("127.0.0.1", 0))
@@ -74,6 +75,9 @@ fn document(port: u16, ruleset: &Path) -> String {
 
 #[test]
 fn the_engine_accepts_the_document_the_converter_emits() {
+    let geoip = Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets/Country.mmdb");
+    set_default_database_path(&geoip).expect("the bundled GeoIP database is available");
+
     let ruleset = local_ruleset();
     let port = free_port();
     let document = document(port, &ruleset);

@@ -80,7 +80,7 @@ fn dns_cache_roundtrip_preserves_records_expiry_and_negative_answers() {
         !entry.validated,
         "persistence must not invent DNSSEC validation"
     );
-    let LookupOutcome::NxDomain { expires, soa } =
+    let LookupOutcome::NxDomain { expires, soa, .. } =
         restored.lookup(&key("missing.example", RrType::AAAA), NOW + 20 * SECOND)
     else {
         panic!("negative cache entry was lost");
