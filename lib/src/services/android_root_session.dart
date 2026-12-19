@@ -110,7 +110,8 @@ final class AndroidRootSession {
         return true;
       }
 
-      if (!ready || vpnEnabled) await refresh();
+      // Permission may have been revoked since the settings page opened.
+      await refresh();
       if (!ready || cleanupPending) return false;
       if (!await engineRunning()) {
         requested = !vpnEnabled;

@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.IpPrefix
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.util.Log
@@ -114,8 +116,21 @@ class ArcadiaPlusVpnService : VpnService() {
 
         private val _isStarting = AtomicBoolean(false)
 
-        fun confirmStarted(): Boolean = instance?.confirmSession() ?: false
-        fun configFingerprint(): String? = if (connected) instance?.nativeConfigFingerprint() else null
+        fun confirmStarted(fd: Int): Boolean = instance?.confirmSession(fd) ?: false
+        fun snapshot(includeFingerprint: Boolean): Map<String, Any?> {
+            val service = instance
+            if (service != null) synchronized(service) {
+                if (instance === service && connected && _vpnFd >= 0 && !service.destroyed.get()) {
+                    return mapOf(
+                        "isRunning" to true,
+                        "fd" to _vpnFd,
+                        "fingerprint" to if (includeFingerprint) service.nativeConfigFingerprint() else null,
+                    )
+                }
+            }
+            return mapOf("isRunning" to false, "fd" to -1)
+        }
+
         fun awaitReady(context: Context): Boolean {
             val latch = synchronized(this) {
                 if (isRunning && _vpnFd >= 0) return true
@@ -206,7 +221,7 @@ class ArcadiaPlusVpnService : VpnService() {
         }
 
         @Synchronized
-        fun resetAllState() {
+        private fun resetAllState() {
             Log.d(TAG, "=== Resetting all VPN static state ===")
             instance?.let { runningService ->
                 Log.d(TAG, "Stopping live VPN service before resetting state")
@@ -214,6 +229,7 @@ class ArcadiaPlusVpnService : VpnService() {
                 return
             }
 
+            connected = false
             _isRunning.set(false)
             _jniInitialized.set(false)
             _vpnFd = -1
@@ -247,24 +263,6 @@ class ArcadiaPlusVpnService : VpnService() {
                     Log.w(TAG, "Interrupted while waiting for VPN start")
                 }
                 return -1
-            }
-
-            // Check if another VPN is active and try to take over
-            try {
-                val connectivityManager =
-                        context.getSystemService(Context.CONNECTIVITY_SERVICE) as
-                                android.net.ConnectivityManager
-                val activeNetwork = connectivityManager.activeNetwork
-                if (activeNetwork != null) {
-                    val capabilities = connectivityManager.getNetworkCapabilities(activeNetwork)
-                    if (capabilities?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) ==
-                                    true
-                    ) {
-                        Log.w(TAG, "Another VPN is active - will attempt to take over VPN slot")
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to check VPN status: ${e.message}")
             }
 
             _vpnFd = -1
@@ -314,24 +312,16 @@ class ArcadiaPlusVpnService : VpnService() {
             }
         }
 
-        fun stopVpnFromOutside(context: Context) {
-            Log.d(TAG, "=== stopVpnFromOutside called ===")
-            context.getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit()
-                .putBoolean("requested", false).commit()
-
-            // Set flags first to signal stop
-            _isRunning.set(false)
-            _vpnFd = -1
-            _isStarting.set(false)
-
-            // Stop the instance if available
-            instance?.let { vpnInstance ->
-                Log.d(TAG, "Calling stopVpnInternal on instance...")
-                vpnInstance.stopVpnInternal()
-                return
+        fun stopVpnFromOutside(context: Context): Boolean {
+            val service = instance
+            if (service != null) {
+                service.stopVpnInternal()
+            } else {
+                context.getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit()
+                    .putBoolean("requested", false).commit()
+                resetAllState()
             }
-
-            Log.d(TAG, "=== stopVpnFromOutside complete ===")
+            return !connected && !isRunning && _vpnFd < 0 && !_isStarting.get()
         }
 
         fun setProxyMode(mode: ProxyMode) {
@@ -358,18 +348,31 @@ class ArcadiaPlusVpnService : VpnService() {
     private var wakeLock: PowerManager.WakeLock? = null
     private val destroyed = AtomicBoolean(false)
     private var stopped = false
+    private val main = Handler(Looper.getMainLooper())
+    // A Flutter engine can disappear between establish() and confirmStarted().
+    private val confirmationTimeout = Runnable {
+        Thread({
+            synchronized(this) {
+                if (instance === this && !connected && _isRunning.get()) {
+                    Log.w(TAG, "VPN packet processing was never confirmed")
+                    stopVpnInternal(stopProxy = true)
+                }
+            }
+        }, "arcadiaplus-vpn-timeout").start()
+    }
     private lateinit var notification: VpnNotification
     private val sessionFile get() = java.io.File(noBackupFilesDir, "vpn-session.json")
 
     @Synchronized
-    private fun confirmSession(): Boolean {
-        if (destroyed.get() || !_isRunning.get() || _vpnFd < 0) return false
+    private fun confirmSession(fd: Int): Boolean {
+        if (destroyed.get() || instance !== this || !_isRunning.get() || fd < 0 || _vpnFd != fd) return false
         if (!nativeSaveSession(sessionFile.absolutePath)) return false
         val saved = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit()
             .putBoolean("requested", true)
             .putString("mode", currentMode.name.lowercase())
             .putBoolean("allowLan", _captureLan).commit()
         if (saved) {
+            main.removeCallbacks(confirmationTimeout)
             connected = true
             notification.connected()
             publishTileState()
@@ -493,6 +496,7 @@ class ArcadiaPlusVpnService : VpnService() {
 
     @Synchronized
     private fun startVpn(recovering: Boolean = false) {
+        if (stopped || instance !== this) return
         try {
             check(!destroyed.get()) { "VPN service was destroyed during startup" }
             check(RootBackend.session(this).canStartVpn()) {
@@ -574,7 +578,7 @@ class ArcadiaPlusVpnService : VpnService() {
             }
 
             var retryCount = 0
-            val maxRetries = 5 // Increased from 3 to 5 for better handling of competing VPNs
+            val maxRetries = 5
             var lastError: Exception? = null
 
             while (retryCount < maxRetries && vpnInterface == null) {
@@ -586,6 +590,7 @@ class ArcadiaPlusVpnService : VpnService() {
                     vpnInterface = builder.establish()
 
                     if (vpnInterface == null && retryCount < maxRetries - 1) {
+                        if (prepare(this) != null) throw SecurityException("VPN consent revoked")
                         Log.w(TAG, "establish() returned null, waiting before retry...")
                         val waitTime = 500L + (retryCount * 500L)
                         Thread.sleep(waitTime)
@@ -593,6 +598,8 @@ class ArcadiaPlusVpnService : VpnService() {
                     } else {
                         break
                     }
+                } catch (e: SecurityException) {
+                    throw e
                 } catch (e: Exception) {
                     lastError = e
                     Log.w(TAG, "establish() failed (attempt ${retryCount + 1}): ${e.message}")
@@ -612,7 +619,11 @@ class ArcadiaPlusVpnService : VpnService() {
                 }
                 _vpnFd = fd
                 _isRunning.set(true)
-                if (recovering) check(confirmSession()) { "Cannot save restored VPN session" }
+                if (recovering) {
+                    check(confirmSession(fd)) { "Cannot save restored VPN session" }
+                } else {
+                    main.postDelayed(confirmationTimeout, 15_000L)
+                }
 
                 Log.d(TAG, "=== VPN STARTED SUCCESSFULLY ===")
                 Log.d(TAG, "  fd=$fd")
@@ -644,6 +655,7 @@ class ArcadiaPlusVpnService : VpnService() {
     private fun stopVpnInternal(stopProxy: Boolean = false) {
         if (stopped || instance !== this) return
         stopped = true
+        main.removeCallbacks(confirmationTimeout)
         stopRequested.set(true)
         Log.d(TAG, "=== stopVpnInternal called ===")
         getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit().putBoolean("requested", false).commit()
@@ -717,6 +729,7 @@ class ArcadiaPlusVpnService : VpnService() {
 
     @Synchronized
     private fun destroyResources() {
+        main.removeCallbacks(confirmationTimeout)
         releaseWakeLock()
         Log.d(TAG, "onDestroy called")
         val ownsState = instance === this
@@ -746,7 +759,8 @@ class ArcadiaPlusVpnService : VpnService() {
     override fun onRevoke() {
         Log.d(TAG, "VPN permission revoked")
         getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit().putBoolean("requested", false).commit()
+        // stopVpnInternal calls stopSelf after JNI teardown. The default
+        // onRevoke would race it by asking Android to destroy the service now.
         Thread({ stopVpnInternal(stopProxy = true) }, "arcadiaplus-vpn-revoke").start()
-        super.onRevoke()
     }
 }

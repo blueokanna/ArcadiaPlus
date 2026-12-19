@@ -353,7 +353,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                 const SizedBox(height: 24),
 
-                if (PlatformUtils.isDesktop) ...[
+                if (PlatformUtils.isDesktop || PlatformUtils.isAndroid) ...[
                   _buildSectionHeader(
                     context,
                     l10n?.network ?? 'Network',
@@ -369,8 +369,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             l10n?.networkSettings ?? 'Network Settings',
                           ),
                           subtitle: Text(
-                            l10n?.systemProxyTunUwp ??
-                                'System proxy, TUN, UWP loopback',
+                            PlatformUtils.isAndroid
+                                ? (l10n?.vpnProxy ?? 'VPN Proxy')
+                                : (l10n?.systemProxyTunUwp ??
+                                      'System proxy, TUN, UWP loopback'),
                           ),
                           leading: Icon(
                             Icons.settings_ethernet_outlined,

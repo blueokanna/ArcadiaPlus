@@ -162,27 +162,44 @@ internal object AndroidRuntime {
         }
         when (call.method) {
             "startVpn" -> {
-                if (VpnService.prepare(context) != null) {
-                    activity?.handleUiCall(call, result)
-                        ?: result.error("VPN_CONSENT", "VPN authorization required", null)
-                    return
-                }
                 val mode = call.argument<String>("mode") ?: "rule"
                 val lan = call.argument<Boolean>("allowLan") ?: true
-                worker {
+                fun establish() = worker {
                     val fd = ArcadiaPlusVpnService.startVpnAndGetFd(context, mode, lan)
                     mapOf("success" to (fd >= 0), "fd" to fd, "mode" to mode)
                 }
+                if (RootBackend.hasResources() == true) {
+                    result.error("ROOT_BUSY", "Stop root capture before starting the VPN", null)
+                    return
+                }
+                try {
+                    val consent = VpnService.prepare(context)
+                    if (consent == null) {
+                        establish()
+                    } else {
+                        activity?.requestVpnConsent(consent) { granted ->
+                            if (granted) establish()
+                            else result.success(mapOf("success" to false, "cancelled" to true))
+                        } ?: result.error("VPN_CONSENT", "VPN authorization required", null)
+                    }
+                } catch (error: RuntimeException) {
+                    result.error("VPN_CONSENT", error.message, null)
+                }
             }
-            "stopVpn" -> worker { ArcadiaPlusVpnService.stopVpnFromOutside(context); true }
-            "resetVpnState" -> worker { ArcadiaPlusVpnService.resetAllState(); true }
-            "awaitVpnReady" -> worker { ArcadiaPlusVpnService.awaitReady(context) }
-            "confirmVpnStarted" -> worker { ArcadiaPlusVpnService.confirmStarted() }
-            "configFingerprint" -> worker { ArcadiaPlusVpnService.configFingerprint() }
-            "isVpnRunning" -> result.success(ArcadiaPlusVpnService.connected)
-            "isOtherVpnActive" -> result.success(hasOtherVpn(context))
-            "getVpnFd" -> result.success(ArcadiaPlusVpnService.vpnFd)
-            "getProxyMode" -> result.success(ArcadiaPlusVpnService.proxyMode.name.lowercase())
+            "stopVpn" -> worker { ArcadiaPlusVpnService.stopVpnFromOutside(context) }
+            "vpnStatus" -> {
+                val resume = call.argument<Boolean>("resume") == true
+                worker {
+                    if (resume && RootBackend.session(context).canStartVpn()) {
+                        ArcadiaPlusVpnService.awaitReady(context)
+                    }
+                    ArcadiaPlusVpnService.snapshot(includeFingerprint = resume)
+                }
+            }
+            "confirmVpnStarted" -> {
+                val fd = call.argument<Int>("fd") ?: -1
+                worker { ArcadiaPlusVpnService.confirmStarted(fd) }
+            }
             "setProxyMode" -> {
                 val mode = when (call.argument<String>("mode")) {
                     "global" -> ArcadiaPlusVpnService.ProxyMode.GLOBAL

@@ -19,6 +19,14 @@ import 'package:arcadiaplus/src/utils/platform_utils.dart';
 class NetworkSettingsProvider extends ChangeNotifier {
   NetworkSettings _settings = NetworkSettings();
   bool _isLoading = false;
+  bool _rootActive = false;
+  bool _rootCleanupPending = false;
+  bool _rootReserved = false;
+
+  bool get rootActive => _rootActive;
+  bool get rootCleanupPending => _rootCleanupPending;
+  bool get rootOwnsTunnel =>
+      _rootActive || _rootCleanupPending || _rootReserved;
 
   NetworkSettings get settings => _settings;
   bool get isLoading => _isLoading;
@@ -76,14 +84,26 @@ class NetworkSettingsProvider extends ChangeNotifier {
   /// Writes the platform's own state into the settings and tells the UI about
   /// it, but only when a value actually moved.
   void _applyLiveState({required bool systemProxy, required bool tunEnabled}) {
-    if (_settings.systemProxy == systemProxy &&
-        _settings.tunEnabled == tunEnabled) {
+    final service = PlatformProxyService.instance;
+    final settingsChanged =
+        _settings.systemProxy != systemProxy ||
+        _settings.tunEnabled != tunEnabled;
+    final reserved = service.rootSwitching || service.rootBackendRequested;
+    if (!settingsChanged &&
+        _rootActive == service.rootBackendActive &&
+        _rootCleanupPending == service.rootCleanupPending &&
+        _rootReserved == reserved) {
       return;
     }
-    _settings = _settings.copyWith(
-      systemProxy: systemProxy,
-      tunEnabled: tunEnabled,
-    );
+    _rootActive = service.rootBackendActive;
+    _rootCleanupPending = service.rootCleanupPending;
+    _rootReserved = reserved;
+    if (settingsChanged) {
+      _settings = _settings.copyWith(
+        systemProxy: systemProxy,
+        tunEnabled: tunEnabled,
+      );
+    }
     notifyListeners();
   }
 
@@ -93,7 +113,7 @@ class NetworkSettingsProvider extends ChangeNotifier {
 
     try {
       _settings = await StorageService.instance.getNetworkSettings();
-      if (PlatformUtils.isOHOS) {
+      if (PlatformUtils.isOHOS || PlatformUtils.isAndroid) {
         _mirrorPlatformState();
       } else {
         await refresh();

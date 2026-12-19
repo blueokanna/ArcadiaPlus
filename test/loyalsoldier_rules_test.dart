@@ -209,9 +209,14 @@ void main() {
     final domain = await File('$meta/geosite-cn.mrs').readAsBytes();
     final cidr = await File('$meta/geoip-cn.mrs').readAsBytes();
     var response = domain;
+    var validations = 0;
     final service = RuleProviderService(
       storageRoot: () async => cache,
       client: MockClient((_) async => http.Response.bytes(response, 200)),
+      mrsValidator: ({required bytes, required behavior}) {
+        validations++;
+        return core.validateMrs(bytes: bytes, behavior: behavior);
+      },
     );
     try {
       for (final behavior in ['domain', 'ipcidr']) {
@@ -222,6 +227,11 @@ void main() {
         expect(good.states.single.error, isNull, reason: behavior);
         expect(good.entryCount, greaterThan(1));
         expect(await File(good.paths['cn']!).readAsBytes(), response);
+        final previous = validations;
+        final same = await service.prepare(behavior, profile, force: true);
+        expect(same.states.single.error, isNull);
+        expect(same.entryCount, good.entryCount);
+        expect(validations, previous);
         for (final bad in [
           response.sublist(0, response.length ~/ 2),
           behavior == 'domain' ? cidr : domain,
@@ -231,6 +241,7 @@ void main() {
           expect(retry.states.single.error, isNotNull);
           expect(retry.paths, good.paths);
         }
+        expect(validations, previous + 2);
       }
     } finally {
       service.dispose();

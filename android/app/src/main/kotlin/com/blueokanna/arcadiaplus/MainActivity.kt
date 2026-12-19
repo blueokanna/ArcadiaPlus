@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -21,7 +20,6 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.security.MessageDigest
-import kotlinx.coroutines.*
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -30,10 +28,7 @@ class MainActivity : FlutterActivity() {
         private const val NOTIFICATION_PERMISSION_CODE = 1002
     }
 
-    private var pendingVpnResult: MethodChannel.Result? = null
-    private var pendingProxyMode: String = "rule"
-    private var pendingAllowLan: Boolean = true
-    private val mainScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private var pendingConsent: ((Boolean) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,11 +66,6 @@ class MainActivity : FlutterActivity() {
                     } else {
                         result.success(-1)
                     }
-                }
-                "startVpn" -> {
-                    val mode = call.argument<String>("mode") ?: "rule"
-                    pendingAllowLan = call.argument<Boolean>("allowLan") ?: true
-                    startVpnService(result, mode)
                 }
                 "getDeviceInfo" -> {
                     result.success(getDeviceInfo())
@@ -221,144 +211,22 @@ class MainActivity : FlutterActivity() {
         return digest.digest(signature.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
-    private fun startVpnService(result: MethodChannel.Result, mode: String) {
-        Log.d(TAG, "=== startVpnService called, mode=$mode ===")
-
-        pendingProxyMode = mode
-
+    internal fun requestVpnConsent(intent: Intent, complete: (Boolean) -> Unit) {
+        check(pendingConsent == null && !isFinishing && !isDestroyed) { "VPN consent unavailable" }
+        pendingConsent = complete
         try {
-            val connectivityManager =
-                    getSystemService(Context.CONNECTIVITY_SERVICE) as
-                            android.net.ConnectivityManager
-            val activeNetwork = connectivityManager.activeNetwork
-            var otherVpnActive = false
-
-            if (activeNetwork != null) {
-                val capabilities = connectivityManager.getNetworkCapabilities(activeNetwork)
-                if (capabilities?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) ==
-                                true
-                ) {
-                    Log.w(TAG, "Another VPN is currently active - will attempt to take over")
-                    otherVpnActive = true
-                }
-            }
-
-            Log.d(TAG, "Calling VpnService.prepare()...")
-            val intent = VpnService.prepare(this)
-
-            if (intent != null) {
-                Log.d(TAG, "VPN permission needed, showing permission dialog...")
-                if (otherVpnActive) {
-                    Log.d(TAG, "This will disconnect the other active VPN")
-                }
-                pendingVpnResult = result
-                try {
-                    @Suppress("DEPRECATION") startActivityForResult(intent, VPN_REQUEST_CODE)
-                    Log.d(TAG, "VPN permission dialog launched successfully")
-                } catch (e: android.content.ActivityNotFoundException) {
-                    Log.e(TAG, "VPN permission activity not found: ${e.message}", e)
-                    pendingVpnResult = null
-                    result.success(
-                            mapOf(
-                                    "success" to false,
-                                    "fd" to -1,
-                                    "error" to "VPN permission dialog not available on this device"
-                            )
-                    )
-                } catch (e: SecurityException) {
-                    Log.e(TAG, "Security exception requesting VPN permission: ${e.message}", e)
-                    pendingVpnResult = null
-                    result.success(
-                            mapOf(
-                                    "success" to false,
-                                    "fd" to -1,
-                                    "error" to "Security error: ${e.message}"
-                            )
-                    )
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to start VPN permission activity: ${e.message}", e)
-                    pendingVpnResult = null
-                    result.success(
-                            mapOf(
-                                    "success" to false,
-                                    "fd" to -1,
-                                    "error" to "Failed to request VPN permission: ${e.message}"
-                            )
-                    )
-                }
-            } else {
-                if (otherVpnActive) {
-                    Log.d(TAG, "We have VPN permission, will take over from other VPN...")
-                } else {
-                    Log.d(TAG, "VPN permission already granted, starting service directly...")
-                }
-                startVpnAndReturnFd(result, mode)
-            }
-        } catch (e: IllegalStateException) {
-            Log.e(TAG, "IllegalStateException preparing VPN: ${e.message}", e)
-            result.success(
-                    mapOf(
-                            "success" to false,
-                            "fd" to -1,
-                            "error" to "VPN service not available: ${e.message}"
-                    )
-            )
-        } catch (e: Exception) {
-            Log.e(TAG, "Error preparing VPN: ${e.message}", e)
-            result.success(
-                    mapOf(
-                            "success" to false,
-                            "fd" to -1,
-                            "error" to "Error preparing VPN: ${e.message}"
-                    )
-            )
+            @Suppress("DEPRECATION") startActivityForResult(intent, VPN_REQUEST_CODE)
+        } catch (error: RuntimeException) {
+            pendingConsent = null
+            throw error
         }
     }
 
-    private fun startVpnAndReturnFd(result: MethodChannel.Result, mode: String) {
-        Log.d(TAG, "=== startVpnAndReturnFd called, mode=$mode ===")
-
-        mainScope.launch {
-            try {
-                Log.d(TAG, "Launching VPN start in IO dispatcher...")
-                val fd =
-                        withContext(Dispatchers.IO) {
-                            ArcadiaPlusVpnService.startVpnAndGetFd(
-                                    this@MainActivity,
-                                    mode,
-                                    pendingAllowLan
-                            )
-                        }
-
-                Log.d(TAG, "VPN start completed, fd=$fd")
-
-                if (fd >= 0) {
-                    Log.d(TAG, "=== VPN started successfully, returning fd=$fd ===")
-                    result.success(mapOf("success" to true, "fd" to fd, "mode" to mode))
-                } else {
-                    Log.e(TAG, "=== VPN start failed, fd=$fd ===")
-                    result.success(
-                            mapOf(
-                                    "success" to false,
-                                    "fd" to -1,
-                                    "error" to
-                                            "Failed to start VPN - VPN interface could not be established"
-                            )
-                    )
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "=== VPN start exception: ${e.message} ===", e)
-                result.success(
-                        mapOf(
-                                "success" to false,
-                                "fd" to -1,
-                                "error" to "VPN start error: ${e.message}"
-                        )
-                )
-            }
-        }
+    private fun finishVpnConsent(granted: Boolean) {
+        val complete = pendingConsent ?: return
+        pendingConsent = null
+        complete(granted)
     }
-
 
     private fun getDeviceInfo(): Map<String, Any> {
         return mapOf(
@@ -377,44 +245,7 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
 
-        Log.d(TAG, "=== onActivityResult: requestCode=$requestCode, resultCode=$resultCode ===")
-
-        if (requestCode == VPN_REQUEST_CODE) {
-            val result = pendingVpnResult
-            pendingVpnResult = null
-
-            when (resultCode) {
-                Activity.RESULT_OK -> {
-                    Log.d(TAG, "VPN permission GRANTED by user")
-                    if (result != null) {
-                        startVpnAndReturnFd(result, pendingProxyMode)
-                    } else {
-                        Log.w(TAG, "VPN permission granted but no pending result callback")
-                    }
-                }
-                Activity.RESULT_CANCELED -> {
-                    Log.w(TAG, "VPN permission DENIED by user (RESULT_CANCELED)")
-                    result?.success(
-                            mapOf(
-                                    "success" to false,
-                                    "fd" to -1,
-                                    "error" to "VPN permission denied by user"
-                            )
-                    )
-                }
-                else -> {
-                    Log.w(TAG, "VPN permission request returned unexpected result: $resultCode")
-                    result?.success(
-                            mapOf(
-                                    "success" to false,
-                                    "fd" to -1,
-                                    "error" to
-                                            "VPN permission request failed with code: $resultCode"
-                            )
-                    )
-                }
-            }
-        }
+        if (requestCode == VPN_REQUEST_CODE) finishVpnConsent(resultCode == Activity.RESULT_OK)
     }
 
     override fun onResume() {
@@ -423,7 +254,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        mainScope.cancel()
+        finishVpnConsent(false)
         AndroidRuntime.detach(this)
         super.onDestroy()
     }

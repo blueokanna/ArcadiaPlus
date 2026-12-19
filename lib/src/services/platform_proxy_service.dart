@@ -16,6 +16,24 @@ import 'windows_system_proxy.dart';
 
 enum ProxyMode { global, rule, direct }
 
+/// A disconnected tunnel never owns a descriptor, including during startup.
+typedef AndroidVpnSnapshot = ({int fd, String? fingerprint});
+
+AndroidVpnSnapshot decodeAndroidVpnSnapshot(Object? value) {
+  if (value is Map<Object?, Object?>) {
+    if (value['isRunning'] == false) return (fd: -1, fingerprint: null);
+    final fd = value['fd'];
+    final fingerprint = value['fingerprint'];
+    if (value['isRunning'] == true &&
+        fd is int &&
+        fd >= 0 &&
+        fingerprint is String?) {
+      return (fd: fd, fingerprint: fingerprint);
+    }
+  }
+  throw const FormatException('Invalid Android VPN snapshot');
+}
+
 /// Mobile VPNs expose rule and global routing; desktop keeps direct mode.
 abstract final class RoutingModes {
   static List<ProxyMode> available({bool? mobile}) =>
@@ -61,7 +79,9 @@ class PlatformProxyService extends ChangeNotifier {
   bool get tunModeEnabled => _tunModeEnabled;
   ProxyMode get currentProxyMode => _currentProxyMode;
   int get vpnFd => _vpnFd;
-  int get androidVpnFd => _vpnFd;
+  bool get androidCaptureActive =>
+      !_root.cleanupPending &&
+      (_root.active || (_tunModeEnabled && _vpnFd >= 0));
   bool get rootCapabilityReady => _root.ready;
   bool get rootBackendActive => _root.active;
   bool get rootBackendRequested => _root.requested;
@@ -100,30 +120,34 @@ class PlatformProxyService extends ChangeNotifier {
     return await _channel.invokeMethod<int>('requestQuickSettingsTile') ?? -1;
   }
 
-  Future<bool> awaitAndroidVpnReady() async {
-    if (!Platform.isAndroid) return false;
-    if (await _modeChanges.run(_root.adopt)) {
-      if (!await rust_api.isProxyRunning()) return false;
-      final mode = await rust_api.getProxyMode();
-      _vpnFd = -1;
-      _publish(
-        tunEnabled: false,
-        mode: switch (mode) {
+  Future<AndroidVpnSnapshot> _vpnStatus({bool resume = false}) async =>
+      decodeAndroidVpnSnapshot(
+        await _channel.invokeMethod<Object?>('vpnStatus', {'resume': resume}),
+      );
+
+  /// Only explicit reattachment may resume a saved VPN. Status reads are passive.
+  Future<AndroidVpnSnapshot?> attachAndroidCapture() =>
+      _modeChanges.run(() async {
+        if (!Platform.isAndroid) return null;
+        final root = await _root.adopt();
+        final snapshot = root
+            ? (fd: -1, fingerprint: null)
+            : await _vpnStatus(resume: true);
+        _vpnFd = snapshot.fd;
+        if (root ? !_root.active || _root.cleanupPending : _vpnFd < 0) {
+          _publish(tunEnabled: false);
+          return null;
+        }
+        final mode = switch (await rust_api.getProxyMode()) {
           1 => ProxyMode.global,
           2 => ProxyMode.direct,
-          _ => ProxyMode.rule,
-        },
-      );
-      return true;
-    }
-    if (await _channel.invokeMethod<bool>('awaitVpnReady') != true) {
-      return false;
-    }
-    return checkTunModeStatus();
-  }
-
-  Future<String?> androidConfigFingerprint() =>
-      _channel.invokeMethod<String>('configFingerprint');
+          3 => ProxyMode.rule,
+          _ => throw const FormatException('Invalid Android routing mode'),
+        };
+        if (!root && _vpnFd != snapshot.fd) return null;
+        _publish(tunEnabled: !root, mode: mode);
+        return snapshot;
+      });
 
   /// Records what the platform is doing now and tells the listeners.
   ///
@@ -169,7 +193,7 @@ class PlatformProxyService extends ChangeNotifier {
     final previous = _currentProxyMode;
     try {
       await rust_api.setProxyMode(mode: _runtimeModeValue(mode));
-      if (_tunModeEnabled && !await setProxyMode(mode)) {
+      if (_tunModeEnabled && !await _notifyTunnelMode(mode)) {
         throw StateError('Platform rejected ${mode.name} mode');
       }
       if (Platform.isWindows &&
@@ -181,7 +205,7 @@ class PlatformProxyService extends ChangeNotifier {
     } catch (error) {
       try {
         await rust_api.setProxyMode(mode: _runtimeModeValue(previous));
-        if (_tunModeEnabled) await setProxyMode(previous);
+        if (_tunModeEnabled) await _notifyTunnelMode(previous);
       } catch (rollbackError) {
         debugPrint('Failed to restore proxy mode: $rollbackError');
       }
@@ -198,15 +222,15 @@ class PlatformProxyService extends ChangeNotifier {
 
       switch (call.method) {
         case 'vpnStatusChanged':
-          if (call.arguments is Map) {
-            final args = call.arguments as Map;
-            final isRunning = args['isRunning'] as bool? ?? false;
-            final fd = (args['fd'] as num?)?.toInt() ?? -1;
-            _vpnFd = fd;
-            _publish(tunEnabled: isRunning);
-            if (isRunning || !_root.handlesVpnDisconnect) {
-              onVpnStatusChanged?.call(isRunning);
-            }
+          if (_root.handlesVpnDisconnect) return null;
+          try {
+            final snapshot = decodeAndroidVpnSnapshot(call.arguments);
+            final running = snapshot.fd >= 0;
+            _vpnFd = snapshot.fd;
+            _publish(tunEnabled: running);
+            onVpnStatusChanged?.call(running);
+          } on FormatException catch (error) {
+            debugPrint('Ignoring malformed VPN event: $error');
           }
           return null;
         default:
@@ -295,7 +319,11 @@ class PlatformProxyService extends ChangeNotifier {
         return await _enableWindowsTun(mode);
       }
       if (Platform.isAndroid) {
-        if (!await _root.stop()) return false;
+        if (_root.hasResources) {
+          _lastTunError =
+              _root.reason ?? 'Stop root capture in Advanced Config first';
+          return false;
+        }
         return await _enableAndroidVpn(mode: mode, allowLan: allowLan);
       }
       if (PlatformUtils.isOHOS) {
@@ -544,195 +572,69 @@ class PlatformProxyService extends ChangeNotifier {
     bool allowLan = true,
   }) async {
     _lastTunError = null;
+    if ((_tunModeEnabled || _vpnFd >= 0) && !await _disableAndroidVpn()) {
+      _lastTunError = 'Could not stop the previous VPN';
+      return false;
+    }
+    // Android retries establish() only after consent. A user cancellation must
+    // finish this request without opening another permission dialog.
+    var needsCleanup = false;
     try {
-      debugPrint('=== _enableAndroidVpn: Starting with mode=$mode ===');
-
-      // Check if another VPN is active - we will attempt to take over
-      final otherVpnActive = await isOtherVpnActive();
-      if (otherVpnActive) {
-        debugPrint(
-          '_enableAndroidVpn: Another VPN is active - will attempt to take over',
-        );
-      }
-
-      // If already running, stop first
-      if (_tunModeEnabled || _vpnFd >= 0) {
-        debugPrint('_enableAndroidVpn: VPN already enabled, stopping first...');
-        if (!await _disableAndroidVpn()) return false;
-      }
-
-      // Reset state
-      _vpnFd = -1;
-      _publish(tunEnabled: false);
-
-      debugPrint('_enableAndroidVpn: Calling startVpn via MethodChannel...');
-
-      // Call Android side to start VPN, returns fd synchronously
-      final dynamic result;
-      try {
-        result = await _channel.invokeMethod('startVpn', {
-          'mode': mode.name,
-          'allowLan': allowLan,
-        });
-      } on PlatformException catch (e) {
-        _lastTunError = '${e.code}: ${e.message ?? 'VPN request failed'}';
-        debugPrint(
-          '_enableAndroidVpn: PlatformException during startVpn: ${e.code} - ${e.message}',
-        );
-        return false;
-      }
-
-      debugPrint(
-        '_enableAndroidVpn: startVpn result=$result (type: ${result.runtimeType})',
+      final result = await _channel.invokeMapMethod<Object?, Object?>(
+        'startVpn',
+        {'mode': mode.name, 'allowLan': allowLan},
       );
-
-      int fd = -1;
-      String? errorMsg;
-
-      if (result is Map) {
-        final success = result['success'] as bool? ?? false;
-        fd = (result['fd'] as num?)?.toInt() ?? -1;
-        errorMsg = result['error'] as String?;
-
-        if (!success || fd < 0) {
-          _lastTunError =
-              errorMsg ?? 'Android returned no usable VPN descriptor';
-          debugPrint(
-            '_enableAndroidVpn: Android VPN start failed - success=$success, fd=$fd, error=$errorMsg',
-          );
-          // Return false, let caller show appropriate error message
-          return false;
-        }
-
-        _vpnFd = fd;
-        debugPrint('=== _enableAndroidVpn: Got VPN fd=$fd from Android ===');
-      } else if (result == true) {
-        // Compatible with old return format, try to get fd
-        debugPrint('_enableAndroidVpn: Legacy result format, fetching fd...');
-        try {
-          fd = await _channel.invokeMethod('getVpnFd') as int? ?? -1;
-        } catch (e) {
-          debugPrint('_enableAndroidVpn: Failed to get VPN fd: $e');
-          return false;
-        }
-
-        if (fd < 0) {
-          debugPrint(
-            '_enableAndroidVpn: startVpn returned true but fd is invalid ($fd)',
-          );
-          return false;
-        }
-        _vpnFd = fd;
-        debugPrint('=== _enableAndroidVpn: Got VPN fd=$fd (via getVpnFd) ===');
-      } else if (result == false) {
-        debugPrint('_enableAndroidVpn: startVpn returned false');
-        return false;
-      } else {
-        debugPrint(
-          '_enableAndroidVpn: startVpn returned unexpected result type: ${result.runtimeType}',
-        );
+      if (result case {'success': false, 'cancelled': true}) return false;
+      final fd = result?['fd'];
+      if (result?['success'] != true || fd is! int || fd < 0) {
+        _lastTunError =
+            result?['error']?.toString() ??
+            'Android returned no usable VPN descriptor';
+        needsCleanup = result?['success'] == true;
         return false;
       }
-
-      // Set VPN fd in Rust layer and start processing
-      try {
-        debugPrint(
-          '_enableAndroidVpn: Setting VPN fd=$_vpnFd in Rust layer...',
-        );
-        await rust_api.setAndroidVpnFd(fd: _vpnFd);
-
-        debugPrint('_enableAndroidVpn: Setting proxy mode to ${mode.name}...');
-        await rust_api.setAndroidProxyMode(mode: mode.name);
-
-        debugPrint(
-          '_enableAndroidVpn: Starting Android VPN packet processing in Rust...',
-        );
-        final vpnStarted = await rust_api.startAndroidVpn();
-        debugPrint(
-          '_enableAndroidVpn: Rust startAndroidVpn returned: $vpnStarted',
-        );
-
-        if (!vpnStarted) {
-          _lastTunError = 'Android VPN packet processor did not start';
-          debugPrint(
-            '_enableAndroidVpn: Rust VPN packet processing failed to start',
-          );
-          // Cleanup Android side VPN
-          try {
-            await _channel.invokeMethod('stopVpn');
-          } catch (e) {
-            debugPrint(
-              '_enableAndroidVpn: Failed to stop Android VPN after Rust failure: $e',
-            );
-          }
-          _vpnFd = -1;
-          return false;
-        }
-        if (await _channel.invokeMethod<bool>('confirmVpnStarted') != true) {
-          throw StateError('Cannot persist the running Android VPN session');
-        }
-      } catch (e, stackTrace) {
-        _lastTunError = e.toString();
-        debugPrint('_enableAndroidVpn: Failed to start Rust VPN: $e');
-        debugPrint('Stack trace: $stackTrace');
-        // Cleanup Android side VPN
-        try {
-          await _channel.invokeMethod('stopVpn');
-        } catch (_) {}
-        _vpnFd = -1;
+      needsCleanup = true;
+      await rust_api.setAndroidVpnFd(fd: fd);
+      await rust_api.setAndroidProxyMode(mode: mode.name);
+      if (!await rust_api.startAndroidVpn()) {
+        _lastTunError = 'Android VPN packet processor did not start';
         return false;
       }
-
+      if (await _channel.invokeMethod<bool>('confirmVpnStarted', {'fd': fd}) !=
+          true) {
+        _lastTunError = 'Cannot confirm the running Android VPN session';
+        return false;
+      }
+      needsCleanup = false;
+      _vpnFd = fd;
       _publish(tunEnabled: true, mode: mode);
-      debugPrint(
-        '=== _enableAndroidVpn: VPN enabled successfully, fd=$_vpnFd, mode=$mode ===',
-      );
       return true;
-    } on PlatformException catch (e) {
-      _lastTunError = '${e.code}: ${e.message ?? 'VPN request failed'}';
-      debugPrint(
-        '_enableAndroidVpn: PlatformException: ${e.code} - ${e.message}',
-      );
-      _vpnFd = -1;
-      _publish(tunEnabled: false);
+    } on PlatformException catch (error) {
+      _lastTunError = '${error.code}: ${error.message ?? 'VPN request failed'}';
       return false;
-    } catch (e, stackTrace) {
-      _lastTunError = e.toString();
-      debugPrint('_enableAndroidVpn: Unexpected error: $e');
-      debugPrint('Stack trace: $stackTrace');
-      _vpnFd = -1;
-      _publish(tunEnabled: false);
+    } catch (error) {
+      _lastTunError = error.toString();
       return false;
+    } finally {
+      if (needsCleanup) {
+        // Revocation may already have destroyed the service before confirmation.
+        try {
+          await rust_api.stopAndroidVpn();
+        } catch (error) {
+          debugPrint('Android packet rollback failed: $error');
+        }
+        await _disableAndroidVpn();
+      }
     }
   }
 
   Future<bool> _disableAndroidVpn() async {
     try {
-      debugPrint('=== _disableAndroidVpn: Starting VPN shutdown ===');
-
-      // First cleanup Rust layer - stop packet processing
-      try {
-        debugPrint('_disableAndroidVpn: Stopping Rust VPN processing...');
-        await rust_api.stopAndroidVpn();
-        await rust_api.clearAndroidVpnFd();
-        debugPrint('_disableAndroidVpn: Rust VPN state cleared');
-      } catch (e) {
-        debugPrint('_disableAndroidVpn: Failed to cleanup Rust VPN state: $e');
-      }
-
-      // Then stop Android VPN service
-      debugPrint('_disableAndroidVpn: Stopping Android VPN service...');
-      await _channel.invokeMethod('stopVpn');
-      debugPrint('_disableAndroidVpn: Android VPN service stopped');
-
-      var running = await _channel.invokeMethod<bool>('isVpnRunning') ?? true;
-      if (running) {
-        await _channel.invokeMethod('resetVpnState');
-        running = await _channel.invokeMethod<bool>('isVpnRunning') ?? true;
-      }
-      if (!running) _vpnFd = -1;
-      _publish(tunEnabled: running);
-      return !running;
+      // The service joins the Rust packet worker via JNI before closing its fd.
+      if (await _channel.invokeMethod<bool>('stopVpn') != true) return false;
+      _vpnFd = -1;
+      _publish(tunEnabled: false);
+      return true;
     } catch (e) {
       debugPrint('_disableAndroidVpn: $e');
       return false;
@@ -949,9 +851,13 @@ class PlatformProxyService extends ChangeNotifier {
 
   /// Notifies the tunnel owner after the shared router accepts a mode.
   /// Capturing traffic remains independent from routing new connections.
-  Future<bool> setProxyMode(ProxyMode mode) async {
+  Future<bool> _notifyTunnelMode(ProxyMode mode) async {
     if (Platform.isAndroid) {
-      return setAndroidProxyMode(mode);
+      // Corduit's setProxyMode already updates both the router and netstack.
+      return await _channel.invokeMethod<bool>('setProxyMode', {
+            'mode': mode.name,
+          }) ==
+          true;
     }
     if (PlatformUtils.isOHOS) {
       return setOhosProxyMode(mode);
@@ -961,25 +867,6 @@ class PlatformProxyService extends ChangeNotifier {
     }
     _publish(mode: mode);
     return true;
-  }
-
-  Future<bool> setAndroidProxyMode(ProxyMode mode) async {
-    if (!Platform.isAndroid) return false;
-    try {
-      final result = await _channel.invokeMethod('setProxyMode', {
-        'mode': mode.name,
-      });
-      if (result == true) {
-        // The engine first, then the published state: a mode the engine
-        // refused must not be shown as applied.
-        await rust_api.setAndroidProxyMode(mode: mode.name);
-        _publish(mode: mode);
-      }
-      return result == true;
-    } catch (e) {
-      debugPrint('Failed to set proxy mode: $e');
-      return false;
-    }
   }
 
   /// Points every macOS network service at the local mixed port.
@@ -1398,13 +1285,12 @@ class PlatformProxyService extends ChangeNotifier {
   Future<bool> checkTunModeStatus() async {
     try {
       if (Platform.isAndroid) {
-        final isRunning =
-            await _channel.invokeMethod('isVpnRunning') as bool? ?? false;
-        if (isRunning) {
-          _vpnFd = await _channel.invokeMethod('getVpnFd') as int? ?? -1;
-        }
-        _publish(tunEnabled: isRunning);
-        return isRunning;
+        return await _modeChanges.run(() async {
+          final snapshot = await _vpnStatus();
+          _vpnFd = snapshot.fd;
+          _publish(tunEnabled: _vpnFd >= 0);
+          return _tunModeEnabled;
+        });
       }
       if (PlatformUtils.isOHOS) {
         return await sampleOhosVpn() != null;
@@ -1414,7 +1300,7 @@ class PlatformProxyService extends ChangeNotifier {
       return status.enabled && status.error == null;
     } catch (e) {
       debugPrint('Failed to check TUN status: $e');
-      return PlatformUtils.isOHOS && _tunModeEnabled;
+      return (Platform.isAndroid || PlatformUtils.isOHOS) && _tunModeEnabled;
     }
   }
 
@@ -1442,21 +1328,6 @@ class PlatformProxyService extends ChangeNotifier {
       return false;
     } catch (e) {
       debugPrint('Failed to inspect the system proxy target: $e');
-      return false;
-    }
-  }
-
-  /// Check if another VPN app is currently active (Android only)
-  /// Returns true if another VPN is running and blocking our VPN
-  Future<bool> isOtherVpnActive() async {
-    if (!Platform.isAndroid) {
-      return false;
-    }
-    try {
-      final result = await _channel.invokeMethod('isOtherVpnActive');
-      return result == true;
-    } catch (e) {
-      debugPrint('Failed to check if other VPN is active: $e');
       return false;
     }
   }

@@ -443,10 +443,12 @@ rule-providers:
   test('domain labels retain exact, suffix and wildcard semantics', () async {
     final longest = '${'a' * 63}.example';
     final service = serviceWith(
-      MockClient((_) async => http.Response(
-        '$longest\n_A.b-1.test.\n+.local.test.\nfull:other.test.\n*.test\n',
-        200,
-      )),
+      MockClient(
+        (_) async => http.Response(
+          '$longest\n_A.b-1.test.\n+.local.test.\nfull:other.test.\n*.test\n',
+          200,
+        ),
+      ),
     );
     addTearDown(service.dispose);
     final report = await service.prepare('labels', httpProfile());
@@ -840,6 +842,78 @@ rule-providers:
     expect(specs, hasLength(2));
     expect(warnings, hasLength(4));
   });
+
+  test(
+    'MRS validation follows bytes and behavior and repairs damaged files',
+    () async {
+      var payload = [0x28, 0xb5, 0x2f, 0xfd, 1];
+      final validations = <(String, int)>[];
+      final service = RuleProviderService(
+        client: MockClient((_) async => http.Response.bytes(payload, 200)),
+        storageRoot: () async => support,
+        mrsValidator: ({required bytes, required behavior}) async {
+          validations.add((behavior, bytes.last));
+          return behavior == 'domain' ? 7 : 3;
+        },
+      );
+      addTearDown(service.dispose);
+      final profile = httpProfile(url: 'https://rules.example.com/list');
+      final first = await service.prepare('mrs', profile);
+      expect(first.entryCount, 7);
+      final cached = File(first.paths['reject']!);
+      await cached.writeAsBytes([...payload.take(4), 9]);
+      final repaired = await service.prepare('mrs', profile, force: true);
+      expect(repaired.states.single.error, isNull);
+      expect(repaired.paths, first.paths);
+      expect(await cached.readAsBytes(), payload);
+      expect(validations, [('domain', 1)]);
+      payload = [...payload.take(4), 2];
+      final changed = await service.prepare('mrs', profile, force: true);
+      expect(changed.paths, isNot(first.paths));
+      final cidr = await service.prepare(
+        'addresses',
+        httpProfile(
+          url: 'https://rules.example.com/list.mrs',
+          behavior: 'ipcidr',
+        ),
+      );
+      expect(cidr.entryCount, 3);
+      expect(validations, [('domain', 1), ('domain', 2), ('ipcidr', 2)]);
+    },
+  );
+
+  test(
+    'failed MRS validations are retried and concurrent copies share success',
+    () async {
+      var calls = 0;
+      final service = RuleProviderService(
+        client: MockClient((_) async => http.Response.bytes([1, 2, 3], 200)),
+        storageRoot: () async => support,
+        mrsValidator: ({required bytes, required behavior}) async =>
+            switch (++calls) {
+              1 => throw StateError('native validation failed'),
+              2 => 0,
+              3 => (1 << 21) + 1,
+              _ => 17,
+            },
+      );
+      addTearDown(service.dispose);
+      final profile = httpProfile(url: 'https://rules.example.com/a.mrs');
+      for (var i = 0; i < 3; i++) {
+        final rejected = await service.prepare('invalid', profile, force: true);
+        expect(rejected.paths, isEmpty);
+        expect(rejected.states.single.error, isNotNull);
+      }
+      final copies = await service.prepare('copies', '''
+rule-providers:
+  a: {type: http, url: https://rules.example.com/a.mrs, behavior: domain}
+  b: {type: http, url: https://rules.example.com/b.mrs, behavior: domain}
+''');
+      expect(copies.paths, hasLength(2));
+      expect(copies.entryCount, 34);
+      expect(calls, 4);
+    },
+  );
 
   test('MRS providers are recognised by format and extension', () {
     final warnings = <String>[];

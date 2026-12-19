@@ -4,6 +4,43 @@ import 'package:arcadiaplus/src/services/android_root_session.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 
 void main() {
+  group('Android VPN snapshot', () {
+    test('a stopped or starting VPN discards any stale descriptor', () {
+      final status = decodeAndroidVpnSnapshot({
+        'isRunning': false,
+        'fd': 12,
+        'fingerprint': 'old',
+      });
+      expect(status.fd, -1);
+      expect(status.fingerprint, isNull);
+    });
+
+    test('a confirmed descriptor and fingerprint belong to one snapshot', () {
+      final status = decodeAndroidVpnSnapshot({
+        'isRunning': true,
+        'fd': 0,
+        'fingerprint': 'live',
+      });
+      expect(status.fd, 0);
+      expect(status.fingerprint, 'live');
+      expect(decodeAndroidVpnSnapshot({'isRunning': true, 'fd': 14}).fd, 14);
+    });
+
+    test('an incomplete reply cannot masquerade as a disconnection', () {
+      for (final value in [
+        null,
+        {},
+        {'fd': 5},
+        {'isRunning': true},
+        {'isRunning': true, 'fd': -1},
+        {'isRunning': true, 'fd': 1.5},
+        {'isRunning': true, 'fd': 8, 'fingerprint': false},
+      ]) {
+        expect(() => decodeAndroidVpnSnapshot(value), throwsFormatException);
+      }
+    });
+  });
+
   group('Android capture transitions', () {
     const idle = {'ready': true, 'active': false, 'cleanupPending': false};
     const running = {'ready': true, 'active': true, 'cleanupPending': false};
@@ -60,6 +97,28 @@ void main() {
       expect(await switchMode(true), isFalse);
       expect(calls, ['rootCapability', 'rootCapability']);
       expect(session.ready, isFalse);
+    });
+
+    test(
+      'idle opt-in rechecks authorization before deferring capture',
+      () async {
+        await session.refresh();
+        reply = (_) => {...idle, 'ready': false};
+        expect(await switchMode(true, vpn: false, engine: false), isFalse);
+        expect(calls, ['rootCapability', 'rootCapability']);
+        expect(session.requested, isFalse);
+        expect(session.ready, isFalse);
+      },
+    );
+
+    test('ordinary VPN startup and shutdown do not probe root', () async {
+      reply = (method) => method == 'rootStatus'
+          ? {...idle, 'ready': false}
+          : throw StateError(method);
+      expect(await session.adopt(), isFalse);
+      expect(await session.stop(), isTrue);
+      expect(await session.start(), isFalse);
+      expect(calls, ['rootStatus']);
     });
 
     test('an unavailable root channel permits ordinary VPN adoption', () async {

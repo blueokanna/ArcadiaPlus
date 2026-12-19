@@ -70,7 +70,7 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
           (app) => app.vpnStatusUnavailable,
         );
     final serviceBusy =
-        PlatformUtils.isOHOS &&
+        (Platform.isAndroid || PlatformUtils.isOHOS) &&
         context.select<AppStateProvider, bool>((app) => app.isLoading);
     final canChangeTun =
         !_isApplyingTun && !_isApplyingDomainFilter && !serviceBusy;
@@ -147,134 +147,141 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
               _buildDomainFilter(context),
               const SizedBox(height: 24),
 
-              // 绕过域名
-              _buildSectionHeader(
-                context,
-                l10n?.bypassDomains ?? 'Bypass Domains',
-                Icons.block_outlined,
-              ),
-              Card(
-                elevation: 0,
-                color: colorScheme.surfaceContainerLow,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primaryContainer.withValues(
-                            alpha: 0.3,
+              if (networkSettings.supportsSystemProxy) ...[
+                _buildSectionHeader(
+                  context,
+                  l10n?.bypassDomains ?? 'Bypass Domains',
+                  Icons.block_outlined,
+                ),
+                Card(
+                  elevation: 0,
+                  color: colorScheme.surfaceContainerLow,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: colorScheme.primaryContainer.withValues(
+                              alpha: 0.3,
+                            ),
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                          borderRadius: BorderRadius.circular(12),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.info_outline,
+                                size: 20,
+                                color: colorScheme.primary,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  l10n?.bypassDomainsDesc ?? 'Only effective when system proxy is enabled',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        child: Row(
+                        const SizedBox(height: 16),
+                        Row(
                           children: [
-                            Icon(
-                              Icons.info_outline,
-                              size: 20,
-                              color: colorScheme.primary,
+                            Expanded(
+                              child: TextField(
+                                controller: _bypassDomainsController,
+                                decoration: InputDecoration(
+                                  hintText: 'example.com',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 12,
+                                  ),
+                                  filled: true,
+                                  fillColor:
+                                      colorScheme.surfaceContainerHighest,
+                                ),
+                                onSubmitted: (value) {
+                                  if (value.trim().isNotEmpty) {
+                                    networkSettings.addBypassDomain(
+                                      value.trim(),
+                                    );
+                                    _bypassDomainsController.clear();
+                                  }
+                                },
+                              ),
                             ),
                             const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                l10n?.bypassDomainsDesc ?? 'Only effective when system proxy is enabled',
-                                style: textTheme.bodySmall?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _bypassDomainsController,
-                              decoration: InputDecoration(
-                                hintText: 'example.com',
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 12,
-                                ),
-                                filled: true,
-                                fillColor: colorScheme.surfaceContainerHighest,
-                              ),
-                              onSubmitted: (value) {
-                                if (value.trim().isNotEmpty) {
-                                  networkSettings.addBypassDomain(value.trim());
+                            FilledButton.icon(
+                              onPressed: () {
+                                final domain = _bypassDomainsController.text
+                                    .trim();
+                                if (domain.isNotEmpty) {
+                                  networkSettings.addBypassDomain(domain);
                                   _bypassDomainsController.clear();
                                 }
                               },
+                              icon: const Icon(Icons.add),
+                              label: Text(l10n?.add ?? 'Add'),
                             ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          l10n?.bypassDomainsHint ??
+                              'Host names, *.suffix patterns, addresses and CIDR '
+                                  'blocks are all accepted; a platform that '
+                                  'cannot match a block is given the equivalent '
+                                  'wildcards.',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
                           ),
-                          const SizedBox(width: 12),
-                          FilledButton.icon(
-                            onPressed: () {
-                              final domain = _bypassDomainsController.text
-                                  .trim();
-                              if (domain.isNotEmpty) {
-                                networkSettings.addBypassDomain(domain);
-                                _bypassDomainsController.clear();
-                              }
-                            },
-                            icon: const Icon(Icons.add),
-                            label: Text(l10n?.add ?? 'Add'),
+                        ),
+                        if (networkSettings.bypassDomains.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: networkSettings.bypassDomains.map((
+                              domain,
+                            ) {
+                              return Chip(
+                                label: Text(domain),
+                                deleteIcon: const Icon(Icons.close, size: 18),
+                                onDeleted: () =>
+                                    networkSettings.removeBypassDomain(domain),
+                                backgroundColor:
+                                    colorScheme.surfaceContainerHigh,
+                                side: BorderSide.none,
+                              );
+                            }).toList(),
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: () =>
+                                  networkSettings.restoreDefaultBypassDomains(),
+                              icon: const Icon(Icons.settings_backup_restore),
+                              label: Text(
+                                l10n?.bypassDomainsRestoreDefaults ??
+                                    'Restore default entries',
+                              ),
+                            ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        l10n?.bypassDomainsHint ??
-                            'Host names, *.suffix patterns, addresses and CIDR '
-                                'blocks are all accepted; a platform that '
-                                'cannot match a block is given the equivalent '
-                                'wildcards.',
-                        style: textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      if (networkSettings.bypassDomains.isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: networkSettings.bypassDomains.map((domain) {
-                            return Chip(
-                              label: Text(domain),
-                              deleteIcon: const Icon(Icons.close, size: 18),
-                              onDeleted: () =>
-                                  networkSettings.removeBypassDomain(domain),
-                              backgroundColor: colorScheme.surfaceContainerHigh,
-                              side: BorderSide.none,
-                            );
-                          }).toList(),
-                        ),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            onPressed: () =>
-                                networkSettings.restoreDefaultBypassDomains(),
-                            icon: const Icon(Icons.settings_backup_restore),
-                            label: Text(
-                              l10n?.bypassDomainsRestoreDefaults ??
-                                  'Restore default entries',
-                            ),
-                          ),
-                        ),
                       ],
-                    ],
+                    ),
                   ),
                 ),
-              ),
 
-              const SizedBox(height: 24),
+                const SizedBox(height: 24),
+              ],
 
               // TUN 模式
               _buildSectionHeader(
@@ -293,9 +300,15 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
                         unavailable
                             ? (l10n?.vpnStatusUnavailable ??
                                   'VPN status unavailable')
+                            : Platform.isAndroid &&
+                                  networkSettings.rootCleanupPending
+                            ? (l10n?.rootCleanupPending ??
+                                  'Root cleanup incomplete')
+                            : Platform.isAndroid && networkSettings.rootActive
+                            ? (l10n?.rootCapture ?? 'Transparent TCP capture')
                             : networkSettings.tunEnabled
                             ? (l10n?.enabled ?? 'Enabled')
-                            : PlatformUtils.isOHOS
+                            : PlatformUtils.isOHOS || Platform.isAndroid
                             ? (l10n?.disabled ?? 'Disabled')
                             : isServiceRunning
                             ? (l10n?.tunModeDesc ??
@@ -329,7 +342,10 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
                               value: networkSettings.tunEnabled,
                               onChanged:
                                   canChangeTun &&
-                                      (PlatformUtils.isOHOS ||
+                                      (!Platform.isAndroid ||
+                                          !networkSettings.rootOwnsTunnel) &&
+                                      (Platform.isAndroid ||
+                                          PlatformUtils.isOHOS ||
                                           isServiceRunning ||
                                           networkSettings.tunEnabled)
                                   ? _applyTun
@@ -697,10 +713,13 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
 
     setState(() => _isApplyingTun = true);
     try {
-      if (PlatformUtils.isOHOS) {
+      if (Platform.isAndroid || PlatformUtils.isOHOS) {
         final app = context.read<AppStateProvider>();
         if (value) {
-          await app.startService();
+          final started = await app.startService();
+          if (Platform.isAndroid && !started && app.serviceError == null) {
+            return;
+          }
         } else {
           await app.stopService();
         }

@@ -4261,7 +4261,8 @@ const Map<String, String> _zhCNStrings = {
   'basicConfigDesc': '端口、模式、日志等基本设置',
   'advancedConfig': '高级配置',
   'rootCapture': '透明 TCP 接管',
-  'rootCaptureScope': '启用后会停止 Android VPN，仅接管新建的 IPv4 TCP 连接。IPv6 和 UDP 流量不经过 ArcadiaPlus。',
+  'rootCaptureScope':
+      '启用后会停止 Android VPN，仅接管新建的 IPv4 TCP 连接。IPv6 和 UDP 流量不经过 ArcadiaPlus。',
   'rootCleanupPending': 'Root 规则尚未清理完毕',
   'rootCleanupRetry': '重试清理',
   'advancedConfigDesc': 'TCP、测速、进程等高级设置',
@@ -4573,7 +4574,8 @@ const Map<String, String> _zhTWStrings = {
   'basicConfigDesc': '連接埠、模式、日誌等基本設定',
   'advancedConfig': '進階設定',
   'rootCapture': '透明 TCP 代理',
-  'rootCaptureScope': '啟用後會停止 Android VPN，僅接管新建立的 IPv4 TCP 連線。IPv6 和 UDP 流量不會經過 ArcadiaPlus。',
+  'rootCaptureScope':
+      '啟用後會停止 Android VPN，僅接管新建立的 IPv4 TCP 連線。IPv6 和 UDP 流量不會經過 ArcadiaPlus。',
   'rootCleanupPending': 'Root 規則尚未清理完畢',
   'rootCleanupRetry': '重試清理',
   'advancedConfigDesc': 'TCP、測速、程序等進階設定',

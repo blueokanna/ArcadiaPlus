@@ -206,13 +206,14 @@ class RuleProviderReport {
   );
 
   DateTime? get newestUpdate {
-    final stamps = states
-        .map((state) => state.updatedAt)
-        .whereType<DateTime>()
-        .toList(growable: false);
-    if (stamps.isEmpty) return null;
-    stamps.sort();
-    return stamps.last;
+    DateTime? latest;
+    for (final state in states) {
+      final stamp = state.updatedAt;
+      if (stamp != null && (latest == null || stamp.isAfter(latest))) {
+        latest = stamp;
+      }
+    }
+    return latest;
   }
 }
 
@@ -319,6 +320,11 @@ class _RuleCache {
   }
 }
 
+typedef MrsValidator = Future<int> Function({
+  required List<int> bytes,
+  required String behavior,
+});
+
 /// Downloads, normalises and caches the profile's `rule-providers`.
 ///
 /// The engine can fetch HTTP providers itself, but it does so without a proxy,
@@ -333,12 +339,16 @@ class RuleProviderService {
   RuleProviderService({
     http.Client? client,
     Future<Directory> Function()? storageRoot,
-  }) : _client = client ?? http.Client(),
+    MrsValidator mrsValidator = validateMrs,
+  }) : _validateMrs = mrsValidator,
+       _client = client ?? http.Client(),
        _storageRoot = storageRoot ?? defaultStorageRoot;
 
   static final RuleProviderService instance = RuleProviderService();
 
   static const _maxPayloadBytes = 32 * 1024 * 1024;
+  static const _maxEntries = 1 << 21;
+  static const _maxMrsValidations = 64;
   static const _requestTimeout = Duration(seconds: 20);
   static const _defaultInterval = Duration(days: 1);
 
@@ -350,6 +360,8 @@ class RuleProviderService {
   Directory? _root;
   final _updates = SerialTaskQueue();
   final _decodes = SerialTaskQueue();
+  final MrsValidator _validateMrs;
+  final _mrsCounts = <(String, String), int>{};
   // Odd revisions mark a commit. Readers that crossed one retry in the queue.
   int _cacheRevision = 0;
 
@@ -891,12 +903,11 @@ class RuleProviderService {
       final output = mrs ? raw : File('${staging.path}/rules');
       // Downloads overlap on disk. Only one provider holds a YAML tree or
       // decompressed MRS index at a time, even when three downloads finish together.
-      final entries = await _decodes.run(() async {
+      final (entries, digest) = await _decodes.run(() async {
         if (mrs) {
-          return validateMrs(
-            bytes: await raw.readAsBytes(),
-            behavior: spec.behavior,
-          );
+          final digest = await compute(_contentDigest, raw.path);
+          final entries = await _mrsEntries(raw, spec.behavior, digest);
+          return (entries, digest);
         }
         return compute(_normaliseFile, (
           raw.path,
@@ -909,15 +920,33 @@ class RuleProviderService {
       if (cachedEntries != null && entries != cachedEntries) {
         throw const FormatException('cached rule count differs from metadata');
       }
-      return await _publish(spec, cache, output, entries, updatedAt);
+      return await _publish(spec, cache, output, entries, updatedAt, digest);
     } finally {
       await staging.delete(recursive: true);
     }
   }
 
-  static Future<String> _contentKey(String path) async {
+  // Only the decode queue accesses this cache. Never retain a provider's bytes
+  // or trust the short filename key as proof of a previous native validation.
+  Future<int> _mrsEntries(File raw, String behavior, String digest) async {
+    final key = (behavior, digest);
+    final cached = _mrsCounts.remove(key);
+    final count =
+        cached ??
+        await _validateMrs(bytes: await raw.readAsBytes(), behavior: behavior);
+    if (count <= 0 || count > _maxEntries) {
+      throw const FormatException('invalid MRS rule count');
+    }
+    if (_mrsCounts.length >= _maxMrsValidations) {
+      _mrsCounts.remove(_mrsCounts.keys.first);
+    }
+    _mrsCounts[key] = count;
+    return count;
+  }
+
+  static Future<String> _contentDigest(String path) async {
     final digest = await sha256.bind(File(path).openRead()).first;
-    return digest.toString().substring(0, 16);
+    return digest.toString();
   }
 
   static Future<bool> _matchesContent(File file, String expected) async {
@@ -926,7 +955,10 @@ class RuleProviderService {
           FileSystemEntityType.file) {
         return false;
       }
-      return await compute(_contentKey, file.path) == expected;
+      final digest = await compute(_contentDigest, file.path);
+      return expected.length == 16
+          ? digest.startsWith(expected)
+          : digest == expected;
     } on FileSystemException {
       return false;
     }
@@ -950,11 +982,12 @@ class RuleProviderService {
     File output,
     int entries,
     DateTime updatedAt,
+    String digest,
   ) async {
     final directory = cache.directory;
-    final digest = await compute(_contentKey, output.path);
+    final key = digest.substring(0, 16);
     final file = File(
-      '${directory.path}${Platform.pathSeparator}${_safeSegment(spec.name)}.$digest.rules',
+      '${directory.path}${Platform.pathSeparator}${_safeSegment(spec.name)}.$key.rules',
     );
 
     // A successful re-download can have the same key as a damaged file.
@@ -1001,7 +1034,7 @@ class RuleProviderService {
     }
   }
 
-  static Future<int> _normaliseFile(
+  static Future<(int, String)> _normaliseFile(
     (String, String, String, bool, List?) input,
   ) async {
     final (sourcePath, outputPath, behavior, geosite, inline) = input;
@@ -1090,7 +1123,7 @@ class RuleProviderService {
         }
         buffer[used++] = 10;
         count++;
-        if (count > 1 << 21) {
+        if (count > _maxEntries) {
           throw const FormatException(
             'rule set exceeds the Corduit entry limit',
           );
@@ -1120,7 +1153,7 @@ class RuleProviderService {
       }
       await packed.rename(text.path);
     }
-    return count;
+    return (count, await _contentDigest(outputPath));
   }
 
   /// Recognise plain lists and simple YAML block sequences used by community

@@ -269,22 +269,13 @@ rules: ["MATCH,DIRECT"]
       return;
     }
     try {
-      if (!await PlatformProxyService.instance.awaitAndroidVpnReady()) return;
-      final status = await getCorduitStatus();
-      if (!status.running || _disposed) return;
-      if (!_domainFilter.applies) {
-        final platform = PlatformProxyService.instance;
-        final mode = platform.rootBackendActive || platform.rootCleanupPending
-            ? platform.currentProxyMode.name
-            : await getAndroidProxyMode();
-        _proxyMode = ProxyMode.values.firstWhere(
-          (value) => value.name == mode,
-          orElse: () => ProxyMode.rule,
-        );
-      }
+      final platform = PlatformProxyService.instance;
+      final capture = await platform.attachAndroidCapture();
+      if (capture == null || _disposed) return;
+      if (!_domainFilter.applies) _proxyMode = platform.currentProxyMode;
       _activeProfileId = await StorageService.instance.getActiveProfileId();
-      final fingerprint = await PlatformProxyService.instance
-          .androidConfigFingerprint();
+      final fingerprint = capture.fingerprint;
+      _appliedConfig = null;
       if (fingerprint != null) {
         final general = await getGeneralSnapshot();
         final port = general.mixedPort;
@@ -302,10 +293,15 @@ rules: ["MATCH,DIRECT"]
       }
       _appliedDnsSettings = await StorageService.instance.getDnsSettings();
       _recursiveDnsAddress = (await getRecursiveDnsStatus()).listen;
+      late final ProxyStatus status;
       await ConfiguredProxyEngine.instance.configure(_activeProfileId, (
         _,
       ) async {
-        if (!(await getCorduitStatus()).running) {
+        status = await getCorduitStatus();
+        final attached = capture.fd < 0
+            ? platform.rootBackendActive && !platform.rootCleanupPending
+            : platform.tunModeEnabled && capture.fd == platform.vpnFd;
+        if (!status.running || _disposed || !attached) {
           throw StateError('Restored VPN stopped while attaching the UI');
         }
       });
@@ -337,12 +333,20 @@ rules: ["MATCH,DIRECT"]
     if (running && !_isServiceRunning && !_isLoading && !_disposed) {
       unawaited(_operations.run(_adoptMobileVpn));
     }
-    if (!running &&
-        _isServiceRunning &&
-        !_isLoading &&
-        !_isRefreshingRuleSets &&
-        !_disposed) {
-      unawaited(stopService());
+    if (!running && _isServiceRunning && !_isLoading && !_disposed) {
+      unawaited(
+        _operations.run(() async {
+          final platform = PlatformProxyService.instance;
+          if (_disposed ||
+              !_isServiceRunning ||
+              platform.tunModeEnabled ||
+              platform.rootBackendActive ||
+              platform.rootCleanupPending) {
+            return;
+          }
+          await _stopService();
+        }),
+      );
     }
   }
 
@@ -1065,7 +1069,12 @@ rules: ["MATCH,DIRECT"]
 
   Future<bool> setRootBackendEnabled(bool enabled) => _operations.run(() async {
     await _initialization;
-    return PlatformProxyService.instance.setRootBackendEnabled(enabled);
+    final platform = PlatformProxyService.instance;
+    final changed = await platform.setRootBackendEnabled(enabled);
+    if (platform.androidCaptureActive && !_isServiceRunning) {
+      await _adoptMobileVpn();
+    }
+    return changed;
   });
 
   Future<bool> startService() => _operations.run(_startService);
@@ -1152,10 +1161,15 @@ rules: ["MATCH,DIRECT"]
         }
         if (!captureStarted &&
             !platform.tunModeEnabled &&
-            !await _enableAndroidVpnWithRetry()) {
-          throw StateError(
-            platform.lastTunError ?? 'Android VPN could not be established',
-          );
+            !await platform.enableTunMode(
+              mode: _effectiveProxyMode,
+              allowLan: _appliedGeneralSettings!.allowLan,
+            )) {
+          final error = platform.lastTunError;
+          if (error != null) throw StateError(error);
+          // The user dismissed Android's VPN consent dialog.
+          await _stopService();
+          return false;
         }
       }
 
@@ -1254,10 +1268,15 @@ rules: ["MATCH,DIRECT"]
         _serviceError = e.toString();
         return;
       }
+      final platform = PlatformProxyService.instance;
       try {
-        _isServiceRunning = (await getCorduitStatus()).running;
+        _isServiceRunning =
+            (await getCorduitStatus()).running &&
+            (!Platform.isAndroid || platform.androidCaptureActive);
       } catch (_) {
-        _isServiceRunning = PlatformProxyService.instance.tunModeEnabled;
+        _isServiceRunning = Platform.isAndroid
+            ? platform.androidCaptureActive
+            : platform.tunModeEnabled;
       }
       _syncTimers();
       if (!_isServiceRunning) {
@@ -1345,27 +1364,6 @@ rules: ["MATCH,DIRECT"]
       debugPrint('Failed to prepare the HarmonyOS engine files: $e');
       rethrow;
     }
-  }
-
-  /// Brings the Android VPN up, retrying briefly: the platform needs a moment
-  /// to release the VPN slot after a competing tunnel is torn down.
-  Future<bool> _enableAndroidVpnWithRetry({int attempts = 3}) async {
-    // Read once per start: the route set is fixed when the tunnel is
-    // established, so a value that changed mid-retry could not apply anyway.
-    final allowLan =
-        (await StorageService.instance.getGeneralSettings()).allowLan;
-    for (var attempt = 1; attempt <= attempts; attempt++) {
-      if (await PlatformProxyService.instance.enableTunMode(
-        mode: _effectiveProxyMode,
-        allowLan: allowLan,
-      )) {
-        return true;
-      }
-      if (attempt < attempts) {
-        await Future.delayed(const Duration(milliseconds: 800));
-      }
-    }
-    return false;
   }
 
   bool _isRefreshing = false;
@@ -1515,7 +1513,10 @@ rules: ["MATCH,DIRECT"]
         }
         if (_proxyStatus != null) {
           if (_proxyStatus!.running) {
-            if (!_isServiceRunning) {
+            if (!_isServiceRunning &&
+                !_isLoading &&
+                (!Platform.isAndroid ||
+                    PlatformProxyService.instance.androidCaptureActive)) {
               _isServiceRunning = true;
               changed = true;
               _syncTimers();

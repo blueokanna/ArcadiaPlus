@@ -116,6 +116,12 @@ Available installation packages are listed under each version in [Releases](http
 | iOS | Flutter application UI | VPN support requires a Packet Tunnel Extension, which is currently unavailable |
 | HarmonyOS NEXT | `VpnExtensionAbility` and Rust data-path integration | Requires a dedicated toolchain. Authorization, tunneling and routing still require device validation |
 
+The standard Android VPN works without root. Startup and recovery read local capture state without invoking `su`. Dismissing the system consent dialog ends the current request. Android retries tunnel establishment a limited number of times after consent. Once Rust starts processing packets, Android checks the tunnel descriptor and saves the session before reporting a connection.
+
+Home and Settings → Network Settings share the same VPN start and stop sequence. Android closes a new tunnel if Flutter does not confirm packet processing within 15 seconds. Selecting root capture disables the VPN switch until capture is off and cleanup is complete.
+
+When the UI reattaches, Flutter reads the VPN state, file descriptor and configuration fingerprint in one platform call. Corduit supplies the active routing mode. Opening Network Settings only reads the current state. It neither resumes a session nor computes a fingerprint. A mode change updates the router and Android network stack in one Corduit call while the tunnel stays connected.
+
 The Android Quick Settings tile starts or stops the current profile. The collapsed VPN notification shows upload and download rates. Expand it for tunnel byte totals and the underlying network’s IPv4 and IPv6 addresses. ColorOS Fluid Cloud presentation depends on the ROM and system settings.
 
 ### Android root backend
@@ -167,6 +173,8 @@ Dragging starts at the indicator’s current position. The gesture uses the actu
 Flutter retains up to 6 MiB or 32 decoded images on mobile and 12 MiB or 64 images on desktop, whichever limit comes first. While the app is visible and the cache contains images, it samples process RSS every five seconds and clears the cache at 135 MiB. Backgrounding the app clears the cache and suspends polling. The Release benchmark uses a 150 MiB acceptance threshold. Cache eviction cannot cap RSS allocated by the Flutter engine, system libraries or native networking code. Measure the Release build on the target device.
 
 Heavily blurred wallpapers decode at up to 1024 pixels on the longer side. Domain validation scans the original string and writes exact-match prefixes into a reusable 64 KiB output buffer. SRS encoding updates offsets in place. Windows and HarmonyOS retain compressed rollback snapshots.
+
+A background isolate streams each incoming MRS file through SHA-256. The rule service caches up to 64 successful entry counts by full digest and rule type. It retains no payload bytes. A cache hit avoids another full transfer through Flutter Rust Bridge. Changed content, a different rule type, eviction or a fresh process triggers native validation of the incoming file. Publication still checks the destination and replaces damaged copies with the validated file.
 
 Windows and Linux open the packaged GeoIP database in place. On Android, a background worker uses a 64 KiB buffer to compare the installed file’s length and CRC32 with the APK entry. A matching file stays in place. If content changes or the local copy is damaged, the worker verifies and syncs a temporary file before replacing the database atomically. Standard APKs avoid loading the entire file into Dart. When the base APK lacks the entry, the app falls back to the Flutter asset loader. Corduit validates the database format.
 

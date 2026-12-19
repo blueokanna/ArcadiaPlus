@@ -30,8 +30,8 @@ class _QuickActionsState extends State<QuickActions> {
   @override
   void initState() {
     super.initState();
-    // Home owns the OHOS traffic sample, which also updates the TUN switch.
-    if (PlatformUtils.isOHOS) return;
+    // Mobile sessions publish their state when the app attaches or resumes.
+    if (Platform.isAndroid || PlatformUtils.isOHOS) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<NetworkSettingsProvider>().refresh();
     });
@@ -236,7 +236,25 @@ class _QuickActionsState extends State<QuickActions> {
           ),
         ),
         const SizedBox(height: 12),
-        if (isMobile)
+        if (Platform.isAndroid &&
+            (network.rootActive || network.rootCleanupPending))
+          Card(
+            child: ListTile(
+              leading: Icon(
+                network.rootCleanupPending
+                    ? Icons.warning_amber_rounded
+                    : Icons.admin_panel_settings_outlined,
+              ),
+              title: Text(l10n?.rootCapture ?? 'Transparent TCP capture'),
+              subtitle: Text(
+                network.rootCleanupPending
+                    ? (l10n?.rootCleanupPending ?? 'Root cleanup incomplete')
+                    : (l10n?.rootCaptureScope ??
+                          'New IPv4 TCP connections only'),
+              ),
+            ),
+          )
+        else if (isMobile)
           _ServiceStatusCard(
             isRunning: state.running,
             isTunEnabled: network.tunEnabled,
