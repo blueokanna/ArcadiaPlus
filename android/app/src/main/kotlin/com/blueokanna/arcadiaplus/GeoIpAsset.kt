@@ -1,11 +1,11 @@
 package com.blueokanna.arcadiaplus
 
+import android.system.ErrnoException
+import android.system.Os
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.zip.CRC32
 import java.util.zip.ZipFile
 
@@ -14,7 +14,11 @@ internal object GeoIpAsset {
 
     // A split APK or a nonstandard Flutter asset layout can use the bundle loader.
     @Synchronized
-    fun install(apk: File, files: File): String? = ZipFile(apk).use { archive ->
+    fun install(
+        apk: File,
+        files: File,
+        rename: (String, String) -> Unit = Os::rename,
+    ): String? = ZipFile(apk).use { archive ->
         val entry = archive.getEntry(ENTRY) ?: return null
         if (entry.size <= 0 || entry.crc < 0) throw IOException("Invalid GeoIP asset metadata")
         val directory = File(files, "geoip")
@@ -35,10 +39,12 @@ internal object GeoIpAsset {
             if (copied != entry.crc || temporary.length() != entry.size) {
                 throw IOException("Incomplete GeoIP asset")
             }
-            Files.move(
-                temporary.toPath(), target.toPath(),
-                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING,
-            )
+            // Both paths share a directory so rename(2) atomically replaces the old database.
+            try {
+                rename(temporary.path, target.path)
+            } catch (error: ErrnoException) {
+                throw IOException("Cannot replace GeoIP database", error)
+            }
             target.absolutePath
         } finally {
             temporary.delete()

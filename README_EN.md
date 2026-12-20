@@ -176,7 +176,7 @@ Heavily blurred wallpapers decode at up to 1024 pixels on the longer side. Domai
 
 A background isolate streams each incoming MRS file through SHA-256. The rule service caches up to 64 successful entry counts by full digest and rule type. It retains no payload bytes. A cache hit avoids another full transfer through Flutter Rust Bridge. Changed content, a different rule type, eviction or a fresh process triggers native validation of the incoming file. Publication still checks the destination and replaces damaged copies with the validated file.
 
-Windows and Linux open the packaged GeoIP database in place. On Android, a background worker uses a 64 KiB buffer to compare the installed file’s length and CRC32 with the APK entry. A matching file stays in place. If content changes or the local copy is damaged, the worker verifies and syncs a temporary file before replacing the database atomically. Standard APKs avoid loading the entire file into Dart. When the base APK lacks the entry, the app falls back to the Flutter asset loader. Corduit validates the database format.
+Windows and Linux open the packaged GeoIP database in place. On Android 7.0 (API 24) and later, a background worker uses a 64 KiB buffer to compare the installed file’s length and CRC32 with the APK entry. A matching file stays in place. If content changes or the local copy is damaged, the worker verifies and syncs a temporary file in the same directory, then calls `rename(2)` to replace the database atomically. A failed rename leaves the original file in place. Standard APKs avoid loading the entire file into Dart. When the base APK lacks the entry, the app falls back to the Flutter asset loader. Corduit validates the database format.
 
 ## Performance measurements
 
