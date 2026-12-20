@@ -196,9 +196,9 @@ NaiveProxy requires a valid TLS certificate and `h2`. The client supports paddin
 MASQUE negotiates HTTP/2 or HTTP/1.1 by default. Pin one protocol with `alpn: [h2]` or `alpn: [http/1.1]`. Both node types verify the proxy certificate. An IP proxy address requires a certificate hostname in `sni`.
 
 - `masque` and `connect-udp` carry UDP only and have no HTTP latency probe. Set `alpn: [h3]` for HTTP/3. Negotiated HTTP/3 Datagrams carry up to 1,150 UDP payload bytes, subject to a smaller peer limit. Peers without datagram support use capsules. DNS upstreams using `masque://` still use HTTP/1.1.
-- `connect-ip` carries TCP and UDP and can probe HTTP latency inside the tunnel. The proxy must assign an address and advertise a route to the destination. IPv4 and IPv6 use separate tunnels with a 1,280-byte MTU. Routes apply only inside the engine. HTTP/3 and relay chains are unavailable for this node type.
+- `connect-ip` carries TCP and UDP and can probe HTTP latency inside the tunnel. The proxy must assign an address and advertise a route to the destination. IPv4 and IPv6 use separate tunnels with a 1,280-byte MTU. UDP associations reuse the selected address and source port. The engine checks each packet against current routes, which apply only inside the process. The sibling engine passed dual-stack loopback tests with the Xray 26.11.9 HTTP/2 server. HTTP/3 is unavailable for this node type.
 
-`type: relay` connects 2–8 distinct static nodes in `proxies` order. Each hop can use SOCKS5, SOCKS4a, HTTP CONNECT or Shadowsocks 2017 AEAD without plugins. HTTPS proxies, NaiveProxy and WireGuard can serve as the entry. After WireGuard, use a unicast IP in the tunnel's address family for the second hop. The node page shows hop order and end-to-end latency. Manual hop selection, missing or duplicate nodes, nested groups and dynamic `use` membership are rejected. Legacy `relay` snapshots must be regenerated from the original profile. Other groups also lack dynamic `use` membership.
+`type: relay` connects 2–8 distinct static nodes in `proxies` order. Each hop can use SOCKS5, SOCKS4a, HTTP CONNECT or Shadowsocks 2017 AEAD without plugins. HTTPS proxies, NaiveProxy, WireGuard and CONNECT-IP can serve as the entry. Both IP tunnels require a numeric unicast address at hop 2. It must match the WireGuard tunnel family or fall within a CONNECT-IP route that permits TCP. The node page shows hop order and end-to-end latency. Manual hop selection, missing or duplicate nodes, nested groups and dynamic `use` membership are rejected. Legacy `relay` snapshots must be regenerated from the original profile. Other groups also lack dynamic `use` membership.
 
 WireGuard probes in the sibling build reach the HTTP target over TCP inside the tunnel. Each node uses one IPv4 or IPv6 inner address. Specify only one of `local-address`, `ip` and `ipv6`. Up to 256 TCP and UDP flows share a tunnel. The client handles rekeying and cookie challenges and rejects `reserved`.
 
@@ -250,17 +250,17 @@ The dashboard extracts the Nuxt snapshot as the CheckIP response arrives. The en
 
 ### Android cold starts and peak RSS
 
-On December 20, 2026, a networked API 35 x86_64 emulator installed and cold-started two Release builds of ArcadiaPlus 1.1.3+2 in A/B, B/A, A/B order. A used the published dependency and B used the sibling source. Each run retained app data and used strict Native DNS with a small split DNS profile and `MATCH,DIRECT`. Android `am start -W` reports activity launch time as `TotalTime`. The test then started the VPN separately. [All six runs and APK checksums](docs/benchmarks/2026-12-20-android-vpn.json)
+On December 20, 2026, a networked API 35 x86_64 emulator installed and cold-started two Release builds of ArcadiaPlus 1.1.3+2 in A/B, B/A, A/B order. A used the published dependency and B used the sibling source. Each run retained app data and used strict Native DNS with a small split DNS profile and `MATCH,DIRECT`. Android `am start -W` reports activity launch time as `TotalTime`. The test then started the VPN separately. The final rerun recorded the APK digest, displayed source, VPN network identifier and RSS at all three stages. [All six runs and APK checksums](docs/benchmarks/2026-12-20-android-vpn.json)
 
 | Median of three runs | Corduit 0.4.7 from crates.io | Corduit 0.4.8 from source |
 | --- | ---: | ---: |
-| Cold activity launch | 727 ms | 705 ms |
-| RSS after dashboard lookup with VPN off | 209.7 MiB | 205.7 MiB |
-| RSS with VPN connected | 227.8 MiB | 226.5 MiB |
-| RSS two seconds after disconnecting | 226.7 MiB | 226.0 MiB |
-| Peak RSS from launch through the last sample | 230.3 MiB | 230.1 MiB |
+| Cold activity launch | 1789 ms | 1707 ms |
+| RSS after dashboard lookup with VPN off | 208.4 MiB | 208.0 MiB |
+| RSS with VPN connected | 226.7 MiB | 218.0 MiB |
+| RSS two seconds after disconnecting | 226.3 MiB | 216.4 MiB |
+| Peak RSS from launch through the last sample | 231.2 MiB | 221.2 MiB |
 
-All six runs connected and disconnected successfully. **Process RSS exceeded 150 MiB even before the VPN started.** CheckIP appeared in five of six observations with the VPN off and five of six with it on. The launch times overlap, and the small samples and network variability prevent attributing a speedup to the engine. The [memory breakdown and test procedure](docs/routing-and-android-validation.md#普通-vpn-冷启动与内存复测) include shared and private pages. The offline measurements below used different device settings and a different workload.
+All six runs connected and disconnected successfully. **Process RSS exceeded 150 MiB even before the VPN started.** CheckIP appeared in five of six observations with the VPN off and all six with it on. The launch times overlap, and the small samples and network variability prevent attributing a speedup to the engine. The [memory breakdown and test procedure](docs/routing-and-android-validation.md#普通-vpn-冷启动与内存复测) include shared and private pages. The offline measurements below used different device settings and a different workload.
 
 ### Offline rule loading on Android
 

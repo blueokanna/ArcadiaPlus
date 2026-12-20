@@ -39,7 +39,8 @@ class AndroidVpnBenchmarkTest(unittest.TestCase):
     def test_read_resident_memory_from_the_same_snapshot(self):
         self.assertEqual(bench.memory_kib("VmHWM:\t231988 kB\nVmRSS: 231024 kB"),
                          {"VmHWM": 231988, "VmRSS": 231024})
-        for invalid in ("VmRSS: 12 kB", "VmHWM: 24 kB\nVmRSS: 26 kB", "VmHWM: 24 kB\nVmRSS: 0 kB"):
+        for invalid in ("VmRSS: 12 kB", "VmHWM: 24 kB\nVmRSS: 26 kB", "VmHWM: 24 kB\nVmRSS: 0 kB",
+                        "VmRSS: 12 kB\nVmHWM: 24 kB\nVmRSS: 16 kB", "VmRSS:\n12 kB\nVmHWM: 24 kB"):
             with self.subTest(invalid=invalid), self.assertRaises(RuntimeError):
                 bench.memory_kib(invalid)
 
@@ -116,7 +117,9 @@ class AndroidVpnBenchmarkTest(unittest.TestCase):
         clean = "-P OUTPUT ACCEPT"
         for replies in ([""], [idle + " VPN CONNECTED"], [idle, "-P OUTPUT ACCEPT\n-N ARCPLUS_10456"],
                         [idle, clean, clean, clean + "\n-N AP_DNS_10456"],
-                        [idle, "-P OUTPUT ACCEPT\n-N AP_DNS_SRC_10456"], [idle, ""]):
+                        [idle, "-P OUTPUT ACCEPT\n-N AP_DNS_SRC_10456"], [idle, ""],
+                        [idle, clean, clean + "\n-N AP_COUNT_aabbcc"],
+                        [idle, clean, clean, clean + "\n-A OUTPUT -j AP_COUNT_aabbcc"]):
             dashboard.shell = Mock(side_effect=replies)
             with self.subTest(replies=replies), self.assertRaises(RuntimeError):
                 dashboard.measure(False)
@@ -150,6 +153,7 @@ class AndroidVpnBenchmarkTest(unittest.TestCase):
                 dashboard.sample = Mock(side_effect=[100, 120, 110])
                 dashboard.mappings = Mock(side_effect=[1, 2, 3])
                 result = dashboard.measure(False, smaps_apk=profile)
+                self.assertEqual(result['vpn_network'], '50')
                 sleep.assert_called_once_with(2)
                 for i, stage in enumerate(['dashboard', 'connected', 'disconnected']):
                     self.assertEqual(result[f'{stage}_kib'], [100, 120, 110][i])

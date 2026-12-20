@@ -1445,11 +1445,16 @@ class ConfigConverter {
                         (options['tls'] != true &&
                             options['security'] != 'tls')),
               'naive' => i == 0,
+              'connect-ip' =>
+                i == 0 &&
+                    _ipTunnelAcceptsHop(
+                      leaves[members[1]]?['server'] as String?,
+                    ),
               'wireguard' =>
                 i == 0 &&
-                    _wireguardAcceptsHop(
-                      options,
+                    _ipTunnelAcceptsHop(
                       leaves[members[1]]?['server'] as String?,
+                      wireguard: options,
                     ),
               _ => false,
             };
@@ -1965,23 +1970,28 @@ class ConfigConverter {
   /// list and every reference to it is rewritten.
   static String? _mapProxyType(String clashType) => proxyTypeMapping[clashType];
 
-  // A WireGuard entry can carry only IP packets. Never resolve a later
-  // endpoint through the host resolver while building a relay.
-  static bool _wireguardAcceptsHop(Map options, String? host) {
+  // An IP tunnel needs a numeric next hop. Only WireGuard has a local
+  // address before the handshake. CONNECT-IP learns it from the proxy.
+  static bool _ipTunnelAcceptsHop(String? host, {Map? wireguard}) {
     if (host == null || host.contains('%')) return false;
     final remote = InternetAddress.tryParse(host);
+    if (remote == null || remote.isLoopback || remote.isMulticast) return false;
+    final bytes = remote.rawAddress;
+    if (bytes.every((b) => b == 0) ||
+        (bytes.length == 4 && bytes.every((b) => b == 255))) {
+      return false;
+    }
+    if (wireguard == null) {
+      if (remote.isLinkLocal) return false;
+      if (bytes.length == 4) return bytes.first != 0;
+      return !(bytes[10] == 255 &&
+          bytes[11] == 255 &&
+          bytes.take(10).every((b) => b == 0));
+    }
     final local = InternetAddress.tryParse(
-      (options['local-address'] as String? ?? '10.0.0.2').split('/').first,
+      (wireguard['local-address'] as String? ?? '10.0.0.2').split('/').first,
     );
-    return local != null &&
-        remote != null &&
-        remote.type == local.type &&
-        remote != local &&
-        !remote.isLoopback &&
-        !remote.isMulticast &&
-        remote.rawAddress.any((byte) => byte != 0) &&
-        (remote.rawAddress.length != 4 ||
-            remote.rawAddress.any((byte) => byte != 255));
+    return local != null && remote.type == local.type && remote != local;
   }
 
   /// The SIP003 plugins the engine builds, as profiles spell them.

@@ -68,7 +68,7 @@ python scripts/verify_android_device.py --serial $serial --dns-boundary --dns-gu
 
 在 API 35 模拟器上停用 VPN，保留严格策略，将唯一上游改为 `tls://10.0.2.2:<测试端口>#probe.test`，再用 `https://10.0.2.2:<测试端口>/dns-query#probe.test` 复测。宿主机在回环地址接受连接并读取握手后关闭。早期两套 Debug APK 的 DoH 故障测试各收到 12 次带 `probe.test` 的 TLS 握手，九个指定名称均未命中明文 53。修复维护请求的解析路径后，Corduit 0.4.7 和 0.4.8 的 Debug APK 复测各收到 14 次带 `probe.test` 的 TLS 握手。故障期间首页均未获得公网地址。恢复 `https://223.5.5.5/dns-query#dns.alidns.com` 后，首页自动显示 CheckIP 结果。复测期间双栈 TCP 和 UDP 53 报文及 12 个名称的计数均为零。
 
-两套 x86_64 Release APK 在普通 VPN 启动后均先显示 CheckIP。随后通过自定义规则拒绝 `checkip.com`、`api.ipquery.io`、`api.ipify.org`、`api6.ipify.org`、`api-ipv4.ip.sb`、`api-ipv6.ip.sb`。每套内核的 HTTP 入口均记录了六个域名的 `CONNECT` 拒绝。首页清除了旧地址并提示查询不可用。清空规则后，0.4.7 通过 IPQuery 恢复显示地址，0.4.8 通过 CheckIP 恢复。每轮 VPN 网络编号未变。早期的规则切换和停机冷启动测试中，九个指定名称在双栈隧道外 53 端口均未命中。
+两套 x86_64 Release APK 在普通 VPN 启动后均先显示 CheckIP。随后通过自定义规则拒绝 `checkip.com`、`api.ipquery.io`、`api.ipify.org`、`api6.ipify.org`、`api-ipv4.ip.sb`、`api-ipv6.ip.sb`。每套内核的 HTTP 入口均记录了六个域名的 `CONNECT` 拒绝。首页清除了旧地址并提示查询不可用。清空规则后，0.4.7 和 0.4.8 均通过 IPQuery 恢复显示地址。每轮 VPN 网络编号未变。早期的规则切换和停机冷启动测试中，九个指定名称在双栈隧道外 53 端口均未命中。
 
 ### 启动更新检查与明文 DNS 的归因
 
@@ -88,7 +88,7 @@ python scripts/verify_android_device.py --serial $serial --dns-boundary --dns-gu
 | --- | --- | --- | ---: |
 | VPN 停止，冷启动至首页显示地址和来源 | CheckIP | CheckIP | 0 / 0 |
 | VPN 停止，拒绝唯一 DoH 上游 | 拦截 14 个报文 | 拦截 14 个报文 | 0 / 0 |
-| 恢复同一上游，再次冷启动 | 95 个上游报文，CheckIP | 93 个上游报文，CheckIP | 0 / 0 |
+| 恢复同一上游，再次冷启动 | 103 个上游报文，CheckIP | 114 个上游报文，CheckIP | 0 / 0 |
 | VPN 运行，独立 UID 两轮 53 探测 | 16 项通过 | 16 项通过 | 0 / 0 |
 | VPN 运行，拒绝六个首页域名再清空规则 | 6 个拒绝，恢复 CheckIP | 6 个拒绝，恢复 CheckIP | 0 / 0 |
 
@@ -144,30 +144,37 @@ python scripts/benchmark_android_vpn.py --serial $serial --apk build/app/outputs
 
 另用 `--rounds 1 --smaps` 采集停机、连接和断开两秒后的 `dashboard_smaps`、`connected_smaps`、`disconnected_smaps`。脚本在读取前后核对进程号，根据设备上的 APK 路径与 ZIP 中未压缩的库文件偏移识别映射，核对每个映射的 RSS 与私有页、共享页之和。报告中的 `mapped_rss_kib` 和 `mapped_private_kib` 按应用库、系统文件、Dalvik、原生堆、线程栈及其余映射分别汇总。分类依据是内核标注的映射名称，无法识别的匿名页单独统计。报告不保留原始地址和映射路径。读取映射会延长采样过程，该轮独立于六轮启动测试。
 
-两组冷启动分别为 718–813 ms 和 695–781 ms，六轮均已完成 VPN 启停。第 2 轮连接后、第 5 轮停机时未观察到 CheckIP 来源。脚本将其他来源与等待超时均记为 `false`，无法据此区分两种情况。六轮停机时 RSS 均已超过 150 MiB。
+正式六轮冷启动分别为 1764–1811 ms 和 1622–2238 ms，六轮均已完成 VPN 启停。0.4.7 的第 4 轮停机来源为 IPQuery，其他停机样本和全部连接样本均显示 CheckIP。六轮停机时 RSS 均已超过 150 MiB。每个样本还保存了显示来源和 VPN 网络编号，完整记录见基准 JSON。
 
-在六轮之外，另对标准 0.4.7 做一次内存采样。2026-12-20 09:02:21 UTC 冷启动，同一进程 PID 7250，停机时显示 CheckIP，连接后未观察到 CheckIP。用 `adb -s $serial shell su 0 cat /proc/<进程号>/smaps` 读取各映射并按字段求和，私有页和共享页分别合并各自的 Clean、Dirty。下表单位为 KiB。
+六轮之外，分别对两个 x86_64 Release APK 做了一次独立 smaps 采样。使用 `adb -s $serial shell su 0 cat /proc/<进程号>/smaps` 读取各映射并按字段求和，私有页和共享页分别合并各自的 Clean、Dirty。下表单位为 KiB。
 
-| 阶段 | RSS | 私有页 | 共享页 | PSS | Rust 动态库映射的 RSS |
+| 0.4.7 阶段 | RSS | 私有页 | 共享页 | PSS | Rust 动态库映射的 RSS |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 停机首页 | 215072 | 105936 | 109136 | 112054 | 9052 |
-| 普通 VPN 已连接 | 233172 | 121052 | 112120 | 127530 | 10396 |
+| 停机首页 | 211020 | 101748 | 109272 | 107974 | 9120 |
+| 普通 VPN 已连接 | 233448 | 121088 | 112360 | 127685 | 10272 |
+| 断开两秒后 | 230940 | 118524 | 112416 | 125149 | 10336 |
 
-连接后 RSS 为 227.7 MiB，其中共享页占 109.5 MiB。PSS 按共享比例分摊，不能用它替代 RSS 验收。Rust 库按映射名称和已安装 APK 中 `librust_lib_arcadiaplus.so` 的文件偏移识别，该列已包含在 RSS 中。匿名堆分配无法靠文件偏移归属，不能把该列视为内核的全部内存开销。
+| 0.4.8 阶段 | RSS | 私有页 | 共享页 | PSS | Rust 动态库映射的 RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 停机首页 | 209936 | 100672 | 109264 | 106874 | 9336 |
+| 普通 VPN 已连接 | 221264 | 108872 | 112392 | 115437 | 10744 |
+| 断开两秒后 | 221344 | 108824 | 112520 | 115454 | 10812 |
+
+连接后 RSS 约为 227.7 MiB 和 216.1 MiB，其中共享页分别约占 109.7 MiB 和 109.8 MiB。PSS 按共享比例分摊，不能用它替代 RSS 验收。Rust 库按映射名称和已安装 APK 中 `librust_lib_arcadiaplus.so` 的文件偏移识别，该列已包含在 RSS 中。匿名堆分配无法靠文件偏移归属，不能把该列视为内核的全部内存开销。
 
 ### ArcadiaPlus 1.1.3+2 回归范围
 
-2026-12-20 在 Windows x64 上使用 Rust 桥接 1.1.8、新构建的原生库、CheckIP 公开页面和 Loyalsoldier、MetaCubeX 规则快照，Flutter 测试通过 561 项。发行依赖 Corduit 0.4.7 和相邻源码 0.4.8 的 Rust 测试各通过 58 项，各有 5 项需手动执行。两组的 3 项公网 DoH 和 1 项 MRS 复测均通过。公网 IPv6 DoT 超时见上文。Android JVM 测试通过 21 项，Python 脚本测试通过 66 项，包含 VPN 服务的 Kotlin 原生方法与 APK 导出检查清单的一致性验证。
+2026-12-20 至 21 日在 Windows x64 上使用 Rust 桥接 1.1.8、新构建的原生库、CheckIP 公开页面和 Loyalsoldier、MetaCubeX 规则快照。两套 Flutter DLL 回归各通过 592 项，另有 1 项跳过。发行依赖 Corduit 0.4.7 和相邻源码 0.4.8 的桥接测试各通过 58 项，各有 5 项忽略。Corduit 全量 Rust 测试在 1.95 和 1.97 工具链下各通过 1,443 项，各有 15 项忽略。1.97 的独立互通专项通过 157 项，SRS 互通通过 1 项。Android JVM 测试通过 21 项，Python 脚本测试通过 89 项。公网 IPv6 DoT 超时见上文。
 
 本机共检查 10 个 APK。两套内核均构建了 ARM64、x86_64 的 Debug 和 Release 分架构包。标准 0.4.7 另构建了包含 ARMv7、ARM64 和 x86_64 的通用 Debug 与 Release 包。均为 `com.blueokanna.arcadiaplus`、`versionName=1.1.3`、最低 API 24、目标 API 36，使用同一 Android Debug 证书完成 APK v2 签名。未在 ARM64 真机上安装。
 
 | APK | `versionCode` | Release SHA-256 |
 | --- | ---: | --- |
-| 0.4.7 通用 | 101030002 | `fbf589c9e41326636b1f089ff6d9e7619837e7c7c37d6b0765bc0dd434d016eb` |
-| 0.4.7 ARM64 | 101032002 | `7c458daec16499eb3f41e14878d1713e2f4e90ba8baaf1e3c52a484e211557c4` |
-| 0.4.8 ARM64 | 101032002 | `900c87364aa6412be3aa4a7fb0e325e1576729bcada914ed9297b884b52ab7b4` |
-| 0.4.7 x86_64 | 101034002 | `add2f25fd173a7afc31cc0436ebb67e22a54c8acf9d8d164d4dac47469ca5ea6` |
-| 0.4.8 x86_64 | 101034002 | `95a6ca3b148d8cd6c42c417b14c0f709cab789f3afd30771076d6a444f9ed808` |
+| 0.4.7 通用 | 101030002 | `3e2b1006ee05646964e29bd4670ae905b0dd446293bbf3aa1fb96ebcb27519c5` |
+| 0.4.7 ARM64 | 101032002 | `ecbfa093e93211f35db4eabf0f62578ce64a228f75f6359130d2f51d099bfd01` |
+| 0.4.8 ARM64 | 101032002 | `b97fd0d10521fe62911c047bbbf23df9d2041c9ab6cc71f9caec7fb54dd3f92d` |
+| 0.4.7 x86_64 | 101034002 | `8dcbbd6c564b209f4687886ad86e9e8a24492dc008c3d3f1b3178eed25970a0f` |
+| 0.4.8 x86_64 | 101034002 | `76c413cbe1479e17d2d4886eea121857b5cfd1603461066c484e49cde887aaff` |
 
 分架构包供测试使用。Flutter 为分架构包增加了架构对应的版本偏移量，切回同一版本的通用包会触发 Android 降级限制。需要后续通用包覆盖升级时，优先安装通用包，并保持签名一致。
 

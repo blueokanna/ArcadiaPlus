@@ -75,8 +75,9 @@ def controls(xml):
 
 
 def memory_kib(status):
-    fields = {name: int(value) for name, value in re.findall(r"^(VmRSS|VmHWM):\s+(\d+) kB$", status, re.M)}
-    if not fields.get("VmHWM", 0) >= fields.get("VmRSS", 0) > 0:
+    pairs = re.findall(r"^(VmRSS|VmHWM):[ \t]+(\d+) kB$", status, re.M)
+    fields = {name: int(value) for name, value in pairs}
+    if len(pairs) != 2 or not fields.get("VmHWM", 0) >= fields.get("VmRSS", 0) > 0:
         raise RuntimeError("Invalid RSS or high-water mark in process status")
     return fields
 
@@ -201,8 +202,8 @@ class Dashboard:
     def require_no_root_capture(self):
         for binary, table in (("iptables", "nat"), ("iptables", "filter"), ("ip6tables", "filter")):
             rules = self.shell("su", "0", binary, "-t", table, "-S")
-            if "-P OUTPUT " not in rules or "ARCPLUS_" in rules or "AP_DNS_" in rules:
-                raise RuntimeError("Stop Root capture and clean up rules before benchmarking")
+            if "-P OUTPUT " not in rules or any(tag in rules for tag in ("ARCPLUS_", "AP_DNS_", "AP_COUNT_")):
+                raise RuntimeError("Stop Root capture and remove leftover DNS counters before benchmarking")
 
     def measure(self, wire, *, smaps_apk=None):
         self.network(False)
@@ -243,6 +244,7 @@ class Dashboard:
                 result['connected_smaps'] = self.mappings(pid, smaps_apk)
             if self.network(True) != network:
                 raise RuntimeError("VPN reconnected during measurement")
+            result["vpn_network"] = network
             self.wait("stop", tap=True)
             self.wait("stopped")
             self.network(False)

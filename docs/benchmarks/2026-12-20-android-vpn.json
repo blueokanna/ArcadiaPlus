@@ -19,87 +19,160 @@
     "Keep app data between runs. Force-stop the app, use am start -W and require LaunchState COLD. TotalTime is the Android activity launch duration.",
     "Wait for Stopped. Read /proc/<pid>/status after detecting an address label and source together on the dashboard or reaching the 28 second observation limit.",
     "Start the service, wait for Running and verify the VPN owner. Repeat the dashboard observation and memory sample.",
-    "Stop the service, wait for Stopped, confirm the VPN is gone and sample the same process two seconds later. VmHWM is cumulative since process start. All memory values are KiB."
+    "Stop the service, wait for Stopped, confirm the VPN is gone and sample the same process two seconds later. VmHWM is cumulative since process start. All memory values are KiB.",
+    "Each sample records the dashboard and VPN source labels, the VPN network identifier and the RSS/HWM values from the same process."
   ],
   "checkip_fields": "True if the displayed source was CheckIP at the observation point. False includes a fallback source or an expired observation window. No address or location was recorded.",
   "builds": [
     {
       "corduit": "0.4.7",
       "source": "crates.io",
-      "apk_sha256": "add2f25fd173a7afc31cc0436ebb67e22a54c8acf9d8d164d4dac47469ca5ea6",
+      "apk_sha256": "8dcbbd6c564b209f4687886ad86e9e8a24492dc008c3d3f1b3178eed25970a0f",
       "samples": [
         {
           "order": 1,
-          "utc": "2026-12-20T08:59:01.272212+00:00",
-          "pid": 4709,
-          "total_time_ms": 718,
+          "utc": "2026-12-20T17:06:38.619415+00:00",
+          "pid": 26876,
+          "total_time_ms": 1764,
+          "stopped_source": "CheckIP",
           "stopped_checkip": true,
-          "dashboard_kib": {"VmHWM": 211244, "VmRSS": 210684},
+          "dashboard_kib": {
+            "VmHWM": 214916,
+            "VmRSS": 214916
+          },
+          "vpn_source": "CheckIP",
           "vpn_checkip": true,
-          "connected_kib": {"VmHWM": 232156, "VmRSS": 231240},
-          "disconnected_kib": {"VmHWM": 235848, "VmRSS": 229692}
+          "connected_kib": {
+            "VmHWM": 231036,
+            "VmRSS": 231036
+          },
+          "vpn_network": "171",
+          "disconnected_kib": {
+            "VmHWM": 235464,
+            "VmRSS": 231740
+          }
         },
         {
           "order": 4,
-          "utc": "2026-12-20T09:00:30.102073+00:00",
-          "pid": 5959,
-          "total_time_ms": 727,
-          "stopped_checkip": true,
-          "dashboard_kib": {"VmHWM": 215396, "VmRSS": 215396},
+          "utc": "2026-12-20T17:08:26.873713+00:00",
+          "pid": 28153,
+          "total_time_ms": 1789,
+          "stopped_source": "IPQuery",
+          "stopped_checkip": false,
+          "dashboard_kib": {
+            "VmHWM": 215472,
+            "VmRSS": 213360
+          },
+          "vpn_source": "CheckIP",
           "vpn_checkip": true,
-          "connected_kib": {"VmHWM": 239276, "VmRSS": 239148},
-          "disconnected_kib": {"VmHWM": 243144, "VmRSS": 237192}
+          "connected_kib": {
+            "VmHWM": 233380,
+            "VmRSS": 233380
+          },
+          "vpn_network": "174",
+          "disconnected_kib": {
+            "VmHWM": 236768,
+            "VmRSS": 232624
+          }
         },
         {
           "order": 5,
-          "utc": "2026-12-20T09:00:59.486218+00:00",
-          "pid": 6378,
-          "total_time_ms": 813,
-          "stopped_checkip": false,
-          "dashboard_kib": {"VmHWM": 217368, "VmRSS": 214752},
+          "utc": "2026-12-20T17:09:07.068722+00:00",
+          "pid": 28626,
+          "total_time_ms": 1811,
+          "stopped_source": "CheckIP",
+          "stopped_checkip": true,
+          "dashboard_kib": {
+            "VmHWM": 211236,
+            "VmRSS": 211232
+          },
+          "vpn_source": "CheckIP",
           "vpn_checkip": true,
-          "connected_kib": {"VmHWM": 233260, "VmRSS": 233244},
-          "disconnected_kib": {"VmHWM": 234216, "VmRSS": 232116}
+          "connected_kib": {
+            "VmHWM": 232592,
+            "VmRSS": 232180
+          },
+          "vpn_network": "175",
+          "disconnected_kib": {
+            "VmHWM": 236788,
+            "VmRSS": 231092
+          }
         }
       ]
     },
     {
       "corduit": "0.4.8",
       "source": "sibling checkout",
-      "apk_sha256": "95a6ca3b148d8cd6c42c417b14c0f709cab789f3afd30771076d6a444f9ed808",
+      "apk_sha256": "76c413cbe1479e17d2d4886eea121857b5cfd1603461066c484e49cde887aaff",
       "samples": [
         {
           "order": 2,
-          "utc": "2026-12-20T08:59:28.673972+00:00",
-          "pid": 5111,
-          "total_time_ms": 705,
+          "utc": "2026-12-20T17:07:13.547660+00:00",
+          "pid": 27318,
+          "total_time_ms": 1707,
+          "stopped_source": "CheckIP",
           "stopped_checkip": true,
-          "dashboard_kib": {"VmHWM": 210648, "VmRSS": 210648},
-          "vpn_checkip": false,
-          "connected_kib": {"VmHWM": 231944, "VmRSS": 231944},
-          "disconnected_kib": {"VmHWM": 233604, "VmRSS": 231428}
+          "dashboard_kib": {
+            "VmHWM": 212944,
+            "VmRSS": 212944
+          },
+          "vpn_source": "CheckIP",
+          "vpn_checkip": true,
+          "connected_kib": {
+            "VmHWM": 223384,
+            "VmRSS": 223384
+          },
+          "vpn_network": "172",
+          "disconnected_kib": {
+            "VmHWM": 223640,
+            "VmRSS": 221636
+          }
         },
         {
           "order": 3,
-          "utc": "2026-12-20T09:00:01.918303+00:00",
-          "pid": 5554,
-          "total_time_ms": 781,
+          "utc": "2026-12-20T17:07:52.500352+00:00",
+          "pid": 27741,
+          "total_time_ms": 2238,
+          "stopped_source": "CheckIP",
           "stopped_checkip": true,
-          "dashboard_kib": {"VmHWM": 215840, "VmRSS": 215140},
+          "dashboard_kib": {
+            "VmHWM": 213840,
+            "VmRSS": 213840
+          },
+          "vpn_source": "CheckIP",
           "vpn_checkip": true,
-          "connected_kib": {"VmHWM": 233672, "VmRSS": 232348},
-          "disconnected_kib": {"VmHWM": 240272, "VmRSS": 238068}
+          "connected_kib": {
+            "VmHWM": 223268,
+            "VmRSS": 223268
+          },
+          "vpn_network": "173",
+          "disconnected_kib": {
+            "VmHWM": 226664,
+            "VmRSS": 221480
+          }
         },
         {
           "order": 6,
-          "utc": "2026-12-20T09:01:34.748238+00:00",
-          "pid": 6822,
-          "total_time_ms": 695,
+          "utc": "2026-12-20T17:09:39.162009+00:00",
+          "pid": 29047,
+          "total_time_ms": 1622,
+          "stopped_source": "CheckIP",
           "stopped_checkip": true,
-          "dashboard_kib": {"VmHWM": 211620, "VmRSS": 210588},
+          "dashboard_kib": {
+            "VmHWM": 210784,
+            "VmRSS": 210784
+          },
+          "vpn_source": "CheckIP",
           "vpn_checkip": true,
-          "connected_kib": {"VmHWM": 233512, "VmRSS": 230620},
-          "disconnected_kib": {"VmHWM": 235612, "VmRSS": 229908}
+          "connected_kib": {
+            "VmHWM": 222500,
+            "VmRSS": 222360
+          },
+          "vpn_network": "176",
+          "disconnected_kib": {
+            "VmHWM": 226472,
+            "VmRSS": 221632
+          }
         }
       ]
     }

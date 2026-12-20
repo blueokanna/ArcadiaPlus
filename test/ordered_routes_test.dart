@@ -27,6 +27,10 @@ rules:
   - MATCH,REJECT
 ''';
 
+final connectIpChain = profile
+    .replaceFirst('type: socks5', 'type: connect-ip, sni: localhost')
+    .replaceFirst('exit.invalid', '10.42.0.1');
+
 final shadowsocksChain = profile
     .replaceFirst(
       'type: socks5',
@@ -350,6 +354,36 @@ void main() {
       }
     },
   );
+  test('CONNECT-IP relay requires a numeric unicast second hop', () {
+    for (final address in ['10.42.0.1', '"2001:db8::1"']) {
+      ConfigConverter.validateSubscription(
+        connectIpChain.replaceFirst('10.42.0.1', address),
+      );
+    }
+    for (final invalid in [
+      connectIpChain.replaceFirst('[entry, exit]', '[exit, entry]'),
+      for (final address in [
+        'exit.invalid',
+        '127.0.0.1',
+        '0.1.2.3',
+        '169.254.1.1',
+        '224.0.0.1',
+        '255.255.255.255',
+        '"::"',
+        '"::1"',
+        '"fe80::1"',
+        '"ff02::1"',
+        '"::ffff:10.42.0.1"',
+      ])
+        connectIpChain.replaceFirst('10.42.0.1', address),
+    ]) {
+      expect(
+        () => ConfigConverter.validateSubscription(invalid),
+        throwsFormatException,
+        reason: invalid,
+      );
+    }
+  });
   test('WireGuard relay needs a reachable numeric second hop', () {
     ConfigConverter.validateSubscription(wireGuardChain);
     ConfigConverter.validateSubscription(
@@ -640,6 +674,7 @@ rules:
     for (final yaml in [
       profile,
       shadowsocksChain,
+      connectIpChain,
       extended,
       extended.replaceFirst('connect-udp', 'connect-ip'),
       extended.replaceFirst('udp: true', 'alpn: [h3]'),

@@ -4,7 +4,7 @@
 
 - Support bounded WebAssembly routing predicates and WireGuard TCP, UDP and HTTP probes with Corduit 0.4.8. Reject WireGuard profiles on 0.4.7, which lacks the handshake and transport fixes.
 - Validate external sing-box SRS v1–5 files and structured `route`, `direct` and `reject` actions. Preserve the last valid rule set when a refresh fails.
-- Add ordered TCP relay groups with plugin-free Shadowsocks 2017 AEAD at any hop in Corduit 0.4.8 source builds. Published 0.4.7 builds reject the new chain format.
+- Add ordered TCP relay groups with plugin-free Shadowsocks 2017 AEAD at any hop in Corduit 0.4.8 source builds. WireGuard and CONNECT-IP can open the chain to a numeric second hop. Published 0.4.7 builds reject the new chain format.
 - Add NaiveProxy, SOCKS4/4a, Snell 4/5, ShadowsocksR and Hysteria 1 with Corduit 0.4.8. MASQUE supports CONNECT-UDP over HTTP/3, HTTP/2 and HTTP/1.1, and CONNECT-IP over HTTP/2 and HTTP/1.1.
 - Share concurrent Android DNS policy parsing for identical profiles and settings. Package Wintun only on Windows and remove unused icon and Roboto fonts from the app bundle.
 - Show platform-specific capture controls, ordered hops, full-chain probe results and available CheckIP metrics. Disable HTTP probes for UDP-only routes.

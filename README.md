@@ -196,9 +196,9 @@ NaiveProxy 强制校验 TLS 证书并协商 `h2`。客户端支持填充类型 1
 MASQUE 默认协商 HTTP/2 或 HTTP/1.1。可用单项列表 `alpn: [h2]` 或 `alpn: [http/1.1]` 限定协议。代理使用 IP 地址时须用 `sni` 指定证书名称。两种节点均校验证书。
 
 - `masque` 和 `connect-udp` 仅转发 UDP，不提供 HTTP 测速。可用 `alpn: [h3]` 选择 HTTP/3。双方启用 HTTP/3 数据报时，单包 UDP 载荷最多 1,150 字节，另受对端限制。未协商数据报时使用 Capsule。DNS 上游的 `masque://` 仍使用 HTTP/1.1。
-- `connect-ip` 转发 TCP 和 UDP，可经隧道进行 HTTP 测速。代理须分配地址并通告目标路由。IPv4 和 IPv6 分别建隧道，内层 MTU 为 1,280 字节。路由只在内核进程内生效。暂不支持 HTTP/3 和链式接入。
+- `connect-ip` 转发 TCP 和 UDP，可经隧道进行 HTTP 测速。代理须分配地址并通告目标路由。IPv4 和 IPv6 分别建隧道，内层 MTU 为 1,280 字节。UDP 关联复用已选地址和源端口，内核逐包检查路由。路由只在进程内生效。相邻内核已与 Xray 26.11.9 的 HTTP/2 服务端完成双栈回环互通。暂不支持 HTTP/3。
 
-`type: relay` 按 `proxies` 顺序连接 2 至 8 个不同的静态节点。每跳支持 SOCKS5、SOCKS4a、HTTP CONNECT 和无插件的 Shadowsocks 2017 AEAD。HTTPS 代理、NaiveProxy 和 WireGuard 仅可用于首跳。使用 WireGuard 时，第二跳须填写与隧道内地址同族的单播 IP。节点页显示顺序与整链延迟，不能手动选跳。缺少节点、成员重复、引用嵌套组或动态 `use` 时拒绝配置。旧版 `relay` 快照无法恢复，需要从原配置重新生成。普通策略组也暂不支持 `use`。
+`type: relay` 按 `proxies` 顺序连接 2 至 8 个不同的静态节点。每跳支持 SOCKS5、SOCKS4a、HTTP CONNECT 和无插件的 Shadowsocks 2017 AEAD。HTTPS 代理、NaiveProxy、WireGuard 和 CONNECT-IP 仅可用于首跳。两种 IP 隧道的第二跳须填写单播 IP。WireGuard 要求地址与隧道内地址同族，CONNECT-IP 要求地址位于代理通告的 TCP 可达范围内。节点页显示顺序与整链延迟，不能手动选跳。缺少节点、成员重复、引用嵌套组或动态 `use` 时拒绝配置。旧版 `relay` 快照无法恢复，需要从原配置重新生成。普通策略组也暂不支持 `use`。
 
 相邻内核的 WireGuard 节点通过隧道内的 TCP 会话访问测速目标。每个节点配置一个 IPv4 或 IPv6 隧道地址，`local-address`、`ip`、`ipv6` 只能选一项。TCP、UDP 共用隧道，最多 256 个会话。支持换钥和 Cookie 质询，拒绝 `reserved`。
 
@@ -250,17 +250,17 @@ Android 严格模式下，停机和 Root 模式的首页查询与维护请求也
 
 ### Android 冷启动与峰值 RSS
 
-2026-12-20 在联网的 API 35 x86_64 模拟器上，按 A/B、B/A、A/B 顺序安装并冷启动 ArcadiaPlus 1.1.3+2 的两套 Release 包。A 使用发行依赖，B 使用相邻源码。每轮保留应用数据，使用严格 Native DNS、小型分域配置和 `MATCH,DIRECT`。Android `am start -W` 的 `TotalTime` 衡量 Activity 启动，随后单独连接普通 VPN。[六轮原始数据和 APK 校验值](docs/benchmarks/2026-12-20-android-vpn.json)
+2026-12-20 在联网的 API 35 x86_64 模拟器上，按 A/B、B/A、A/B 顺序安装并冷启动 ArcadiaPlus 1.1.3+2 的两套 Release 包。A 使用发行依赖，B 使用相邻源码。每轮保留应用数据，使用严格 Native DNS、小型分域配置和 `MATCH,DIRECT`。Android `am start -W` 的 `TotalTime` 衡量 Activity 启动，随后单独连接普通 VPN。正式复测使用最新 APK 摘要，并记录显示来源、VPN 网络编号和三阶段 RSS。[六轮原始数据和 APK 校验值](docs/benchmarks/2026-12-20-android-vpn.json)
 
 | 三轮中位数 | Corduit 0.4.7 发行依赖 | Corduit 0.4.8 相邻源码 |
 | --- | ---: | ---: |
-| Activity 冷启动 | 727 ms | 705 ms |
-| 停机首页探测后 RSS | 209.7 MiB | 205.7 MiB |
-| 普通 VPN 连接后 RSS | 227.8 MiB | 226.5 MiB |
-| 断开 VPN 两秒后 RSS | 226.7 MiB | 226.0 MiB |
-| 启动至断开后采样的峰值 RSS | 230.3 MiB | 230.1 MiB |
+| Activity 冷启动 | 1789 ms | 1707 ms |
+| 停机首页探测后 RSS | 208.4 MiB | 208.0 MiB |
+| 普通 VPN 连接后 RSS | 226.7 MiB | 218.0 MiB |
+| 断开 VPN 两秒后 RSS | 226.3 MiB | 216.4 MiB |
+| 启动至断开后采样的峰值 RSS | 231.2 MiB | 221.2 MiB |
 
-六轮均完成 VPN 启停，**停机首页的整应用 RSS 已超过 150 MiB 预算**。停机与连接时各有 5 次显示 CheckIP。两组冷启动范围重叠，样本量和网络波动限制了结论，无法确认更换内核能加快启动。[内存构成与复测步骤](docs/routing-and-android-validation.md#普通-vpn-冷启动与内存复测)另列出共享页和私有页。下方离线测试使用不同的设备参数和工作负载。
+六轮均完成 VPN 启停，**停机首页的整应用 RSS 已超过 150 MiB 预算**。停机阶段有 5 次显示 CheckIP，连接阶段六次均显示 CheckIP。两组冷启动范围重叠，样本量和网络波动限制了结论，无法确认更换内核能加快启动。[内存构成与复测步骤](docs/routing-and-android-validation.md#普通-vpn-冷启动与内存复测)另列出共享页和私有页。下方离线测试使用不同的设备参数和工作负载。
 
 ### Android 离线规则加载
 
