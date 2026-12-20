@@ -350,6 +350,16 @@ class AppLocalizations {
   // Network
   String get network => _getLocalizedString('network');
   String get networkSettings => _getLocalizedString('networkSettings');
+  String get localProxy => _getLocalizedString('localProxy');
+  String get localProxyDescription =>
+      _getLocalizedString('localProxyDescription');
+  String networkSettingsSummary(String os) => switch (os) {
+    'windows' => systemProxyTunUwp,
+    'macos' || 'linux' => '$systemProxy · $tunMode',
+    'android' || 'ohos' || 'harmonyos' => vpnProxy,
+    'ios' => '$localProxy · $domainFilter',
+    _ => domainFilter,
+  };
   String get systemProxyTunUwp => _getLocalizedString('systemProxyTunUwp');
   String get systemProxy => _getLocalizedString('systemProxy');
   String get bypassDomains => _getLocalizedString('bypassDomains');
@@ -954,6 +964,9 @@ const Map<String, Map<String, String>> _updateStrings = {
 // =============================================================================
 const Map<String, Map<String, String>> _networkStrings = {
   'de': {
+    'localProxy': 'Lokaler Proxy',
+    'localProxyDescription':
+        'Nur Apps, die diesen Proxy verwenden, werden weitergeleitet.',
     'domainFilter': 'Domainfilter',
     'domainFilterDescription': 'Blockiert neue Verbindungen mit bekannten Hostnamen über ArcadiaPlus. Funktioniert auch ohne Profil. IP-Verbindungen und der Systemproxy-Bypass können den Filter umgehen.',
     'domainFilterPatternHint': 'example.com erfasst diesen Host. *.example.com erfasst auch Subdomains.',
@@ -967,6 +980,9 @@ const Map<String, Map<String, String>> _networkStrings = {
     'bypassDomainsRestoreDefaults': 'Standardwerte ergänzen',
   },
   'en': {
+    'localProxy': 'Local proxy',
+    'localProxyDescription':
+        'Only apps configured to use this proxy send traffic through it.',
     'domainFilter': 'Domain filtering',
     'domainFilterDescription': 'Blocks new connections with matching hostnames through ArcadiaPlus, including without a profile. IP-only traffic and system proxy bypasses can pass.',
     'domainFilterPatternHint': 'example.com matches one hostname. *.example.com also matches its subdomains.',
@@ -981,6 +997,8 @@ const Map<String, Map<String, String>> _networkStrings = {
     'bypassDomainsRestoreDefaults': 'Add missing defaults',
   },
   'es': {
+    'localProxy': 'Proxy local',
+    'localProxyDescription': 'Solo las aplicaciones configuradas para usar este proxy envían tráfico a través de él.',
     'domainFilter': 'Filtrado de dominios',
     'domainFilterDescription': 'Bloquea las conexiones nuevas a nombres de host coincidentes a través de ArcadiaPlus, incluso sin perfil. El tráfico por IP y las excepciones del proxy del sistema pueden pasar.',
     'domainFilterPatternHint': 'example.com coincide con un nombre de host. *.example.com también incluye sus subdominios.',
@@ -995,6 +1013,8 @@ const Map<String, Map<String, String>> _networkStrings = {
     'bypassDomainsRestoreDefaults': 'Añadir valores predeterminados',
   },
   'fr': {
+    'localProxy': 'Proxy local',
+    'localProxyDescription': 'Seules les applications configurées pour ce proxy lui envoient leur trafic.',
     'domainFilter': 'Filtrage de domaines',
     'domainFilterDescription': 'Bloque les nouvelles connexions aux noms correspondants qui passent par ArcadiaPlus, même sans profil. Le trafic par IP et les exceptions du proxy système peuvent passer.',
     'domainFilterPatternHint': 'example.com cible un seul hôte. *.example.com cible aussi ses sous-domaines.',
@@ -1009,6 +1029,8 @@ const Map<String, Map<String, String>> _networkStrings = {
     'bypassDomainsRestoreDefaults': 'Ajouter les entrées par défaut',
   },
   'it': {
+    'localProxy': 'Proxy locale',
+    'localProxyDescription': 'Solo le app configurate per questo proxy inviano traffico tramite il proxy.',
     'domainFilter': 'Filtro dei domini',
     'domainFilterDescription': 'Blocca le nuove connessioni ai nomi corrispondenti tramite ArcadiaPlus, anche senza profilo. Il traffico per IP e le eccezioni del proxy di sistema possono passare.',
     'domainFilterPatternHint': 'example.com corrisponde a un host. *.example.com include anche i sottodomini.',
@@ -1023,6 +1045,8 @@ const Map<String, Map<String, String>> _networkStrings = {
     'bypassDomainsRestoreDefaults': 'Aggiungi le voci predefinite',
   },
   'ja': {
+    'localProxy': 'ローカルプロキシ',
+    'localProxyDescription': 'このプロキシを使用するように設定したアプリの通信のみが対象です。',
     'domainFilter': 'ドメインフィルター',
     'domainFilterDescription': 'ArcadiaPlus を通る新規接続をホスト名でブロックします。プロファイルなしでも使えます。IP のみの通信やシステムプロキシの除外対象は通過する場合があります。',
     'domainFilterPatternHint':
@@ -1037,6 +1061,8 @@ const Map<String, Map<String, String>> _networkStrings = {
     'bypassDomainsRestoreDefaults': '既定の項目を補完',
   },
   'ko': {
+    'localProxy': '로컬 프록시',
+    'localProxyDescription': '이 프록시를 사용하도록 설정한 앱의 트래픽만 전달합니다.',
     'domainFilter': '도메인 필터',
     'domainFilterDescription': 'ArcadiaPlus를 통과하는 새 연결을 호스트 이름으로 차단합니다. 프로필 없이도 작동합니다. IP 전용 트래픽과 시스템 프록시 예외는 통과할 수 있습니다.',
     'domainFilterPatternHint':
@@ -1051,6 +1077,8 @@ const Map<String, Map<String, String>> _networkStrings = {
     'bypassDomainsRestoreDefaults': '기본 항목 추가',
   },
   'pt': {
+    'localProxy': 'Proxy local',
+    'localProxyDescription': 'Apenas os aplicativos configurados para usar este proxy enviam tráfego por ele.',
     'domainFilter': 'Filtragem de domínios',
     'domainFilterDescription': 'Bloqueia novas conexões a nomes correspondentes via ArcadiaPlus, mesmo sem perfil. O tráfego por IP e as exceções do proxy do sistema podem passar.',
     'domainFilterPatternHint': 'example.com corresponde a um host. *.example.com inclui também seus subdomínios.',
@@ -1065,6 +1093,8 @@ const Map<String, Map<String, String>> _networkStrings = {
     'bypassDomainsRestoreDefaults': 'Adicionar padrões',
   },
   'ru': {
+    'localProxy': 'Локальный прокси',
+    'localProxyDescription': 'Через прокси проходит трафик только тех приложений, которые настроены на его использование.',
     'domainFilter': 'Фильтрация доменов',
     'domainFilterDescription': 'Блокирует новые подключения к указанным именам через ArcadiaPlus, в том числе без профиля. Трафик по IP и исключения системного прокси могут проходить.',
     'domainFilterPatternHint': 'example.com соответствует одному хосту. *.example.com включает его поддомены.',
@@ -1078,6 +1108,8 @@ const Map<String, Map<String, String>> _networkStrings = {
     'bypassDomainsRestoreDefaults': 'Добавить стандартные записи',
   },
   'zh_CN': {
+    'localProxy': '本地代理',
+    'localProxyDescription': '仅转发已配置使用此代理的应用流量。',
     'domainFilter': '域名过滤',
     'domainFilterDescription':
         '拦截经 ArcadiaPlus 发起、域名匹配的新连接，无需配置文件。仅使用 IP 或绕过系统代理的连接仍可能通过。',
@@ -1091,6 +1123,8 @@ const Map<String, Map<String, String>> _networkStrings = {
     'bypassDomainsRestoreDefaults': '补齐默认项',
   },
   'zh_TW': {
+    'localProxy': '本機代理',
+    'localProxyDescription': '僅轉送已設定使用此代理的應用程式流量。',
     'domainFilter': '網域過濾',
     'domainFilterDescription':
         '封鎖經 ArcadiaPlus 發起且網域相符的新連線，無需設定檔。僅使用 IP 或繞過系統代理的連線仍可能通過。',

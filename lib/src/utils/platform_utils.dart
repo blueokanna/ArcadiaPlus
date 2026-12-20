@@ -83,6 +83,7 @@ class PlatformUtils {
 
   static bool get isDesktop {
     return !kIsWeb &&
+        !isOHOS &&
         (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
   }
 

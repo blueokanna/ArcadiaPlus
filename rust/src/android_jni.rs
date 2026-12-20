@@ -114,6 +114,46 @@ pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nat
     });
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nativeStartRootDns(
+    _env: EnvUnowned<'_>,
+    _service: JObject<'_>,
+) -> jint {
+    catch_unwind(|| crate::android_dns::start().map(jint::from).unwrap_or(-1)).unwrap_or(-1)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nativeStopRootDns(
+    _env: EnvUnowned<'_>,
+    _service: JObject<'_>,
+) -> jboolean {
+    catch_unwind(crate::android_dns::stop).is_ok()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nativeResolveProbeHost(
+    mut env: EnvUnowned<'_>,
+    _service: JObject<'_>,
+    host: JString<'_>,
+    dns: JString<'_>,
+) -> jstring {
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        env.with_env(|env| {
+            let host = host.try_to_string(env)?;
+            let config = dns.try_to_string(env)?;
+            let Some(ips) = crate::android_dns::probe_addresses(&host, &config) else {
+                return Ok(std::ptr::null_mut());
+            };
+            env.new_string(ips).map(|value| value.into_raw())
+        })
+        .into_outcome()
+    }));
+    match outcome {
+        Ok(Outcome::Ok(value)) => value,
+        _ => std::ptr::null_mut(),
+    }
+}
+
 /// Bind the Corduit transparent TCP listener used by the Android root backend.
 /// The firewall transaction stays in Kotlin, while this call owns only the
 /// engine-side socket and relay path.

@@ -273,6 +273,19 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                           visualDensity: VisualDensity.compact,
                         ),
                       ),
+                      PopupMenuItem(
+                        value: 'local-rules',
+                        child: ListTile(
+                          leading: const Icon(Icons.rule_outlined),
+                          title: Text(
+                            Localizations.localeOf(context).languageCode == 'zh'
+                                ? '自定义规则'
+                                : 'Custom rules',
+                          ),
+                          contentPadding: EdgeInsets.zero,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ),
                       const PopupMenuDivider(),
                       PopupMenuItem(
                         value: 'delete',
@@ -770,6 +783,28 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
       case 'edit':
         _showEditProfileDialog(context, profile, provider);
         break;
+      case 'local-rules':
+        final zh = Localizations.localeOf(context).languageCode == 'zh';
+        final saved = await AdaptiveDialog.show<bool>(
+          context: context,
+          builder: (_) => _ProfileConfigEditor(
+            title: zh ? '自定义规则' : 'Custom rules',
+            hint: zh ? 'YAML 字段为 rules 和 rule-providers。清空后保存可移除自定义规则。' : 'Use the YAML keys rules and rule-providers. Clear the editor and save to remove custom rules.',
+            original: profile.ruleOverrides,
+            save: (value) async =>
+                await provider.saveRuleOverrides(
+                  profile.id,
+                  value,
+                  original: profile.ruleOverrides,
+                )
+                ? null
+                : provider.error ?? 'Could not save the local rules.',
+          ),
+        );
+        if (saved == true && mounted) {
+          _showSnackBar(zh ? '自定义规则已保存' : 'Custom rules saved');
+        }
+        break;
       case 'delete':
         AdaptiveDialog.show(
           context: context,
@@ -864,14 +899,16 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
 
 class _ProfileConfigEditor extends StatefulWidget {
   const _ProfileConfigEditor({
-    required this.provider,
-    required this.profileId,
+    required this.title,
     required this.original,
+    required this.save,
+    this.hint,
   });
 
-  final ProfilesProvider provider;
-  final String profileId;
+  final String title;
+  final String? hint;
   final String original;
+  final Future<String?> Function(String) save;
 
   @override
   State<_ProfileConfigEditor> createState() => _ProfileConfigEditorState();
@@ -895,19 +932,15 @@ class _ProfileConfigEditorState extends State<_ProfileConfigEditor> {
       _saving = true;
       _error = null;
     });
-    final saved = await widget.provider.saveProfileConfigContent(
-      widget.profileId,
-      _controller.text,
-      originalContent: widget.original,
-    );
+    final failure = await widget.save(_controller.text);
     if (!mounted) return;
-    if (saved) {
+    if (failure == null) {
       Navigator.pop(context, true);
       return;
     }
     setState(() {
       _saving = false;
-      _error = widget.provider.error ?? 'Could not save the configuration.';
+      _error = failure;
     });
   }
 
@@ -918,7 +951,7 @@ class _ProfileConfigEditorState extends State<_ProfileConfigEditor> {
     return PopScope<bool>(
       canPop: !_saving,
       child: AlertDialog(
-        title: Text(zh ? '编辑配置' : 'Edit configuration'),
+        title: Text(widget.title),
         content: SizedBox(
           width: 720,
           height: MediaQuery.sizeOf(context).height * 0.6,
@@ -934,6 +967,7 @@ class _ProfileConfigEditorState extends State<_ProfileConfigEditor> {
             keyboardType: TextInputType.multiline,
             decoration: InputDecoration(
               border: const OutlineInputBorder(),
+              hintText: widget.hint,
               errorMaxLines: 4,
               errorText: zh && _error != null
                   ? '保存失败。请检查配置和存储空间。若原配置已更新，请重新打开编辑器。'
@@ -1151,9 +1185,16 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     final saved = await AdaptiveDialog.show<bool>(
       context: context,
       builder: (_) => _ProfileConfigEditor(
-        provider: widget.provider,
-        profileId: widget.profile.id,
+        title: zh ? '编辑配置' : 'Edit configuration',
         original: content,
+        save: (value) async =>
+            await widget.provider.saveProfileConfigContent(
+              widget.profile.id,
+              value,
+              originalContent: content,
+            )
+            ? null
+            : widget.provider.error ?? 'Could not save the configuration.',
       ),
     );
 
@@ -1286,8 +1327,8 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                       const SizedBox(height: 16),
 
                       // Auto update interval (only show when auto update is enabled)
-                      AnimatedSize(
-                        duration: AppMotion.duration(context),
+                      AppMotion.resize(
+                        context,
                         child: _autoUpdate
                             ? Column(
                                 children: [

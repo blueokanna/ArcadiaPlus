@@ -44,7 +44,7 @@ def validate_lock(lock):
     return expected
 
 
-def validate_graph(metadata, expected):
+def validate_graph(metadata, expected, *, sibling=None):
     resolve = metadata.get('resolve')
     if not resolve or not resolve.get('root'):
         raise ValueError('Cargo metadata must include the resolved bridge graph')
@@ -56,7 +56,11 @@ def validate_graph(metadata, expected):
         if len(packages) != 1:
             raise ValueError(f'{name}: expected one shared package, found {len(packages)}')
         package = packages[0]
-        if package['source'] != REGISTRY or package['version'] != version:
+        if name == 'corduit' and sibling is not None:
+            if (package['source'] is not None or package['version'] != version
+                    or Path(package['manifest_path']).resolve() != sibling.resolve()):
+                raise ValueError('Corduit must resolve to the selected sibling checkout')
+        elif package['source'] != REGISTRY or package['version'] != version:
             raise ValueError(f'{name}: Cargo resolved an unexpected source: {package["id"]}')
         identities[name] = package['id']
 
@@ -70,7 +74,7 @@ def validate_graph(metadata, expected):
     core = identities['corduit']
     resolver = identities['recurse-x']
     if edge(bridge, 'corduit') != core:
-        raise ValueError('Bridge is not using the locked Corduit release')
+        raise ValueError('Bridge is not using the selected Corduit package')
     if edge(bridge, 'nextjson') != identities['nextjson'] or edge(core, 'nextjson') != identities['nextjson']:
         raise ValueError('Bridge and Corduit must share NextJson')
     if edge(identities['nextjson'], 'nextjson_derive') != identities['nextjson-derive']:
@@ -89,19 +93,30 @@ def validate_graph(metadata, expected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--offline', action='store_true')
+    parser.add_argument('--sibling-corduit', action='store_true',
+                        help='Require ../Corduit and verify the remaining registry dependencies')
     options = parser.parse_args()
     rust = Path(__file__).resolve().parents[1] / 'rust'
     manifest = read_toml(rust / 'Cargo.toml')
     validate_manifest(manifest)
     expected = validate_lock(read_toml(rust / 'Cargo.lock'))
-    command = ['cargo', 'metadata', '--manifest-path', str(rust / 'Cargo.toml'),
-               '--format-version=1', '--locked', '--all-features']
+    command = ['cargo']
+    sibling = None
+    if options.sibling_corduit:
+        sibling = rust.parent.parent / 'Corduit' / 'Cargo.toml'
+        expected['corduit'] = read_toml(sibling)['package']['version']
+        command.extend(['--config', str(rust.parent / '.cargo/sibling-corduit.toml')])
+    command.extend(['metadata', '--manifest-path', str(rust / 'Cargo.toml'),
+                    '--format-version=1', '--locked', '--all-features'])
     if options.offline:
         command.append('--offline')
-    result = subprocess.run(command, check=True, capture_output=True, text=True, encoding='utf-8')
-    validate_graph(json.loads(result.stdout), expected)
+    result = subprocess.run(command, cwd=rust.parent, check=True, capture_output=True, text=True, encoding='utf-8')
+    validate_graph(json.loads(result.stdout), expected, sibling=sibling)
     for name, version in expected.items():
-        print(f'{name} {version}: one checksummed crates.io package')
+        if name == 'corduit' and sibling is not None:
+            print(f'{name} {version}: {sibling}')
+        else:
+            print(f'{name} {version}: one checksummed crates.io package')
     print('Shared NextJson, RecurseX, Courierust and Android JNI identities verified')
 
 

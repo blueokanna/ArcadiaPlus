@@ -10,9 +10,11 @@ void main() {
         'isRunning': false,
         'fd': 12,
         'fingerprint': 'old',
+        'protectDns': true,
       });
       expect(status.fd, -1);
       expect(status.fingerprint, isNull);
+      expect(status.protectDns, isFalse);
     });
 
     test('a confirmed descriptor and fingerprint belong to one snapshot', () {
@@ -20,10 +22,19 @@ void main() {
         'isRunning': true,
         'fd': 0,
         'fingerprint': 'live',
+        'protectDns': true,
       });
       expect(status.fd, 0);
       expect(status.fingerprint, 'live');
-      expect(decodeAndroidVpnSnapshot({'isRunning': true, 'fd': 14}).fd, 14);
+      expect(status.protectDns, isTrue);
+      expect(
+        decodeAndroidVpnSnapshot({
+          'isRunning': true,
+          'fd': 14,
+          'protectDns': false,
+        }).fd,
+        14,
+      );
     });
 
     test('an incomplete reply cannot masquerade as a disconnection', () {
@@ -34,6 +45,7 @@ void main() {
         {'isRunning': true},
         {'isRunning': true, 'fd': -1},
         {'isRunning': true, 'fd': 1.5},
+        {'isRunning': true, 'fd': 8},
         {'isRunning': true, 'fd': 8, 'fingerprint': false},
       ]) {
         expect(() => decodeAndroidVpnSnapshot(value), throwsFormatException);
@@ -56,7 +68,7 @@ void main() {
         'startRootBackend' => running,
         _ => throw StateError(method),
       };
-      session = AndroidRootSession((method) async {
+      session = AndroidRootSession((method, {protectDns = false}) async {
         calls.add(method);
         return reply(method);
       }, () {});
@@ -89,6 +101,21 @@ void main() {
       expect(session.requested, isFalse);
       expect(session.handlesVpnDisconnect, isFalse);
     });
+
+    test(
+      'strict root transition requires a protected native acknowledgement',
+      () async {
+        session.requested = true;
+        expect(await session.start(protectDns: true), isFalse);
+        expect(calls, ['startRootBackend', 'stopRootBackend']);
+        expect(session.hasResources, isFalse);
+        reply = (_) => {...running, 'ebpf': true, 'protectDns': true};
+        session.requested = true;
+        expect(await session.start(protectDns: true), isTrue);
+        expect(session.protectedDns, isTrue);
+        expect(session.ebpf, isTrue);
+      },
+    );
 
     test('revocation after opening settings keeps the working VPN', () async {
       await session.refresh();

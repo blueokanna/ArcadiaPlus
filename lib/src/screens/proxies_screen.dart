@@ -126,48 +126,51 @@ class _ProxiesScreenState extends State<ProxiesScreen> {
                                 style: text.headlineMedium,
                               ),
                             ),
-                            MenuAnchor(
-                              menuChildren: [
-                                for (final value in [0, 1, 2])
-                                  MenuItemButton(
-                                    onPressed: () => _setColumns(value),
-                                    leadingIcon: _columns == value
-                                        ? const Icon(Icons.check)
-                                        : const SizedBox.square(dimension: 24),
-                                    child: Text(
-                                      Localizations.localeOf(context)
-                                                  .languageCode ==
-                                              'zh'
-                                          ? [
-                                              '\u81ea\u52a8',
-                                              '\u4e00\u5217',
-                                              '\u4e24\u5217',
-                                            ][value]
-                                          : [
-                                              'Automatic',
-                                              'One column',
-                                              'Two columns',
-                                            ][value],
+                            if (group != null && !group.isRelay)
+                              MenuAnchor(
+                                menuChildren: [
+                                  for (final value in [0, 1, 2])
+                                    MenuItemButton(
+                                      onPressed: () => _setColumns(value),
+                                      leadingIcon: _columns == value
+                                          ? const Icon(Icons.check)
+                                          : const SizedBox.square(
+                                              dimension: 24,
+                                            ),
+                                      child: Text(
+                                        Localizations.localeOf(context)
+                                                    .languageCode ==
+                                                'zh'
+                                            ? [
+                                                '\u81ea\u52a8',
+                                                '\u4e00\u5217',
+                                                '\u4e24\u5217',
+                                              ][value]
+                                            : [
+                                                'Automatic',
+                                                'One column',
+                                                'Two columns',
+                                              ][value],
+                                      ),
                                     ),
+                                ],
+                                builder: (context, controller, _) => IconButton(
+                                  tooltip:
+                                      Localizations.localeOf(context)
+                                              .languageCode ==
+                                          'zh'
+                                      ? '\u8282\u70b9\u5e03\u5c40'
+                                      : 'Node layout',
+                                  onPressed: () => controller.isOpen
+                                      ? controller.close()
+                                      : controller.open(),
+                                  icon: Icon(
+                                    _columns == 1
+                                        ? Icons.view_list_rounded
+                                        : Icons.grid_view_rounded,
                                   ),
-                              ],
-                              builder: (context, controller, _) => IconButton(
-                                tooltip:
-                                    Localizations.localeOf(context)
-                                            .languageCode ==
-                                        'zh'
-                                    ? '\u8282\u70b9\u5e03\u5c40'
-                                    : 'Node layout',
-                                onPressed: () => controller.isOpen
-                                    ? controller.close()
-                                    : controller.open(),
-                                icon: Icon(
-                                  _columns == 1
-                                      ? Icons.view_list_rounded
-                                      : Icons.grid_view_rounded,
                                 ),
                               ),
-                            ),
                             IconButton(
                               tooltip: l10n?.refresh ?? 'Refresh',
                               onPressed: state.$3
@@ -275,11 +278,15 @@ class _ProxiesScreenState extends State<ProxiesScreen> {
                               runSpacing: 12,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Text(
-                                  '${group.proxies.length} ${l10n?.nodes ?? 'nodes'}',
-                                  style: text.titleMedium,
-                                ),
-                                const _TestButton(),
+                                if (group.isRelay)
+                                  _RelayResult(group: group)
+                                else
+                                  Text(
+                                    '${group.proxies.length} ${l10n?.nodes ?? 'nodes'}',
+                                    style: text.titleMedium,
+                                  ),
+                                if (provider.hasProbeTargets)
+                                  const _TestButton(),
                               ],
                             ),
                           ),
@@ -339,8 +346,38 @@ IconData _groupIcon(String type) => switch (type.toLowerCase()) {
   'url-test' => Icons.speed_rounded,
   'fallback' => Icons.swap_horiz_rounded,
   'load-balance' => Icons.balance_rounded,
+  'relay' => Icons.route_rounded,
   _ => Icons.layers_outlined,
 };
+
+class _RelayResult extends StatelessWidget {
+  const _RelayResult({required this.group});
+  final ParsedProxyGroup group;
+
+  @override
+  Widget build(BuildContext context) {
+    final result = context.select<ProxiesProvider, LatencyResult?>(
+      (p) => p.getLatency(group.name),
+    );
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final count = group.proxies.length;
+    final label = zh ? 'TCP 代理链 · $count 跳' : 'TCP relay · $count hops';
+    final value = result == null
+        ? ''
+        : result.isSuccess
+        ? ' · ${result.latencyMs} ms'
+        : zh
+        ? ' · 测试失败'
+        : ' · Failed';
+    return Semantics(
+      liveRegion: true,
+      child: Text(
+        '$label$value',
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+    );
+  }
+}
 
 class _TestButton extends StatelessWidget {
   const _TestButton();
@@ -411,6 +448,39 @@ class _NodeGrid extends StatelessWidget {
           final columns = preferredColumns == 0 ? capacity : preferredColumns;
           Widget itemBuilder(BuildContext context, int index) {
             final name = names[index];
+            if (group.isRelay) {
+              final hop = group.proxies.indexOf(name) + 1;
+              final node = provider.nodeForName(name);
+              final colors = Theme.of(context).colorScheme;
+              return MotionSection(
+                key: ValueKey((group.name, name)),
+                index: index,
+                child: Material(
+                  color: colors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(22),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: colors.secondaryContainer,
+                      foregroundColor: colors.onSecondaryContainer,
+                      child: Text('$hop'),
+                    ),
+                    title: Text(name),
+                    subtitle: Text(
+                      node is ParsedProxy
+                          ? node.displayType
+                          : AppLocalizations.of(context)?.failed ??
+                                'Unavailable',
+                    ),
+                    trailing: Icon(
+                      hop == group.proxies.length
+                          ? Icons.flag_rounded
+                          : Icons.south_rounded,
+                      color: colors.primary,
+                    ),
+                  ),
+                ),
+              );
+            }
             return MotionSection(
               key: ValueKey((group.name, name)),
               index: index,
@@ -422,7 +492,7 @@ class _NodeGrid extends StatelessWidget {
             );
           }
 
-          if (columns == 1) {
+          if (columns == 1 || group.isRelay) {
             return SliverList.separated(
               itemCount: names.length,
               itemBuilder: itemBuilder,
@@ -468,6 +538,9 @@ class _NodeItem extends StatelessWidget {
     );
     final l10n = AppLocalizations.of(context);
     final latency = state.$3;
+    final measurable = context.select<ProxiesProvider, bool>(
+      (provider) => provider.supportsProbe(name),
+    );
     final subtitle = switch (item) {
       ParsedProxy p => p.displayType,
       ParsedProxyGroup g => '${g.proxies.length} ${l10n?.nodes ?? 'nodes'}',
@@ -476,7 +549,7 @@ class _NodeItem extends StatelessWidget {
       _ => l10n?.failed ?? 'Unavailable',
     };
     final icon = switch (item) {
-      ParsedProxyGroup() => Icons.layers_outlined,
+      ParsedProxyGroup g => _groupIcon(g.type),
       'DIRECT' => Icons.arrow_outward_rounded,
       'REJECT' => Icons.block_rounded,
       _ => Icons.public_rounded,
@@ -502,7 +575,7 @@ class _NodeItem extends StatelessWidget {
                 context.read<ProxiesProvider>().selectProxyInGroup(group, name),
       icon: icon,
       failed: latency != null && !latency.isSuccess,
-      latency: item is! ParsedProxy
+      latency: !measurable
           ? null
           : latency == null
           ? l10n?.notTested ?? 'Not tested'

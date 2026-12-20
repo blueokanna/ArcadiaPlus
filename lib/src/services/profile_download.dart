@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import 'maintenance_http.dart';
+
 /// Bounds decoded response bytes, including chunked/compressed subscriptions.
 /// Closing the owned client also cancels a timed-out request or response stream.
 abstract final class ProfileDownload {
@@ -21,7 +23,7 @@ abstract final class ProfileDownload {
       );
     }
     if (byteLimit <= 0) throw ArgumentError.value(byteLimit, 'byteLimit');
-    final client = (clientFactory ?? http.Client.new)();
+    final client = (clientFactory ?? MaintenanceHttp.client)();
     try {
       return await (() async {
         final response = await _getFollowingRedirects(client, uri);

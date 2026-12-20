@@ -118,6 +118,10 @@ pub unsafe extern "C" fn arcadia_ohos_start(
             }
         };
 
+        if let Err(error) = crate::api::check_outbound_wire(&config) {
+            error!("engine profile rejected: {error}");
+            return -4;
+        }
         match unsafe { read_cstr(geoip_path) } {
             Some(path) => match crate::geo_database::install(std::path::Path::new(&path)) {
                 Ok(kind) => info!("Geo database registered as {}: {path}", kind.as_str()),

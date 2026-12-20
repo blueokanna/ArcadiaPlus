@@ -1,8 +1,11 @@
 import '../widgets/page_insets.dart';
+import '../widgets/android_capture_settings.dart';
+import '../widgets/network_capture_panel.dart';
 
 import 'dart:io';
 
 import 'package:arcadia_expressive/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/network_settings_provider.dart';
@@ -88,253 +91,82 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
               tooltip: l10n?.back ?? 'Back',
             ),
           ),
-          body: ListView(
-            padding: PageInsets.scroll(context, const EdgeInsets.all(16)),
-            children: [
-              // 系统代理
-              if (networkSettings.supportsSystemProxy) ...[
-                _buildSectionHeader(
-                  context,
-                  l10n?.systemProxy ?? 'System Proxy',
-                  Icons.public_outlined,
-                ),
-                Card(
-                  elevation: 0,
-                  color: colorScheme.surfaceContainerLow,
-                  child: Column(
-                    children: [
-                      AdaptiveListTile(
-                        title: Text(l10n?.systemProxy ?? 'System Proxy'),
-                        subtitle: Text(
-                          networkSettings.systemProxy
-                              ? (l10n?.enabled ?? 'Enabled')
-                              : isServiceRunning
-                              ? (l10n?.disabled ?? 'Disabled')
-                              : stoppedHint,
-                        ),
-                        leading: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: networkSettings.systemProxy
-                                ? colorScheme.primaryContainer
-                                : colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(
-                            Icons.public,
-                            color: networkSettings.systemProxy
-                                ? colorScheme.primary
-                                : colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        trailing: Switch(
+          body: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 840),
+              child: ListView(
+                padding: PageInsets.scroll(context, const EdgeInsets.all(16)),
+                children: [
+                  if (Platform.isAndroid)
+                    AndroidCaptureSettings(
+                      busy: !canChangeTun,
+                      root: networkSettings.rootOwnsTunnel,
+                    )
+                  else ...[
+                    if (networkSettings.supportsSystemProxy) ...[
+                      NetworkCapturePanel(
+                        icon: Icons.public_rounded,
+                        title: l10n?.systemProxy ?? 'System Proxy',
+                        active: networkSettings.systemProxy,
+                        description: networkSettings.systemProxy
+                            ? l10n?.enabled ?? 'Enabled'
+                            : isServiceRunning
+                            ? l10n?.disabled ?? 'Disabled'
+                            : stoppedHint,
+                        control: Switch(
                           value: networkSettings.systemProxy,
                           onChanged:
-                              ((isServiceRunning ||
+                              (isServiceRunning ||
                                       networkSettings.systemProxy) &&
-                                  !_isApplyingProxy)
-                              ? (value) => _applySystemProxy(value)
+                                  !_isApplyingProxy &&
+                                  canChangeTun
+                              ? _applySystemProxy
                               : null,
                         ),
                       ),
+                      const SizedBox(height: 10),
                     ],
-                  ),
-                ),
-              ],
-
-              if (networkSettings.supportsSystemProxy)
-                const SizedBox(height: 16),
-              _buildDomainFilter(context),
-              const SizedBox(height: 24),
-
-              if (networkSettings.supportsSystemProxy) ...[
-                _buildSectionHeader(
-                  context,
-                  l10n?.bypassDomains ?? 'Bypass Domains',
-                  Icons.block_outlined,
-                ),
-                Card(
-                  elevation: 0,
-                  color: colorScheme.surfaceContainerLow,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primaryContainer.withValues(
-                              alpha: 0.3,
-                            ),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.info_outline,
-                                size: 20,
-                                color: colorScheme.primary,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  l10n?.bypassDomainsDesc ?? 'Only effective when system proxy is enabled',
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _bypassDomainsController,
-                                decoration: InputDecoration(
-                                  hintText: 'example.com',
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 12,
-                                  ),
-                                  filled: true,
-                                  fillColor:
-                                      colorScheme.surfaceContainerHighest,
-                                ),
-                                onSubmitted: (value) {
-                                  if (value.trim().isNotEmpty) {
-                                    networkSettings.addBypassDomain(
-                                      value.trim(),
-                                    );
-                                    _bypassDomainsController.clear();
-                                  }
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            FilledButton.icon(
-                              onPressed: () {
-                                final domain = _bypassDomainsController.text
-                                    .trim();
-                                if (domain.isNotEmpty) {
-                                  networkSettings.addBypassDomain(domain);
-                                  _bypassDomainsController.clear();
-                                }
-                              },
-                              icon: const Icon(Icons.add),
-                              label: Text(l10n?.add ?? 'Add'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          l10n?.bypassDomainsHint ??
-                              'Host names, *.suffix patterns, addresses and CIDR '
-                                  'blocks are all accepted; a platform that '
-                                  'cannot match a block is given the equivalent '
-                                  'wildcards.',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        if (networkSettings.bypassDomains.isNotEmpty) ...[
-                          const SizedBox(height: 16),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: networkSettings.bypassDomains.map((
-                              domain,
-                            ) {
-                              return Chip(
-                                label: Text(domain),
-                                deleteIcon: const Icon(Icons.close, size: 18),
-                                onDeleted: () =>
-                                    networkSettings.removeBypassDomain(domain),
-                                backgroundColor:
-                                    colorScheme.surfaceContainerHigh,
-                                side: BorderSide.none,
-                              );
-                            }).toList(),
-                          ),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton.icon(
-                              onPressed: () =>
-                                  networkSettings.restoreDefaultBypassDomains(),
-                              icon: const Icon(Icons.settings_backup_restore),
-                              label: Text(
-                                l10n?.bypassDomainsRestoreDefaults ??
-                                    'Restore default entries',
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 24),
-              ],
-
-              // TUN 模式
-              _buildSectionHeader(
-                context,
-                l10n?.tunMode ?? 'TUN Mode',
-                Icons.router_outlined,
-              ),
-              Card(
-                elevation: 0,
-                color: colorScheme.surfaceContainerLow,
-                child: Column(
-                  children: [
-                    AdaptiveListTile(
-                      title: Text(l10n?.tunMode ?? 'TUN Mode'),
-                      subtitle: Text(
-                        unavailable
-                            ? (l10n?.vpnStatusUnavailable ??
-                                  'VPN status unavailable')
-                            : Platform.isAndroid &&
-                                  networkSettings.rootCleanupPending
-                            ? (l10n?.rootCleanupPending ??
-                                  'Root cleanup incomplete')
-                            : Platform.isAndroid && networkSettings.rootActive
-                            ? (l10n?.rootCapture ?? 'Transparent TCP capture')
-                            : networkSettings.tunEnabled
-                            ? (l10n?.enabled ?? 'Enabled')
-                            : PlatformUtils.isOHOS || Platform.isAndroid
-                            ? (l10n?.disabled ?? 'Disabled')
-                            : isServiceRunning
-                            ? (l10n?.tunModeDesc ??
-                                  'Requires administrator privileges')
-                            : stoppedHint,
-                      ),
-                      leading: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: !unavailable && networkSettings.tunEnabled
-                              ? colorScheme.primaryContainer
-                              : colorScheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(
-                          Icons.router,
-                          color: !unavailable && networkSettings.tunEnabled
-                              ? colorScheme.primary
-                              : colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      trailing: unavailable
+                    NetworkCapturePanel(
+                      title: PlatformUtils.isIOS
+                          ? l10n?.localProxy ?? 'Local proxy'
+                          : PlatformUtils.isOHOS
+                          ? l10n?.vpnProxy ?? 'VPN Proxy'
+                          : l10n?.tunMode ?? 'TUN Mode',
+                      icon: PlatformUtils.isIOS
+                          ? Icons.devices_rounded
+                          : Icons.router_rounded,
+                      active: PlatformUtils.isIOS
+                          ? isServiceRunning
+                          : !unavailable &&
+                                !networkSettings.tunNeedsCleanup &&
+                                networkSettings.tunEnabled,
+                      description: PlatformUtils.isIOS
+                          ? (l10n ?? AppLocalizations(const Locale('en')))
+                                .localProxyDescription
+                          : unavailable
+                          ? l10n?.vpnStatusUnavailable ??
+                                'VPN status unavailable'
+                          : networkSettings.tunNeedsCleanup
+                          ? (Localizations.localeOf(context).languageCode ==
+                                    'zh'
+                                ? '隧道仍需清理'
+                                : 'Tunnel cleanup required')
+                          : networkSettings.tunEnabled
+                          ? l10n?.enabled ?? 'Enabled'
+                          : PlatformUtils.isOHOS
+                          ? l10n?.disabled ?? 'Disabled'
+                          : isServiceRunning
+                          ? l10n?.tunModeDesc ??
+                                'Requires administrator privileges'
+                          : stoppedHint,
+                      control: PlatformUtils.isIOS
+                          ? null
+                          : unavailable || networkSettings.tunNeedsCleanup
                           ? IconButton(
                               tooltip: l10n?.stopService ?? 'Stop Service',
                               icon: const Icon(Icons.stop_circle_outlined),
-                              onPressed: canChangeTun
+                              onPressed: canChangeTun && !_isApplyingProxy
                                   ? () => _applyTun(false)
                                   : null,
                             )
@@ -342,10 +174,8 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
                               value: networkSettings.tunEnabled,
                               onChanged:
                                   canChangeTun &&
-                                      (!Platform.isAndroid ||
-                                          !networkSettings.rootOwnsTunnel) &&
-                                      (Platform.isAndroid ||
-                                          PlatformUtils.isOHOS ||
+                                      !_isApplyingProxy &&
+                                      (PlatformUtils.isOHOS ||
                                           isServiceRunning ||
                                           networkSettings.tunEnabled)
                                   ? _applyTun
@@ -353,86 +183,234 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
                             ),
                     ),
                   ],
-                ),
-              ),
+                  const SizedBox(height: 16),
+                  _buildDomainFilter(context),
+                  const SizedBox(height: 24),
 
-              if (Platform.isAndroid) ...[
-                const SizedBox(height: 16),
-                Card(
-                  child: AdaptiveListTile(
-                    leading: const Icon(Icons.dashboard_customize_outlined),
-                    title: Text(
-                      Localizations.localeOf(context).languageCode == 'zh'
-                          ? '添加快捷设置磁贴'
-                          : 'Add Quick Settings tile',
+                  if (networkSettings.supportsSystemProxy) ...[
+                    _buildSectionHeader(
+                      context,
+                      l10n?.bypassDomains ?? 'Bypass Domains',
+                      Icons.block_outlined,
                     ),
-                    subtitle: Text(
-                      Localizations.localeOf(context).languageCode == 'zh'
-                          ? '从系统控制面板快速连接或停止 VPN'
-                          : 'Connect or disconnect VPN from Quick Settings',
-                    ),
-                    onTap: () async {
-                      final messenger = ScaffoldMessenger.of(context);
-                      final chinese =
-                          Localizations.localeOf(context).languageCode == 'zh';
-                      try {
-                        final result = await PlatformProxyService.instance
-                            .requestQuickSettingsTile();
-                        if (result == -1) {
-                          messenger.showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                chinese ? '打开快捷设置，点击编辑，然后添加 ArcadiaPlus 磁贴。' : 'Open Quick Settings, tap Edit, and add ArcadiaPlus.',
+                    Card(
+                      elevation: 0,
+                      color: colorScheme.surfaceContainerLow,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: colorScheme.primaryContainer.withValues(
+                                  alpha: 0.3,
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.info_outline,
+                                    size: 20,
+                                    color: colorScheme.primary,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      l10n?.bypassDomainsDesc ?? 'Only effective when system proxy is enabled',
+                                      style: textTheme.bodySmall?.copyWith(
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          );
-                        }
-                      } catch (error) {
-                        messenger.showSnackBar(
-                          SnackBar(content: Text('$error')),
-                        );
-                      }
-                    },
-                  ),
-                ),
-              ],
+                            const SizedBox(height: 16),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: _bypassDomainsController,
+                                    decoration: InputDecoration(
+                                      hintText: 'example.com',
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 12,
+                                          ),
+                                      filled: true,
+                                      fillColor:
+                                          colorScheme.surfaceContainerHighest,
+                                    ),
+                                    onSubmitted: (value) {
+                                      if (value.trim().isNotEmpty) {
+                                        networkSettings.addBypassDomain(
+                                          value.trim(),
+                                        );
+                                        _bypassDomainsController.clear();
+                                      }
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                FilledButton.icon(
+                                  onPressed: () {
+                                    final domain = _bypassDomainsController.text
+                                        .trim();
+                                    if (domain.isNotEmpty) {
+                                      networkSettings.addBypassDomain(domain);
+                                      _bypassDomainsController.clear();
+                                    }
+                                  },
+                                  icon: const Icon(Icons.add),
+                                  label: Text(l10n?.add ?? 'Add'),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              l10n?.bypassDomainsHint ??
+                                  'Host names, *.suffix patterns, addresses and CIDR '
+                                      'blocks are all accepted; a platform that '
+                                      'cannot match a block is given the equivalent '
+                                      'wildcards.',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            if (networkSettings.bypassDomains.isNotEmpty) ...[
+                              const SizedBox(height: 16),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: networkSettings.bypassDomains.map((
+                                  domain,
+                                ) {
+                                  return Chip(
+                                    label: Text(domain),
+                                    deleteIcon: const Icon(
+                                      Icons.close,
+                                      size: 18,
+                                    ),
+                                    onDeleted: () => networkSettings
+                                        .removeBypassDomain(domain),
+                                    backgroundColor:
+                                        colorScheme.surfaceContainerHigh,
+                                    side: BorderSide.none,
+                                  );
+                                }).toList(),
+                              ),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton.icon(
+                                  onPressed: () => networkSettings
+                                      .restoreDefaultBypassDomains(),
+                                  icon: const Icon(
+                                    Icons.settings_backup_restore,
+                                  ),
+                                  label: Text(
+                                    l10n?.bypassDomainsRestoreDefaults ??
+                                        'Restore default entries',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
 
-              // Windows UWP 回环
-              if (Platform.isWindows) ...[
-                const SizedBox(height: 24),
-                _buildSectionHeader(
-                  context,
-                  l10n?.uwpLoopback ?? 'UWP Loopback',
-                  Icons.window_outlined,
-                ),
-                Card(
-                  elevation: 0,
-                  color: colorScheme.surfaceContainerLow,
-                  child: Column(
-                    children: [
-                      AdaptiveListTile(
+                    const SizedBox(height: 24),
+                  ],
+
+                  if (Platform.isAndroid) ...[
+                    const SizedBox(height: 16),
+                    Card(
+                      child: AdaptiveListTile(
+                        leading: const Icon(Icons.dashboard_customize_outlined),
                         title: Text(
-                          l10n?.uwpLoopbackTool ?? 'UWP Loopback Tool',
+                          Localizations.localeOf(context).languageCode == 'zh'
+                              ? '添加快捷设置磁贴'
+                              : 'Add Quick Settings tile',
                         ),
                         subtitle: Text(
-                          l10n?.uwpLoopbackToolDesc ?? 'Allow AppContainer apps to reach the local proxy',
+                          Localizations.localeOf(context).languageCode == 'zh'
+                              ? '从系统控制面板快速连接或停止 VPN'
+                              : 'Connect or disconnect VPN from Quick Settings',
                         ),
-                        leading: Icon(
-                          Icons.build_outlined,
-                          color: colorScheme.primary,
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => UwpLoopbackDialog.show(context),
+                        onTap: () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          final chinese =
+                              Localizations.localeOf(context).languageCode ==
+                              'zh';
+                          try {
+                            final result = await PlatformProxyService.instance
+                                .requestQuickSettingsTile();
+                            if (result == -1) {
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    chinese
+                                        ? '打开快捷设置，点击编辑，然后添加 ArcadiaPlus 磁贴。'
+                                        : 'Open Quick Settings, tap Edit, and add ArcadiaPlus.',
+                                  ),
+                                ),
+                              );
+                            }
+                          } catch (error) {
+                            messenger.showSnackBar(
+                              SnackBar(content: Text('$error')),
+                            );
+                          }
+                        },
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _buildUwpInfoCard(context),
-              ],
+                    ),
+                  ],
 
-              const SizedBox(height: 32),
-            ],
+                  // Windows UWP 回环
+                  if (Platform.isWindows) ...[
+                    const SizedBox(height: 24),
+                    _buildSectionHeader(
+                      context,
+                      l10n?.uwpLoopback ?? 'UWP Loopback',
+                      Icons.window_outlined,
+                    ),
+                    Card(
+                      elevation: 0,
+                      color: colorScheme.surfaceContainerLow,
+                      child: Column(
+                        children: [
+                          AdaptiveListTile(
+                            title: Text(
+                              l10n?.uwpLoopbackTool ?? 'UWP Loopback Tool',
+                            ),
+                            subtitle: Text(
+                              l10n?.uwpLoopbackToolDesc ?? 'Allow AppContainer apps to reach the local proxy',
+                            ),
+                            leading: Icon(
+                              Icons.build_outlined,
+                              color: colorScheme.primary,
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => UwpLoopbackDialog.show(context),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    _buildUwpInfoCard(context),
+                  ],
+
+                  const SizedBox(height: 32),
+                ],
+              ),
+            ),
           ),
         );
       },
@@ -584,11 +562,13 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
         children: [
           Icon(icon, size: 20, color: colorScheme.primary),
           const SizedBox(width: 8),
-          Text(
-            title,
-            style: textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: colorScheme.primary,
+          Expanded(
+            child: Text(
+              title,
+              style: textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: colorScheme.primary,
+              ),
             ),
           ),
         ],
@@ -737,15 +717,21 @@ class _NetworkSettingsScreenState extends State<NetworkSettingsScreen> {
           behavior: SnackBarBehavior.floating,
           backgroundColor: errorColor,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          // A refused adapter creation is the one TUN failure with a real
-          // user action behind it: the same app with an elevated token can
-          // create the adapter, so the refusal is answered with the way to
-          // get one instead of only the cause.
-          action: value && Platform.isWindows
+          action:
+              value && PlatformProxyService.instance.windowsElevationRequired
               ? SnackBarAction(
                   label: 'Restart as administrator',
-                  onPressed: () =>
-                      PlatformProxyService.instance.relaunchAsAdministrator(),
+                  onPressed: () async {
+                    try {
+                      await PlatformProxyService.instance
+                          .relaunchAsAdministrator();
+                    } on PlatformException catch (error) {
+                      if (!mounted) return;
+                      messenger.showSnackBar(
+                        SnackBar(content: Text(error.message ?? error.code)),
+                      );
+                    }
+                  },
                 )
               : null,
         ),

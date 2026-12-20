@@ -22,6 +22,7 @@ class NetworkSettingsProvider extends ChangeNotifier {
   bool _rootActive = false;
   bool _rootCleanupPending = false;
   bool _rootReserved = false;
+  bool _tunNeedsCleanup = false;
 
   bool get rootActive => _rootActive;
   bool get rootCleanupPending => _rootCleanupPending;
@@ -35,6 +36,7 @@ class NetworkSettingsProvider extends ChangeNotifier {
   bool get systemProxy => _settings.systemProxy;
   List<String> get bypassDomains => _settings.bypassDomains;
   bool get tunEnabled => _settings.tunEnabled;
+  bool get tunNeedsCleanup => _tunNeedsCleanup;
 
   /// Whether this platform has a system-wide proxy concept at all.
   bool get supportsSystemProxy => PlatformUtils.isDesktop;
@@ -92,12 +94,14 @@ class NetworkSettingsProvider extends ChangeNotifier {
     if (!settingsChanged &&
         _rootActive == service.rootBackendActive &&
         _rootCleanupPending == service.rootCleanupPending &&
+        _tunNeedsCleanup == service.tunNeedsCleanup &&
         _rootReserved == reserved) {
       return;
     }
     _rootActive = service.rootBackendActive;
     _rootCleanupPending = service.rootCleanupPending;
     _rootReserved = reserved;
+    _tunNeedsCleanup = service.tunNeedsCleanup;
     if (settingsChanged) {
       _settings = _settings.copyWith(
         systemProxy: systemProxy,
@@ -157,7 +161,10 @@ class NetworkSettingsProvider extends ChangeNotifier {
     } else {
       final applied = await service.disableSystemProxy();
       if (!applied) {
-        throw StateError('The platform refused to switch the proxy off');
+        throw StateError(
+          service.lastSystemProxyError ??
+              'The platform refused to switch the proxy off',
+        );
       }
     }
 
@@ -213,7 +220,9 @@ class NetworkSettingsProvider extends ChangeNotifier {
         PlatformUtils.isLinux &&
         !PlatformUtils.isOHOS &&
         StorageService.instance.getDomainFilterSettings().applies) {
-      throw UnsupportedError('Linux TUN requires native Global mode');
+      throw UnsupportedError(
+        'Linux TUN and domain filtering cannot run together',
+      );
     }
     final service = PlatformProxyService.instance;
     final applied = value
@@ -224,11 +233,10 @@ class NetworkSettingsProvider extends ChangeNotifier {
         : await service.disableTunMode();
     if (!applied) {
       throw StateError(
-        value
-            ? (service.lastTunError ??
-                  'The tunnel could not be started (privileges missing or '
-                      'another VPN holds the slot)')
-            : 'The tunnel could not be stopped',
+        service.lastTunError ??
+            (value
+                ? 'The tunnel could not be started'
+                : 'The tunnel could not be stopped'),
       );
     }
 

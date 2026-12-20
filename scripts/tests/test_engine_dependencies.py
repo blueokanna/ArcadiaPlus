@@ -121,6 +121,22 @@ class DependencyChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "socket factory"):
             engine.validate_graph(self.metadata, self.expected)
 
+    def test_sibling_mode_checks_exact_manifest_and_preserves_registry_checks(self):
+        sibling = Path('../Corduit/Cargo.toml')
+        package = self.metadata['packages'][0]
+        with self.assertRaisesRegex(ValueError, 'sibling checkout'):
+            engine.validate_graph(self.metadata, self.expected, sibling=sibling)
+        package.update(source=None, manifest_path=str(sibling.absolute()))
+        engine.validate_graph(self.metadata, self.expected, sibling=sibling)
+        for problem in ({'manifest_path': 'other/Cargo.toml'}, {'version': '0.4.3'}):
+            metadata = copy.deepcopy(self.metadata)
+            metadata['packages'][0].update(problem)
+            with self.assertRaisesRegex(ValueError, 'sibling checkout'):
+                engine.validate_graph(metadata, self.expected, sibling=sibling)
+        self.metadata['packages'][1]['source'] = None
+        with self.assertRaisesRegex(ValueError, 'unexpected source'):
+            engine.validate_graph(self.metadata, self.expected, sibling=sibling)
+
     def test_local_json_override_is_rejected_with_published_corduit(self):
         for package in self.metadata["packages"]:
             if package["name"] == "nextjson":

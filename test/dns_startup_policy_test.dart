@@ -7,6 +7,79 @@ import 'package:arcadiaplus/src/providers/dns_settings_provider.dart';
 import 'dart:convert';
 
 void main() {
+  test(
+    'default profile DNS policies match runtime with and without overrides',
+    () {
+      const nodes =
+          'proxies: [{name: edge, type: http, server: 192.0.2.2, port: 443}]';
+      const rules = "rules: ['MATCH,DIRECT']";
+      for (final (profile, defaults) in [
+        ('_defaultCnProvider: local\n$rules', false),
+        (nodes, true),
+        ('$nodes\n$rules', false),
+        ('$nodes\n$rules\n_arcadia_inherit_default_routing: true', true),
+      ]) {
+        for (final override in [false, true]) {
+          final settings = DnsSettings(
+            requireEncryptedDns: true,
+            overrideDns: override,
+          );
+          final dns = ConfigConverter.effectiveDns(profile, settings);
+          final engine = ConfigConverter.convertClashYamlToJson(
+            profile,
+            dnsSettings: settings,
+            requireCompleteRules: true,
+          );
+          expect(dns, jsonDecode(engine)['dns']);
+          expect(
+            dns['nameserver_policy'],
+            defaults && !override ? isNotEmpty : isEmpty,
+          );
+        }
+      }
+    },
+  );
+
+  test(
+    'dashboard DNS and engine conversion agree on split policies and aliases',
+    () {
+      const profile = '''
+upstream: &public [https://223.5.5.5/dns-query]
+dns:
+  nameserver: *public
+  nameserver-policy:
+    '+.internal.example': *public
+  hosts: {local.example: 192.0.2.1}
+proxies:
+  - {name: proxy, type: http, server: 192.0.2.20, port: 3128, username: alice, password: secret}
+rules: ['MATCH,DIRECT']
+''';
+      for (final override in [false, true]) {
+        final settings = DnsSettings(
+          overrideDns: override,
+          requireEncryptedDns: true,
+          nameservers: ['https://1.1.1.1/dns-query'],
+        );
+        final dns = ConfigConverter.effectiveDns(profile, settings);
+        final full = ConfigConverter.convertClashYamlToJson(
+          profile,
+          dnsSettings: settings,
+          requireCompleteRules: true,
+        );
+        expect(dns, jsonDecode(full)['dns']);
+        expect(jsonEncode(dns), isNot(contains('secret')));
+        expect(
+          () => ConfigConverter.effectiveDns('[]', settings),
+          throwsFormatException,
+        );
+        expect(
+          () => ConfigConverter.effectiveDns('dns: {1: x, "1": y}', settings),
+          throwsFormatException,
+        );
+      }
+    },
+  );
+
   test('preferred encryption preserves private routes and local recursion', () {
     final dns =
         jsonDecode(
@@ -89,7 +162,7 @@ rules: ['MATCH,DIRECT']
   );
 
   test(
-    'preflight reports all incompatible paths and never leaks URI credentials',
+    'preflight accepts closed subscription policies and redacts credentials',
     () {
       const profile = '''
 dns:
@@ -99,16 +172,33 @@ dns:
     '+.private.example': tcp://private.example:8080
     '+.auth.example': tcp://user:secret@private.example:53
 ''';
+      final strict = DnsSettings(requireEncryptedDns: true);
+      ConfigConverter.validateDns(profile, strict);
+      final warnings = <String>[];
+      final effective = ConfigConverter.convertClashYamlToJson(
+        '$profile\nrules: ["MATCH,DIRECT"]',
+        dnsSettings: strict,
+        requireCompleteRules: true,
+        onWarning: warnings.add,
+      );
+      expect(
+        '${jsonDecode(effective)['dns']}$warnings',
+        isNot(contains('secret')),
+      );
+      expect(warnings.join(), contains('nameserver-policy'));
+      expect(warnings.join(), contains('default-nameserver'));
       expect(
         () => ConfigConverter.validateDns(
-          profile,
-          DnsSettings(requireEncryptedDns: true),
+          profile.replaceFirst(
+            '119.29.29.29',
+            'tcp://user:secret@private.example:8080',
+          ),
+          strict,
         ),
         throwsA(
           predicate(
             (e) =>
-                e.toString().contains('default-nameserver') &&
-                e.toString().contains('nameserver-policy') &&
+                e.toString().contains('nameservers') &&
                 !e.toString().contains('secret'),
           ),
         ),

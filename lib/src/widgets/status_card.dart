@@ -21,6 +21,8 @@ class StatusCard extends StatelessWidget {
     this.identity,
     this.error,
     this.errorAction,
+    this.serviceLabel,
+    this.startingLabel,
   });
   final bool isRunning;
   final bool isLoading;
@@ -30,6 +32,8 @@ class StatusCard extends StatelessWidget {
   final Widget? identity;
   final String? error;
   final Widget? errorAction;
+  final String? serviceLabel;
+  final String? startingLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +43,7 @@ class StatusCard extends StatelessWidget {
     final status = isLoading
         ? (isRunning
               ? (l10n?.stopping ?? 'Stopping...')
-              : (l10n?.starting ?? 'Starting...'))
+              : (startingLabel ?? l10n?.starting ?? 'Starting...'))
         : statusUnavailable
         ? (l10n?.vpnStatusUnavailable ?? 'VPN status unavailable')
         : (isRunning
@@ -65,7 +69,7 @@ class StatusCard extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                l10n?.serviceStatus ?? 'Service status',
+                serviceLabel ?? l10n?.serviceStatus ?? 'Service status',
                 style: theme.textTheme.labelLarge,
               ),
               if (identity != null)
@@ -195,9 +199,14 @@ class StatusCard extends StatelessWidget {
 }
 
 class ServiceStatsCard extends StatelessWidget {
-  final ProxyStatus proxyStatus;
+  final ProxyStatus? proxyStatus;
+  final Widget? assessment;
 
-  const ServiceStatsCard({super.key, required this.proxyStatus});
+  const ServiceStatsCard({
+    super.key,
+    required this.proxyStatus,
+    this.assessment,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -214,27 +223,37 @@ class ServiceStatsCard extends StatelessWidget {
       ),
       child: Padding(
         padding: EdgeInsets.all(spacing * 2),
-        child: Row(
+        child: Column(
           children: [
-            Expanded(
-              child: _buildStatItem(
-                context,
-                Icons.link_rounded,
-                l10n?.connections ?? 'Connections',
-                proxyStatus.connectionCount.toString(),
-                colorScheme.tertiary,
+            if (proxyStatus case final status?) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildStatItem(
+                      context,
+                      Icons.link_rounded,
+                      Localizations.localeOf(context).languageCode == 'zh'
+                          ? '活动连接'
+                          : 'Active connections',
+                      status.connectionCount.toString(),
+                      colorScheme.tertiary,
+                    ),
+                  ),
+                  _buildDivider(colorScheme),
+                  Expanded(
+                    child: _buildStatItem(
+                      context,
+                      Icons.timer_outlined,
+                      l10n?.uptime ?? 'Uptime',
+                      _formatUptime(status.uptime),
+                      colorScheme.primary,
+                    ),
+                  ),
+                ],
               ),
-            ),
-            _buildDivider(colorScheme),
-            Expanded(
-              child: _buildStatItem(
-                context,
-                Icons.timer_outlined,
-                l10n?.uptime ?? 'Uptime',
-                _formatUptime(proxyStatus.uptime),
-                colorScheme.primary,
-              ),
-            ),
+              if (assessment != null) const Divider(height: 28),
+            ],
+            ?assessment,
           ],
         ),
       ),

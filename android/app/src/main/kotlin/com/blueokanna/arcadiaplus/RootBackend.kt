@@ -20,7 +20,7 @@ internal object RootBackend {
     private const val TAG = "ArcadiaPlusRoot"
     private const val MAX_OUTPUT_BYTES = 64 * 1024
     private const val COMMAND_TIMEOUT_MS = 8_000L
-    private val safeToken = Regex("[A-Za-z0-9_./:-]+")
+    private val safeToken = Regex("[A-Za-z0-9_./:+=~-]+")
     private val SU_PATHS = listOf(
         "/system/xbin/su",
         "/system/bin/su",
@@ -71,6 +71,20 @@ internal object RootBackend {
         },
         savePendingBinary = { binary -> state.edit().putString("pending_binary", binary).commit() },
         pendingBinary = state.getString("pending_binary", null),
+        startDns = { try { ArcadiaPlusVpnService.nativeStartRootDns() } catch (_: LinkageError) { -1 } },
+        stopDns = { try { ArcadiaPlusVpnService.nativeStopRootDns() } catch (_: LinkageError) { false } },
+        classifier = context.applicationInfo.sourceDir.takeIf { path ->
+            path.startsWith("/data/app/") && path.endsWith("/base.apk") &&
+                !path.contains(':') && !path.contains("..") && safeToken.matches(path)
+        }?.let { apk ->
+            val bits = if (Process.is64Bit()) "64" else "32"
+            "CLASSPATH=$apk /system/bin/app_process$bits /system/bin com.blueokanna.arcadiaplus.ClassifierLoader"
+        },
+        peerUid = {
+            try {
+                context.packageManager.getPackageUid("com.tailscale.ipn", 0)
+            } catch (_: android.content.pm.PackageManager.NameNotFoundException) { null }
+        },
     )
 
     private fun runSu(su: String, command: String): String? {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Network
 import android.net.VpnService
 import android.os.Handler
 import android.os.Looper
@@ -27,14 +28,31 @@ internal object AndroidRuntime {
     private var engine: FlutterEngine? = null
     private var commands: MethodChannel? = null
     private var platform: MethodChannel? = null
-    private var activity: MainActivity? = null
+    @Volatile private var activity: MainActivity? = null
     private var ready = false
     private var jobs = 0
     private val queued = mutableListOf<() -> Unit>()
+    private var connectivity: ConnectivityManager? = null
+    private val routes = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = changed()
+        override fun onLost(network: Network) = changed()
+        private fun changed() {
+            main.post { if (ready) platform?.invokeMethod("networkChanged", null) }
+        }
+    }
 
     fun attach(host: MainActivity): FlutterEngine {
         activity = host
         val result = obtain(host, background = false)
+        if (connectivity == null) {
+            try {
+                val service = host.applicationContext.getSystemService(ConnectivityManager::class.java)
+                service.registerDefaultNetworkCallback(routes)
+                connectivity = service
+            } catch (error: RuntimeException) {
+                Log.w("ArcadiaRuntime", "Default network events unavailable", error)
+            }
+        }
         if (ready) commands?.invokeMethod("showUi", null)
         return result
     }
@@ -98,6 +116,8 @@ internal object AndroidRuntime {
         // FlutterActivity must detach its view and plugins before engine destruction.
         main.post {
             if (activity == null && jobs == 0) {
+                connectivity?.unregisterNetworkCallback(routes)
+                connectivity = null
                 platform?.setMethodCallHandler(null)
                 commands?.setMethodCallHandler(null)
                 platform = null
@@ -113,29 +133,33 @@ internal object AndroidRuntime {
         main.post {
             if (ready) platform?.invokeMethod("vpnStatusChanged", mapOf(
                 "isRunning" to ArcadiaPlusVpnService.connected,
+                "protectDns" to ArcadiaPlusVpnService.protectDns,
                 "fd" to ArcadiaPlusVpnService.vpnFd,
             ))
         }
     }
 
-    private fun hasOtherVpn(context: Context): Boolean {
+    fun hasOtherVpn(context: Context): Boolean {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        val active = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
-        return !ArcadiaPlusVpnService.isRunning &&
-            active?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        if (ArcadiaPlusVpnService.isRunning) return false
+        // Split-tunnel VPNs may exclude this UID from the default network.
+        @Suppress("DEPRECATION")
+        return connectivity.allNetworks.any { network ->
+            connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        }
     }
 
-    private fun rootCapture(context: Context, activate: Boolean): Map<String, Any> {
+    private fun rootCapture(context: Context, activate: Boolean, protectDns: Boolean = false): Map<String, Any> {
         val session = RootBackend.session(context)
         return synchronized(session) {
             val blocked = when {
                 activate && (ArcadiaPlusVpnService.isRunning || ArcadiaPlusVpnService.transitioning) ->
                     "Android VPN has not stopped"
-                hasOtherVpn(context) -> "Another VPN is active on this device"
+                !activate && activity == null -> "Root permission requires the app to be open"
                 else -> null
             }
             if (blocked == null) {
-                if (activate) session.start() else session.probe()
+                if (activate) session.start(protectDns) else session.probe()
             } else {
                 session.status() + mapOf(
                     "ready" to false, "active" to false, "tcpRedirect" to false,
@@ -162,10 +186,16 @@ internal object AndroidRuntime {
         }
         when (call.method) {
             "startVpn" -> {
+                if (hasOtherVpn(context)) {
+                    result.error("VPN_BUSY", "Another VPN is active. Use Root capture or disconnect it first.", null)
+                    return
+                }
                 val mode = call.argument<String>("mode") ?: "rule"
                 val lan = call.argument<Boolean>("allowLan") ?: true
+                val protectDns = call.argument<Boolean>("protectDns") == true
+                val interceptDns = protectDns || call.argument<Boolean>("interceptDns") != false
                 fun establish() = worker {
-                    val fd = ArcadiaPlusVpnService.startVpnAndGetFd(context, mode, lan)
+                    val fd = ArcadiaPlusVpnService.startVpnAndGetFd(context, mode, lan, protectDns, interceptDns)
                     mapOf("success" to (fd >= 0), "fd" to fd, "mode" to mode)
                 }
                 if (RootBackend.hasResources() == true) {
@@ -190,7 +220,7 @@ internal object AndroidRuntime {
             "vpnStatus" -> {
                 val resume = call.argument<Boolean>("resume") == true
                 worker {
-                    if (resume && RootBackend.session(context).canStartVpn()) {
+                    if (resume && !hasOtherVpn(context) && RootBackend.session(context).canStartVpn()) {
                         ArcadiaPlusVpnService.awaitReady(context)
                     }
                     ArcadiaPlusVpnService.snapshot(includeFingerprint = resume)
@@ -214,9 +244,39 @@ internal object AndroidRuntime {
             }
             "getNativeLibraryInfo" -> result.success(ArcadiaPlusVpnService.getLibraryInfo(context))
             "isNativeLibraryLoaded" -> result.success(ArcadiaPlusVpnService.isLibraryLoaded)
-            "rootStatus" -> rootWorker { RootBackend.session(context).status() }
+            "resolveProbeHost", "resolveMaintenanceHost" -> {
+                val host = call.argument<String>("host")
+                val dns = call.argument<String>("dns")
+                val maintenance = call.method == "resolveMaintenanceHost"
+                worker {
+                    if (host.isNullOrEmpty() || host.length > 253 || dns.isNullOrEmpty() ||
+                        ArcadiaPlusVpnService.transitioning) return@worker null
+                    if (ArcadiaPlusVpnService.isRunning) {
+                        // Keep Fake-IP and domain routing intact. Bind lookups to this
+                        // specific VPN network and never retry via the default network.
+                        if (!maintenance || !ArcadiaPlusVpnService.protectDns) return@worker null
+                        val manager = context.getSystemService(ConnectivityManager::class.java)
+                        val network = manager.activeNetwork ?: return@worker null
+                        if (manager.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true ||
+                            manager.getLinkProperties(network)?.dnsServers?.none { it.hostAddress == "198.18.0.2" } != false) {
+                            return@worker null
+                        }
+                        val addresses = network.getAllByName(host)
+                        if (!ArcadiaPlusVpnService.connected || network != manager.activeNetwork) return@worker null
+                        return@worker addresses.joinToString(",") { it.hostAddress.orEmpty() }
+                    }
+                    if (!maintenance && RootBackend.hasResources() == true) return@worker null
+                    try {
+                        ArcadiaPlusVpnService.nativeResolveProbeHost(host, dns)
+                    } catch (_: LinkageError) { null }
+                }
+            }
+            "rootStatus" -> rootWorker {
+                val status = RootBackend.session(context).status()
+                if (status["active"] == true) status + ("fingerprint" to ArcadiaPlusVpnService.nativeConfigFingerprint()) else status
+            }
             "rootCapability" -> rootWorker { rootCapture(context, activate = false) }
-            "startRootBackend" -> rootWorker { rootCapture(context, activate = true) }
+            "startRootBackend" -> rootWorker { rootCapture(context, activate = true, protectDns = call.argument<Boolean>("protectDns") == true) }
             "stopRootBackend" -> rootWorker { RootBackend.session(context).stop() }
             else -> activity?.handleUiCall(call, result) ?: result.notImplemented()
         }

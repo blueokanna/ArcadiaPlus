@@ -4,6 +4,66 @@ abstract final class RuleCatalog {
   static final _category = RegExp(r'^[a-z0-9][a-z0-9_@!.-]*$');
   static const maxDepth = 8;
 
+  /// Compile a terminal action to the same representation used by provider
+  /// discovery, group validation, previews and the engine bridge.
+  static String routingLine(Object? value) {
+    if (value is String && value.trim().isNotEmpty) return value;
+    if (value is! Map ||
+        value.keys.any(
+          (k) =>
+              !const {'match', 'action', 'outbound', 'no-resolve'}.contains(k),
+        )) {
+      throw const FormatException('Invalid routing action fields');
+    }
+    final match = value['match'];
+    final verb = value['action'];
+    final target = switch (verb) {
+      'route' => value['outbound'],
+      'direct' => 'DIRECT',
+      'reject' => 'REJECT',
+      _ => throw const FormatException('Expected route, direct or reject'),
+    };
+    if (match is! String ||
+        match.trim().isEmpty ||
+        match.contains(RegExp(r'[\x00-\x1f\x7f]')) ||
+        target is! String ||
+        target.trim().isEmpty ||
+        target != target.trim() ||
+        target.contains(RegExp(r'[,()\x00-\x1f\x7f]')) ||
+        (verb != 'route' && value.containsKey('outbound')) ||
+        (value.containsKey('no-resolve') && value['no-resolve'] is! bool)) {
+      throw const FormatException(
+        'Invalid match, outbound or no-resolve in routing action',
+      );
+    }
+    final predicate = match.trim();
+    final fields = splitFields(predicate);
+    final kind = fields.first.trim().toUpperCase();
+    final terminal = kind == 'MATCH' || kind == 'FINAL';
+    final noResolve = value['no-resolve'] == true;
+    if (fields.length != (terminal ? 1 : 2) ||
+        (!terminal && fields.last.trim().isEmpty) ||
+        (noResolve &&
+            !const {
+              'IP-CIDR',
+              'IP-CIDR6',
+              'GEOIP',
+              'RULE-SET',
+            }.contains(kind))) {
+      throw const FormatException(
+        'Expected a single predicate without an outbound',
+      );
+    }
+    final line =
+        '${terminal ? 'MATCH' : predicate},$target${noResolve ? ',no-resolve' : ''}';
+    final compiled = splitFields(line);
+    if (compiled.length != fields.length + (noResolve ? 2 : 1) ||
+        compiled[fields.length] != target) {
+      throw const FormatException('Malformed routing action predicate');
+    }
+    return line;
+  }
+
   // Keep the generated rule names separate from user-defined provider names.
   static const _loyalSets = {
     'private': 'domain',
@@ -159,8 +219,8 @@ abstract final class RuleCatalog {
   }
 
   static Iterable<({String kind, String name})> references(Map document) sync* {
-    for (final rule in (document['rules'] as List? ?? const [])) {
-      if (rule is! String) continue;
+    for (final source in (document['rules'] as List? ?? const [])) {
+      final rule = routingLine(source);
       final refs = <({String kind, String name})>[];
       _visit(rule, (kind, name) {
         refs.add((kind: kind, name: name));
@@ -169,6 +229,16 @@ abstract final class RuleCatalog {
       yield* refs;
     }
   }
+
+  static const inheritDefaultRoutingKey = '_arcadia_inherit_default_routing';
+
+  static bool usesDefaultRouting(Map document) =>
+      (document['rules'] as List? ?? const []).isEmpty ||
+      document[inheritDefaultRoutingKey] == true;
+
+  static bool usesDefaultProviders(Map document) =>
+      usesDefaultRouting(document) &&
+      (document['proxies'] as List? ?? const []).isNotEmpty;
 
   static Map<String, dynamic> expand(Map document) {
     final raw = document['rule-providers'] ?? document['rule_providers'];
@@ -208,9 +278,7 @@ abstract final class RuleCatalog {
           : null;
     }
 
-    final useDefaults =
-        (document['rules'] as List? ?? const []).isEmpty &&
-        (document['proxies'] as List? ?? const []).isNotEmpty;
+    final useDefaults = usesDefaultProviders(document);
     final defaultSets = <String, String>{};
     if (useDefaults) {
       for (final entry in _loyalSets.entries) {
@@ -234,10 +302,7 @@ abstract final class RuleCatalog {
       '_defaultRuleSets': defaultSets,
       '_defaultCnProvider': useDefaults ? supply('cn') : null,
       if (document['rules'] case final List rules)
-        'rules': [
-          for (final rule in rules)
-            rule is String ? _visit(rule, rewrite) : rule,
-        ],
+        'rules': [for (final rule in rules) _visit(routingLine(rule), rewrite)],
       'rule-providers': providers,
     };
   }

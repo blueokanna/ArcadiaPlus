@@ -1,4 +1,5 @@
 import 'package:arcadia_expressive/material.dart';
+import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/network_settings_provider.dart';
 import 'package:arcadiaplus/src/screens/network_settings_screen.dart';
@@ -31,6 +32,8 @@ class _NetworkState extends ChangeNotifier implements NetworkSettingsProvider {
   @override
   bool get tunEnabled => false;
   @override
+  bool get tunNeedsCleanup => false;
+  @override
   List<String> get bypassDomains => const [];
   @override
   Future<void> refresh() async {}
@@ -39,6 +42,26 @@ class _NetworkState extends ChangeNotifier implements NetworkSettingsProvider {
 }
 
 void main() {
+  test('network menu lists only the controls supported by the platform', () {
+    for (final locale in AppLocalizations.supportedLocales) {
+      final l10n = AppLocalizations(locale);
+      expect(l10n.networkSettingsSummary('windows'), l10n.systemProxyTunUwp);
+      for (final os in ['macos', 'linux']) {
+        final summary = l10n.networkSettingsSummary(os);
+        expect(summary, contains(l10n.systemProxy));
+        expect(summary, contains(l10n.tunMode));
+        expect(summary, isNot(contains('UWP')));
+      }
+      for (final os in ['android', 'ohos', 'harmonyos']) {
+        expect(l10n.networkSettingsSummary(os), l10n.vpnProxy);
+      }
+      final ios = l10n.networkSettingsSummary('ios');
+      expect(ios, contains(l10n.localProxy));
+      expect(ios, contains(l10n.domainFilter));
+      expect(ios, isNot(contains('VPN')));
+      expect(l10n.localProxyDescription, isNotEmpty);
+    }
+  });
   testWidgets('domain filtering accepts normalized patterns and rejects URLs', (
     tester,
   ) async {

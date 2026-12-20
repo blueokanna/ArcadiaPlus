@@ -40,6 +40,8 @@ runs:
         # Flutter's Cargokit sets target-specific compilers for every ABI.
         # Only standalone Cargo jobs need these environment overrides.
         if [[ -z "$RUST_ANDROID_TARGET" ]]; then
+          "$toolchain/llvm-nm" --version
+          echo "ANDROID_NDK_NM=$toolchain/llvm-nm" >> "$GITHUB_ENV"
           exit 0
         fi
         case "$RUST_ANDROID_TARGET" in

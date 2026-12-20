@@ -2,7 +2,7 @@ name: arcadiaplus
 description: "A modern cross-platform proxy client built with Flutter and Rust."
 publish_to: "none"
 
-version: 1.1.3+1
+version: 1.1.3+2
 
 environment:
   sdk: ^3.14.0
@@ -20,7 +20,6 @@ dependencies:
     path: rust_builder
   flutter_rust_bridge: 2.13.0
 
-  material_design_icons_flutter: ^7.0.7296
   dynamic_color: ^2.1.0
   arcadia_expressive:
     path: packages/arcadia_expressive
@@ -89,12 +88,13 @@ flutter:
     - assets/AcadiaPlusLight.jpg
     - assets/AcadiaPlusDark.jpg
     - assets/Country.mmdb
-    - assets/fonts/LICENSE-Roboto.txt
     - assets/fonts/LICENSE-GoogleSansFlex.txt
     - assets/fonts/LICENSE-NotoSansSC.txt
     - assets/fonts/LICENSE-GoogleSansCode.txt
-    - assets/wintun/wintun.dll
-    - assets/wintun/LICENSE.txt
+    - path: assets/wintun/wintun.dll
+      platforms: [windows]
+    - path: assets/wintun/LICENSE.txt
+      platforms: [windows]
     - LICENSE
 
   fonts:
@@ -107,11 +107,3 @@ flutter:
     - family: Noto Sans SC
       fonts:
         - asset: assets/fonts/NotoSansSC.ttf
-    - family: Roboto
-      fonts:
-        - asset: assets/fonts/Roboto-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/Roboto-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/Roboto-Bold.ttf
-          weight: 700

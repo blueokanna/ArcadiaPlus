@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:arcadiaplus/src/services/android_probe_dns.dart';
 import 'package:arcadiaplus/src/services/exit_ip_service.dart';
 import 'package:arcadiaplus/src/services/ip_probe_client.dart';
 import 'package:arcadiaplus/src/utils/app_lifecycle.dart';
@@ -41,6 +42,53 @@ class _Adapter implements HttpClientAdapter {
 class _LocalHttp extends HttpOverrides {}
 
 void main() {
+  test(
+    'a cancelled encrypted lookup cannot open a late direct socket',
+    () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      var accepted = false;
+      server.listen((socket) {
+        accepted = true;
+        socket.destroy();
+      });
+      try {
+        final result = Completer<List<InternetAddress>>();
+        final uri = Uri.https('stop.test:${server.port}', '/');
+        final task = connectProbe(uri, (host) {
+          expect(host, 'stop.test');
+          return result.future;
+        });
+        task.cancel();
+        result.complete([InternetAddress.loopbackIPv4]);
+        await expectLater(task.socket, throwsA(isA<SocketException>()));
+        expect(accepted, isFalse);
+      } finally {
+        await server.close();
+      }
+    },
+  );
+
+  test(
+    'failed encrypted lookup never retries using the system resolver',
+    () async {
+      final failure = const SocketException('DNS policy rejected query');
+      final task = connectProbe(
+        Uri.https('localhost', '/'),
+        (_) async => throw failure,
+      );
+      await expectLater(task.socket, throwsA(same(failure)));
+      final dns = AndroidProbeDns();
+      await expectLater(
+        dns.connect(Uri.http('localhost', '/'), null, null),
+        throwsA(isA<SocketException>()),
+      );
+      await expectLater(
+        dns.connect(Uri.https('localhost', '/'), 'localhost', 7890),
+        throwsA(isA<SocketException>()),
+      );
+    },
+  );
+
   test(
     'probe uses the configured IPv6 listener and proxy credentials',
     () => HttpOverrides.runWithHttpOverrides(() async {

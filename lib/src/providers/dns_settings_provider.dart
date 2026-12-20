@@ -48,10 +48,20 @@ class DnsSettingsProvider extends ChangeNotifier {
   Future<void> setRequireEncryptedDns(bool value) => _update((s) async {
     final next = s.copyWith(
       requireEncryptedDns: value,
+      tunDnsMode: value && s.tunDnsMode != TunDnsMode.native
+          ? TunDnsMode.hijack
+          : s.tunDnsMode,
       preferEncryptedDns: value || s.preferEncryptedDns,
       useRecursiveResolver: value ? false : s.useRecursiveResolver,
     );
     if (value) await _validateStrict(next);
+    return next;
+  });
+  Future<void> setTunDnsMode(TunDnsMode mode) => _update((s) {
+    final next = s.copyWith(tunDnsMode: mode);
+    if (next.effectiveTunDnsMode != mode) {
+      throw StateError('Strict DNS requires Native or Hijack.');
+    }
     return next;
   });
   String get dnsMode => _settings.dnsMode;
@@ -241,6 +251,7 @@ class DnsSettingsProvider extends ChangeNotifier {
         current.requireEncryptedDns == other.requireEncryptedDns &&
         current.preferEncryptedDns == other.preferEncryptedDns &&
         current.dnsMode == other.dnsMode &&
+        current.tunDnsMode == other.tunDnsMode &&
         current.nameserversRevision == other.nameserversRevision &&
         listEquals(current.nameservers, other.nameservers) &&
         listEquals(current.fallback, other.fallback) &&

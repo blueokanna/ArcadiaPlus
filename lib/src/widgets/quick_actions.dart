@@ -347,7 +347,9 @@ class _ServiceStatusCard extends StatelessWidget {
         context.select<AppStateProvider, bool>(
           (app) => app.vpnStatusUnavailable,
         );
-    final active = !unavailable && isRunning && isTunEnabled;
+    final localOnly =
+        !PlatformUtils.isOHOS && defaultTargetPlatform == TargetPlatform.iOS;
+    final active = !unavailable && isRunning && (localOnly || isTunEnabled);
     final mode = switch (currentMode) {
       ProxyMode.rule => l10n?.ruleMode ?? 'Rule Mode',
       ProxyMode.global => l10n?.globalProxy ?? 'Global Proxy',
@@ -356,10 +358,18 @@ class _ServiceStatusCard extends StatelessWidget {
     return Card(
       child: ListTile(
         leading: Icon(
-          active ? Icons.vpn_lock_outlined : Icons.shield_outlined,
+          localOnly
+              ? Icons.devices_rounded
+              : active
+              ? Icons.vpn_lock_outlined
+              : Icons.shield_outlined,
           color: active ? colors.primary : colors.onSurfaceVariant,
         ),
-        title: Text(l10n?.vpnProxy ?? 'VPN Proxy'),
+        title: Text(
+          localOnly
+              ? l10n?.localProxy ?? 'Local proxy'
+              : l10n?.vpnProxy ?? 'VPN Proxy',
+        ),
         subtitle: Text(
           unavailable
               ? (l10n?.vpnStatusUnavailable ?? 'VPN status unavailable')

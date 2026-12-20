@@ -54,13 +54,27 @@ Users supply their own servers, nodes and subscriptions. ArcadiaPlus translates 
 
 ### Domain filtering
 
-Enable the shared blocklist in **Settings → Network → Domain filtering**. `example.com` matches one hostname. `*.example.com` matches the apex and its subdomains. Enter internationalized names in Punycode. The filter applies across profiles and supports local filtering without an imported profile. It takes precedence over subscription routing rules for new connections whose hostnames reach Corduit. Traffic bypassing the proxy, IP-only destinations and established connections are unaffected. Linux TUN requires the engine's native Global mode. Use the local HTTP or SOCKS proxy for domain filtering on Linux.
+Enable the shared blocklist in **Settings → Network → Domain filtering**. `example.com` matches one hostname. `*.example.com` matches the apex and its subdomains. Enter internationalized names in Punycode. The filter applies across profiles and supports local filtering without an imported profile. It takes precedence over subscription routing rules for new connections whose hostnames reach Corduit. Traffic bypassing the proxy, IP-only destinations and established connections are unaffected. Use the local HTTP or SOCKS proxy for domain filtering on Linux.
+
+### Per-profile custom routing
+
+Open **Profiles → More → Custom rules** to edit a separate YAML document. Entries under `rules` keep their order and precede subscription rules. `rule-providers` accepts inline payloads and HTTPS sources. Local provider names must be distinct from subscription provider names. The shared domain blocklist retains precedence. Global and Direct modes keep their routing policies.
+
+The save path validates rule syntax, outbound references and provider files. Subscription refreshes validate the incoming profile together with the saved local rules. Clear the editor and save to remove the local rules. Inline providers reuse their normalized files after verification of both the input content and the cached file.
 
 ### Encrypted DNS
 
+Android defaults to **Block plaintext DNS (strict)** and respects saved choices. In strict mode the standard VPN captures IPv4, IPv6, LAN and ArcadiaPlus traffic. Corduit handles UDP and TCP port 53. Rule and Global modes reject connections bypassing the resolver on ports 53 and 853. Lookups and bootstrap use encrypted endpoints with certificate verification and return a DNS error on failure.
+
+Strict mode upgrades known public resolvers to encrypted endpoints from the same operator and removes plaintext subscription bootstrap addresses `114.114.114.114` and `114.114.115.115`. Split DNS groups retain compatible upstreams. If a group has none, matching queries fail locally to keep private names out of public DNS. Replace incompatible primary, fallback or custom bootstrap servers in DNS settings.
+
+With the VPN off, strict mode still encrypts DNS for dashboard lookups, update checks, installer downloads, subscriptions and rule sets. New connections and redirects use the current policy and fail without a system DNS fallback. When the standard VPN is connected, updates and downloads resolve names through the verified ArcadiaPlus VPN network. Use HTTPS subscription URLs to protect the contents as well.
+
+**Scope** is limited to ArcadiaPlus when capture is off. Corduit connects directly to encrypted resolvers, which may see a different source address from the proxy exit. Applications using their own DoH follow HTTPS routing. If Android Private DNS specifies a provider hostname and lookups fail, select **Automatic** in Android settings. [Dual-stack packet counts and failure tests](docs/routing-and-android-validation.md#修复后的全设备计数)
+
 Profiles without DNS settings and the default DNS override use AliDNS over IPv4 DoH and IPv6 DoT. Quick add offers AliDNS DoQ over both address families (UDP 853), Quad9 threat blocking, Control D Malware, and AdGuard Standard, which also blocks ads and trackers. These presets have no adult-content category filter. To keep threat blocking consistent, use the same filtering policy for primary and fallback resolvers.
 
-Bootstrap resolvers support encrypted endpoints with IPv4 or IPv6 addresses. DoT and DoQ can connect to an IP and verify the hostname in `tls://[2400:3200::1]:853#dns.alidns.com` or `quic://[2400:3200::1]:853#dns.alidns.com`. The current engine requires the DoH or DoH3 certificate to match the destination IP.
+DoH, DoH3, DoT and DoQ can connect to an IP and verify a hostname, as in `https://223.5.5.5/dns-query#dns.alidns.com` or `tls://[2400:3200::1]:853#dns.alidns.com`. An IP certificate identity must match the destination address. In strict mode, configure an explicit encrypted IP bootstrap endpoint for hostname-only split DNS servers. This keeps private resolver names out of automatically selected public resolvers.
 
 Fake-IP uses an IPv4 address pool. With IPv6 enabled, use real-address mode or `fake-ip-filter` for real AAAA answers. Reconnect the VPN after changing the DNS mode or filter list so the tunnel applies the updated client DNS policy. If saving or migrating DNS settings fails, the application retains the previously saved encryption policy.
 
@@ -68,7 +82,7 @@ See the [Encrypted DNS directory](https://encrypteddns.pages.dev/) and the endpo
 
 ## Interface preview
 
-On **2026-12-13**, the Flutter test runner on Windows rendered the dashboard across six target layouts, two languages and two themes. All 24 images show a stopped service with no active profile and zero traffic. [Full gallery and capture method](docs/images/README.md)
+On **2026-12-20**, the Flutter test runner on Windows rendered the dashboard across six target layouts, two languages and two themes. All 24 offline previews show a stopped service with no active profile, zero traffic and no public IP or risk score. [Full gallery and capture method](docs/images/README.md)
 
 ### Desktop
 
@@ -109,30 +123,39 @@ Available installation packages are listed under each version in [Releases](http
 
 | Platform | Implementation | Limits |
 | --- | --- | --- |
-| Android | Dual-stack `VpnService`, optional root TCP capture, Quick Settings tile, live traffic notification and background rule updates | The standard VPN requires consent on first use. The root switch appears after UID 0 and firewall verification. Enabling it stops the VPN and captures only IPv4 TCP. Use the standard VPN for IPv6 or UDP |
-| Windows | System proxy and Wintun | TUN requires elevation and validation on the target Windows environment |
-| Linux | GNOME `gsettings` system proxy and IPv4 TUN | TUN requires privileges and global mode. Other desktop environments may require manual proxy configuration |
-| macOS | System proxy through `networksetup` | The app lacks a Network Extension for a system-wide full-tunnel VPN |
-| iOS | Flutter application UI | VPN support requires a Packet Tunnel Extension, which is currently unavailable |
+| Android | Dual-stack `VpnService`, optional Root capture, Quick Settings tile, live traffic notification and background rule updates | Use the standard VPN for dual-stack or general UDP proxying. Root capture handles new public IPv4 TCP connections with a separate strict DNS guard |
+| Windows | WinINET system proxy and Wintun | TUN requires elevation. An elevated restart waits for the previous instance to exit. Start the service and enable TUN again in the elevated instance |
+| Linux | GNOME `gsettings` system proxy and native Corduit TUN | TUN requires access to `/dev/net/tun` and permission to configure routes. Capture applies to address families with a usable physical route. Other desktops can configure the proxy manually. Domain filtering uses the local proxy listener |
+| macOS | System proxy through `networksetup` and native Corduit `utun` | Native TUN requires permission to configure the interface and routes. System proxy setup preserves active settings from other clients. This build has no Network Extension |
+| iOS | Flutter application UI and local proxy engine | Network settings show local proxy support. This build has no Packet Tunnel Extension |
 | HarmonyOS NEXT | `VpnExtensionAbility` and Rust data-path integration | Requires a dedicated toolchain. Authorization, tunneling and routing still require device validation |
 
-The standard Android VPN works without root. Startup and recovery read local capture state without invoking `su`. Dismissing the system consent dialog ends the current request. Android retries tunnel establishment a limited number of times after consent. Once Rust starts processing packets, Android checks the tunnel descriptor and saves the session before reporting a connection.
+The standard Android VPN starts and stops with the proxy and works without root. Home shows profile loading, Corduit startup and network capture progress. If ArcadiaPlus detects another VPN, it cancels startup to preserve the existing tunnel. Android closes a new tunnel if packet processing remains unconfirmed after 15 seconds.
 
-Home and Settings → Network Settings share the same VPN start and stop sequence. Android closes a new tunnel if Flutter does not confirm packet processing within 15 seconds. Selecting root capture disables the VPN switch until capture is off and cleanup is complete.
+**Settings → Network Settings → Network capture** shows the engine’s SolidTCP stack. Changing DNS interception reconnects a running VPN.
 
-When the UI reattaches, Flutter reads the VPN state, file descriptor and configuration fingerprint in one platform call. Corduit supplies the active routing mode. Opening Network Settings only reads the current state. It neither resumes a session nor computes a fingerprint. A mode change updates the router and Android network stack in one Corduit call while the tunnel stays connected.
+| Mode | DNS handling | Allowed in strict mode |
+| --- | --- | --- |
+| Hijack (default) | Capture UDP/TCP 53 and return real addresses or Fake-IP according to the DNS policy | Yes |
+| Native | Capture UDP/TCP 53 and resolve real addresses and other supported records | Yes |
+| Auto | Capture UDP address queries on port 53. Other records and TCP can reach the original destination | No |
+| Disabled | Use the network’s DNS servers | No |
+
+When the UI reattaches, ArcadiaPlus checks the VPN session, configuration fingerprint and routing mode. In Global mode the strict DNS rejection rules still take precedence over the `GLOBAL` outbound.
 
 The Android Quick Settings tile starts or stops the current profile. The collapsed VPN notification shows upload and download rates. Expand it for tunnel byte totals and the underlying network’s IPv4 and IPv6 addresses. ColorOS Fluid Cloud presentation depends on the ROM and system settings.
 
-### Android root backend
+### Android Root capture and Tailscale
 
-**Root mode stops the standard VPN.** `iptables REDIRECT` captures only new IPv4 TCP connections. IPv6 and UDP traffic, including typical UDP DNS queries, follows system routes and may reach the internet directly. Keep the standard `VpnService` enabled for dual-stack or UDP coverage.
+Root capture leaves the Android VPN slot free. At foreground startup, ArcadiaPlus checks for UID 0 through `su` and tests firewall support before showing the switch in Advanced Config. Activation rechecks authorization. Supported kernels use a [fixed eBPF classifier](android/app/src/main/rust/arcadia_bpf.rs) packaged in the APK. If attachment fails, equivalent iptables subnet rules take over. The selection lasts for the current session.
 
-Opening Advanced Settings checks for UID 0 through `su` and tests connection tracking, UID matching, local address exclusion and port redirection in a temporary chain detached from `OUTPUT`. The switch appears only after all checks pass. When you enable capture, the app waits for Android to confirm that a separate foreground service has started. Corduit then binds an IPv4 loopback listener. The app excludes its own sockets and local destinations inside `ARCPLUS_<uid>` before attaching that chain to `OUTPUT`. If Android denies the service request, the app installs no redirect. Reopening settings during capture checks live rules without rewriting them. The preference lasts for the current session.
+TCP redirection excludes local and LAN destinations, `100.64.0.0/10`, ArcadiaPlus and the Tailscale UID when available. Traffic on `tun+`, `tailscale+` and `wg+` interfaces and Tailscale’s own DNS remain under the original tunnel’s control. Public traffic routed through a Tailscale exit node also bypasses Root capture.
+
+Strict DNS redirects remaining IPv4 UDP/TCP 53 queries to Corduit on loopback. It blocks external IPv4 and IPv6 traffic on ports 53 and 853 outside the permitted paths and permits the engine’s encrypted upstreams. Startup fails if dual-stack filtering is unavailable. Other IPv6 and UDP traffic follows system routes. Reconnect after changing Root DNS settings.
 
 Before installing rules, the app records the firewall executable path in private storage. Shutdown and rollback remove the redirect, close the listener, then clear the record. If rule removal fails, the listener stays open and VPN fallback waits for cleanup. The Quick Settings tile stays unavailable while the app reads this record, while capture is active and while cleanup is pending.
 
-A forced process exit can leave rules pointing to a closed port. Reopen Advanced Settings and retry cleanup. The app checks the saved path against its allowlist and verifies UID 0. The record never reactivates capture. JVM tests cover process recreation, command failures and rollback. An API 35 emulator confirmed that the switch stayed hidden without authorization, the foreground service started and stopped, and its notification disappeared on shutdown. Traffic forwarding, authorization providers, ROMs and SELinux policies still require validation on rooted devices.
+A forced exit can leave rules pointing to a closed port. Reopen Advanced Config and retry cleanup. An API 35 emulator verified eBPF redirection, DNS loopback and cleanup with an isolated shell UID. A separate test VPN continued to receive TCP packets on its route and a UDP marker sent to `100.100.100.100:53` during capture. [Test scope and procedure](docs/routing-and-android-validation.md#root-与其他-vpn). Authorization on rooted hardware and coexistence with a live Tailscale tunnel still need device testing.
 
 ## Application updates
 
@@ -144,6 +167,7 @@ The client selects the package for the current platform from the release manifes
 | Linux | Debian installations use PackageKit with the local `.deb`. Archive installations surface the verified local artifact path |
 | macOS | macOS Installer opens the verified `.pkg`. The DMG supports manual application replacement in Finder |
 | Android | The system installer handles the APK and requires a compatible signing key and a higher `versionCode` |
+| iOS | If the release includes an Ad Hoc IPA, use Apple Configurator on a Mac to install it on a device registered in the profile. Enable Developer Mode if prompted. In-app IPA installation is unavailable |
 | HarmonyOS NEXT | Install a signed HAP through the applicable distribution channel or DevEco. The app displays the release and installation guidance |
 
 Package availability depends on each release's build and signing configuration. [Releases](https://github.com/blueokanna/ArcadiaPlus/releases) · [HarmonyOS signing and installation](ohos/README.md)
@@ -152,13 +176,41 @@ Package availability depends on each release's build and signing configuration. 
 
 Subscriptions with automatic updates enabled refresh at launch and on their configured intervals. The running app checks for due rules every 15 minutes. Android also schedules a network-connected background job every 24 hours. Changed rules trigger a live reload. The client checks cached file contents against their digests on offline startup, after a download failure and after a `304` response. It reports an error if a required set has no valid copy.
 
-The dashboard checks the exit address through the local HTTP proxy. Checks pause when the service disconnects or the listener becomes unavailable. In rule mode, different destinations may use different exits. Inspect individual connection details to determine the route. The [Android verification script](scripts/verify_android_device.py) checks DNS resolution through the system VPN and compares public IPv4 and IPv6 addresses with the expected exits.
+When stopped, the dashboard contacts [CheckIP](https://checkip.com/) directly to check the current public address. Strict mode on Android also encrypts these DNS lookups. Running checks use the active HTTP listener and pause if the listener is unavailable or capture state is uncertain. Lookup services see the request’s exit address. Additional address checks may contact IPQuery, ipify and IP.SB. Different destinations can use different exits.
+
+The dashboard prioritizes network usage consensus and overall risk. Below the traffic chart, details include the single-source IP type, ASN, owner, location and risk score. Estimated purity is `100 − risk score`, using overall risk when available. Human/Bot percentages describe the entire ASN. Public snapshots and traffic data can be delayed or unavailable. Missing fields display `—`.
+
+Active counts use the connection list’s tracker. Cumulative connections, retained UDP mappings and half-open TCP connections are separate. In a Windows loopback test, closing 2,016 SOCKS5 relays in batches took the active count from 2,016 to 1 and then 0. See the [device validation notes](docs/routing-and-android-validation.md).
 
 Android resumes normal routing when the VPN disconnects. Corduit 0.4.7 encloses IPv6 literals in brackets in both the `CONNECT` request target and the `Host` header sent to an HTTP proxy. Windows preserves the selected routing mode during TUN cleanup.
 
 On import, the application checks that routing rules reference declared outbounds and rule sets. The engine validates subscription changes and manual edits with their rule sets before saving. If validation or saving fails, the previous profile, traffic quota and cached rules remain available. If the subscription changes while the editor is open, the application prevents the older draft from overwriting the new version.
 
-The bridge supports Shadowsocks, VMess, VLESS, Trojan, Hysteria2, TUIC, WireGuard, HTTP (including HTTPS proxies with `tls: true`) and SOCKS5. The node list and the engine configuration apply the same filters. Both exclude SSR, Snell and Hysteria v1. An update fails if a rule explicitly targets an excluded node, a group loses all members or a relay chain loses a hop. Groups cannot currently import dynamic proxy providers through `use`.
+| Engine | Nodes and policy groups |
+| --- | --- |
+| Published Corduit 0.4.7 | The bridge imports Shadowsocks, VMess, VLESS, Trojan, Hysteria 2, TUIC, HTTP, HTTPS proxies and SOCKS5. This build predates the QUIC and WireGuard interoperability fixes. The app rejects WireGuard, TCP chains and WASM routing rules. |
+| Sibling Corduit 0.4.8 source | Adds WireGuard, SOCKS4/4a, NaiveProxy (TLS + h2), MASQUE CONNECT-UDP and CONNECT-IP, Snell 4/5, ShadowsocksR, Hysteria 1 and TCP chains. Snell, ShadowsocksR, Hysteria 1 and NaiveProxy carry TCP only. |
+
+NaiveProxy requires a valid TLS certificate and `h2`. The client supports padding types 1 and 0 and legacy servers that return only `Padding`. Type 1 frames the first eight records independently in each direction, then passes through the remaining bytes.
+
+MASQUE negotiates HTTP/2 or HTTP/1.1 by default. Pin one protocol with `alpn: [h2]` or `alpn: [http/1.1]`. Both node types verify the proxy certificate. An IP proxy address requires a certificate hostname in `sni`.
+
+- `masque` and `connect-udp` carry UDP only and have no HTTP latency probe. Set `alpn: [h3]` for HTTP/3. Negotiated HTTP/3 Datagrams carry up to 1,150 UDP payload bytes, subject to a smaller peer limit. Peers without datagram support use capsules. DNS upstreams using `masque://` still use HTTP/1.1.
+- `connect-ip` carries TCP and UDP and can probe HTTP latency inside the tunnel. The proxy must assign an address and advertise a route to the destination. IPv4 and IPv6 use separate tunnels with a 1,280-byte MTU. Routes apply only inside the engine. HTTP/3 and relay chains are unavailable for this node type.
+
+`type: relay` connects 2–8 distinct static nodes in `proxies` order. Each hop can use SOCKS5, SOCKS4a, HTTP CONNECT or Shadowsocks 2017 AEAD without plugins. HTTPS proxies, NaiveProxy and WireGuard can serve as the entry. After WireGuard, use a unicast IP in the tunnel's address family for the second hop. The node page shows hop order and end-to-end latency. Manual hop selection, missing or duplicate nodes, nested groups and dynamic `use` membership are rejected. Legacy `relay` snapshots must be regenerated from the original profile. Other groups also lack dynamic `use` membership.
+
+WireGuard probes in the sibling build reach the HTTP target over TCP inside the tunnel. Each node uses one IPv4 or IPv6 inner address. Specify only one of `local-address`, `ip` and `ipv6`. Up to 256 TCP and UDP flows share a tunnel. The client handles rekeying and cookie challenges and rejects `reserved`.
+
+Android Root capture can preserve routes owned by an existing Tailscale tunnel. Neither build includes native Tailscale, EasyTier, IKEv2 or SSTP clients.
+
+In the sibling build TUIC v5 uses NewReno and rejects explicit requests for BBR or CUBIC. Hysteria 2 `up` caps new TCP and UDP payloads across one connection. `down` advertises the receive rate to the server. Both use Mbps.
+
+Subscription and custom rules can mix strings and actions such as `{match: 'NETWORK,udp', action: route, outbound: datagrams}`. `route` requires an existing outbound. `direct` and `reject` take no outbound. `match` accepts logical conditions and rule-set references. `no-resolve` applies to destination CIDRs, `GEOIP` and `RULE-SET`. Local rules run first, and the first match wins.
+
+Corduit 0.4.8 accepts `WASM,<hex module>,<outbound>` in subscriptions, custom rules and nested action conditions. Its Rust interpreter runs an integer subset of WebAssembly v1 with forward branches, `br_table` dispatch and early returns. `matches` takes 14 `i32` arguments and returns a nonzero value on a match. Each module is limited to 4 KiB and 1,024 instructions. Each branch table target consumes one extra instruction slot. Imports, calls, loops, memory and network access are disabled. Failed validation preserves the active routing table.
+
+For external sing-box SRS v1–5 files, specify `format: srs` or `format: binary`. Without an explicit format, the app checks the file path, URL and SRS signature. Use `behavior: classical` for compound conditions. `domain` and `ipcidr` require a single condition of the declared type. Each file is limited to 32 MiB and 2,097,152 entries. Failed validation preserves the last valid copy.
 
 For HLS downloads, inspect both playlist and media-segment domains. Fake-IP helps retain domain identity behind shared CDN addresses. It cannot recover names hidden by an application's own DoH or cached real IPs. See the [routing validation notes](docs/routing-and-android-validation.md) for limitations and testing instructions.
 
@@ -174,13 +226,43 @@ Flutter retains up to 6 MiB or 32 decoded images on mobile and 12 MiB or 64 imag
 
 Heavily blurred wallpapers decode at up to 1024 pixels on the longer side. Domain validation scans the original string and writes exact-match prefixes into a reusable 64 KiB output buffer. SRS encoding updates offsets in place. Windows and HarmonyOS retain compressed rollback snapshots.
 
-A background isolate streams each incoming MRS file through SHA-256. The rule service caches up to 64 successful entry counts by full digest and rule type. It retains no payload bytes. A cache hit avoids another full transfer through Flutter Rust Bridge. Changed content, a different rule type, eviction or a fresh process triggers native validation of the incoming file. Publication still checks the destination and replaces damaged copies with the validated file.
+A background isolate streams each incoming MRS or SRS file through SHA-256. The rule service caches up to 64 successful entry counts by full digest, format and rule type. It retains no payload bytes. A cache hit avoids another full transfer through Flutter Rust Bridge. A change in content, format or rule type, eviction or a fresh process triggers native validation. Publication still checks the destination and replaces damaged copies with the validated file.
 
 Windows and Linux open the packaged GeoIP database in place. On Android 7.0 (API 24) and later, a background worker uses a 64 KiB buffer to compare the installed file’s length and CRC32 with the APK entry. A matching file stays in place. If content changes or the local copy is damaged, the worker verifies and syncs a temporary file in the same directory, then calls `rename(2)` to replace the database atomically. A failed rename leaves the original file in place. Standard APKs avoid loading the entire file into Dart. When the base APK lacks the entry, the app falls back to the Flutter asset loader. Corduit validates the database format.
 
 ## Performance measurements
 
+### Corduit rule loading from source
+
+On December 20, 2026, two Corduit 0.4.8 builds on Windows x64 with Rust 1.97.0 read text rules incrementally. Building the domain index one level at a time reduced median peak working set from **129.43 to 43.42 MiB** for 300,000 suffixes and from **291.18 to 119.59 MiB** for one million. All 16 runs recorded 50,000 hits in 100,000 lookups. Load and lookup times overlapped between builds. Corduit records the isolated process measurements in `benches/rule-index-windows-x64-2026-12-20.txt`. The Android measurements cover the whole app separately.
+
+These measurements cover the sibling Corduit 0.4.8 source build. It removes display-only DNS lookups for HTTP CONNECT and SOCKS5. Standard releases pin crates.io 0.4.7. The app bridge counts active connections for both versions.
+
+With 0.4.8, the app checks the converted rules and DNS policy before preparing `Country.mmdb`. A nonempty table containing only `MATCH,DIRECT`, `GEOIP,LAN` or `GEOIP,PRIVATE` can skip installation and loading. Country rules at any nesting level, implicit CN bypass with an empty table and country filtering on fallback DNS still require the database. A live reload prepares the database before applying a policy that first needs it. With 0.4.7 the app still prepares it before building the first router.
+
+In Android strict mode, dashboard and maintenance lookups also check the fallback DNS country filter while stopped or using Root capture. A lookup that requires the filter fails if the database cannot be registered. Profile conversion produces the engine JSON, fingerprint and rollback metadata in one background task, avoiding a second JSON parse for the snapshot.
+
+On the same Windows x64 host, two Corduit 0.4.8 readers held the bundled `Country.mmdb` open together. Sharing the bytes after a full content check reduced the median peak working set from **20.08 MiB to 12.58 MiB**. Load times overlapped. This test covers only the two database readers. The Corduit repository records all eight runs in `benches/geo-database-windows-x64-2026-12-20.txt`.
+
+### CheckIP detail parsing
+
+The dashboard extracts the Nuxt snapshot as the CheckIP response arrives. The entire decompressed page remains capped at 1.5 MiB. On Windows x64, Dart 3.14.2 AOT processed a saved 533,850-byte public page in 16 KiB chunks. Four fresh processes per method each ran five warmups and 50 timed parses. The median of the four P50s fell from **6.52 ms** for whole-page decoding to **4.09 ms** for streaming extraction. Median peak process RSS fell from **56.16 MiB** to **23.54 MiB**. Other builds ran on the same host. These measurements exclude network requests, Flutter and VPN operation. [Benchmark](scripts/benchmark_checkip.dart) · [400 samples and file digests](docs/benchmarks/2026-12-20-checkip-windows.json)
+
 ### Android cold starts and peak RSS
+
+On December 20, 2026, a networked API 35 x86_64 emulator installed and cold-started two Release builds of ArcadiaPlus 1.1.3+2 in A/B, B/A, A/B order. A used the published dependency and B used the sibling source. Each run retained app data and used strict Native DNS with a small split DNS profile and `MATCH,DIRECT`. Android `am start -W` reports activity launch time as `TotalTime`. The test then started the VPN separately. [All six runs and APK checksums](docs/benchmarks/2026-12-20-android-vpn.json)
+
+| Median of three runs | Corduit 0.4.7 from crates.io | Corduit 0.4.8 from source |
+| --- | ---: | ---: |
+| Cold activity launch | 727 ms | 705 ms |
+| RSS after dashboard lookup with VPN off | 209.7 MiB | 205.7 MiB |
+| RSS with VPN connected | 227.8 MiB | 226.5 MiB |
+| RSS two seconds after disconnecting | 226.7 MiB | 226.0 MiB |
+| Peak RSS from launch through the last sample | 230.3 MiB | 230.1 MiB |
+
+All six runs connected and disconnected successfully. **Process RSS exceeded 150 MiB even before the VPN started.** CheckIP appeared in five of six observations with the VPN off and five of six with it on. The launch times overlap, and the small samples and network variability prevent attributing a speedup to the engine. The [memory breakdown and test procedure](docs/routing-and-android-validation.md#普通-vpn-冷启动与内存复测) include shared and private pages. The offline measurements below used different device settings and a different workload.
+
+### Offline rule loading on Android
 
 [Six cold starts and APK checksums](docs/benchmarks/2026-12-20-android-rss.json) were recorded on one Android API 35 emulator with x86_64 Release builds, two cores, 2560 MiB of RAM, a 1080 × 2340 display at 440 dpi and host GLES. Vulkan and external networking were disabled. The test installed the builds in A/B, B/A, A/B order, clearing benchmark storage and granting notification permission before each launch. A used the previous Dart asset loader and domain validator. B used native GeoIP installation and scanned domain labels in place. Both used Corduit 0.4.7.
 
@@ -295,15 +377,31 @@ Each platform requires Flutter's native build tools on the corresponding host sy
 | Android | `flutter build apk --release` |
 | Windows | `flutter build windows --release` |
 | macOS | `flutter build macos --release` |
+| iOS (unsigned build) | `flutter build ios --release --no-codesign` |
 | Linux | `flutter build linux --release` |
 
-Windows builds require Visual Studio's Desktop development with C++ workload and permission to create Flutter plugin symlinks. CargoKit uses `--locked` in every build mode.
+Windows builds require Visual Studio's Desktop development with C++ workload and permission to create Flutter plugin symlinks. CargoKit uses `--locked` in every build mode. For Android, Gradle builds the `no_std` classifier separately with the pinned Rust 1.97.0 toolchain and the NDK. CargoKit builds the app engine with `rustup run stable`. Install the `armv7-linux-androideabi`, `aarch64-linux-android` and `x86_64-linux-android` targets for both toolchains. Both Android builds in the online measurements above used Rust 1.100.1 for the engine.
 
 ### Engine sources and local development
 
 [Cargo.lock](rust/Cargo.lock) pins the crates.io releases of Corduit `0.4.7`, RecurseX `0.2.7`, Courierust `1.1.3`, NextJson `0.1.6` and nextjson-derive `0.1.6`. Corduit includes the Android transparent listener API, so a standard build needs no sibling checkout. The bridge and engine share the same JNI and DNS dependencies. The Corduit protocol core supports `no_std + alloc`. The full engine and Flutter bridge use `std` for sockets, threads and system interfaces.
 
-For local development across repositories, place `ArcadiaPlus`, `Corduit` and `NextJson` under the same parent directory. Run the following PowerShell commands from the ArcadiaPlus root to generate a separate lockfile at `.build/local-engines/Cargo.lock`.
+To test Corduit 0.4.8, place `ArcadiaPlus` and `Corduit` under the same parent directory. From the ArcadiaPlus root, use the [Corduit override](.cargo/sibling-corduit.toml) to keep the published NextJson dependency and the standard `rust/Cargo.lock`. Seed the separate lockfile from the release lock on first use.
+
+```powershell
+$lock = '.build/sibling-corduit/Cargo.lock'
+if (!(Test-Path $lock)) {
+  New-Item -ItemType Directory -Force (Split-Path $lock) | Out-Null
+  Copy-Item rust/Cargo.lock $lock
+}
+cargo +stable --config .cargo/sibling-corduit.toml update --manifest-path rust/Cargo.toml -p corduit --precise 0.4.8
+python scripts/check_engine_dependencies.py --sibling-corduit
+cargo +stable --config .cargo/sibling-corduit.toml test --manifest-path rust/Cargo.toml --locked
+```
+
+To use the same source in a Flutter build, put `include = ["sibling-corduit.toml"]` in the local `.cargo/local-engines.toml` before running the platform build command. The check verifies the exact Corduit path and the sources of the shared dependencies. Release checks still require registry packages.
+
+To also develop NextJson locally, place `ArcadiaPlus`, `Corduit` and `NextJson` under the same parent directory. Use the following configuration to generate a separate lockfile at `.build/local-engines/Cargo.lock`.
 
 ```powershell
 Set-Content .cargo/local-engines.toml 'include = ["sibling-engines.toml"]' -Encoding ascii
@@ -313,9 +411,17 @@ cargo +stable test --manifest-path rust/Cargo.toml --all-features --locked
 
 The [Cargo override](.cargo/sibling-engines.toml) selects the local sources. Move `.cargo/local-engines.toml` out of the configuration directory before an official build and run `python scripts/check_engine_dependencies.py`. Both builds may report the same version numbers. Verify the resolved package sources in Cargo metadata.
 
-Before distributing Android builds, also run `python scripts/check_android_page_sizes.py build/app/outputs/flutter-apk/app-release.apk`. The [release workflow](.github/workflows/release.yml) covers dependency setup, signing and packaging. Verify the signature before public distribution.
+Before distributing Android builds, add `toolchains/llvm/prebuilt/<host>/bin` from the pinned NDK to `PATH` and run the following command.
 
-Tag pushes and manual releases skip macOS by default. To include macOS, run **Stable App Release** manually from the default branch with `build_macos` checked before pushing a tag. The release includes PKG, DMG and ZIP artifacts. The update manifest lists the PKG and DMG.
+```sh
+python scripts/check_android_page_sizes.py --llvm-nm llvm-nm --classifier-dir build/app/generated/arcadia-classifier build/app/outputs/flutter-apk/app-release.apk
+```
+
+This checks 16 KiB alignment for 64-bit libraries, JNI exports for each ABI, the classifier loader descriptor and the absence of the Windows driver. The script compares the packaged `Country.mmdb`, all three fonts and their licenses byte for byte with the current checkout. Each classifier must match the Rust library built by Gradle for that ABI, either as built or after `llvm-strip --strip-unneeded` from the same NDK. The [release workflow](.github/workflows/release.yml) covers dependency setup, signing and packaging. Verify the signature before public distribution.
+
+Tag-triggered releases skip Apple installers. When running **Stable App Release** manually from the default branch, `build_macos` and `build_ios` are independent and default to off. Enabling macOS produces a PKG, DMG and ZIP.
+
+Enabling `build_ios` exports an arm64 Ad Hoc IPA for registered devices. The workflow verifies its signature, embedded profile, bundle identifier, version and architecture. Configure the repository Actions secrets `IOS_DISTRIBUTION_CERTIFICATE_BASE64` with the Apple Distribution PKCS#12 and its private key, `IOS_DISTRIBUTION_CERTIFICATE_PASSWORD` with the PKCS#12 password, and `IOS_AD_HOC_PROFILE_BASE64` with the profile for `com.blueokanna.arcadiaplus`. The profile must include the certificate and destination devices. Signing or export failure blocks an opted-in release. [Release workflow](.github/workflows/release.yml)
 
 ### Repository map
 
@@ -332,7 +438,7 @@ scripts/                     Build checks, icon generation and device validation
 
 ## Contributing
 
-Contributions are welcome in the form of reproducible reports, focused fixes, device validation and documentation improvements. Useful areas include routing and DNS edge cases, HLS and long-connection verification, native tunnel integration, accessibility and localization. If you have any issues, please hand in [GitHub Issues](https://github.com/blueokanna/ArcadiaPlus/issues).
+Submit reproducible issue reports, focused fixes, device validation results and documentation corrections through GitHub. [Issues](https://github.com/blueokanna/ArcadiaPlus/issues)
 
 Interface changes should include updated previews. Networking changes should identify the matched rule, actual outbound and test environment. Do not include subscription URLs, passwords, tokens or private node information in issues, logs or images.
 

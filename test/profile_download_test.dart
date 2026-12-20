@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+import 'package:yaml/yaml.dart';
 
 class _Client extends http.BaseClient {
   _Client(this.response);
@@ -98,6 +99,9 @@ void main() {
           source: 'http://127.0.0.1:${server.port}/$id',
           lastUpdated: DateTime.now(),
           autoUpdate: id != 'disabled',
+          ruleOverrides: id == 'enabled'
+              ? 'rules: ["DOMAIN,local.example,REJECT"]'
+              : '',
         ),
       );
       await storage.saveProfileConfig(id, old);
@@ -111,7 +115,7 @@ void main() {
           validated.add(json);
           return !json.contains('"tag":"loop"');
         },
-        onPrepared: (id, _, _, changed) async {
+        onPrepared: (id, _, _, changed, _) async {
           prepared[id] = changed;
           if (prepared.length == 4) completed.complete();
         },
@@ -136,6 +140,14 @@ void main() {
     expect(enabled.usedTraffic, 42);
     expect(enabled.totalTraffic, 1000);
     expect(enabled.expiresAt, isNull);
+    final effective = loadYaml(
+      (await storage.getEffectiveProfileConfig('enabled'))!,
+    );
+    expect(effective['rules'], [
+      'DOMAIN,local.example,REJECT',
+      'DOMAIN,changed.example,DIRECT',
+      'MATCH,DIRECT',
+    ]);
     expect(await storage.getProfileConfig('disabled'), old);
     expect(await storage.getProfileConfig('invalid'), old);
     expect(await storage.getProfileConfig('cycle'), old);
@@ -261,7 +273,7 @@ rules: ['RULE-SET,names,REJECT', 'MATCH,DIRECT']
       var accept = false;
       final provider = ProfilesProvider(
         validateConfig: (_) async => accept,
-        onPrepared: (id, _, _, changed) async {
+        onPrepared: (id, _, _, changed, _) async {
           if (changed) prepared.add((await storage.getProfileConfig(id))!);
         },
       );
@@ -292,6 +304,43 @@ rules: ['RULE-SET,names,REJECT', 'MATCH,DIRECT']
       expect(await provider.saveProfileConfigContent(id, edited), isTrue);
       expect(await storage.getProfileConfig(id), edited);
       expect(prepared, [edited]);
+
+      const overrides = '''
+rule-providers:
+  local-domains:
+    type: inline
+    behavior: domain
+    payload: ['+.local.example']
+rules: ['RULE-SET,local-domains,REJECT']
+''';
+      expect(
+        await provider.saveRuleOverrides(id, overrides, original: ''),
+        isTrue,
+      );
+      expect(await storage.getProfileConfig(id), edited);
+      final effective = loadYaml(
+        (await storage.getEffectiveProfileConfig(id))!,
+      );
+      expect(effective['rules'].first, 'RULE-SET,local-domains,REJECT');
+      const rejected = 'rules: ["DOMAIN,invalid.example,missing-target"]';
+      expect(
+        await provider.saveRuleOverrides(
+          id,
+          rejected,
+          original: overrides.trim(),
+        ),
+        isFalse,
+      );
+      expect(await provider.saveRuleOverrides(id, '', original: ''), isFalse);
+      expect(
+        (await storage.getProfiles()).single.ruleOverrides,
+        overrides.trim(),
+      );
+      expect(
+        await provider.saveRuleOverrides(id, '', original: overrides.trim()),
+        isTrue,
+      );
+      expect(await storage.getEffectiveProfileConfig(id), edited);
     },
   );
 

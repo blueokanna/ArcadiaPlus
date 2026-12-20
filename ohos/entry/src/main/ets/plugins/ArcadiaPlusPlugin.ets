@@ -404,7 +404,7 @@ export class ArcadiaPlusPlugin implements FlutterPlugin, MethodCallHandler {
     this.statusTimer = setTimeout(() => {
       if (this.statusId !== requestId) return;
       if (!this.running || this.observedSession !== this.session) {
-        this.settleStatus(this.running ? null : false);
+        this.settleStatus(this.running || this.session.length > 0 ? null : false);
         return;
       }
       this.statusTimer = setTimeout(() => {
@@ -515,6 +515,8 @@ export class ArcadiaPlusPlugin implements FlutterPlugin, MethodCallHandler {
         this.cancelCommands();
         this.running = false;
         this.settleStatus(false);
+        // Resolve the matching stop only after the system has also accepted
+        // termination of the extension ability.
         if (this.requestedStop === session) {
           this.requestedStop = '';
           if (!this.pendingStop) this.channel.invokeMethod('vpnStopped', session);

@@ -71,7 +71,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -22153862;
+  int get rustContentHash => -1049794832;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -310,6 +310,11 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<int> crateApiValidateMrs({
+    required List<int> bytes,
+    required String behavior,
+  });
+
+  Future<int> crateApiValidateSrs({
     required List<int> bytes,
     required String behavior,
   });
@@ -2409,6 +2414,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiValidateMrsConstMeta => const TaskConstMeta(
     debugName: "validate_mrs",
+    argNames: ["bytes", "behavior"],
+  );
+
+  @override
+  Future<int> crateApiValidateSrs({
+    required List<int> bytes,
+    required String behavior,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_list_prim_u_8_loose(bytes);
+          var arg1 = cst_encode_String(behavior);
+          return wire.wire__crate__api__validate_srs(port_, arg0, arg1);
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_u_32,
+          decodeErrorData: dco_decode_String,
+        ),
+        constMeta: kCrateApiValidateSrsConstMeta,
+        argValues: [bytes, behavior],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiValidateSrsConstMeta => const TaskConstMeta(
+    debugName: "validate_srs",
     argNames: ["bytes", "behavior"],
   );
 

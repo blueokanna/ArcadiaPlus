@@ -16,12 +16,15 @@ concurrency:
 
 jobs:
   validate-release-notes:
-    name: Validate current release notes
+    name: Check repository layout and release notes
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
+
+      - name: Reject vendor directories
+        run: python3 scripts/check_no_vendor_directories.py
 
       - name: Check the changelog for the current build
         run: python3 scripts/check_release_notes.py
@@ -112,8 +115,15 @@ jobs:
       - name: Build Android debug APK
         run: python3 scripts/retry_gradle_network.py flutter build apk --debug --no-pub
 
-      - name: Verify Android 16 KiB native libraries
-        run: python3 scripts/check_android_page_sizes.py build/app/outputs/flutter-apk/app-debug.apk
+      - name: Verify Android 16 KiB alignment, JNI exports and Rust classifiers
+        run: >-
+          python3 scripts/check_android_page_sizes.py --llvm-nm "$ANDROID_NDK_NM"
+          --classifier-dir build/app/generated/arcadia-classifier
+          build/app/outputs/flutter-apk/app-debug.apk
+
+      - name: Run Android JVM tests
+        working-directory: android
+        run: python3 ../scripts/retry_gradle_network.py ./gradlew :app:testDebugUnitTest
 
       - name: Report why the Android build failed
         if: failure()
@@ -140,6 +150,70 @@ jobs:
           # not ours to fix. Lint this app module only.
           python3 ../scripts/retry_gradle_network.py ./gradlew :app:lintRelease
 
+  platform-builds:
+    name: Flutter ${{ matrix.platform }} release build
+    needs: validate-release-notes
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+            rust-targets: x86_64-pc-windows-msvc
+            build-args: windows --release
+          - platform: linux
+            os: ubuntu-latest
+            rust-targets: x86_64-unknown-linux-gnu
+            build-args: linux --release
+          - platform: macos
+            os: macos-latest
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            build-args: macos --release
+          - platform: ios
+            os: macos-latest
+            rust-targets: aarch64-apple-ios
+            build-args: ios --release --no-codesign
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Linux desktop dependencies
+        if: matrix.platform == 'linux'
+        uses: ./.github/actions/setup-linux-flutter
+        with:
+          desktop-build: 'true'
+
+      - name: Ensure Git Bash can unzip the Flutter SDK on Windows
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null; then
+            choco install unzip --no-progress -y
+          fi
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.97.0'
+          targets: ${{ matrix.rust-targets }}
+
+      - name: Resolve locked Flutter dependencies and build the target
+        shell: bash
+        run: |
+          set -euo pipefail
+          host="$(sed -nE 's|^ *url: *"(https?://[^"]+)"$|\1|p' pubspec.lock | head -n1)"
+          if [[ -n "$host" ]]; then
+            export PUB_HOSTED_URL="$host"
+          fi
+          flutter pub get --enforce-lockfile
+          flutter build ${{ matrix.build-args }} --no-pub
+
   rust:
     name: Rust format, lint, and test
     runs-on: ubuntu-latest
@@ -161,7 +235,14 @@ jobs:
           components: rustfmt,clippy
 
       - name: Check Rust formatting
-        run: cargo fmt --all -- --check
+        run: |
+          cargo fmt --all -- --check
+          rustfmt --edition 2024 --check ../android/app/src/main/rust/arcadia_bpf.rs
+
+      - name: Check the Android classifier and UID boundaries
+        run: |
+          rustc --test --edition=2024 -Dwarnings ../android/app/src/main/rust/arcadia_bpf.rs -o "$RUNNER_TEMP/classifier-tests"
+          "$RUNNER_TEMP/classifier-tests"
 
       - name: Set up dependency graph checks
         uses: actions/setup-python@v5

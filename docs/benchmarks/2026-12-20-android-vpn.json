@@ -1,0 +1,107 @@
+{
+  "app": "1.1.3+2",
+  "bridge": "1.1.8",
+  "package": "com.blueokanna.arcadiaplus",
+  "platform": "Android API 35 userdebug emulator, x86_64 Release, local debug signing",
+  "rustc": "1.100.1 (20ddd0171 2026-11-25)",
+  "device": {
+    "online_cpus": 4,
+    "mem_total_kib": 2531956,
+    "display": "1080x2400, 420 dpi, host GPU",
+    "wifi": true,
+    "airplane_mode": false
+  },
+  "configuration": "Split DNS fixture from routing-and-android-validation.md, strict Native, MATCH,DIRECT, no overrides, ordinary VPN",
+  "profile_sha256": "0ffeb1f9dc3ddd184accc79dfa7827a5eaeb2f0b3674de7a4eae5a4add7a0460",
+  "order": "A/B, B/A, A/B. A = crates.io 0.4.7, B = sibling 0.4.8. Each sample includes its position and UTC start time. Network conditions, host load and caches can vary across runs.",
+  "protocol": [
+    "After compilation, reinstall the selected x86_64 Release APK with adb install --no-incremental -r before every run. Check the installed APK and profile hashes, verify the VPN is off and check for leftover Root or DNS counter rules. Leave packet counters off during measurements.",
+    "Keep app data between runs. Force-stop the app, use am start -W and require LaunchState COLD. TotalTime is the Android activity launch duration.",
+    "Wait for Stopped. Read /proc/<pid>/status after detecting an address label and source together on the dashboard or reaching the 28 second observation limit.",
+    "Start the service, wait for Running and verify the VPN owner. Repeat the dashboard observation and memory sample.",
+    "Stop the service, wait for Stopped, confirm the VPN is gone and sample the same process two seconds later. VmHWM is cumulative since process start. All memory values are KiB."
+  ],
+  "checkip_fields": "True if the displayed source was CheckIP at the observation point. False includes a fallback source or an expired observation window. No address or location was recorded.",
+  "builds": [
+    {
+      "corduit": "0.4.7",
+      "source": "crates.io",
+      "apk_sha256": "add2f25fd173a7afc31cc0436ebb67e22a54c8acf9d8d164d4dac47469ca5ea6",
+      "samples": [
+        {
+          "order": 1,
+          "utc": "2026-12-20T08:59:01.272212+00:00",
+          "pid": 4709,
+          "total_time_ms": 718,
+          "stopped_checkip": true,
+          "dashboard_kib": {"VmHWM": 211244, "VmRSS": 210684},
+          "vpn_checkip": true,
+          "connected_kib": {"VmHWM": 232156, "VmRSS": 231240},
+          "disconnected_kib": {"VmHWM": 235848, "VmRSS": 229692}
+        },
+        {
+          "order": 4,
+          "utc": "2026-12-20T09:00:30.102073+00:00",
+          "pid": 5959,
+          "total_time_ms": 727,
+          "stopped_checkip": true,
+          "dashboard_kib": {"VmHWM": 215396, "VmRSS": 215396},
+          "vpn_checkip": true,
+          "connected_kib": {"VmHWM": 239276, "VmRSS": 239148},
+          "disconnected_kib": {"VmHWM": 243144, "VmRSS": 237192}
+        },
+        {
+          "order": 5,
+          "utc": "2026-12-20T09:00:59.486218+00:00",
+          "pid": 6378,
+          "total_time_ms": 813,
+          "stopped_checkip": false,
+          "dashboard_kib": {"VmHWM": 217368, "VmRSS": 214752},
+          "vpn_checkip": true,
+          "connected_kib": {"VmHWM": 233260, "VmRSS": 233244},
+          "disconnected_kib": {"VmHWM": 234216, "VmRSS": 232116}
+        }
+      ]
+    },
+    {
+      "corduit": "0.4.8",
+      "source": "sibling checkout",
+      "apk_sha256": "95a6ca3b148d8cd6c42c417b14c0f709cab789f3afd30771076d6a444f9ed808",
+      "samples": [
+        {
+          "order": 2,
+          "utc": "2026-12-20T08:59:28.673972+00:00",
+          "pid": 5111,
+          "total_time_ms": 705,
+          "stopped_checkip": true,
+          "dashboard_kib": {"VmHWM": 210648, "VmRSS": 210648},
+          "vpn_checkip": false,
+          "connected_kib": {"VmHWM": 231944, "VmRSS": 231944},
+          "disconnected_kib": {"VmHWM": 233604, "VmRSS": 231428}
+        },
+        {
+          "order": 3,
+          "utc": "2026-12-20T09:00:01.918303+00:00",
+          "pid": 5554,
+          "total_time_ms": 781,
+          "stopped_checkip": true,
+          "dashboard_kib": {"VmHWM": 215840, "VmRSS": 215140},
+          "vpn_checkip": true,
+          "connected_kib": {"VmHWM": 233672, "VmRSS": 232348},
+          "disconnected_kib": {"VmHWM": 240272, "VmRSS": 238068}
+        },
+        {
+          "order": 6,
+          "utc": "2026-12-20T09:01:34.748238+00:00",
+          "pid": 6822,
+          "total_time_ms": 695,
+          "stopped_checkip": true,
+          "dashboard_kib": {"VmHWM": 211620, "VmRSS": 210588},
+          "vpn_checkip": true,
+          "connected_kib": {"VmHWM": 233512, "VmRSS": 230620},
+          "disconnected_kib": {"VmHWM": 235612, "VmRSS": 229908}
+        }
+      ]
+    }
+  ]
+}

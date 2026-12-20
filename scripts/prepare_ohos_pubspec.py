@@ -66,6 +66,12 @@ def prepare(text: str, dart: str, flutter: str) -> str:
     )
     for name, constraint in OHOS_PACKAGES.items():
         replace_once(rf"^  {name}: [^\n]+$", f"  {name}: {constraint}", name)
+    # The pinned OHOS Flutter fork predates platform-specific assets. Neither
+    # the Windows driver nor its license is used by the HarmonyOS build.
+    text = re.sub(
+        r"^    - path: assets/wintun/(?:wintun\.dll|LICENSE\.txt)\n      platforms: \[windows\]\n",
+        "", text, flags=re.M,
+    )
     return text
 
 

@@ -1,0 +1,180 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import 'config_converter.dart';
+import 'native_core_service.dart';
+import 'storage_service.dart';
+
+(String, bool) _policy((String?, DnsSettings) input) {
+  final dns = ConfigConverter.effectiveDns(input.$1, input.$2);
+  return (jsonEncode(dns), ConfigConverter.dnsNeedsGeoIp(dns));
+}
+
+Future<String> _preparePolicy((String, bool) policy) async {
+  if (policy.$2) {
+    // Stopped and Root lookups build an independent native resolver. Prepare
+    // the same country filter as the router before issuing any query.
+    final native = NativeCoreService.instance;
+    if (native.isReady) await native.prepareGeoIp();
+    if (native.geoIpDatabasePath == null) {
+      throw const SocketException('DNS country filter unavailable');
+    }
+  }
+  return policy.$1;
+}
+
+/// A dashboard lookup owns one cache. Long-lived download clients instead
+/// read the committed policy for every new connection.
+final class AndroidProbeDns {
+  static const _platform = MethodChannel('com.arcadiaplus/proxy');
+  final _addresses = <String, Future<List<InternetAddress>>>{};
+  late final _settings = StorageService.instance.getDnsSettings();
+  late final _dns = _readDns();
+  static ({String yaml, String settings, Future<String> result})? _parsing;
+
+  Future<String> _readDns() async {
+    final storage = StorageService.instance;
+    final id = await storage.getActiveProfileId();
+    // Without a profile there is no YAML to parse or send to a worker.
+    if (id == null) {
+      return _preparePolicy(_policy((null, await _settings)));
+    }
+    // Custom rule overlays cannot contain DNS settings.
+    final yaml = await storage.getProfileConfig(id);
+    if (yaml == null) throw const SocketException('Missing DNS profile');
+    // A cold start can request an update and a dashboard lookup together.
+    // Only coalesce identical in-flight work. Re-read committed settings on
+    // every new maintenance connection, including redirects.
+    final settings = await _settings;
+    final key = jsonEncode(settings.toJson());
+    final pending = _parsing;
+    if (pending != null && pending.settings == key && pending.yaml == yaml) {
+      return pending.result;
+    }
+    final result = compute(_policy, (yaml, settings)).then(_preparePolicy);
+    _parsing = (yaml: yaml, settings: key, result: result);
+    try {
+      return await result;
+    } finally {
+      if (identical(_parsing?.result, result)) _parsing = null;
+    }
+  }
+
+  Future<List<InternetAddress>> _resolve(String host, String method) async {
+    final response = await _platform.invokeMethod<String>(method, {
+      'host': host,
+      'dns': await _dns,
+    });
+    final addresses = response
+        ?.split(',')
+        .map(InternetAddress.tryParse)
+        .nonNulls
+        .toList();
+    if (addresses == null || addresses.isEmpty) {
+      throw const SocketException('Encrypted DNS unavailable');
+    }
+    return addresses;
+  }
+
+  Future<List<InternetAddress>> _lookup(String host, String method) async {
+    final literal = InternetAddress.tryParse(host);
+    if (literal != null) return [literal];
+    if (!(await _settings).requireEncryptedDns) {
+      return InternetAddress.lookup(host);
+    }
+    return _addresses.putIfAbsent(host, () => _resolve(host, method));
+  }
+
+  Future<ConnectionTask<Socket>> connect(
+    Uri uri,
+    String? proxyHost,
+    int? proxyPort,
+  ) async {
+    if (proxyHost != null || proxyPort != null || uri.scheme != 'https') {
+      throw const SocketException('Direct probes require HTTPS');
+    }
+    return connectProbe(uri, (host) => _lookup(host, 'resolveProbeHost'));
+  }
+
+  static Future<ConnectionTask<Socket>> connectMaintenance(
+    Uri uri,
+    String? proxyHost,
+    int? proxyPort,
+  ) async {
+    if ((uri.scheme != 'http' && uri.scheme != 'https') ||
+        (proxyHost == null) != (proxyPort == null)) {
+      throw const SocketException('Invalid HTTP transport');
+    }
+    // HttpClient handles CONNECT and the end-to-end TLS handshake itself
+    // when an HTTP proxy is configured. Only dial the proxy in that case.
+    final endpoint = proxyHost == null
+        ? uri
+        : Uri(scheme: 'http', host: proxyHost, port: proxyPort);
+    final dns = AndroidProbeDns();
+    return connectProbe(
+      endpoint,
+      (host) => dns._lookup(host, 'resolveMaintenanceHost'),
+    );
+  }
+}
+
+/// Dial only the supplied addresses. TLS still authenticates the original
+/// hostname. Cancellation during DNS must prevent a subsequent direct dial.
+@visibleForTesting
+ConnectionTask<Socket> connectProbe(
+  Uri uri,
+  Future<List<InternetAddress>> Function(String) lookup,
+) {
+  var cancelled = false;
+  Socket? pending;
+  ConnectionTask<Socket>? attempt;
+  void cancel() {
+    cancelled = true;
+    attempt?.cancel();
+    pending?.destroy();
+  }
+
+  Future<Socket> open() async {
+    final addresses = await lookup(uri.host);
+    for (final address in addresses.take(6)) {
+      if (cancelled) break;
+      try {
+        final task = attempt = await Socket.startConnect(address, uri.port);
+        if (cancelled) task.cancel();
+        final socket = pending = await task.socket.timeout(
+          const Duration(seconds: 3),
+          onTimeout: () {
+            task.cancel();
+            throw const SocketException('Probe connect timed out');
+          },
+        );
+        if (cancelled) {
+          socket.destroy();
+          break;
+        }
+        if (uri.scheme == 'http') return socket;
+        final secure = await SecureSocket.secure(socket, host: uri.host);
+        if (!cancelled) return secure;
+        secure.destroy();
+      } on SocketException {
+        pending?.destroy();
+      }
+    }
+    throw const SocketException('Probe connection unavailable');
+  }
+
+  return ConnectionTask.fromSocket(
+    open().timeout(
+      const Duration(seconds: 8),
+      onTimeout: () {
+        cancel();
+        throw const SocketException('Probe timed out');
+      },
+    ),
+    cancel,
+  );
+}

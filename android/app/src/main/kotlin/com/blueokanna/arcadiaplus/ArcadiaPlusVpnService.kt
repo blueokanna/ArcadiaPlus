@@ -12,7 +12,6 @@ import android.os.PowerManager
 import android.util.Log
 import android.widget.Toast
 import androidx.core.content.ContextCompat
-import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -28,7 +27,6 @@ class ArcadiaPlusVpnService : VpnService() {
     private external fun nativeResumePackets(fd: Int): Boolean
     private external fun nativeForgetSession()
     private external fun nativeTrafficTotals(): LongArray?
-    private external fun nativeConfigFingerprint(): String?
 
     companion object {
         private const val TAG = "ArcadiaPlusVpnService"
@@ -78,14 +76,9 @@ class ArcadiaPlusVpnService : VpnService() {
         @Volatile private var _captureLan = true
         val captureLan: Boolean
             get() = _captureLan
-
-        private val PRIVATE_PREFIXES =
-                listOf(
-                        "10.0.0.0" to 8,
-                        "172.16.0.0" to 12,
-                        "192.168.0.0" to 16,
-                        "169.254.0.0" to 16,
-                )
+        @Volatile private var _protectDns = false
+        @Volatile private var interceptDns = true
+        val protectDns: Boolean get() = _protectDns
 
         private val _jniInitialized = AtomicBoolean(false)
         val jniInitialized: Boolean
@@ -101,6 +94,11 @@ class ArcadiaPlusVpnService : VpnService() {
 
         @JvmStatic
         external fun nativeStopRootTransparentProxy(): Boolean
+
+        @JvmStatic external fun nativeStartRootDns(): Int
+        @JvmStatic external fun nativeStopRootDns(): Boolean
+        @JvmStatic external fun nativeConfigFingerprint(): String?
+        @JvmStatic external fun nativeResolveProbeHost(host: String, dns: String): String?
 
         private var _libraryLoadError: String? = null
         val libraryLoadError: String?
@@ -124,7 +122,8 @@ class ArcadiaPlusVpnService : VpnService() {
                     return mapOf(
                         "isRunning" to true,
                         "fd" to _vpnFd,
-                        "fingerprint" to if (includeFingerprint) service.nativeConfigFingerprint() else null,
+                        "protectDns" to _protectDns,
+                        "fingerprint" to if (includeFingerprint) nativeConfigFingerprint() else null,
                     )
                 }
             }
@@ -139,7 +138,8 @@ class ArcadiaPlusVpnService : VpnService() {
                     // returning to the foreground can resume the saved session,
                     // but must never undo an explicit stop or take VPN consent.
                     val prefs = context.getSharedPreferences(SESSION_PREFS, MODE_PRIVATE)
-                    if (!prefs.getBoolean("requested", false) ||
+                    if (AndroidRuntime.hasOtherVpn(context) || !prefs.getBoolean("requested", false) ||
+                        !prefs.contains("protectDns") ||
                         !java.io.File(context.noBackupFilesDir, "vpn-session.json").isFile ||
                         prepare(context) != null) return false
 
@@ -241,12 +241,12 @@ class ArcadiaPlusVpnService : VpnService() {
         }
 
         @Synchronized
-        fun startVpnAndGetFd(context: Context, mode: String, allowLan: Boolean): Int {
+        fun startVpnAndGetFd(context: Context, mode: String, allowLan: Boolean, protectDns: Boolean, captureDns: Boolean): Int {
             Log.d(TAG, "=== startVpnAndGetFd called with mode=$mode allowLan=$allowLan ===")
 
             if (_isRunning.get() && _vpnFd >= 0) {
                 Log.d(TAG, "VPN already running, returning existing fd=$_vpnFd")
-                return _vpnFd
+                return if (_protectDns == protectDns && interceptDns == captureDns) _vpnFd else -1
             }
 
             if (_isStarting.get()) {
@@ -276,6 +276,8 @@ class ArcadiaPlusVpnService : VpnService() {
                         action = ACTION_START
                         putExtra("mode", mode)
                         putExtra("allowLan", allowLan)
+                        putExtra("protectDns", protectDns)
+                        putExtra("interceptDns", captureDns)
                     }
 
             try {
@@ -370,7 +372,9 @@ class ArcadiaPlusVpnService : VpnService() {
         val saved = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit()
             .putBoolean("requested", true)
             .putString("mode", currentMode.name.lowercase())
-            .putBoolean("allowLan", _captureLan).commit()
+            .putBoolean("allowLan", _captureLan)
+            .putBoolean("interceptDns", interceptDns)
+            .putBoolean("protectDns", _protectDns).commit()
         if (saved) {
             main.removeCallbacks(confirmationTimeout)
             connected = true
@@ -431,7 +435,8 @@ class ArcadiaPlusVpnService : VpnService() {
         val prefs = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE)
         val resumeRequested = intent?.action == ACTION_RESUME ||
             intent?.action == SERVICE_INTERFACE || intent == null
-        val recovering = resumeRequested && prefs.getBoolean("requested", false)
+        val recovering = resumeRequested && prefs.getBoolean("requested", false) &&
+            prefs.contains("protectDns")
         when {
             intent?.action == ACTION_QUICK_START -> {
                 if (connected) { quickRequested.set(false); return START_STICKY }
@@ -448,6 +453,12 @@ class ArcadiaPlusVpnService : VpnService() {
             }
             recovering || intent?.action == ACTION_START -> {
                 if (_isRunning.get() && _vpnFd >= 0) return START_STICKY
+                if (AndroidRuntime.hasOtherVpn(this)) {
+                    _isStarting.set(false)
+                    startLatch?.countDown()
+                    stopSelfResult(startId)
+                    return START_NOT_STICKY
+                }
                 if (isStarting.getAndSet(true)) {
                     Log.d(TAG, "VPN start already in progress, ignoring duplicate request")
                     return START_STICKY
@@ -459,6 +470,10 @@ class ArcadiaPlusVpnService : VpnService() {
                     else intent?.getStringExtra("mode") ?: "rule"
                 _captureLan = if (recovering) prefs.getBoolean("allowLan", true)
                     else intent?.getBooleanExtra("allowLan", true) ?: true
+                _protectDns = if (recovering) prefs.getBoolean("protectDns", false)
+                    else intent?.getBooleanExtra("protectDns", false) ?: false
+                interceptDns = _protectDns || if (recovering) prefs.getBoolean("interceptDns", true)
+                    else intent?.getBooleanExtra("interceptDns", true) ?: true
                 currentMode =
                         when (mode.lowercase()) {
                             "global" -> ProxyMode.GLOBAL
@@ -542,36 +557,28 @@ class ArcadiaPlusVpnService : VpnService() {
                             .setMtu(1500)
                             .addAddress("198.18.0.1", 16)
                             .addAddress("fd7a:115c:a1e0::1", 126)
-                            .addDnsServer("198.18.0.2")
                             .setBlocking(false)
 
-            builder.addRoute("0.0.0.0", 0)
-            builder.addRoute("::", 0)
-            Log.d(TAG, "Added routes: 0.0.0.0/0 and ::/0 (dual-stack traffic)")
-
-            if (!_captureLan) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    for ((address, prefixLength) in PRIVATE_PREFIXES) {
-                        try {
-                            builder.excludeRoute(
-                                    IpPrefix(InetAddress.getByName(address), prefixLength)
-                            )
-                            Log.d(TAG, "Excluded private route: $address/$prefixLength")
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Failed to exclude $address/$prefixLength: ${e.message}")
-                        }
+            if (interceptDns) builder.addDnsServer("198.18.0.2")
+            if (_protectDns) {
+                builder.addDnsServer("fd7a:115c:a1e0::2")
+                builder.addRoute("0.0.0.0", 0)
+                builder.addRoute("::", 0)
+            } else if (_captureLan || Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                builder.addRoute("0.0.0.0", 0)
+                builder.addRoute("::", 0)
+                if (!_captureLan && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    for ((address, prefixLength) in VpnRoutes.lanPrefixes) {
+                        builder.excludeRoute(IpPrefix(address, prefixLength))
                     }
-                } else {
-                    Log.d(TAG, "excludeRoute needs API 33+; LAN stays captured")
+                }
+            } else {
+                for ((address, prefixLength) in VpnRoutes.withoutLan()) {
+                    builder.addRoute(address, prefixLength)
                 }
             }
 
-            try {
-                builder.addDisallowedApplication(packageName)
-                Log.d(TAG, "Excluded self from VPN: $packageName")
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to exclude self from VPN: ${e.message}")
-            }
+            if (!_protectDns) builder.addDisallowedApplication(packageName)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 builder.setMetered(false)

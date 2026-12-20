@@ -5,11 +5,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:arcadiaplus/src/rust/api.dart' as rust_api;
+import 'package:arcadiaplus/src/rust/types.dart' show TunStatus;
 import 'package:arcadiaplus/src/utils/platform_utils.dart';
 import 'package:arcadiaplus/src/utils/serial_task_queue.dart';
 
 import 'android_root_session.dart';
+import 'gnome_system_proxy.dart';
 import 'ip_probe_client.dart';
+import 'proxy_selection_events.dart';
 import 'ohos_vpn_client.dart';
 import 'storage_service.dart';
 import 'windows_system_proxy.dart';
@@ -17,18 +20,22 @@ import 'windows_system_proxy.dart';
 enum ProxyMode { global, rule, direct }
 
 /// A disconnected tunnel never owns a descriptor, including during startup.
-typedef AndroidVpnSnapshot = ({int fd, String? fingerprint});
+typedef AndroidVpnSnapshot = ({int fd, String? fingerprint, bool protectDns});
 
 AndroidVpnSnapshot decodeAndroidVpnSnapshot(Object? value) {
   if (value is Map<Object?, Object?>) {
-    if (value['isRunning'] == false) return (fd: -1, fingerprint: null);
+    if (value['isRunning'] == false) {
+      return (fd: -1, fingerprint: null, protectDns: false);
+    }
     final fd = value['fd'];
     final fingerprint = value['fingerprint'];
+    final protectDns = value['protectDns'];
     if (value['isRunning'] == true &&
         fd is int &&
         fd >= 0 &&
-        fingerprint is String?) {
-      return (fd: fd, fingerprint: fingerprint);
+        fingerprint is String? &&
+        protectDns is bool) {
+      return (fd: fd, fingerprint: fingerprint, protectDns: protectDns);
     }
   }
   throw const FormatException('Invalid Android VPN snapshot');
@@ -66,23 +73,29 @@ class PlatformProxyService extends ChangeNotifier {
 
   bool _systemProxyEnabled = false;
   bool _tunModeEnabled = false;
+  bool _nativeTunNeedsCleanup = false;
   ProxyMode _currentProxyMode = ProxyMode.rule;
   int _vpnFd = -1;
   late final _root = AndroidRootSession(
-    (method) => _channel.invokeMapMethod<Object?, Object?>(method),
+    (method, {protectDns = false}) => _channel
+        .invokeMapMethod<Object?, Object?>(method, {'protectDns': protectDns}),
     notifyListeners,
   );
   final _modeChanges = SerialTaskQueue();
+  final _macOSProxyChanges = SerialTaskQueue();
   final _windowsProxy = WindowsSystemProxy();
+  final _gnomeProxy = GnomeSystemProxy();
 
   bool get systemProxyEnabled => _systemProxyEnabled;
   bool get tunModeEnabled => _tunModeEnabled;
+  bool get tunNeedsCleanup => _nativeTunNeedsCleanup;
   ProxyMode get currentProxyMode => _currentProxyMode;
   int get vpnFd => _vpnFd;
   bool get androidCaptureActive =>
       !_root.cleanupPending &&
       (_root.active || (_tunModeEnabled && _vpnFd >= 0));
   bool get rootCapabilityReady => _root.ready;
+  bool get rootEbpf => _root.ebpf;
   bool get rootBackendActive => _root.active;
   bool get rootBackendRequested => _root.requested;
   bool get rootCleanupPending => _root.cleanupPending;
@@ -94,26 +107,32 @@ class PlatformProxyService extends ChangeNotifier {
     if (Platform.isAndroid) await _modeChanges.run(_root.refresh);
   }
 
-  Future<bool> setRootBackendEnabled(bool enabled) =>
-      _modeChanges.run(() async {
-        if (!Platform.isAndroid) return false;
-        return _root.setEnabled(
-          enabled,
-          vpnEnabled: _tunModeEnabled,
-          engineRunning: rust_api.isProxyRunning,
-          stopVpn: _disableAndroidVpn,
-          restoreVpn: () async {
-            final restored = await _enableAndroidVpn(
-              mode: _currentProxyMode,
-              allowLan: await _configuredAllowLan(),
-            );
-            if (!restored) onVpnStatusChanged?.call(false);
-            return restored;
-          },
+  Future<bool> setRootBackendEnabled(
+    bool enabled, {
+    required DnsSettings dns,
+  }) => _modeChanges.run(() async {
+    if (!Platform.isAndroid) return false;
+    return _root.setEnabled(
+      enabled,
+      vpnEnabled: _tunModeEnabled,
+      protectDns: dns.requireEncryptedDns,
+      engineRunning: rust_api.isProxyRunning,
+      stopVpn: _disableAndroidVpn,
+      restoreVpn: () async {
+        final restored = await _enableAndroidVpn(
+          mode: _currentProxyMode,
+          allowLan: await _configuredAllowLan(),
+          protectDns: dns.requireEncryptedDns,
+          interceptDns: dns.effectiveTunDnsMode != TunDnsMode.disabled,
         );
-      });
+        if (!restored) onVpnStatusChanged?.call(false);
+        return restored;
+      },
+    );
+  });
 
-  Future<bool> enableRootBackend() => _modeChanges.run(_root.start);
+  Future<bool> enableRootBackend({required bool protectDns}) =>
+      _modeChanges.run(() => _root.start(protectDns: protectDns));
 
   Future<int> requestQuickSettingsTile() async {
     if (!Platform.isAndroid) return -1;
@@ -131,7 +150,11 @@ class PlatformProxyService extends ChangeNotifier {
         if (!Platform.isAndroid) return null;
         final root = await _root.adopt();
         final snapshot = root
-            ? (fd: -1, fingerprint: null)
+            ? (
+                fd: -1,
+                fingerprint: _root.fingerprint,
+                protectDns: _root.protectedDns,
+              )
             : await _vpnStatus(resume: true);
         _vpnFd = snapshot.fd;
         if (root ? !_root.active || _root.cleanupPending : _vpnFd < 0) {
@@ -221,6 +244,9 @@ class PlatformProxyService extends ChangeNotifier {
       debugPrint('PlatformProxyService: Received ${call.method}');
 
       switch (call.method) {
+        case 'networkChanged':
+          ProxySelectionEvents.applied('android-network');
+          return null;
         case 'vpnStatusChanged':
           if (_root.handlesVpnDisconnect) return null;
           try {
@@ -269,13 +295,18 @@ class PlatformProxyService extends ChangeNotifier {
         return false;
       }
       if (Platform.isMacOS) {
-        return await _enableMacOSSystemProxy(host, httpPort, bypass);
+        return await _macOSProxyChanges.run(
+          () => _enableMacOSSystemProxy(host, httpPort, bypass),
+        );
       }
       if (Platform.isLinux) {
-        return await _enableLinuxSystemProxy(host, httpPort, bypass);
+        await _gnomeProxy.enable(host, httpPort, bypass);
+        _publish(systemProxy: true);
+        return true;
       }
       return false;
     } catch (e) {
+      lastSystemProxyError = e.toString();
       debugPrint('Failed to enable system proxy: $e');
       return false;
     }
@@ -290,13 +321,18 @@ class PlatformProxyService extends ChangeNotifier {
         return true;
       }
       if (Platform.isMacOS) {
-        return await _disableMacOSSystemProxy();
+        await restoreMacOSSystemProxy();
+        await checkSystemProxyStatus();
+        return true;
       }
       if (Platform.isLinux) {
-        return await _disableLinuxSystemProxy();
+        await _gnomeProxy.restore();
+        _publish(systemProxy: await _gnomeProxy.enabled());
+        return true;
       }
       return false;
     } catch (e) {
+      lastSystemProxyError = e.toString();
       debugPrint('Failed to disable system proxy: $e');
       return false;
     }
@@ -308,12 +344,27 @@ class PlatformProxyService extends ChangeNotifier {
   /// tunnel. With it off they are left to the system's own routing, so LAN
   /// traffic never enters the engine; with it on the tunnel captures them and
   /// the rules decide where they go.
-  Future<bool> enableTunMode({ProxyMode? mode, bool allowLan = true}) =>
-      _modeChanges.run(
-        () => _enableTunMode(mode ?? _currentProxyMode, allowLan),
-      );
+  Future<bool> enableTunMode({
+    ProxyMode? mode,
+    bool allowLan = true,
+    bool protectDns = false,
+    bool interceptDns = true,
+  }) => _modeChanges.run(
+    () => _enableTunMode(
+      mode ?? _currentProxyMode,
+      allowLan,
+      protectDns,
+      interceptDns,
+    ),
+  );
 
-  Future<bool> _enableTunMode(ProxyMode mode, bool allowLan) async {
+  Future<bool> _enableTunMode(
+    ProxyMode mode,
+    bool allowLan,
+    bool protectDns,
+    bool interceptDns,
+  ) async {
+    _lastTunError = null;
     try {
       if (Platform.isWindows) {
         return await _enableWindowsTun(mode);
@@ -324,25 +375,23 @@ class PlatformProxyService extends ChangeNotifier {
               _root.reason ?? 'Stop root capture in Advanced Config first';
           return false;
         }
-        return await _enableAndroidVpn(mode: mode, allowLan: allowLan);
+        return await _enableAndroidVpn(
+          mode: mode,
+          allowLan: allowLan,
+          protectDns: protectDns,
+          interceptDns: interceptDns,
+        );
       }
       if (PlatformUtils.isOHOS) {
         return await _enableOhosVpn(mode: mode);
       }
       if (Platform.isMacOS || Platform.isLinux) {
-        final status = await rust_api.enableTunModeWithMode(mode: mode.name);
-        if (status.enabled && status.error == null) {
-          _publish(tunEnabled: true, mode: mode);
-        } else {
-          _publish(tunEnabled: status.enabled);
-          if (status.error case final error?) {
-            debugPrint('Failed to enable TUN mode: $error');
-          }
-        }
-        return status.enabled && status.error == null;
+        return await _enableDesktopTun(mode);
       }
+      _lastTunError = 'This build has no system tunnel for this platform';
       return false;
     } catch (e) {
+      _lastTunError = e.toString();
       debugPrint('Failed to enable TUN mode: $e');
       return false;
     }
@@ -351,10 +400,8 @@ class PlatformProxyService extends ChangeNotifier {
   Future<bool> disableTunMode() => _modeChanges.run(_disableTunMode);
 
   Future<bool> _disableTunMode() async {
+    _lastTunError = null;
     try {
-      if (Platform.isWindows) {
-        return await _disableWindowsTun();
-      }
       if (Platform.isAndroid) {
         if (_root.hasResources) {
           if (!await _root.stop()) return false;
@@ -365,17 +412,11 @@ class PlatformProxyService extends ChangeNotifier {
       if (PlatformUtils.isOHOS) {
         return await _disableOhosVpn();
       }
-      if (Platform.isMacOS || Platform.isLinux) {
-        final status = await rust_api.disableTunMode();
-        _publish(tunEnabled: status.enabled);
-        if (status.error case final error?) {
-          debugPrint('Failed to disable TUN mode: $error');
-          return false;
-        }
-        return !status.enabled;
-      }
+      if (PlatformUtils.isDesktop) return await _disableDesktopTun();
+      _lastTunError = 'This build has no system tunnel for this platform';
       return false;
     } catch (e) {
+      _lastTunError = e.toString();
       debugPrint('Failed to disable TUN mode: $e');
       return false;
     }
@@ -469,46 +510,59 @@ class PlatformProxyService extends ChangeNotifier {
   /// administrator" — instead of an `Access is denied` code relayed from
   /// `Adapter::create`.
   Future<bool> _enableWindowsTun(ProxyMode mode) async {
-    try {
-      if (!await isProcessElevated()) {
-        _lastTunError =
-            'Administrator privileges are required to create the network '
-            'adapter. Restart ArcadiaPlus as administrator and try again.';
-        debugPrint('Windows TUN error: $_lastTunError');
-        _publish(tunEnabled: false);
-        return false;
-      }
-      await rust_api.ensureWintunDll();
-      final status = await rust_api.enableTunModeWithMode(mode: mode.name);
-      if (status.enabled && status.error == null) {
-        _lastTunError = null;
-        _publish(tunEnabled: true, mode: mode);
-      } else {
-        _lastTunError = status.error;
-        _publish(tunEnabled: status.enabled);
-        if (status.error case final error?) {
-          debugPrint('Windows TUN error: $error');
-        }
-      }
-      return status.enabled && status.error == null;
-    } catch (e) {
-      _lastTunError = '$e';
-      debugPrint('Windows TUN error: $e');
+    if (!await isProcessElevated()) {
+      _lastTunError = windowsElevationRequired
+          ? 'Administrator privileges are required to create the network adapter.'
+          : 'Could not confirm Windows administrator privileges.';
       return false;
     }
+    await rust_api.ensureWintunDll();
+    return _enableDesktopTun(mode);
   }
 
-  Future<bool> _disableWindowsTun() async {
-    try {
-      final status = await rust_api.disableTunMode();
-      _publish(tunEnabled: status.enabled);
-      _lastTunError = status.error;
-      return !status.enabled && status.error == null;
-    } catch (e) {
-      _lastTunError = '$e';
-      debugPrint('Windows TUN disable error: $e');
+  Future<void> restoreGnomeSystemProxy() async {
+    await _gnomeProxy.restore();
+    await checkSystemProxyStatus();
+  }
+
+  Future<void> restoreMacOSSystemProxy() =>
+      _macOSProxyChanges.run(_disableMacOSSystemProxy);
+
+  bool _acceptDesktopTunStatus(TunStatus status, {ProxyMode? appliedMode}) {
+    final healthy = status.enabled && status.error == null;
+    final needsCleanup = !healthy && status.interfaceName != null;
+    final changedCleanup = _nativeTunNeedsCleanup != needsCleanup;
+    final changedTun = _tunModeEnabled != healthy;
+    _nativeTunNeedsCleanup = needsCleanup;
+    _lastTunError = status.error;
+    _publish(tunEnabled: healthy, mode: healthy ? appliedMode : null);
+    if (changedCleanup && !changedTun) notifyListeners();
+    return healthy;
+  }
+
+  Future<bool> _enableDesktopTun(ProxyMode mode) async {
+    if (_nativeTunNeedsCleanup) {
+      _lastTunError ??= 'Stop the previous tunnel before starting another one';
       return false;
     }
+    return _acceptDesktopTunStatus(
+      await rust_api.enableTunModeWithMode(mode: mode.name),
+      appliedMode: mode,
+    );
+  }
+
+  Future<bool> _disableDesktopTun() async {
+    final status = await rust_api.disableTunMode();
+    _acceptDesktopTunStatus(status);
+    if (status.enabled || status.error != null) return false;
+
+    // Unix TUN restores the mode saved at startup. Keep the current routing
+    // selection working for the local listeners after capture ends.
+    final mode = _runtimeModeValue(_currentProxyMode);
+    if (!Platform.isWindows && await rust_api.getProxyMode() != mode) {
+      await rust_api.setProxyMode(mode: mode);
+    }
+    return true;
   }
 
   /// Set Windows proxy mode at runtime
@@ -570,6 +624,8 @@ class PlatformProxyService extends ChangeNotifier {
   Future<bool> _enableAndroidVpn({
     ProxyMode mode = ProxyMode.rule,
     bool allowLan = true,
+    bool protectDns = false,
+    bool interceptDns = true,
   }) async {
     _lastTunError = null;
     if ((_tunModeEnabled || _vpnFd >= 0) && !await _disableAndroidVpn()) {
@@ -582,7 +638,12 @@ class PlatformProxyService extends ChangeNotifier {
     try {
       final result = await _channel.invokeMapMethod<Object?, Object?>(
         'startVpn',
-        {'mode': mode.name, 'allowLan': allowLan},
+        {
+          'mode': mode.name,
+          'allowLan': allowLan,
+          'protectDns': protectDns,
+          'interceptDns': protectDns || interceptDns,
+        },
       );
       if (result case {'success': false, 'cancelled': true}) return false;
       final fd = result?['fd'];
@@ -631,11 +692,15 @@ class PlatformProxyService extends ChangeNotifier {
   Future<bool> _disableAndroidVpn() async {
     try {
       // The service joins the Rust packet worker via JNI before closing its fd.
-      if (await _channel.invokeMethod<bool>('stopVpn') != true) return false;
+      if (await _channel.invokeMethod<bool>('stopVpn') != true) {
+        _lastTunError ??= 'Android did not confirm VPN shutdown';
+        return false;
+      }
       _vpnFd = -1;
       _publish(tunEnabled: false);
       return true;
     } catch (e) {
+      _lastTunError ??= e.toString();
       debugPrint('_disableAndroidVpn: $e');
       return false;
     }
@@ -705,29 +770,20 @@ class PlatformProxyService extends ChangeNotifier {
   }
 
   bool? _processElevated;
+  bool get windowsElevationRequired => _processElevated == false;
 
   /// Whether this process holds an elevated (administrator) token.
   ///
-  /// Asked at most once: the answer cannot change while the process lives, and
-  /// the answer is a `powershell` round-trip. Always `false` off Windows.
+  /// A successful read is valid for the lifetime of this process.
   Future<bool> isProcessElevated() async {
     if (!Platform.isWindows) return false;
     final cached = _processElevated;
     if (cached != null) return cached;
     try {
-      final result = await Process.run('powershell', [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        '([Security.Principal.WindowsPrincipal]'
-            '[Security.Principal.WindowsIdentity]::GetCurrent())'
-            '.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)',
-      ]);
-      final elevated =
-          result.exitCode == 0 &&
-          result.stdout.toString().trim().toLowerCase() == 'true';
-      _processElevated = elevated;
-      return elevated;
+      _processElevated = await _windowsProxy.channel.invokeMethod<bool>(
+        'isElevated',
+      );
+      return _processElevated ?? false;
     } catch (e) {
       debugPrint('Failed to read the elevation state: $e');
       return false;
@@ -742,24 +798,8 @@ class PlatformProxyService extends ChangeNotifier {
   /// instance is coming up.
   Future<bool> relaunchAsAdministrator() async {
     if (!Platform.isWindows) return false;
-    try {
-      final executable = Platform.resolvedExecutable.replaceAll("'", "''");
-      final result = await Process.run('powershell', [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        "Start-Process -FilePath '$executable' -Verb RunAs",
-      ]);
-      if (result.exitCode != 0) {
-        debugPrint('Elevation was refused: ${result.stderr}');
-        return false;
-      }
-      _processElevated = true;
-      return true;
-    } catch (e) {
-      debugPrint('Failed to relaunch as administrator: $e');
-      return false;
-    }
+    return await _windowsProxy.channel.invokeMethod<bool>('relaunchElevated') ??
+        false;
   }
 
   Future<bool> _enableOhosVpn({ProxyMode mode = ProxyMode.rule}) async {
@@ -775,9 +815,7 @@ class PlatformProxyService extends ChangeNotifier {
       _vpnFd = -1;
       final configPath = _ohosConfigPath;
       if (configPath == null) {
-        debugPrint(
-          '_enableOhosVpn: no engine config was staged for the extension',
-        );
+        _lastTunError = 'No engine profile was staged for the HarmonyOS VPN';
         return false;
       }
       final result = await _ohosChannel.invokeMethod<Map<Object?, Object?>>(
@@ -790,9 +828,11 @@ class PlatformProxyService extends ChangeNotifier {
           if (_ohosLogPath != null) 'logPath': _ohosLogPath,
         },
       );
-      final session = result?['session'] as String?;
-      if (result?['success'] != true || session == null || session.isEmpty) {
-        _lastTunError = result?['error']?.toString();
+      final session = result?['session'];
+      if (result?['success'] != true || session is! String || session.isEmpty) {
+        _lastTunError =
+            result?['error']?.toString() ??
+            'HarmonyOS did not confirm a VPN session';
         return false;
       }
       _ohosClient = OhosVpnClient(_ohosChannel, session);
@@ -820,7 +860,9 @@ class PlatformProxyService extends ChangeNotifier {
         {'session': client.session},
       );
       if (result?['success'] != true) {
-        debugPrint('OHOS VPN stop reported: ${result?['error']}');
+        _lastTunError =
+            result?['error']?.toString() ??
+            'HarmonyOS did not confirm VPN shutdown';
         return false;
       }
       if (!identical(client, _ohosClient)) return _ohosClient == null;
@@ -829,6 +871,8 @@ class PlatformProxyService extends ChangeNotifier {
       _publish(tunEnabled: false);
       return true;
     } on PlatformException catch (e) {
+      _lastTunError =
+          '${e.code}: ${e.message ?? 'VPN shutdown request failed'}';
       debugPrint('OHOS VPN disable error: ${e.message}');
       return false;
     }
@@ -882,132 +926,209 @@ class PlatformProxyService extends ChangeNotifier {
     try {
       final services = await _macOSNetworkServices();
       if (services.isEmpty) {
-        debugPrint('macOS proxy error: no network services to configure');
-        return false;
+        throw StateError('macOS has no enabled network service to configure');
       }
-      await _snapshotMacOSBypassDomains(services);
       final entries = expandBypassForGlobMatching(bypass);
-      var applied = true;
+      final previous = <String, List<String>>{};
+      final changes = <(String, String)>[];
       for (final service in services) {
-        applied =
-            await _macOSProxyCommand([
-              '-setwebproxy',
-              service,
-              host,
-              '$port',
-            ]) &&
-            applied;
-        applied =
-            await _macOSProxyCommand([
-              '-setsecurewebproxy',
-              service,
-              host,
-              '$port',
-            ]) &&
-            applied;
-        applied =
-            await _macOSProxyCommand([
-              '-setsocksfirewallproxy',
-              service,
-              host,
-              '$port',
-            ]) &&
-            applied;
-        applied = await _macOSSetBypassDomains(service, entries) && applied;
+        final domains = await _macOSBypassDomains(service);
+        if (domains == null) {
+          throw StateError('Cannot read proxy bypass domains on $service');
+        }
+        previous[service] = domains;
+        for (final kind in _macOSProxyKinds) {
+          final setting = await _macOSReadProxy(kind, service);
+          if (setting.enabled &&
+              (!_sameProxyHost(setting.host, host) ||
+                  setting.port != port ||
+                  setting.authenticated)) {
+            throw StateError('A different macOS proxy is enabled on $service');
+          }
+          // networksetup cannot read back the password of an authenticated proxy.
+          if (setting.authenticated) {
+            throw StateError(
+              'An authenticated macOS proxy is configured on $service',
+            );
+          }
+          if (!setting.enabled) changes.add((service, kind));
+        }
       }
-      _publish(systemProxy: applied);
-      return applied;
+      await _snapshotMacOSBypassDomains(host, port, previous, entries);
+      final written = <(String, String)>[];
+      final bypassWritten = <String>[];
+      try {
+        for (final (service, kind) in changes) {
+          written.add((service, kind));
+          if (!await _macOSProxyCommand([
+            '-set$kind',
+            service,
+            host,
+            '$port',
+          ])) {
+            throw StateError('Cannot set $kind on $service');
+          }
+          final setting = await _macOSReadProxy(kind, service);
+          if (!setting.enabled ||
+              !_sameProxyHost(setting.host, host) ||
+              setting.port != port) {
+            throw StateError('macOS did not retain $kind on $service');
+          }
+        }
+        for (final service in services) {
+          if (listEquals(previous[service], entries)) continue;
+          bypassWritten.add(service);
+          if (!await _macOSSetBypassDomains(service, entries) ||
+              !listEquals(await _macOSBypassDomains(service), entries)) {
+            throw StateError(
+              'macOS did not retain proxy bypass domains on $service',
+            );
+          }
+        }
+      } catch (error) {
+        var restored = true;
+        for (final service in bypassWritten.reversed) {
+          restored =
+              await _macOSSetBypassDomains(service, previous[service]!) &&
+              restored;
+        }
+        for (final (service, kind) in written.reversed) {
+          final live = await _macOSReadProxy(kind, service);
+          if (live.enabled &&
+              _sameProxyHost(live.host, host) &&
+              live.port == port) {
+            restored =
+                await _macOSProxyCommand([
+                  '-set${kind}state',
+                  service,
+                  'off',
+                ]) &&
+                restored;
+          }
+        }
+        if (!restored) {
+          throw StateError('$error. macOS proxy cleanup requires retry');
+        }
+        rethrow;
+      }
+      _publish(systemProxy: true);
+      return true;
     } catch (e) {
+      lastSystemProxyError = e.toString();
       debugPrint('macOS proxy error: $e');
       return false;
     }
   }
 
-  Future<bool> _disableMacOSSystemProxy() async {
-    try {
-      final services = await _macOSNetworkServices();
-      var applied = true;
-      for (final service in services) {
-        applied =
-            await _macOSProxyCommand(['-setwebproxystate', service, 'off']) &&
-            applied;
-        applied =
-            await _macOSProxyCommand([
-              '-setsecurewebproxystate',
-              service,
-              'off',
-            ]) &&
-            applied;
-        applied =
-            await _macOSProxyCommand([
-              '-setsocksfirewallproxystate',
-              service,
-              'off',
-            ]) &&
-            applied;
+  static const _macOSProxyKinds = [
+    'webproxy',
+    'securewebproxy',
+    'socksfirewallproxy',
+  ];
+
+  Future<({bool enabled, bool authenticated, String? host, int? port})>
+  _macOSReadProxy(String kind, String service) async {
+    final result = await _runNetworkSetup(['-get$kind', service]);
+    if (result.exitCode != 0) throw StateError('Cannot read $kind on $service');
+    final fields = <String, String>{};
+    for (final line in result.stdout.toString().split('\n')) {
+      final separator = line.indexOf(':');
+      if (separator < 0) continue;
+      fields[line.substring(0, separator).trim()] = line
+          .substring(separator + 1)
+          .trim();
+    }
+    final enabled = fields['Enabled'];
+    if (enabled != 'Yes' && enabled != 'No') {
+      throw FormatException(
+        'macOS returned an invalid $kind state on $service',
+      );
+    }
+    return (
+      enabled: enabled == 'Yes',
+      authenticated: fields['Authenticated Proxy Enabled'] == '1',
+      host: fields['Server'],
+      port: int.tryParse(fields['Port'] ?? ''),
+    );
+  }
+
+  Future<void> _disableMacOSSystemProxy() async {
+    final file = await _macOSProxySnapshotFile();
+    if (!await file.exists()) return;
+    final saved = jsonDecode(await file.readAsString());
+    if (saved case {
+      'host': final String host,
+      'port': final int port,
+      'services': final Map services,
+      'bypass': final List bypass,
+    }) {
+      final available = await _macOSNetworkServices(includeDisabled: true);
+      for (final entry in services.entries) {
+        final service = entry.key as String;
+        if (!available.contains(service)) continue;
+        final original = (entry.value as List).cast<String>();
+        final owned = <String>[];
+        var changedByOtherClient = false;
+        for (final kind in _macOSProxyKinds) {
+          final live = await _macOSReadProxy(kind, service);
+          if (!live.enabled) continue;
+          if (_sameProxyHost(live.host, host) &&
+              live.port == port &&
+              !live.authenticated) {
+            owned.add(kind);
+          } else {
+            changedByOtherClient = true;
+          }
+        }
+        if (!changedByOtherClient) {
+          final domains = await _macOSBypassDomains(service);
+          if (domains == null) {
+            throw StateError('Cannot read proxy bypass domains on $service');
+          }
+          final prior = (saved['prior'] as Map?)?[service] as List?;
+          if ((listEquals(domains, bypass.cast<String>()) ||
+                  (prior != null &&
+                      listEquals(domains, prior.cast<String>()))) &&
+              !listEquals(domains, original)) {
+            if (!await _macOSSetBypassDomains(service, original) ||
+                !listEquals(await _macOSBypassDomains(service), original)) {
+              throw StateError(
+                'Cannot restore proxy bypass domains on $service',
+              );
+            }
+          }
+        }
+        for (final kind in owned) {
+          if (!await _macOSProxyCommand(['-set${kind}state', service, 'off']) ||
+              (await _macOSReadProxy(kind, service)).enabled) {
+            throw StateError('Cannot disable $kind on $service');
+          }
+        }
       }
-      if (!await _restoreMacOSBypassDomains()) {
-        debugPrint('macOS bypass domains: nothing recorded to restore');
-      }
-      _publish(systemProxy: await _macOSAnyProxyEnabled(services));
-      return applied;
-    } catch (e) {
-      debugPrint('macOS proxy disable error: $e');
-      return false;
+      await file.delete();
     }
   }
 
-  /// Whether any of the proxies this app configures is enabled on [service].
-  ///
-  /// Read from `networksetup` rather than remembered: a restart, or a change
-  /// made in System Settings, has to show up on the switch as what it is.
-  Future<bool> _macOSAnyProxyEnabled(List<String> services) async {
-    for (final service in services) {
-      for (final verb in const [
-        '-getwebproxy',
-        '-getsecurewebproxy',
-        '-getsocksfirewallproxy',
-      ]) {
-        final result = await Process.run('networksetup', [verb, service]);
-        if (result.exitCode != 0) continue;
-        final match = RegExp(
-          r'^Enabled:\s*(\w+)\s*$',
-          multiLine: true,
-        ).firstMatch(result.stdout.toString());
-        if (match?.group(1)?.toLowerCase() == 'yes') return true;
-      }
-    }
-    return false;
-  }
-
-  Future<bool> _macOSProxyTargets(
-    List<String> services,
-    String host,
-    int port,
-  ) async {
-    for (final service in services) {
-      for (final verb in const [
-        '-getwebproxy',
-        '-getsecurewebproxy',
-        '-getsocksfirewallproxy',
-      ]) {
-        final result = await Process.run('networksetup', [verb, service]);
-        if (result.exitCode != 0) continue;
-        final output = result.stdout.toString();
-        final enabled = RegExp(
-          r'^Enabled:\s*(\w+)\s*$',
-          multiLine: true,
-        ).firstMatch(output)?.group(1);
-        if (enabled?.toLowerCase() != 'yes') continue;
-        final portValue = RegExp(
-          r'^Port:\s*(\d+)\s*$',
-          multiLine: true,
-        ).firstMatch(output)?.group(1);
-        final server = RegExp(
-          r'^Server:\s*(\S+)\s*$',
-          multiLine: true,
-        ).firstMatch(output)?.group(1);
-        if (portValue == '$port' && _sameProxyHost(server, host)) return true;
+  Future<bool> _macOSProxyIsManaged() async {
+    final file = await _macOSProxySnapshotFile();
+    if (!await file.exists()) return false;
+    final saved = jsonDecode(await file.readAsString());
+    if (saved case {
+      'host': final String host,
+      'port': final int port,
+      'services': final Map services,
+    }) {
+      final activeServices = await _macOSNetworkServices();
+      for (final service in activeServices.where(services.containsKey)) {
+        for (final kind in _macOSProxyKinds) {
+          final live = await _macOSReadProxy(kind, service);
+          if (live.enabled &&
+              !live.authenticated &&
+              _sameProxyHost(live.host, host) &&
+              live.port == port) {
+            return true;
+          }
+        }
       }
     }
     return false;
@@ -1015,23 +1136,19 @@ class PlatformProxyService extends ChangeNotifier {
 
   /// Writes a bypass list onto [service].
   ///
-  /// `networksetup` takes the entries as arguments, and an empty list is not
-  /// "no arguments" — a single empty string is what clears it.
+  /// `networksetup` accepts `Empty` in place of a domain list to clear it.
   Future<bool> _macOSSetBypassDomains(String service, List<String> domains) {
     return _macOSProxyCommand([
       '-setproxybypassdomains',
       service,
-      ...domains.isEmpty ? const [''] : domains,
+      ...domains.isEmpty ? const ['Empty'] : domains,
     ]);
   }
 
   /// The bypass domains [service] currently has. `null` when the tool could
   /// not be asked, which is different from "none configured".
   Future<List<String>?> _macOSBypassDomains(String service) async {
-    final result = await Process.run('networksetup', [
-      '-getproxybypassdomains',
-      service,
-    ]);
+    final result = await _runNetworkSetup(['-getproxybypassdomains', service]);
     if (result.exitCode != 0) return null;
 
     final domains = <String>[];
@@ -1057,74 +1174,70 @@ class PlatformProxyService extends ChangeNotifier {
   /// Records the bypass lists before this app changes them. An existing
   /// snapshot is kept, so a second enable cannot overwrite the user's original
   /// lists with values this app wrote earlier.
-  Future<void> _snapshotMacOSBypassDomains(List<String> services) async {
+  Future<void> _snapshotMacOSBypassDomains(
+    String host,
+    int port,
+    Map<String, List<String>> originals,
+    List<String> bypass,
+  ) async {
     final file = await _macOSProxySnapshotFile();
-    if (file.existsSync()) return;
-
-    final snapshot = <String, List<String>>{};
-    for (final service in services) {
-      final domains = await _macOSBypassDomains(service);
-      if (domains != null) snapshot[service] = domains;
+    var services = <String, Object?>{...originals};
+    if (await file.exists()) {
+      final saved = jsonDecode(await file.readAsString());
+      if (saved case {
+        'host': final String savedHost,
+        'port': final int savedPort,
+        'services': final Map savedServices,
+      }) {
+        if (!_sameProxyHost(savedHost, host) || savedPort != port) {
+          throw StateError(
+            'Stop the previous macOS system proxy before changing endpoints',
+          );
+        }
+        services = {...originals, ...Map<String, Object?>.from(savedServices)};
+      }
     }
-    await file.writeAsString(jsonEncode(snapshot), flush: true);
+
+    await file.parent.create(recursive: true);
+    final temporary = File('${file.path}.tmp');
+    await temporary.writeAsString(
+      jsonEncode({
+        'host': host,
+        'port': port,
+        'services': services,
+        'bypass': bypass,
+        'prior': originals,
+      }),
+      flush: true,
+    );
+    await temporary.rename(file.path);
   }
 
-  /// Puts the recorded bypass lists back and drops the snapshot. Returns false
-  /// when there was no snapshot to replay.
-  Future<bool> _restoreMacOSBypassDomains() async {
-    final file = await _macOSProxySnapshotFile();
-    if (!file.existsSync()) return false;
-
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(await file.readAsString());
-    } catch (e) {
-      debugPrint('macOS bypass snapshot is malformed; clearing it: $e');
-      await file.delete();
-      return false;
-    }
-    if (decoded is! Map) {
-      debugPrint('macOS bypass snapshot is malformed; clearing it');
-      await file.delete();
-      return false;
-    }
-
-    var restored = true;
-    for (final service in decoded.keys) {
-      final domains =
-          (decoded[service] as List<dynamic>?)
-              ?.map((entry) => entry.toString())
-              .toList() ??
-          const <String>[];
-      restored =
-          await _macOSSetBypassDomains(service.toString(), domains) && restored;
-    }
-    if (restored) {
-      await file.delete();
-    } else {
-      debugPrint('macOS bypass domains could not be fully restored');
-    }
-    return restored;
-  }
-
-  Future<List<String>> _macOSNetworkServices() async {
-    final result = await Process.run('networksetup', [
-      '-listallnetworkservices',
-    ]);
+  Future<List<String>> _macOSNetworkServices({
+    bool includeDisabled = false,
+  }) async {
+    final result = await _runNetworkSetup(['-listallnetworkservices']);
     if (result.exitCode != 0) {
-      debugPrint('networksetup failed: ${result.stderr}');
-      return const [];
+      throw StateError('Cannot list macOS network services: ${result.stderr}');
     }
     return result.stdout
         .toString()
         .split('\n')
         .map((line) => line.trim())
-        .where((line) => line.isNotEmpty && !line.startsWith('*'))
+        .where(
+          (line) =>
+              line.isNotEmpty &&
+              (includeDisabled || !line.startsWith('*')) &&
+              !line.startsWith('An asterisk (*)'),
+        )
+        .map(
+          (line) => line.startsWith('*') ? line.substring(1).trimLeft() : line,
+        )
         .toList(growable: false);
   }
 
   Future<bool> _macOSProxyCommand(List<String> arguments) async {
-    final result = await Process.run('networksetup', arguments);
+    final result = await _runNetworkSetup(arguments);
     if (result.exitCode != 0) {
       debugPrint('networksetup ${arguments.first} failed: ${result.stderr}');
       return false;
@@ -1132,120 +1245,17 @@ class PlatformProxyService extends ChangeNotifier {
     return true;
   }
 
-  /// Configures GNOME's proxy through gsettings.
-  ///
-  /// Every call is checked: `gsettings` exits non-zero on a desktop without
-  /// the schema (KDE, headless), and reporting success there would leave the
-  /// UI claiming a system proxy that does not exist.
-  ///
-  /// `ignore-hosts` takes the canonical bypass form as it is, CIDR blocks
-  /// included — that is how GNOME spells its own default `127.0.0.0/8` — so
-  /// nothing is expanded here.
-  Future<bool> _enableLinuxSystemProxy(
-    String host,
-    int port,
-    List<String> bypass,
-  ) async {
-    try {
-      final ignoreHosts = <String>{
-        'localhost',
-        '127.0.0.0/8',
-        '::1',
-        ...bypass,
-      }.toList(growable: false);
-
-      final commands = <List<String>>[
-        ['set', 'org.gnome.system.proxy.http', 'host', host],
-        ['set', 'org.gnome.system.proxy.http', 'port', '$port'],
-        ['set', 'org.gnome.system.proxy.https', 'host', host],
-        ['set', 'org.gnome.system.proxy.https', 'port', '$port'],
-        ['set', 'org.gnome.system.proxy.socks', 'host', host],
-        ['set', 'org.gnome.system.proxy.socks', 'port', '$port'],
-        [
-          'set',
-          'org.gnome.system.proxy',
-          'ignore-hosts',
-          _gvariantArray(ignoreHosts),
-        ],
-        ['set', 'org.gnome.system.proxy', 'mode', 'manual'],
-      ];
-
-      for (final command in commands) {
-        if (!await _runGsettings(command)) {
-          return false;
-        }
-      }
-      _publish(systemProxy: true);
-      return true;
-    } catch (e) {
-      debugPrint('Linux proxy error: $e');
-      return false;
-    }
-  }
-
-  Future<bool> _disableLinuxSystemProxy() async {
-    try {
-      final applied = await _runGsettings([
-        'set',
-        'org.gnome.system.proxy',
-        'mode',
-        'none',
-      ]);
-      _publish(systemProxy: !applied);
-      return applied;
-    } catch (e) {
-      debugPrint('Linux proxy disable error: $e');
-      return false;
-    }
-  }
-
-  Future<bool> _runGsettings(List<String> arguments) async {
-    try {
-      final result = await Process.run('gsettings', arguments);
-      if (result.exitCode != 0) {
-        debugPrint(
-          'gsettings ${arguments.take(3).join(' ')} failed: ${result.stderr}',
-        );
-        return false;
-      }
-      return true;
-    } on ProcessException catch (error) {
-      debugPrint('gsettings is unavailable: $error');
-      return false;
-    }
-  }
-
-  Future<bool> _linuxProxyTargets(String host, int port) async {
-    final results = await Future.wait([
-      Process.run('gsettings', ['get', 'org.gnome.system.proxy', 'mode']),
-      Process.run('gsettings', ['get', 'org.gnome.system.proxy.http', 'host']),
-      Process.run('gsettings', ['get', 'org.gnome.system.proxy.http', 'port']),
-    ]);
-    if (results.any((result) => result.exitCode != 0)) return false;
-    return results[0].stdout.toString().trim() == "'manual'" &&
-        _sameProxyHost(
-          results[1].stdout.toString().trim().replaceAll("'", ''),
-          host,
-        ) &&
-        results[2].stdout.toString().trim() == '$port';
-  }
+  Future<ProcessResult> _runNetworkSetup(List<String> arguments) => Process.run(
+    '/usr/sbin/networksetup',
+    arguments,
+    environment: const {'LC_ALL': 'C'},
+  );
 
   static bool _sameProxyHost(String? configured, String expected) {
     if (configured == null) return false;
     if (configured.toLowerCase() == expected.toLowerCase()) return true;
     final address = InternetAddress.tryParse(configured);
     return address != null && address == InternetAddress.tryParse(expected);
-  }
-
-  /// Builds the GVariant array literal `gsettings set` expects.
-  String _gvariantArray(List<String> values) {
-    final escaped = values
-        .map((value) {
-          final quoted = value.replaceAll(r'\', r'\\').replaceAll("'", r"\'");
-          return "'$quoted'";
-        })
-        .join(', ');
-    return '[$escaped]';
   }
 
   /// Reads the platform's own system-proxy state, so the UI can reflect what
@@ -1261,16 +1271,9 @@ class PlatformProxyService extends ChangeNotifier {
       if (Platform.isWindows) {
         enabled = await _readWindowsProxyEnabled();
       } else if (Platform.isMacOS) {
-        enabled = await _macOSAnyProxyEnabled(await _macOSNetworkServices());
+        enabled = await _macOSProxyChanges.run(_macOSProxyIsManaged);
       } else if (Platform.isLinux) {
-        final result = await Process.run('gsettings', [
-          'get',
-          'org.gnome.system.proxy',
-          'mode',
-        ]);
-        enabled =
-            result.exitCode == 0 &&
-            result.stdout.toString().trim().replaceAll("'", '') == 'manual';
+        enabled = await _gnomeProxy.enabled();
       } else {
         return _systemProxyEnabled;
       }
@@ -1295,40 +1298,15 @@ class PlatformProxyService extends ChangeNotifier {
       if (PlatformUtils.isOHOS) {
         return await sampleOhosVpn() != null;
       }
-      final status = await rust_api.getTunStatus();
-      _publish(tunEnabled: status.enabled);
-      return status.enabled && status.error == null;
+      if (PlatformUtils.isDesktop) {
+        return await _modeChanges.run(() async {
+          return _acceptDesktopTunStatus(await rust_api.getTunStatus());
+        });
+      }
+      return false;
     } catch (e) {
       debugPrint('Failed to check TUN status: $e');
       return (Platform.isAndroid || PlatformUtils.isOHOS) && _tunModeEnabled;
-    }
-  }
-
-  /// Whether the platform's proxy is currently pointed at one of this app's
-  /// listening ports.
-  ///
-  /// This is what decides whether the proxy may be switched off together with
-  /// the service: one pointing at a closed port takes the machine's
-  /// networking down with it, while one somebody else configured is none of
-  /// this app's business.
-  Future<bool> isSystemProxyPointingAt(ProbeListener listener) async {
-    final host = localProxyHost(listener.host);
-    try {
-      if (Platform.isWindows) return await _windowsProxyTargets(listener.port);
-      if (Platform.isMacOS) {
-        return await _macOSProxyTargets(
-          await _macOSNetworkServices(),
-          host,
-          listener.port,
-        );
-      }
-      if (Platform.isLinux) {
-        return await _linuxProxyTargets(host, listener.port);
-      }
-      return false;
-    } catch (e) {
-      debugPrint('Failed to inspect the system proxy target: $e');
-      return false;
     }
   }
 
@@ -1439,6 +1417,4 @@ class PlatformProxyService extends ChangeNotifier {
   }
 
   Future<bool> _readWindowsProxyEnabled() => _windowsProxy.isManaged();
-
-  Future<bool> _windowsProxyTargets(int port) => _windowsProxy.targets(port);
 }

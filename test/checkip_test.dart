@@ -1,0 +1,326 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:arcadiaplus/src/services/checkip.dart';
+import 'package:arcadiaplus/src/services/exit_ip_service.dart';
+import 'package:arcadiaplus/src/widgets/ip_assessment_card.dart';
+import 'package:dio/dio.dart';
+import 'package:arcadia_expressive/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
+// Reduced Nuxt reference graph, including the separate identity consensus.
+String page(
+  String ip, {
+  String? riskIp,
+  String? riskAsn,
+  num score = 37,
+  num ratio = .75,
+}) {
+  final data = <Object?>[];
+  int ref(Object? value) {
+    data.add(value);
+    return data.length - 1;
+  }
+
+  ref({
+    'ip': ref(ip),
+    'ipData': ref({
+      'ip': ref(ip),
+      'asn': ref('AS64501'),
+      'asn_organization': ref('Test ASN'),
+      'organization': ref('Test provider'),
+      'ip_type': ref('Residential'),
+      'is_native': ref(false),
+      'risk_score': ref(72),
+      'longitude': ref(-120.12),
+      'latitude': ref(36.45),
+    }),
+    'riskSnapshot': ref({
+      'ip': ref(riskIp ?? ip),
+      'risk_score': ref(score),
+      'confidence': ref(82),
+      'risk_level': ref('medium'),
+      'data_status': ref('partial'),
+      'network_identity': ref({
+        'asn': ref({'value': ref(riskAsn ?? 'AS64501')}),
+      }),
+      'network_usage': ref({
+        'consensus': ref('datacenter'),
+        'consensus_ratio': ref(ratio),
+      }),
+      'coefficients': ref({
+        'available_source_count': ref(7),
+        'total_source_count': ref(9),
+      }),
+    }),
+  });
+  return '<script id="__NUXT_DATA__" type="application/json">${jsonEncode(data)}</script>';
+}
+
+const radar = {
+  'status': 'ok',
+  'scope': 'http_requests_observed_by_cloudflare',
+  'asn': 'AS64501',
+  'human': 62.5,
+  'bot': 37.5,
+  'window': '7d',
+};
+
+class _Probe implements HttpClientAdapter {
+  final requests = <Uri>[];
+  final redirects = <bool>[];
+  final lateV6 = Completer<ResponseBody>();
+  bool closed = false;
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options.uri);
+    redirects.add(options.followRedirects);
+    if (options.uri.host.contains('ipv6')) return lateV6.future;
+    final text = switch (options.uri.path) {
+      '/json' => '{"ip":"2001:db8::1"}',
+      '/ip/2001:db8::1/' => page('2001:db8::1'),
+      '/api/asn/traffic' => jsonEncode(radar),
+      _ => '{"ip":"203.0.113.12"}',
+    };
+    return ResponseBody.fromString(text, 200);
+  }
+
+  @override
+  void close({bool force = false}) {
+    closed = true;
+  }
+}
+
+void main() {
+  const ip = '203.0.113.3';
+  Future<CheckIpAssessment?> parse(String html, [String target = ip]) =>
+      CheckIpAssessment.parse(
+        Stream.value(utf8.encode(html)),
+        InternetAddress(target),
+      );
+
+  test('schema changes, mismatched snapshots and invalid scores degrade independently', () async {
+    expect(await parse('<html/>'), isNull);
+    expect(await parse(page(ip), '203.0.113.4'), isNull);
+    for (final raw in [
+      page(ip, riskIp: '203.0.113.4'),
+      page(ip, riskAsn: 'AS64502'),
+      page(ip, score: 101, ratio: 1.1),
+    ]) {
+      final result = (await parse(raw))!;
+      expect(result.overall, isNull);
+      expect(result.agreement, isNull);
+      expect(result.score, 72);
+    }
+    final result = (await parse(page(ip)))!;
+    expect(result.partial, isTrue);
+    expect(result.networkLabel, 'DataCenter');
+    expect(result.ipType, 'Residential');
+    expect(result.native, isFalse);
+    expect(result.sources, '7/9');
+    expect(result.agreement, 75);
+    for (final payload in [
+      {'stale': true},
+      {'asn': 'AS64502'},
+      {'bot': 100},
+      {'status': 'no_data'},
+      {'scope': 'private'},
+    ]) {
+      expect(parseAsnTraffic({...radar, ...payload}, 'AS64501'), isNull);
+    }
+  });
+
+  test('snapshot delimiters and UTF-8 may span arbitrary chunks', () async {
+    final html = 'id="__NUXT_DA${page(ip)}${page('203.0.113.4')}';
+    final bytes = utf8.encode(html.replaceFirst('Test ASN', '测试 </scri 目录'));
+    final parts = bytes.expand(
+      (b) => [
+        Uint8List(0),
+        Uint8List.fromList([b]),
+      ],
+    );
+    final result = await CheckIpAssessment.parse(
+      Stream.fromIterable(parts),
+      InternetAddress(ip),
+    );
+    expect(result?.owner, '测试 </scri 目录');
+    expect(result?.overall, 37);
+    final complete = page(ip);
+    for (var cut = 1; cut <= '</script>'.length; cut++) {
+      expect(await parse(complete.substring(0, complete.length - cut)), isNull);
+    }
+  });
+
+  test('snapshot limit counts HTML before and after the JSON script', () async {
+    final script = utf8.encode(page(ip));
+    final padding = Uint8List(1536 * 1024 - script.length);
+    Future<CheckIpAssessment?> run(List<Uint8List> parts) =>
+        CheckIpAssessment.parse(
+          Stream.fromIterable(parts),
+          InternetAddress(ip),
+        );
+    expect((await run([padding, script]))?.overall, 37);
+    await expectLater(
+      run([padding, script, Uint8List(1)]),
+      throwsFormatException,
+    );
+    await expectLater(
+      run([Uint8List(1), padding, script]),
+      throwsFormatException,
+    );
+  });
+
+  test(
+    'corrupt snapshots and interrupted responses never publish data',
+    () async {
+      final address = InternetAddress(ip);
+      await expectLater(
+        parse('<script id="__NUXT_DATA__">[</script>'),
+        throwsFormatException,
+      );
+      final invalid = utf8.encode(page(ip));
+      invalid[invalid.indexOf(91) + 1] = 255;
+      await expectLater(
+        CheckIpAssessment.parse(Stream.value(invalid), address),
+        throwsFormatException,
+      );
+      var cancelled = false;
+      final stream = StreamController<Uint8List>(
+        onCancel: () => cancelled = true,
+      );
+      addTearDown(stream.close);
+      final pending = CheckIpAssessment.parse(stream.stream, address);
+      stream.add(utf8.encode(page(ip)));
+      stream.addError(const SocketException('connection interrupted'));
+      await expectLater(pending, throwsA(isA<SocketException>()));
+      expect(cancelled, isTrue);
+    },
+  );
+
+  test('overflow stops reading a response without waiting for EOF', () async {
+    var cancelled = false;
+    final stream = StreamController<Uint8List>(
+      onCancel: () => cancelled = true,
+    );
+    addTearDown(stream.close);
+    final pending = CheckIpAssessment.parse(stream.stream, InternetAddress(ip));
+    stream.add(Uint8List(1536 * 1024 + 1));
+    await expectLater(pending, throwsFormatException);
+    expect(cancelled, isTrue);
+  });
+
+  test('download limit applies to streamed response bytes', () async {
+    final client = Dio()..httpClientAdapter = _Probe();
+    addTearDown(() => client.close(force: true));
+    await expectLater(
+      readProbe(client, Uri.https('checkip.com', '/json'), limit: 3),
+      throwsFormatException,
+    );
+  });
+
+  testWidgets(
+    'IPv6 CheckIP wins over a late secondary result and IPv4 stays separate',
+    (tester) async {
+      final adapter = _Probe();
+      final controller = ExitIpController(
+        clientFactory: (_, _) => Dio()..httpClientAdapter = adapter,
+      );
+      addTearDown(controller.dispose);
+      controller.configure(useProxy: true, port: 0, active: true);
+      await tester.pump();
+      expect(adapter.requests, isEmpty);
+      controller.configure(useProxy: true, port: 7891, active: true);
+      await tester.pump(const Duration(milliseconds: 1));
+      adapter.lateV6.complete(
+        ResponseBody.fromString('{"ip":"2001:db8::2"}', 200),
+      );
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(
+        controller.ipv4?.ip,
+        '203.0.113.12',
+        reason:
+            '${adapter.requests}, ${controller.report?.ip}, ${controller.loading}',
+      );
+      expect(controller.report?.ip, '2001:db8::1');
+      expect(controller.report?.traffic?.human, 62.5);
+      expect(controller.report?.network, IpNetworkKind.hosting);
+      expect(controller.ipv4?.assessment, isNull);
+      expect(controller.loading, isFalse);
+      expect(adapter.redirects, everyElement(isFalse));
+      expect(
+        adapter.requests
+            .where((uri) => uri.host == 'checkip.com')
+            .map((uri) => uri.path),
+        ['/json', '/ip/2001:db8::1/', '/api/asn/traffic'],
+      );
+      tester.view.physicalSize = const Size(320, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: MaterialApp(
+            theme: ThemeData.dark(),
+            home: const Scaffold(
+              body: MediaQuery(
+                data: MediaQueryData(textScaler: TextScaler.linear(2)),
+                child: SingleChildScrollView(
+                  child: Column(children: [RiskSummary(), IpAssessmentCard()]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('DataCenter'), findsOneWidget);
+      expect(find.text('Residential'), findsOneWidget);
+      expect(find.text('63%'), findsOneWidget);
+      expect(find.textContaining('7/9'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('lookup deadline releases sockets and rejects late responses', (
+    tester,
+  ) async {
+    final adapter = _Probe();
+    final controller = ExitIpController(
+      clientFactory: (_, _) => Dio()..httpClientAdapter = adapter,
+    );
+    addTearDown(controller.dispose);
+    controller.configure(useProxy: false, port: 0, active: true);
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump(const Duration(seconds: 25));
+    expect(adapter.closed, isTrue);
+    expect(controller.loading, isFalse);
+    adapter.lateV6.complete(
+      ResponseBody.fromString('{"ip":"2001:db8::5"}', 200),
+    );
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(controller.report?.ip, '2001:db8::1', reason: '${adapter.requests}');
+  });
+
+  final snapshot = Platform.environment['ARCADIA_CHECKIP_PUBLIC_FIXTURE'];
+  if (snapshot != null) {
+    test(
+      'public CheckIP detail page for the Cloudflare anycast address',
+      () async {
+        final result = (await CheckIpAssessment.parse(
+          File(snapshot).openRead().map(Uint8List.fromList),
+          InternetAddress('1.1.1.1'),
+        ))!;
+        expect(result.asn, 'AS13335');
+        expect(result.networkLabel, isNotEmpty);
+        expect(result.overall, inInclusiveRange(0, 100));
+      },
+    );
+  }
+}

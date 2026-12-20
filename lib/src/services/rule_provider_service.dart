@@ -9,8 +9,9 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:yaml/yaml.dart';
 
-import '../rust/api.dart' show validateMrs;
+import '../rust/api.dart' show validateMrs, validateSrs;
 import 'domain_ruleset_encoder.dart';
+import 'maintenance_http.dart';
 import 'rule_catalog.dart';
 
 /// A `rule-providers` entry exactly as the profile declares it.
@@ -99,18 +100,37 @@ class RuleProviderSpec {
         continue;
       }
       final source = (Uri.tryParse(url ?? '')?.path ?? '').toLowerCase();
+      final isSrs =
+          format == 'srs' ||
+          format == 'binary' ||
+          (format.isEmpty &&
+              (source.endsWith('.srs') ||
+                  (path ?? '').toLowerCase().endsWith('.srs')));
       final isMrs =
           format == 'mrs' ||
           (format.isEmpty &&
               (source.endsWith('.mrs') ||
                   (path ?? '').toLowerCase().endsWith('.mrs')));
+      if (isSrs && (type == 'inline' || isMrs)) {
+        onWarning?.call(
+          'SRS provider "$name" requires an unambiguous file or URL.',
+        );
+        continue;
+      }
       if (isMrs && (behavior == 'classical' || type == 'inline')) {
         onWarning?.call(
           'MRS provider "$name" requires a domain or ipcidr file.',
         );
         continue;
       }
-      if (!const {'', 'yaml', 'text', 'mrs'}.contains(format)) {
+      if (!const {
+        '',
+        'yaml',
+        'text',
+        'mrs',
+        'srs',
+        'binary',
+      }.contains(format)) {
         onWarning?.call(
           'Rule provider "$name" declares format "$format", which is not '
           'supported; it was dropped.',
@@ -134,7 +154,11 @@ class RuleProviderSpec {
           intervalSeconds: _parseInterval(value['interval'], name, onWarning),
           url: url,
           path: path,
-          format: isMrs ? 'mrs' : format,
+          format: isMrs
+              ? 'mrs'
+              : isSrs
+              ? 'srs'
+              : format,
           payload: type == 'inline' ? payload as List : null,
           geosite: value['_geosite'] == true,
         ),
@@ -320,7 +344,7 @@ class _RuleCache {
   }
 }
 
-typedef MrsValidator = Future<int> Function({
+typedef BinaryRuleValidator = Future<int> Function({
   required List<int> bytes,
   required String behavior,
 });
@@ -339,16 +363,18 @@ class RuleProviderService {
   RuleProviderService({
     http.Client? client,
     Future<Directory> Function()? storageRoot,
-    MrsValidator mrsValidator = validateMrs,
+    BinaryRuleValidator mrsValidator = validateMrs,
+    BinaryRuleValidator srsValidator = validateSrs,
   }) : _validateMrs = mrsValidator,
-       _client = client ?? http.Client(),
+       _validateSrs = srsValidator,
+       _client = client ?? MaintenanceHttp.client(),
        _storageRoot = storageRoot ?? defaultStorageRoot;
 
   static final RuleProviderService instance = RuleProviderService();
 
   static const _maxPayloadBytes = 32 * 1024 * 1024;
   static const _maxEntries = 1 << 21;
-  static const _maxMrsValidations = 64;
+  static const _maxBinaryValidations = 64;
   static const _requestTimeout = Duration(seconds: 20);
   static const _defaultInterval = Duration(days: 1);
 
@@ -360,8 +386,8 @@ class RuleProviderService {
   Directory? _root;
   final _updates = SerialTaskQueue();
   final _decodes = SerialTaskQueue();
-  final MrsValidator _validateMrs;
-  final _mrsCounts = <(String, String), int>{};
+  final BinaryRuleValidator _validateMrs, _validateSrs;
+  final _binaryCounts = <(String, String, String), int>{};
   // Odd revisions mark a commit. Readers that crossed one retry in the queue.
   int _cacheRevision = 0;
 
@@ -411,7 +437,7 @@ class RuleProviderService {
       );
       final states = <RuleProviderState>[];
       for (final spec in specs) {
-        if (spec.type != 'http') break;
+        if (spec.type != 'http' && spec.type != 'inline') break;
         final state = await _cachedState(spec, cache, migrate: false);
         if (state == null) break;
         states.add(state);
@@ -528,12 +554,35 @@ class RuleProviderService {
   }) async {
     if (spec.type == 'inline') {
       try {
-        return await _storeNormalised(
+        final fingerprint = await compute(_inlineFingerprint, spec.payload);
+        if (!force && fingerprint != null) {
+          final cached = await _cachedState(
+            spec,
+            cache,
+            migrate: false,
+            inlineFingerprint: fingerprint,
+          );
+          if (cached != null) return cached;
+        }
+        final state = await _storeNormalised(
           spec,
           cache,
           null,
           updatedAt: DateTime.now(),
         );
+        if (fingerprint != null && state.ready) {
+          await _writeMeta(cache, spec, {
+            'inlineFingerprint': fingerprint,
+            'url': spec.url,
+            'sourcePath': spec.path,
+            'behavior': spec.behavior,
+            'path': state.path,
+            'entries': state.entries,
+            'skipped': state.skipped,
+            'updatedAt': state.updatedAt?.toIso8601String(),
+          });
+        }
+        return state;
       } on FormatException catch (error) {
         return RuleProviderState(
           name: spec.name,
@@ -900,13 +949,25 @@ class RuleProviderService {
           spec.format == 'mrs' ||
           (spec.format.isEmpty &&
               listEquals(signature, const [0x28, 0xb5, 0x2f, 0xfd]));
-      final output = mrs ? raw : File('${staging.path}/rules');
+      final srs =
+          spec.format == 'srs' ||
+          (spec.format.isEmpty &&
+              signature.length >= 3 &&
+              signature[0] == 83 &&
+              signature[1] == 82 &&
+              signature[2] == 83);
+      final output = mrs || srs ? raw : File('${staging.path}/rules');
       // Downloads overlap on disk. Only one provider holds a YAML tree or
-      // decompressed MRS index at a time, even when three downloads finish together.
+      // decompressed binary index at a time, even when downloads finish together.
       final (entries, digest) = await _decodes.run(() async {
-        if (mrs) {
+        if (mrs || srs) {
           final digest = await compute(_contentDigest, raw.path);
-          final entries = await _mrsEntries(raw, spec.behavior, digest);
+          final entries = await _binaryEntries(
+            raw,
+            spec.behavior,
+            digest,
+            srs: srs,
+          );
           return (entries, digest);
         }
         return compute(_normaliseFile, (
@@ -928,19 +989,26 @@ class RuleProviderService {
 
   // Only the decode queue accesses this cache. Never retain a provider's bytes
   // or trust the short filename key as proof of a previous native validation.
-  Future<int> _mrsEntries(File raw, String behavior, String digest) async {
-    final key = (behavior, digest);
-    final cached = _mrsCounts.remove(key);
+  Future<int> _binaryEntries(
+    File raw,
+    String behavior,
+    String digest, {
+    required bool srs,
+  }) async {
+    final format = srs ? 'SRS' : 'MRS';
+    final validate = srs ? _validateSrs : _validateMrs;
+    final key = (format, behavior, digest);
+    final cached = _binaryCounts.remove(key);
     final count =
         cached ??
-        await _validateMrs(bytes: await raw.readAsBytes(), behavior: behavior);
+        await validate(bytes: await raw.readAsBytes(), behavior: behavior);
     if (count <= 0 || count > _maxEntries) {
-      throw const FormatException('invalid MRS rule count');
+      throw FormatException('invalid $format rule count');
     }
-    if (_mrsCounts.length >= _maxMrsValidations) {
-      _mrsCounts.remove(_mrsCounts.keys.first);
+    if (_binaryCounts.length >= _maxBinaryValidations) {
+      _binaryCounts.remove(_binaryCounts.keys.first);
     }
-    _mrsCounts[key] = count;
+    _binaryCounts[key] = count;
     return count;
   }
 
@@ -1363,8 +1431,18 @@ class RuleProviderService {
     RuleProviderSpec spec,
     _RuleCache cache, {
     bool migrate = true,
+    String? inlineFingerprint,
   }) async {
-    final meta = await _sourceMeta(cache, spec, migrate: migrate);
+    if (spec.type == 'inline') {
+      inlineFingerprint ??= await compute(_inlineFingerprint, spec.payload);
+      if (inlineFingerprint == null) return null;
+    }
+    final meta = await _sourceMeta(
+      cache,
+      spec,
+      migrate: migrate,
+      inlineFingerprint: inlineFingerprint,
+    );
     final path = meta?['path'] as String?;
     if (path == null || !File(path).existsSync()) return null;
     return RuleProviderState(
@@ -1381,6 +1459,7 @@ class RuleProviderService {
     _RuleCache cache,
     RuleProviderSpec spec, {
     bool migrate = true,
+    String? inlineFingerprint,
   }) async {
     final directory = cache.directory;
     final meta = await _readMeta(directory, spec.name);
@@ -1402,13 +1481,14 @@ class RuleProviderService {
       return null;
     }
     if (meta['url'] != spec.url ||
+        meta['inlineFingerprint'] != inlineFingerprint ||
         meta['behavior'] != spec.behavior ||
         meta['sourcePath'] != spec.path ||
         (meta['geosite'] ?? false) != spec.geosite ||
         (meta['skipped'] ?? 0) != 0 ||
         (meta['format'] != null
             ? meta['format'] != spec.format
-            : spec.format == 'mrs') ||
+            : spec.format == 'mrs' || spec.format == 'srs') ||
         (spec.behavior == 'classical' &&
             meta['classicalValidationVersion'] != 1)) {
       return null;
@@ -1444,6 +1524,13 @@ class RuleProviderService {
     } on Exception {
       return null;
     }
+  }
+
+  static String? _inlineFingerprint(List? payload) {
+    if (payload == null || payload.any((entry) => entry is! String)) {
+      return null;
+    }
+    return sha256.convert(JsonUtf8Encoder().convert(payload)).toString();
   }
 
   static final _cacheFileSuffix = RegExp(r'^([0-9a-f]{16})\.rules$');

@@ -3,10 +3,25 @@ use corduit::engine::routing::{
     Router, proxy_mode, set_runtime_proxy_mode, set_runtime_rule_providers,
 };
 use corduit::engine::rule_provider::{
-    RuleMatchInput, RuleProvider, RuleProviderBehavior, RuleProviderConfig, RuleProviderType,
+    RuleMatchInput, RuleProvider, RuleProviderBehavior, RuleProviderConfig,
 };
 use parking_lot::RwLock;
 use std::sync::Arc;
+
+// Exercise the serialized provider contract shared by both core versions.
+fn file_provider(
+    name: &str,
+    path: &std::path::Path,
+    behavior: RuleProviderBehavior,
+) -> RuleProviderConfig {
+    let document = format!(
+        r#"{{"type":"file","name":{},"behavior":"{}","path":{},"interval":86400}}"#,
+        nextjson::to_string(&name).unwrap(),
+        behavior.as_str(),
+        nextjson::to_string(&path.to_str().unwrap()).unwrap()
+    );
+    nextjson::from_str(&document).unwrap()
+}
 
 #[test]
 fn bilibili_domain_set_routes_direct_without_overriding_prior_rejections() {
@@ -24,14 +39,11 @@ fn bilibili_domain_set_routes_direct_without_overriding_prior_rejections() {
         }
     }
     let _cleanup = Cleanup(file.clone());
-    set_runtime_rule_providers(vec![RuleProviderConfig {
-        name: "cn".into(),
-        provider_type: RuleProviderType::File,
-        behavior: RuleProviderBehavior::Domain,
-        url: None,
-        path: Some(file.to_string_lossy().into_owned()),
-        interval: 86400,
-    }]);
+    set_runtime_rule_providers(vec![file_provider(
+        "cn",
+        &file,
+        RuleProviderBehavior::Domain,
+    )]);
     set_runtime_proxy_mode(proxy_mode::RULE);
     let config = Config {
         outbounds: vec![
@@ -107,14 +119,7 @@ fn outbound(tag: &str, outbound_type: OutboundType) -> OutboundConfig {
 fn published_mrs_sets_match_domestic_domains_and_both_address_families() {
     let root = std::path::PathBuf::from(std::env::var_os("METACUBEX_FIXTURE_DIR").unwrap());
     let load = |name: &str, behavior| {
-        let provider = RuleProvider::new(RuleProviderConfig {
-            name: name.into(),
-            provider_type: RuleProviderType::File,
-            behavior,
-            url: None,
-            path: Some(root.join(name).to_string_lossy().into_owned()),
-            interval: 86400,
-        });
+        let provider = RuleProvider::new(file_provider(name, &root.join(name), behavior));
         provider.load().unwrap();
         provider
     };

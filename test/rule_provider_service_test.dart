@@ -191,6 +191,17 @@ rule-providers:
 ''';
       final active = await service.prepare('inline', profile);
       final file = File(active.paths['local']!);
+      final installed = file.parent
+          .listSync()
+          .map((entry) => entry.path)
+          .toSet();
+      final cached = await service.prepare(
+        'inline',
+        profile,
+        preferCache: true,
+      );
+      expect(cached.paths, active.paths);
+      expect(cached.states.single.updatedAt, active.states.single.updatedAt);
       for (final value in ['active.test', 'candidate.test']) {
         await expectLater(
           service.prepare(
@@ -201,7 +212,10 @@ rule-providers:
           throwsFormatException,
         );
         expect(await file.readAsLines(), ['full:active.test']);
-        expect(file.parent.listSync().whereType<File>(), hasLength(1));
+        expect(
+          file.parent.listSync().map((entry) => entry.path).toSet(),
+          installed,
+        );
       }
     },
   );

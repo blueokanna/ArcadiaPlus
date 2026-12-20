@@ -7,23 +7,39 @@ active VPN and DNS address before making requests with platform TLS validation.
 Optional exit checks compare both families with known addresses and omit the
 observed addresses from the report.
 Use --local-route with android_vpn_fixture.py to verify routing offline.
+On a userdebug emulator only, --dns-wire counts TCP/UDP packets addressed to
+port 53 outside the VPN and checks selected plaintext names separately.
 """
 
 import argparse
+from contextlib import ExitStack
 from datetime import datetime, timezone
+import errno
+import hashlib
 import ipaddress
 import json
 import os
 from pathlib import Path
 import re
+import secrets
+import selectors
 import shutil
+import socket
 import subprocess
 import sys
+import threading
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PROBE = "com.blueokanna.arcadiaplus.validationprobe"
 COMPONENT = PROBE + "/org.arcadia.validation.NetworkProbe"
+WIRE_NAMES = (
+    "vpn-dns-check.test", "failed-vpn-check.test", "resolver.private.example",
+    "checkip.com", "api.ipquery.io", "api.ipify.org", "api6.ipify.org",
+    "api-ipv4.ip.sb", "api-ipv6.ip.sb",
+    "api.github.com", "github.com", "release-assets.githubusercontent.com",
+)
+WIRE_TOTALS = ("tcp_53_packets", "udp_53_packets")
 
 
 def run(command, timeout=90, check=True):
@@ -34,6 +50,70 @@ def run(command, timeout=90, check=True):
     return result
 
 
+def installed_apk_path(adb, package):
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+", package):
+        raise ValueError("Invalid Android package ID")
+    path = run(adb + ["shell", "pm", "path", package]).stdout.strip()
+    if not re.fullmatch(r"package:/data/app/[a-zA-Z0-9_+~.=/\-]+/base.apk", path):
+        raise RuntimeError("Expected one installed base APK without splits")
+    return path.removeprefix("package:")
+
+
+def installed_apk_sha256(adb, package):
+    """Identify a standalone APK without recording its device-specific path."""
+    result = run(adb + ["shell", "sha256sum", installed_apk_path(adb, package)]).stdout
+    digest = result.partition(" ")[0]
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise RuntimeError("Unable to identify the installed APK")
+    return digest
+
+
+def verify_apk(adb, package, apk):
+    with apk.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    if installed_apk_sha256(adb, package) != digest:
+        raise RuntimeError("The installed APK differs from --apk")
+    return digest
+
+
+def vpn_network(state, package):
+    """Identify the active network even when a reconnect keeps the same VPN owner."""
+    pattern = r"network\{(\d+)\}[^\r\n]*VPN CONNECTED[^\r\n]*VPN:" + re.escape(package) + r"(?:\}|\s|,)"
+    matches = re.findall(pattern, state)
+    return matches[0] if len(matches) == 1 else None
+
+
+def complete_dns_probe(output, network, rounds, guard_port=None):
+    """Require a complete matrix of answers for each round on one VPN."""
+    lines = output.splitlines()
+    checks = [line for line in lines if line.startswith('VPN ')]
+    if len(checks) != rounds + 1 or len(set(checks)) != 1 or not re.fullmatch(
+            rf'VPN uid=\d+ network={re.escape(network)} interface=\S+ OK', checks[0]):
+        return False
+    expected = {f'DNS {transport} server={server} host={name} rcode={code} OK'
+                for transport in ('TCP', 'UDP') for server in ('10.0.2.2', 'fd00::53')
+                for name, code in (('vpn-dns-check.test', 0), ('failed-vpn-check.test', 2))}
+    parts = re.split(r'(?m)^ROUND ', output)
+    if len(parts) != rounds + 1 or checks[0] not in parts[0].splitlines():
+        return False
+    for index, part in enumerate(parts[1:], 1):
+        rows = part.splitlines()
+        answers = [line for line in rows if line.startswith('DNS ')]
+        if (not rows or rows[0] != str(index) or checks[0] not in rows or
+                len(answers) != len(expected) or set(answers) != expected):
+            return False
+        if guard_port is not None:
+            # NetworkProbe emits "closed" only for TCP 853 after the marker
+            # was written. Errors before write and all UDP failures are fatal.
+            markers = [re.sub(r'^GUARD TCP port=853 closed .+$', 'GUARD TCP port=853 sent', row)
+                       for row in rows if row.startswith('GUARD ')]
+            sent = {f'GUARD {proto} port={port} sent' for proto in ('TCP', 'UDP')
+                    for port in (guard_port, 853)}
+            if len(sent) != 4 or len(markers) != 4 or set(markers) != sent:
+                return False
+    return lines[-1] == 'RESULT failures=0'
+
+
 def newest(directory, pattern):
     candidates = [p for p in directory.glob(pattern) if p.is_dir()]
     if not candidates:
@@ -41,15 +121,150 @@ def newest(directory, pattern):
     return max(candidates, key=lambda p: tuple(int(v) for v in re.findall(r"\d+", p.name)))
 
 
+def guard_sockets(stack, port):
+    """Reserve both transports before listening. Only the control port can change."""
+    for attempt in range(16):
+        with ExitStack() as pair:
+            listener = pair.enter_context(socket.socket())
+            listener.bind(('127.0.0.1', port))
+            datagram = pair.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+            try:
+                datagram.bind(listener.getsockname())
+            except OSError as error:
+                collision = (error.errno in (errno.EADDRINUSE, errno.EACCES) or
+                             getattr(error, 'winerror', None) in (10048, 10013))
+                if port or attempt == 15 or not collision:
+                    raise
+                continue
+            listener.listen()
+            stack.enter_context(pair.pop_all())
+            return listener, datagram
+
+
+def guard_fixture(stack):
+    """Only bind emulator host loopback. Require a reachable control on both transports."""
+    nonce = secrets.token_hex(24)
+    selector = stack.enter_context(selectors.DefaultSelector())
+    counts = {f"{transport}_{kind}": 0 for transport in ("tcp", "udp") for kind in ("control", "853")}
+    for port in (853, 0):
+        kind = "853" if port else "control"
+        listener, datagram = guard_sockets(stack, port)
+        address = listener.getsockname()
+        selector.register(listener, selectors.EVENT_READ, f"tcp_{kind}")
+        selector.register(datagram, selectors.EVENT_READ, f"udp_{kind}")
+    stop = threading.Event()
+    marker = nonce.encode("ascii")
+
+    def collect():
+        while not stop.is_set():
+            for key, _ in selector.select(0.1):
+                if key.data.startswith("udp"):
+                    data = key.fileobj.recvfrom(512)[0]
+                else:
+                    client, _ = key.fileobj.accept()
+                    with client:
+                        client.settimeout(1)
+                        data = b""
+                        try:
+                            while len(data) < len(marker):
+                                chunk = client.recv(len(marker) - len(data))
+                                if not chunk:
+                                    break
+                                data += chunk
+                        except OSError:
+                            pass
+                if data == marker:
+                    counts[key.data] += 1
+
+    thread = threading.Thread(target=collect, daemon=True)
+    thread.start()
+    stack.callback(thread.join)
+    stack.callback(stop.set)
+    return nonce, address[1], counts, thread
+
+
+def require_wire_emulator(adb, operation="--dns-wire"):
+    """Check the target before compiling or installing any device probe."""
+    if (not re.fullmatch(r"emulator-\d+", adb[-1]) or
+            run(adb + ["shell", "getprop", "ro.kernel.qemu"]).stdout.strip() != "1" or
+            run(adb + ["shell", "getprop", "ro.build.type"]).stdout.strip() != "userdebug"):
+        raise RuntimeError(f"{operation} requires an isolated userdebug Android emulator")
+
+
+def dns_wire_counters(stack, adb):
+    """Count all port 53 traffic and selected names without recording packets or changing verdicts."""
+    # The device may have reconnected during the APK build.
+    require_wire_emulator(adb)
+    chain = "AP_COUNT_" + secrets.token_hex(5)
+    queries = [b"".join(bytes([len(part)]) + part.encode("ascii") for part in name.split(".")) + b"\0"
+               for name in WIRE_NAMES]
+
+    def firewall(binary, args):
+        return run(adb + ["shell", "su", "0", binary, "-w", "3", *args], timeout=30).stdout
+
+    def read(binary):
+        listing = firewall(binary, ["-nxvL", chain])
+        counts = [int(line.split()[0]) for line in listing.splitlines() if re.match(r"^\s*\d+\s+\d+", line)]
+        if len(counts) != len(WIRE_TOTALS) + len(queries):
+            raise RuntimeError(f"Incomplete {binary} counters for {chain}")
+        return dict(zip(WIRE_TOTALS + WIRE_NAMES, counts))
+
+    def remove(binary):
+        firewall(binary, ["-F", chain])
+        firewall(binary, ["-X", chain])
+
+    for binary, loopback in (("iptables", "127.0.0.1"), ("ip6tables", "::1")):
+        firewall(binary, ["-N", chain])
+        stack.callback(remove, binary)
+        # The OUTPUT jump already restricts dport and interface. Count each
+        # transport even when a query spans segments or uses an unrelated name.
+        for protocol in ("tcp", "udp"):
+            firewall(binary, ["-A", chain, "-p", protocol])
+        for query in queries:
+            firewall(binary, ["-A", chain, "-m", "string", "--algo", "kmp", "--icase",
+                              "--hex-string", f"'|{query.hex()}|'"])
+        for protocol in ("udp", "tcp"):
+            match = ["!", "-o", "tun+", "-p", protocol, "--dport", "53", "-j", chain]
+            firewall(binary, ["-I", "OUTPUT", "1", *match])
+            stack.callback(firewall, binary, ["-D", "OUTPUT", *match])
+        # The loopback SYN exercises TCP, then one UDP datagram covers all
+        # names. Closed ports are expected. Only the counters prove delivery.
+        subprocess.run(adb + ["shell", "-T", "toybox", "nc", "-n", "-w", "1", "-z", loopback, "53"],
+                       input=b"", capture_output=True, timeout=8)
+        subprocess.run(adb + ["shell", "-T", "timeout", "-s", "KILL", "1", "toybox", "nc",
+                              "-n", "-u", "-W", "1", loopback, "53"],
+                       input=bytes(12) + b"".join(queries), capture_output=True, timeout=8)
+        controls = read(binary)
+        if any(controls[key] < 1 for key in WIRE_TOTALS):
+            raise RuntimeError(f"{binary} did not observe both TCP and UDP controls")
+        if any(controls[name] != 1 for name in WIRE_NAMES):
+            raise RuntimeError(f"{binary} did not observe every DNS control name exactly once")
+
+    # Installing and checking the second family takes several seconds over ADB.
+    # Start both observation windows only after both controls have passed.
+    for binary in ("iptables", "ip6tables"):
+        firewall(binary, ["-Z", chain])
+    return lambda: {"ipv4": read("iptables"), "ipv6": read("ip6tables")}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", help="ADB serial; required when more than one device is connected")
     parser.add_argument("--vpn-package", default="com.blueokanna.arcadiaplus",
                         help="Expected VPN owner, including any application ID suffix")
+    parser.add_argument("--apk", type=Path,
+                        help="Verify a standalone VPN APK before and after the probe and record its SHA-256")
     parser.add_argument("--expect-ipv4", type=ipaddress.IPv4Address, help="Expected public IPv4 exit")
     parser.add_argument("--expect-ipv6", type=ipaddress.IPv6Address, help="Expected public IPv6 exit")
-    parser.add_argument("--local-route", choices=("rule", "global", "global-via-rule"),
-                        help="Check the selected route with the offline VPN fixture and skip public requests")
+    fixture = parser.add_mutually_exclusive_group()
+    fixture.add_argument("--local-route", choices=("rule", "global", "global-via-rule"),
+                         help="Check the selected route with the offline VPN fixture and skip public requests")
+    fixture.add_argument("--dns-boundary", action="store_true",
+                         help="Check IPv4 and IPv6 DNS interception and failure with the offline DNS profile")
+    parser.add_argument("--dns-guard", action="store_true",
+                        help="With --dns-boundary, test TCP and UDP 853 against emulator host loopback")
+    parser.add_argument("--dns-wire", action="store_true",
+                        help="With --dns-boundary, use su on an isolated userdebug emulator to count all TCP/UDP 53 packets and selected names outside tun+")
     parser.add_argument("--sdk", type=Path, help="Android SDK directory")
     parser.add_argument("--rounds", type=int, choices=range(1, 11), default=1)
     parser.add_argument("--delay", type=int, choices=range(601), default=0,
@@ -57,7 +272,7 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / ".build/android-validation/report.json")
     parser.add_argument("--keep-probe", action="store_true", help="Keep a newly installed diagnostic APK for another run")
     args = parser.parse_args()
-    if args.local_route and (args.expect_ipv4 or args.expect_ipv6):
+    if (args.local_route or args.dns_boundary) and (args.expect_ipv4 or args.expect_ipv6):
         parser.error("Public exit checks require an online test")
     sdk = args.sdk or Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME") or
                            (Path(os.environ.get("LOCALAPPDATA", "")) / "Android/Sdk"))
@@ -69,10 +284,17 @@ def main():
     serial = args.serial or (devices[0] if len(devices) == 1 else None)
     if serial is None or serial not in devices:
         raise RuntimeError("Select one connected, authorized device with --serial")
+    if args.dns_guard and (not args.dns_boundary or not serial.startswith("emulator-")):
+        parser.error("--dns-guard requires --dns-boundary and a local Android emulator")
+    if args.dns_wire and (not args.dns_boundary or not args.serial):
+        parser.error("--dns-wire requires --dns-boundary and an explicit emulator --serial")
     adb = [adb_binary, "-s", serial]
-    owner_pattern = re.compile(r"VPN CONNECTED[^\r\n]*VPN:" + re.escape(args.vpn_package) + r"(?:\}|\s|,)")
-    if not owner_pattern.search(run(adb + ["shell", "dumpsys", "connectivity"]).stdout):
+    if args.dns_wire:
+        require_wire_emulator(adb)
+    network = vpn_network(run(adb + ["shell", "dumpsys", "connectivity"]).stdout, args.vpn_package)
+    if network is None:
         raise RuntimeError("ArcadiaPlus VPN is not connected; start it on the phone first")
+    digest = verify_apk(adb, args.vpn_package, args.apk) if args.apk else None
 
     build_tools = newest(sdk / "build-tools", "*")
     android_jar = newest(sdk / "platforms", "android-*") / "android.jar"
@@ -115,34 +337,67 @@ def main():
             raise RuntimeError("Diagnostic APK installation did not report success")
         installed_here = True
         timed_out = False
-        try:
-            extras = ["-e", "rounds", str(args.rounds), "-e", "delay", str(args.delay)]
-            if args.local_route:
-                extras += ["-e", "localRoute", args.local_route]
-            for option, address in [("ipv4", args.expect_ipv4), ("ipv6", args.expect_ipv6)]:
-                if address is not None:
-                    extras += ["-e", option, str(address)]
-            test = run(adb + ["shell", "am", "instrument", "-w", *extras, COMPONENT],
-                       timeout=args.delay + args.rounds * 160)
-            test_output = test.stdout
-        except subprocess.TimeoutExpired as error:
-            timed_out = True
-            captured = error.stdout or b""
-            test_output = captured.decode("utf-8", errors="replace") if isinstance(captured, bytes) else captured
-            test_output += "\nFAIL instrumentation exceeded the test deadline\n"
-            run(adb + ["shell", "am", "force-stop", PROBE])
-        still_owned = bool(owner_pattern.search(run(adb + ["shell", "dumpsys", "connectivity"]).stdout))
-        passed = not timed_out and "INSTRUMENTATION_RESULT: failures=0" in test_output and still_owned
+        wire = None
+        extras = ["-e", "rounds", str(args.rounds), "-e", "delay", str(args.delay)]
+        if args.local_route:
+            extras += ["-e", "localRoute", args.local_route]
+        if args.dns_boundary:
+            extras += ["-e", "dnsBoundary", "true"]
+        for option, address in [("ipv4", args.expect_ipv4), ("ipv6", args.expect_ipv6)]:
+            if address is not None:
+                extras += ["-e", option, str(address)]
+        with ExitStack() as stack:
+            guard_port = None
+            if args.dns_wire:
+                read_wire = dns_wire_counters(stack, adb)
+            if args.dns_guard:
+                nonce, guard_port, counts, collector = guard_fixture(stack)
+                extras += ["-e", "guardNonce", nonce, "-e", "guardPort", str(guard_port)]
+            # Only the instrumentation deadline can produce a partial report.
+            # Counter setup, read and cleanup errors must abort the run.
+            try:
+                test_output = run(adb + ["shell", "am", "instrument", "-w", *extras, COMPONENT],
+                                  timeout=args.delay + args.rounds * 180).stdout
+            except subprocess.TimeoutExpired as error:
+                timed_out = True
+                captured = error.stdout or b""
+                test_output = captured.decode("utf-8", errors="replace") if isinstance(captured, bytes) else captured
+                test_output += "\nFAIL instrumentation exceeded the test deadline\n"
+                run(adb + ["shell", "am", "force-stop", PROBE])
+            if args.dns_guard and not collector.is_alive():
+                raise RuntimeError("Guard listener stopped during the probe")
+            if args.dns_wire:
+                wire = read_wire()
+        still_owned = network == vpn_network(run(adb + ["shell", "dumpsys", "connectivity"]).stdout, args.vpn_package)
+        passed = not timed_out and 'INSTRUMENTATION_RESULT: failures=0' in test_output.splitlines() and still_owned
+        output = test_output.split('INSTRUMENTATION_RESULT:', 1)[0].strip()
+        if args.dns_boundary:
+            passed = passed and complete_dns_probe(output, network, args.rounds, guard_port)
         report = {
             "time_utc": datetime.now(timezone.utc).isoformat(),
             "model": run(adb + ["shell", "getprop", "ro.product.model"]).stdout.strip(),
             "sdk": run(adb + ["shell", "getprop", "ro.build.version.sdk"]).stdout.strip(),
             "rounds": args.rounds, "vpn_owner_confirmed": still_owned, "passed": passed,
             "timed_out": timed_out,
-            "output": test_output.split("INSTRUMENTATION_RESULT:", 1)[0].strip(),
+            "output": output,
         }
+        if digest is not None:
+            if installed_apk_sha256(adb, args.vpn_package) != digest:
+                raise RuntimeError("The installed VPN APK changed during the probe")
+            report["apk_sha256"] = digest
         if args.local_route:
             report["local_route"] = args.local_route
+        if args.dns_boundary:
+            report["dns_boundary"] = True
+        if args.dns_wire:
+            passed = passed and wire is not None and not any(any(family.values()) for family in wire.values())
+            report.update(passed=passed, dns_wire_outside_tun=wire)
+            print("TCP/UDP 53 counters outside tun+", wire)
+        if args.dns_guard:
+            passed = passed and all(counts[f"{kind}_control"] == args.rounds and
+                                    counts[f"{kind}_853"] == 0 for kind in ("tcp", "udp"))
+            report.update(passed=passed, guard_received=counts)
+            print("Host marker counts", counts)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(report["output"])

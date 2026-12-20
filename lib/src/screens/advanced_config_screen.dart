@@ -243,10 +243,12 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen>
                         color: colorScheme.surfaceContainerLow,
                         child: AdaptiveListTile(
                           title: Text(
-                            l10n?.rootCapture ?? 'Transparent TCP capture',
+                            '${platform.rootEbpf ? 'eBPF · ' : ''}${l10n?.rootCapture ?? 'Transparent TCP capture'}',
                           ),
                           subtitle: Text(
-                            l10n?.rootCaptureScope ?? 'Replaces Android VPN and captures only new IPv4 TCP connections. IPv6 and UDP bypass ArcadiaPlus.',
+                            Localizations.localeOf(context).languageCode == 'zh'
+                                ? '接管新建的公网 IPv4 TCP 连接，保留 Tailscale 地址和隧道路由。不占用 Android VPN 槽位。'
+                                : 'Capture new public IPv4 TCP connections outside Tailscale and tunnel routes. Keeps the Android VPN slot free.',
                           ),
                           leading: Icon(
                             Icons.shield_outlined,
@@ -257,20 +259,23 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen>
                             onChanged: platform.rootSwitching
                                 ? null
                                 : (value) async {
-                                    final success = await context
-                                        .read<AppStateProvider>()
+                                    final app = context
+                                        .read<AppStateProvider>();
+                                    final success = await app
                                         .setRootBackendEnabled(value);
                                     if (!success && context.mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                            SnackBar(
-                                              content: Text(
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            app.serviceError ??
                                                 platform.rootCapabilityReason ??
-                                                    platform.lastTunError ??
-                                                    'Could not switch Android capture mode.',
-                                              ),
-                                            ),
-                                          );
+                                                platform.lastTunError ??
+                                                'Could not switch Android capture mode.',
+                                          ),
+                                        ),
+                                      );
                                     }
                                   },
                           ),

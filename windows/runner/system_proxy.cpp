@@ -3,10 +3,12 @@
 #include <windows.h>
 #include <wininet.h>
 #include <shlobj.h>
+#include <shellapi.h>
 #include <propsys.h>
 #include <wrl/client.h>
 #include <flutter/standard_method_codec.h>
 #include <array>
+#include <filesystem>
 #include <map>
 #include <set>
 #include <string>
@@ -14,6 +16,53 @@
 namespace {
 using Value = flutter::EncodableValue;
 using Map = flutter::EncodableMap;
+
+bool ReadElevation(bool& elevated, DWORD& error) {
+  HANDLE token;
+  if (!::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &token)) {
+    error = ::GetLastError();
+    return false;
+  }
+  TOKEN_ELEVATION state{};
+  DWORD size = 0;
+  const BOOL ok = ::GetTokenInformation(token, TokenElevation, &state,
+                                       sizeof(state), &size);
+  if (!ok) error = ::GetLastError();
+  ::CloseHandle(token);
+  elevated = state.TokenIsElevated != 0;
+  return ok != FALSE;
+}
+
+bool RelaunchElevated(HWND window, DWORD& error) {
+  std::wstring executable(32768, L'\0');
+  const DWORD length = ::GetModuleFileNameW(
+      nullptr, executable.data(), static_cast<DWORD>(executable.size()));
+  if (length == 0 || length >= executable.size()) {
+    error = ::GetLastError();
+    return false;
+  }
+  executable.resize(length);
+  const auto directory = std::filesystem::path(executable).parent_path();
+  SHELLEXECUTEINFOW request{};
+  request.cbSize = sizeof(request);
+  request.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI | SEE_MASK_NOCLOSEPROCESS;
+  request.hwnd = window;
+  request.lpVerb = L"runas";
+  request.lpFile = executable.c_str();
+  request.lpDirectory = directory.c_str();
+  request.lpParameters = L"--wait-for-previous-instance";
+  request.nShow = SW_SHOWNORMAL;
+  if (!::ShellExecuteExW(&request)) {
+    error = ::GetLastError();
+    return false;
+  }
+  if (!request.hProcess) {
+    error = ERROR_INVALID_HANDLE;
+    return false;
+  }
+  ::CloseHandle(request.hProcess);
+  return true;
+}
 
 std::string Utf8(const wchar_t* text) {
   if (!text || !*text) return {};
@@ -161,15 +210,35 @@ bool Apply(const Map& state, DWORD& error) {
 } // namespace
 
 std::unique_ptr<flutter::MethodChannel<Value>> CreateSystemProxyChannel(
-    flutter::BinaryMessenger* messenger) {
+    flutter::BinaryMessenger* messenger, HWND window) {
   auto channel = std::make_unique<flutter::MethodChannel<Value>>(
       messenger, "com.arcadiaplus/windows_proxy",
       &flutter::StandardMethodCodec::GetInstance());
-  channel->SetMethodCallHandler([](const auto& call, auto result) {
+  channel->SetMethodCallHandler([window](const auto& call, auto result) {
     DWORD error = ERROR_SUCCESS;
     Map state;
     if (call.method_name() == "read") {
       if (Read(state, error)) { result->Success(Value(state)); return; }
+    } else if (call.method_name() == "isElevated") {
+      bool elevated = false;
+      if (ReadElevation(elevated, error)) {
+        result->Success(Value(elevated));
+      } else {
+        result->Error("token_elevation", "Could not read the current Windows token",
+                      Value(static_cast<int64_t>(error)));
+      }
+      return;
+    } else if (call.method_name() == "relaunchElevated") {
+      if (RelaunchElevated(window, error)) {
+        result->Success(Value(true));
+        ::PostMessageW(window, WM_CLOSE, 0, 0);
+      } else if (error == ERROR_CANCELLED) {
+        result->Success(Value(false));
+      } else {
+        result->Error("relaunch_elevated", "Windows could not start ArcadiaPlus as administrator",
+                      Value(static_cast<int64_t>(error)));
+      }
+      return;
     } else if (call.method_name() == "appNames") {
       const HRESULT hr = ReadAppNames(state);
       if (SUCCEEDED(hr)) {

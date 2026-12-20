@@ -25,9 +25,17 @@ class ExpressiveSegmentedControl<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      final largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
+      final hasFourIcons =
+          segments.length == 4 && segments.any((s) => s.icon != null);
       final vertical =
-          constraints.maxWidth < (segments.length == 2 ? 260 : 360) ||
-          MediaQuery.textScalerOf(context).scale(14) > 19;
+          constraints.maxWidth <
+              (segments.length == 2
+                  ? 260
+                  : hasFourIcons
+                  ? MediaQuery.textScalerOf(context).scale(480)
+                  : 360) ||
+          largeText;
       final children = [
         for (final segment in segments)
           _Segment(
@@ -52,6 +60,29 @@ class ExpressiveSegmentedControl<T> extends StatelessWidget {
             ),
           ),
       ];
+      // Keep four short options visible together on phone-width settings
+      // cards. Give larger text and very narrow windows the full line.
+      if (vertical &&
+          !largeText &&
+          children.length == 4 &&
+          constraints.maxWidth >= 248) {
+        return RepaintBoundary(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 4,
+            children: [
+              for (final row in [children.take(2), children.skip(2)])
+                Row(
+                  spacing: 4,
+                  children: [
+                    for (final child in row)
+                      Expanded(key: child.key, child: child),
+                  ],
+                ),
+            ],
+          ),
+        );
+      }
       return RepaintBoundary(
         child: Flex(
           direction: vertical ? Axis.vertical : Axis.horizontal,

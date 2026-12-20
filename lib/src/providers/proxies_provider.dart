@@ -81,6 +81,33 @@ class ProxiesProvider extends ChangeNotifier {
   List<ParsedProxyGroup> get proxyGroups => _config?.proxyGroups ?? const [];
   List<ParsedProxy> get proxies => _config?.proxies ?? const [];
   ParsedProxyGroup? get selectedGroup => _groupsByName[_selectedGroupName];
+  bool _ipTunnelProbe = false;
+
+  void setCoreVersion(String version) {
+    final supported = version == 'Corduit v0.4.8';
+    if (_ipTunnelProbe == supported) return;
+    _ipTunnelProbe = supported;
+    _measurementGeneration++;
+    _latencyResults.removeWhere((name, _) => !supportsProbe(name));
+    _notify();
+  }
+
+  bool supportsProbe(String name) {
+    final proxy = _proxiesByName[name];
+    return proxy?.supportsHttpProbe == true ||
+        (_ipTunnelProbe &&
+            const {
+              'wireguard',
+              'connect-ip',
+            }.contains(proxy?.type.toLowerCase())) ||
+        _groupsByName[name]?.isRelay == true;
+  }
+
+  bool get hasProbeTargets {
+    final group = selectedGroup;
+    return group != null && (group.isRelay || group.proxies.any(supportsProbe));
+  }
+
   bool isSelecting(String group) => (_pendingSelections[group] ?? 0) > 0;
   bool canSelectGroup(String name) {
     final group = _groupsByName[name];
@@ -353,10 +380,10 @@ class ProxiesProvider extends ChangeNotifier {
       return;
     }
     final group = selectedGroup!;
-    final names = group.proxies
-        .where(_proxiesByName.containsKey)
-        .toSet()
-        .toList();
+    final names = group.isRelay
+        ? [group.name]
+        : group.proxies.where(supportsProbe).toSet().toList();
+    if (names.isEmpty) return;
     final generation = _generation;
     final measurementGeneration = _measurementGeneration;
     _isTesting = true;
@@ -385,9 +412,14 @@ class ProxiesProvider extends ChangeNotifier {
   }
 
   Future<void> testLatency(String proxyName) {
-    if (_disposed ||
-        !canTestLatency ||
-        !_proxiesByName.containsKey(proxyName)) {
+    final group = selectedGroup;
+    if (group != null &&
+        group.isRelay &&
+        (group.proxies.contains(proxyName) || group.name == proxyName)) {
+      if (_disposed || !canTestLatency) return Future.value();
+      return _measure(group.name, group.url);
+    }
+    if (_disposed || !canTestLatency || !supportsProbe(proxyName)) {
       return Future.value();
     }
     return _measure(proxyName, selectedGroup?.url);

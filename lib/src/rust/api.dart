@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'types.dart';
 
-// These functions are ignored because they are not marked as `pub`: `run`
+// These functions are ignored because they are not marked as `pub`: `mode_operation`, `run`
 
 /// Install the Geo database the engine's `GEOIP` and `GEOSITE` rules match
 /// against.
@@ -31,6 +31,11 @@ Future<void> setGeoipDatabasePath({required String path}) =>
 /// Check a downloaded Clash MRS before replacing the last usable provider.
 Future<int> validateMrs({required List<int> bytes, required String behavior}) =>
     RustLib.instance.api.crateApiValidateMrs(bytes: bytes, behavior: behavior);
+
+/// Validate an intact sing-box binary provider before cache publication.
+/// Classical counts top-level rules. Typed sets count encoded keys or ranges.
+Future<int> validateSrs({required List<int> bytes, required String behavior}) =>
+    RustLib.instance.api.crateApiValidateSrs(bytes: bytes, behavior: behavior);
 
 /// Validate a config without starting anything.
 Future<bool> testConfig({required String configJson}) =>
@@ -186,9 +191,7 @@ Future<TrafficStatsDto> getTrafficStatsDto() =>
 
 /// Active connections as the UI's connection list.
 ///
-/// corduit's own `get_connections` discards the tracker result and always
-/// returns an empty list, so this reads the tracker-backed active connections
-/// instead. Same rows, one source of truth.
+/// Convert the same active tracker rows used by the dashboard counters.
 Future<List<ConnectionInfo>> getConnections() =>
     RustLib.instance.api.crateApiGetConnections();
 

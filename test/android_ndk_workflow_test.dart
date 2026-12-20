@@ -66,6 +66,7 @@ void main() {
     for (final tool in [
       'clang',
       'llvm-ar',
+      'llvm-nm',
       for (final triple in [
         'aarch64-linux-android',
         'armv7a-linux-androideabi',
@@ -124,6 +125,16 @@ void main() {
   test('Flutter installation leaves ABI compiler selection to Cargokit', () {
     final result = run(target: '');
     expect(result.exitCode, 0, reason: '${result.stderr}');
+    expect(environmentFile.readAsLinesSync(), [
+      'ANDROID_NDK_NM=$toolchain/llvm-nm',
+    ]);
+  });
+
+  test('Flutter requires the pinned symbol inspector before export', () {
+    File('$toolchain/llvm-nm').deleteSync();
+    final result = run(target: '');
+    expect(result.exitCode, isNot(0));
+    expect(result.stderr, contains('llvm-nm'));
     expect(environmentFile.readAsStringSync(), isEmpty);
   });
 

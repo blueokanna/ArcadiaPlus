@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io' show InternetAddress;
+import 'dart:io' show InternetAddress, Platform;
 
 import 'package:yaml/yaml.dart';
 import 'package:arcadiaplus/src/services/domain_filter_settings.dart';
@@ -24,15 +24,22 @@ class ParsedProxy {
     this.options = const {},
   });
 
+  bool get supportsHttpProbe => !const {
+    'masque',
+    'connect-udp',
+    'connect-ip',
+    'wireguard',
+  }.contains(type.toLowerCase());
+
   String get displayType {
     switch (type.toLowerCase()) {
       case 'ss':
       case 'shadowsocks':
         return 'Shadowsocks';
       case 'vmess':
-        return 'Vmess';
+        return 'VMess';
       case 'vless':
-        return 'Vless';
+        return 'VLESS';
       case 'trojan':
         return 'Trojan';
       case 'hysteria2':
@@ -43,7 +50,34 @@ class ParsedProxy {
       case 'wireguard':
         return 'WireGuard';
       case 'http':
-        return 'HTTP';
+        return options['tls'] == true || options['security'] == 'tls'
+            ? 'HTTPS'
+            : 'HTTP';
+      case 'masque':
+      case 'connect-udp':
+        return 'MASQUE · UDP';
+      case 'connect-ip':
+        return 'MASQUE · IP';
+      case 'snell':
+        return 'Snell · TCP';
+      case 'shadowsocksr':
+      case 'ssr':
+        return 'ShadowsocksR · TCP';
+      case 'hy1':
+      case 'hysteria1':
+      case 'hysteria':
+        return 'Hysteria 1 · TCP';
+      case 'naive':
+      case 'naiveproxy':
+      case 'naive-proxy':
+      case 'naive+https':
+        return 'NaiveProxy';
+      case 'socks4':
+      case 'socks4a':
+      case 'socks4-a':
+        return const {'4', 'socks4'}.contains(options['version']?.toString())
+            ? 'SOCKS4'
+            : 'SOCKS4a';
       case 'socks5':
       case 'socks':
         return 'SOCKS5';
@@ -55,6 +89,8 @@ class ParsedProxy {
 
 /// Parsed proxy group for UI display
 class ParsedProxyGroup {
+  bool get isRelay => type.toLowerCase() == 'relay';
+
   final String name;
   final String type;
   final List<String> proxies;
@@ -146,11 +182,34 @@ class ConfigConverter {
   /// Checks only DNS, using the same boundary as runtime conversion. This can
   /// run before startup without downloading rule sets or exposing node secrets.
   static void validateDns(String yamlContent, DnsSettings settings) {
-    final parsed = _convertToMap(loadYaml(yamlContent));
-    if (parsed is! Map<String, dynamic>) {
+    effectiveDns(yamlContent, settings);
+  }
+
+  /// Use the same DNS policy for a stopped Android dashboard without starting
+  /// the engine, binding ports, or downloading rules from the profile.
+  static Map<String, dynamic> effectiveDns(
+    String? yamlContent,
+    DnsSettings settings,
+  ) {
+    final parsed = yamlContent == null
+        ? const <String, dynamic>{}
+        : loadYaml(yamlContent);
+    if (parsed is! Map) {
       throw const FormatException('The profile must contain a YAML mapping.');
     }
-    _extractDnsConfig(parsed, strict: true, dnsSettings: settings);
+    // Avoid materializing a second copy of the rule table and all credentials
+    // when a stopped dashboard or a download needs only the resolver policy.
+    return _extractDnsConfig(parsed, strict: true, dnsSettings: settings);
+  }
+
+  /// Match EngineResolver's default country filter on explicit fallback DNS.
+  static bool dnsNeedsGeoIp(Object? dns) {
+    if (dns is! Map) return false;
+    final fallback = dns['fallback'];
+    final filter = dns['fallback_filter'];
+    return fallback is List &&
+        fallback.isNotEmpty &&
+        (filter is! Map || filter['geoip'] != false);
   }
 
   /// Parse Clash YAML config for UI display
@@ -203,7 +262,21 @@ class ConfigConverter {
               type: raw!['type'].toString(),
               server: outbound['server'] as String?,
               port: outbound['port'] as int?,
-              options: nodesOnly ? const {} : options,
+              options: !nodesOnly
+                  ? options
+                  : switch (type) {
+                      'http'
+                          when options['tls'] == true ||
+                              options['security'] == 'tls' =>
+                        const {'tls': true},
+                      'socks4'
+                          when const {
+                            '4',
+                            'socks4',
+                          }.contains(options['version']) =>
+                        const {'version': '4'},
+                      _ => const {},
+                    },
             ),
           );
         }
@@ -231,7 +304,7 @@ class ConfigConverter {
         rules: nodesOnly
             ? const []
             : (yamlMap['rules'] as List? ?? const [])
-                  .whereType<String>()
+                  .map(RuleCatalog.routingLine)
                   .toList(),
       );
     } catch (e) {
@@ -255,6 +328,34 @@ class ConfigConverter {
     List<String> systemDnsServers = const [],
     Map<String, String>? ruleProviderPaths,
     bool requireCompleteRules = false,
+    bool? androidVpn,
+    void Function(String message)? onWarning,
+  }) => jsonEncode(
+    convertClashYaml(
+      yamlContent,
+      generalSettings: generalSettings,
+      dnsSettings: dnsSettings,
+      domainFilter: domainFilter,
+      recursiveDnsAddress: recursiveDnsAddress,
+      systemDnsServers: systemDnsServers,
+      ruleProviderPaths: ruleProviderPaths,
+      requireCompleteRules: requireCompleteRules,
+      androidVpn: androidVpn,
+      onWarning: onWarning,
+    ),
+  );
+
+  /// Keep the converted tree available to the worker that builds the snapshot.
+  static Map<String, dynamic> convertClashYaml(
+    String yamlContent, {
+    GeneralSettings? generalSettings,
+    DnsSettings? dnsSettings,
+    DomainFilterSettings? domainFilter,
+    String? recursiveDnsAddress,
+    List<String> systemDnsServers = const [],
+    Map<String, String>? ruleProviderPaths,
+    bool requireCompleteRules = false,
+    bool? androidVpn,
     void Function(String message)? onWarning,
   }) {
     try {
@@ -265,7 +366,7 @@ class ConfigConverter {
 
       final parsed = _convertToMap(yamlMap);
       final config = RuleCatalog.expand(parsed as Map);
-      final arcadiaplusConfig = _convertClashToArcadiaPlus(
+      return _convertClashToArcadiaPlus(
         config,
         generalSettings: generalSettings,
         dnsSettings: dnsSettings,
@@ -274,10 +375,9 @@ class ConfigConverter {
         systemDnsServers: systemDnsServers,
         ruleProviderPaths: ruleProviderPaths,
         requireCompleteRules: requireCompleteRules,
+        androidVpn: androidVpn ?? Platform.isAndroid,
         onWarning: onWarning,
       );
-
-      return jsonEncode(arcadiaplusConfig);
     } catch (e) {
       throw Exception('Failed to convert config: $e');
     }
@@ -313,6 +413,7 @@ class ConfigConverter {
     List<String> systemDnsServers = const [],
     Map<String, String>? ruleProviderPaths,
     bool requireCompleteRules = false,
+    required bool androidVpn,
     void Function(String message)? onWarning,
   }) {
     final (outbounds, availableOutbounds) = _extractOutbounds(
@@ -339,6 +440,18 @@ class ConfigConverter {
       generalSettings: generalSettings,
       onWarning: onWarning,
     );
+    final protectAndroidDns =
+        androidVpn && dnsSettings?.requireEncryptedDns == true;
+    if (androidVpn) {
+      final interception =
+          dnsSettings?.effectiveTunDnsMode ?? TunDnsMode.hijack;
+      general['tun'] = {
+        'dns_mode': interception.name,
+        if (interception == TunDnsMode.hijack ||
+            interception == TunDnsMode.native)
+          'dns_hijack': ['any:53'],
+      };
+    }
     final config = <String, dynamic>{
       'general': general,
       'dns': _extractDnsConfig(
@@ -364,8 +477,13 @@ class ConfigConverter {
       ),
       'rule_providers': ruleProviders,
     };
-    if (domainFilter != null && domainFilter.applies) {
-      _applyDomainFilter(config, domainFilter, general['mode'] as String);
+    if (protectAndroidDns || domainFilter?.applies == true) {
+      _applyPriorityRules(
+        config,
+        domainFilter,
+        general['mode'] as String,
+        blockExternalDns: protectAndroidDns,
+      );
     }
     return config;
   }
@@ -377,15 +495,16 @@ class ConfigConverter {
   }) {
     if (!filter.applies) return configJson;
     final config = jsonDecode(configJson) as Map<String, dynamic>;
-    _applyDomainFilter(config, filter, mode);
+    _applyPriorityRules(config, filter, mode);
     return jsonEncode(config);
   }
 
-  static void _applyDomainFilter(
+  static void _applyPriorityRules(
     Map<String, dynamic> config,
-    DomainFilterSettings filter,
-    String mode,
-  ) {
+    DomainFilterSettings? filter,
+    String mode, {
+    bool blockExternalDns = false,
+  }) {
     // Native Direct and Global skip the rule table. These fallbacks preserve
     // their routing when the engine evaluates the domain filter in Rule mode.
     final modeFallback = switch (mode) {
@@ -396,12 +515,18 @@ class ConfigConverter {
     final general = (config['general'] ??= <String, dynamic>{}) as Map;
     general['mode'] = 'rule';
     config['rules'] = [
-      for (final pattern in filter.patterns)
-        {
-          'rule_type': pattern.startsWith('*.') ? 'domain_suffix' : 'domain',
-          'payload': pattern.startsWith('*.') ? pattern.substring(2) : pattern,
-          'outbound': 'REJECT',
-        },
+      if (blockExternalDns)
+        for (final port in ['53', '853'])
+          {'rule_type': 'dst_port', 'payload': port, 'outbound': 'REJECT'},
+      if (filter?.applies == true)
+        for (final pattern in filter!.patterns)
+          {
+            'rule_type': pattern.startsWith('*.') ? 'domain_suffix' : 'domain',
+            'payload': pattern.startsWith('*.')
+                ? pattern.substring(2)
+                : pattern,
+            'outbound': 'REJECT',
+          },
       if (modeFallback != null)
         {'rule_type': 'match', 'payload': '', 'outbound': modeFallback},
       ...?config['rules'] as List?,
@@ -587,7 +712,7 @@ class ConfigConverter {
   /// key, so the setting is expressed by appending: a machine that reaches its
   /// local resolvers but not a public DoH endpoint keeps working.
   static Map<String, dynamic> _extractDnsConfig(
-    Map<String, dynamic> clash, {
+    Map clash, {
     bool strict = false,
     DnsSettings? dnsSettings,
     String? recursiveDnsAddress,
@@ -629,10 +754,10 @@ class ConfigConverter {
 
     final policy = <String, List<String>>{};
     final rawPolicy = profileDns['nameserver-policy'];
-    if (clash['_defaultCnProvider'] != null &&
-        profileDns.isEmpty &&
+    if (profileDns.isEmpty &&
         !override &&
-        !recursive) {
+        !recursive &&
+        RuleCatalog.usesDefaultProviders(clash)) {
       const publicResolvers = [
         'https://1.1.1.1/dns-query',
         'https://8.8.8.8/dns-query',
@@ -647,7 +772,7 @@ class ConfigConverter {
     if (rawPolicy is Map) {
       rawPolicy.forEach((key, value) {
         final servers = _toStringList(value);
-        if (servers.isNotEmpty) {
+        if (servers.isNotEmpty || dnsSettings?.requireEncryptedDns == true) {
           policy[key.toString()] = servers;
         }
       });
@@ -662,7 +787,12 @@ class ConfigConverter {
         }
       }
     }
-    for (final entry in _toStringList(profileDns['default-nameserver'])) {
+    for (final entry
+        in override &&
+                dnsSettings.requireEncryptedDns &&
+                defaultNameserver.isNotEmpty
+            ? const <String>[]
+            : _toStringList(profileDns['default-nameserver'])) {
       if (!defaultNameserver.contains(entry)) defaultNameserver.add(entry);
     }
     final fallbackFilter = _extractFallbackFilter(dns['fallback-filter']);
@@ -698,13 +828,19 @@ class ConfigConverter {
       if (hosts.isNotEmpty) 'hosts': hosts,
     };
     final compatible = strict
-        ? DnsTransportCompatibility.apply(result, onWarning: onWarning)
+        ? DnsTransportCompatibility.apply(
+            result,
+            onWarning: onWarning,
+            isolateUnsupportedPolicy: dnsSettings?.requireEncryptedDns == true,
+          )
         : result;
     return dnsSettings?.requireEncryptedDns == true ||
             dnsSettings?.preferEncryptedDns == true
         ? EncryptedDnsPolicy.apply(
             compatible,
             strict: dnsSettings!.requireEncryptedDns,
+            subscription: true,
+            customUpstreams: override && dnsSettings.bootstrap.isNotEmpty,
             onWarning: onWarning,
           )
         : compatible;
@@ -947,7 +1083,9 @@ class ConfigConverter {
     'url-test': 'urltest',
     'fallback': 'fallback',
     'load-balance': 'loadbalance',
-    'relay': 'relay',
+    // Older engines used only the first member of `relay`. The new wire
+    // spelling makes those builds refuse the route before opening a socket.
+    'relay': 'relay-chain',
   };
 
   static String _outboundName(Map entry) {
@@ -1040,8 +1178,90 @@ class ConfigConverter {
           }
         }
 
+        if (proxyMap.containsKey('dialer-proxy') ||
+            proxyMap.containsKey('dialer_proxy') ||
+            proxyMap.containsKey('detour')) {
+          throw FormatException(
+            'Proxy "$name" needs an explicit relay group for ordered hops',
+          );
+        }
+        if (mappedType == 'socks4') {
+          const allowed = {
+            'type',
+            'name',
+            'server',
+            'port',
+            'username',
+            'user-id',
+            'version',
+            'udp',
+          };
+          final id = proxyMap['user-id'] ?? proxyMap['username'] ?? '';
+          final version = proxyMap['version']?.toString() ?? '4a';
+          if (proxyMap.keys.any((k) => !allowed.contains(k)) ||
+              (proxyMap.containsKey('username') &&
+                  proxyMap.containsKey('user-id')) ||
+              id is! String ||
+              _hasControlByte(id) ||
+              utf8.encode(id).length > 255 ||
+              !const {'4', 'socks4', '4a', 'socks4a'}.contains(version) ||
+              (proxyType != 'socks4' &&
+                  const {'4', 'socks4'}.contains(version)) ||
+              (proxyMap.containsKey('udp') && proxyMap['udp'] != false)) {
+            throw FormatException('Invalid SOCKS4/4a options for "$name"');
+          }
+        }
+        if (mappedType == 'naive') {
+          const allowed = {
+            'type',
+            'name',
+            'server',
+            'port',
+            'username',
+            'user',
+            'password',
+            'tls',
+            'sni',
+            'server-name',
+            'alpn',
+            'udp',
+          };
+          final user = proxyMap['username'] ?? proxyMap['user'];
+          final password = proxyMap['password'];
+          final alpn = proxyMap['alpn'];
+          final sni = proxyMap['sni'] ?? proxyMap['server-name'];
+          if (proxyMap.keys.any((key) => !allowed.contains(key)) ||
+              (proxyMap.containsKey('sni') &&
+                  proxyMap.containsKey('server-name')) ||
+              (sni != null &&
+                  (sni is! String ||
+                      sni.trim().isEmpty ||
+                      _hasControlByte(sni))) ||
+              (proxyMap.containsKey('username') &&
+                  proxyMap.containsKey('user')) ||
+              (user == null) != (password == null) ||
+              (user != null &&
+                  (user is! String ||
+                      user.contains(':') ||
+                      user.isEmpty ||
+                      _hasControlByte(user) ||
+                      password is! String ||
+                      password.isEmpty ||
+                      _hasControlByte(password))) ||
+              (proxyMap.containsKey('tls') && proxyMap['tls'] != true) ||
+              (proxyMap.containsKey('udp') && proxyMap['udp'] != false) ||
+              (alpn != null &&
+                  (alpn is! List || alpn.length != 1 || alpn.first != 'h2'))) {
+            throw FormatException(
+              'NaiveProxy "$name" requires verified TLS, h2, TCP and paired credentials',
+            );
+          }
+        }
         // Remove common fields for options
         final options = Map<String, dynamic>.from(proxyMap);
+        if (mappedType == 'socks4' && options['version'] != null) {
+          options['version'] = options['version'].toString();
+        }
         options.remove('name');
         // Clash names the node with `name`. Corduit reserves `tag` on the
         // outbound itself. Preserve nested protocol fields with the same name.
@@ -1055,6 +1275,23 @@ class ConfigConverter {
         options.remove('port');
         final server = proxyMap['server'];
         final port = int.tryParse(proxyMap['port']?.toString() ?? '');
+        if (const {
+          'snell',
+          'hysteria',
+          'hysteria2',
+          'tuic',
+          'shadowsocksr',
+          'masque',
+          'connect-ip',
+          'wireguard',
+        }.contains(mappedType)) {
+          if (!_validateExtendedOptions(mappedType, options, server, name)) {
+            onWarning?.call(
+              'Proxy "$name" requires credentials for $mappedType and was excluded.',
+            );
+            continue;
+          }
+        }
         if (strict &&
             (server is! String ||
                 server.trim().isEmpty ||
@@ -1078,8 +1315,10 @@ class ConfigConverter {
     }
 
     final declared = <String>{'DIRECT', 'REJECT'};
+    final leaves = <String, Map<String, dynamic>>{};
     for (final outbound in outbounds) {
       declared.add(outbound['tag'] as String);
+      leaves[outbound['tag'] as String] = outbound;
     }
     final globalMembers = outbounds
         .where(
@@ -1144,6 +1383,12 @@ class ConfigConverter {
           }
         }
 
+        if (groupType.trim() == 'relay-chain' ||
+            (groupType.trim() == 'relay' && groupType != 'relay')) {
+          throw FormatException(
+            'Use type relay for ordered proxy group "$name"',
+          );
+        }
         final outboundType = _groupTypes[groupType] ?? 'selector';
         if (!_groupTypes.containsKey(groupType)) {
           onWarning?.call(
@@ -1159,11 +1404,61 @@ class ConfigConverter {
         }
         if (strict &&
             members.length != rawMembers.length &&
-            (outboundType == 'relay' ||
+            (outboundType == 'relay-chain' ||
                 (members.first == 'DIRECT' && rawMembers.first != 'DIRECT'))) {
           throw FormatException(
             'Missing members would change the route of proxy group "$name"',
           );
+        }
+        if (outboundType == 'relay-chain') {
+          if (members.length != rawMembers.length ||
+              members.length < 2 ||
+              members.length > 8 ||
+              members.toSet().length != members.length ||
+              groupMap.containsKey('use') ||
+              groupMap['include-all'] == true ||
+              groupMap['include-all-proxies'] == true ||
+              groupMap['include-all-providers'] == true) {
+            throw FormatException(
+              'Relay "$name" requires 2 to 8 distinct static proxy hops',
+            );
+          }
+          for (final (i, tag) in members.indexed) {
+            final hop = leaves[tag];
+            final options = hop?['options'] as Map? ?? const {};
+            final valid = switch (hop?['outbound_type']) {
+              'socks5' =>
+                (options['tls'] ?? false) == false &&
+                    !options.containsKey('security'),
+              'socks4' => const {
+                null,
+                '4a',
+                'socks4a',
+              }.contains(options['version']),
+              'shadowsocks' => _shadowsocksHop(options),
+              'http' =>
+                (!options.containsKey('tls') || options['tls'] is bool) &&
+                    (!options.containsKey('security') ||
+                        (options['security'] == 'tls' &&
+                            options['tls'] != false)) &&
+                    (i == 0 ||
+                        (options['tls'] != true &&
+                            options['security'] != 'tls')),
+              'naive' => i == 0,
+              'wireguard' =>
+                i == 0 &&
+                    _wireguardAcceptsHop(
+                      options,
+                      leaves[members[1]]?['server'] as String?,
+                    ),
+              _ => false,
+            };
+            if (!valid) {
+              throw FormatException(
+                'Unsupported relay hop ${i + 1} in "$name"',
+              );
+            }
+          }
         }
         final optionsMap = <String, dynamic>{
           'outbounds': members.isEmpty ? const ['DIRECT'] : members,
@@ -1245,6 +1540,357 @@ class ConfigConverter {
     return (outbounds, declared);
   }
 
+  // Normalize aliases before serialization. Never forward an option that the
+  // selected transport would ignore, especially TLS and UDP requests.
+  static bool _validateExtendedOptions(
+    String type,
+    Map<String, dynamic> options,
+    Object? server,
+    String name,
+  ) {
+    Never invalid() => throw FormatException(
+      'Invalid or unsupported $type options for "$name"',
+    );
+    void alias(String key, List<String> alternatives) {
+      for (final other in alternatives) {
+        if (!options.containsKey(other)) continue;
+        if (options.containsKey(key)) invalid();
+        options[key] = options.remove(other);
+      }
+    }
+
+    void checkKeys(Set<String> fields, {Set<String> nonText = const {}}) {
+      for (final entry in options.entries) {
+        if (!fields.contains(entry.key)) invalid();
+        final value = entry.value;
+        if (!nonText.contains(entry.key) &&
+            (value is! String || value.isEmpty || _hasControlByte(value))) {
+          invalid();
+        }
+      }
+    }
+
+    if (options.containsKey('udp') &&
+        options.remove('udp') !=
+            const {
+              'masque',
+              'connect-ip',
+              'tuic',
+              'hysteria2',
+              'wireguard',
+            }.contains(type)) {
+      invalid();
+    }
+    if (type == 'wireguard') {
+      final hasIp = options.containsKey('ip');
+      final hasIpv6 = options.containsKey('ipv6');
+      alias('private-key', ['privateKey']);
+      alias('public-key', ['publicKey', 'peer-public-key']);
+      alias('preshared-key', ['presharedKey', 'pre-shared-key']);
+      alias('local-address', ['localAddress', 'ip', 'ipv6']);
+      checkKeys(
+        {'private-key', 'public-key', 'preshared-key', 'local-address', 'mtu'},
+        nonText: {'mtu'},
+      );
+      for (final field in ['private-key', 'public-key', 'preshared-key']) {
+        final value = options[field];
+        if (value == null && field == 'preshared-key') continue;
+        if (value is! String ||
+            !RegExp(r'^[A-Za-z0-9+/]{43}=$').hasMatch(value)) {
+          invalid();
+        }
+        final bytes = base64Decode(value);
+        if (bytes.length != 32 ||
+            base64Encode(bytes) != value ||
+            (field != 'preshared-key' && bytes.every((byte) => byte == 0))) {
+          invalid();
+        }
+      }
+      final parts = (options['local-address'] as String? ?? '10.0.0.2').split(
+        '/',
+      );
+      final ip = InternetAddress.tryParse(parts.first);
+      if (ip == null ||
+          ip.isLoopback ||
+          ip.isMulticast ||
+          ip.rawAddress.every((n) => n == 0) ||
+          (ip.rawAddress.length == 4 && ip.rawAddress.every((n) => n == 255)) ||
+          parts.length > 2 ||
+          parts.first.contains('%')) {
+        invalid();
+      }
+      final ipv6 = ip.rawAddress.length == 16;
+      if ((hasIp && ipv6) || (hasIpv6 && !ipv6)) invalid();
+      if (parts.length == 2) {
+        final bits = int.tryParse(parts.last);
+        if (bits == null ||
+            bits < 0 ||
+            bits > (ipv6 ? 128 : 32) ||
+            !RegExp(r'^\d+$').hasMatch(parts.last)) {
+          invalid();
+        }
+      }
+      final mtu = options.containsKey('mtu') ? options['mtu'] : 1420;
+      if (mtu is! int || mtu < (ipv6 ? 1280 : 576) || mtu > 65472) invalid();
+      return true;
+    }
+    if (type == 'tuic' || type == 'hysteria2') {
+      final alpn = options['alpn'];
+      if (options.containsKey('alpn') &&
+          (alpn is! List ||
+              alpn.isEmpty ||
+              alpn.any(
+                (p) =>
+                    p is! String ||
+                    p.trim().isEmpty ||
+                    _hasControlByte(p) ||
+                    utf8.encode(p).length > 255,
+              ) ||
+              alpn.cast<String>().fold<int>(
+                    0,
+                    (n, p) => n + utf8.encode(p).length + 1,
+                  ) >
+                  16384 ||
+              (type == 'hysteria2' &&
+                  (alpn.length != 1 || alpn.single != 'h3')))) {
+        invalid();
+      }
+      if (options.containsKey('skip-cert-verify') &&
+          options['skip-cert-verify'] is! bool) {
+        invalid();
+      }
+    }
+    switch (type) {
+      case 'tuic':
+        alias('congestion-controller', ['congestion_control']);
+        alias('reduce-rtt', ['zero-rtt-handshake']);
+        checkKeys(
+          {
+            'uuid',
+            'password',
+            'sni',
+            'alpn',
+            'disable-sni',
+            'skip-cert-verify',
+            'udp-relay-mode',
+            'congestion-controller',
+            'reduce-rtt',
+            'heartbeat-interval',
+          },
+          nonText: {
+            'alpn',
+            'disable-sni',
+            'skip-cert-verify',
+            'reduce-rtt',
+            'heartbeat-interval',
+          },
+        );
+        final interval = options['heartbeat-interval'];
+        if (!options.containsKey('password') ||
+            !options.containsKey('uuid') ||
+            (options.containsKey('disable-sni') &&
+                options['disable-sni'] is! bool) ||
+            (options.containsKey('reduce-rtt') &&
+                options['reduce-rtt'] != false) ||
+            !const {
+              null,
+              'native',
+              'quic',
+            }.contains((options['udp-relay-mode'] as String?)?.toLowerCase()) ||
+            !const {null, 'new-reno', 'new_reno', 'newreno'}.contains(
+              (options['congestion-controller'] as String?)?.toLowerCase(),
+            ) ||
+            (options.containsKey('heartbeat-interval') &&
+                (interval is! int || interval < 100 || interval > 86400000))) {
+          invalid();
+        }
+      case 'hysteria2':
+        alias('password', ['auth']);
+        checkKeys(
+          {
+            'password',
+            'sni',
+            'alpn',
+            'skip-cert-verify',
+            'up',
+            'down',
+            'obfs',
+            'obfs-password',
+            'disable-mtu-discovery',
+          },
+          nonText: {
+            'alpn',
+            'skip-cert-verify',
+            'up',
+            'down',
+            'disable-mtu-discovery',
+          },
+        );
+        for (final key in ['up', 'down']) {
+          final value = options[key];
+          if (options.containsKey(key) &&
+              (value is! int || value < 0 || value > 0xffffffff)) {
+            invalid();
+          }
+        }
+        if (!options.containsKey('password') ||
+            (options.containsKey('disable-mtu-discovery') &&
+                options['disable-mtu-discovery'] != false) ||
+            (options.containsKey('obfs') !=
+                options.containsKey('obfs-password')) ||
+            (options.containsKey('obfs') &&
+                ((options['obfs'] as String).toLowerCase() != 'salamander' ||
+                    utf8.encode(options['obfs-password'] as String).length <
+                        4))) {
+          invalid();
+        }
+      case 'connect-ip':
+      case 'masque':
+        checkKeys({'sni', 'username', 'password', 'alpn'}, nonText: {'alpn'});
+        final alpn = options['alpn'];
+        if (options.containsKey('alpn') &&
+            (alpn is! List ||
+                alpn.length != 1 ||
+                (type == 'connect-ip' && alpn.single == 'h3') ||
+                !const {'h3', 'h2', 'http/1.1'}.contains(alpn.single))) {
+          invalid();
+        }
+        final user = options['username'] as String?;
+        final password = options['password'] as String?;
+        final identity = options['sni'] ?? server;
+        if (identity is! String ||
+            identity.length > 253 ||
+            InternetAddress.tryParse(identity) != null ||
+            identity
+                .replaceFirst(RegExp(r'\.$'), '')
+                .split('.')
+                .any(
+                  (s) =>
+                      s.isEmpty ||
+                      s.length > 63 ||
+                      s.startsWith('-') ||
+                      s.endsWith('-') ||
+                      !RegExp(r'^[A-Za-z0-9-]+$').hasMatch(s),
+                ) ||
+            (user == null) != (password == null) ||
+            (user != null &&
+                (user.contains(':') ||
+                    utf8.encode('$user$password').length > 4096))) {
+          invalid();
+        }
+      case 'snell':
+        alias('psk', ['password']);
+        alias('client-id', ['client_id', 'user-id']);
+        checkKeys(
+          {
+            'psk',
+            'version',
+            'client-id',
+            'obfs',
+            'obfs-host',
+            'obfs-uri',
+            'reuse',
+          },
+          nonText: {'version', 'reuse'},
+        );
+        if (!options.containsKey('psk')) return false;
+        if ((options.containsKey('version') &&
+                !const {4, 5}.contains(options['version'])) ||
+            (options.containsKey('reuse') && options['reuse'] != false) ||
+            !const {null, 'http', 'tls'}.contains(options['obfs']) ||
+            (options.containsKey('obfs-host') && options['obfs'] == null) ||
+            (options.containsKey('obfs-uri') && options['obfs'] != 'http') ||
+            utf8.encode(options['client-id'] as String? ?? '').length > 255) {
+          invalid();
+        }
+      case 'shadowsocksr':
+        alias('cipher', ['method']);
+        alias('protocol-param', ['protocol_param']);
+        alias('obfs-host', ['obfs_host', 'obfs-param']);
+        checkKeys({
+          'password',
+          'cipher',
+          'protocol',
+          'protocol-param',
+          'obfs',
+          'obfs-host',
+        });
+        if (!options.containsKey('password')) return false;
+        if (!const {
+              'rc4',
+              'rc4-md5',
+              'aes-128-cfb',
+              'aes-192-cfb',
+              'aes-256-cfb',
+              'aes-128-ctr',
+              'aes-192-ctr',
+              'aes-256-ctr',
+              'chacha20',
+              'chacha20-ietf',
+              'salsa20',
+            }.contains(options['cipher']) ||
+            !const {
+              null,
+              'origin',
+              'auth_sha1_v4',
+              'auth_sha1_v4_compatible',
+              'auth_aes128_md5',
+              'auth_aes128_sha1',
+            }.contains(options['protocol']) ||
+            !const {
+              null,
+              'plain',
+              'http_simple',
+              'http_post',
+              'tls1.2_ticket_auth',
+              'tls1.2_ticket_fastauth',
+            }.contains(options['obfs']) ||
+            (options['obfs-host'] as String? ?? '').contains('#')) {
+          invalid();
+        }
+      case 'hysteria':
+        alias('auth-str', ['password', 'auth']);
+        alias('up', ['up-mbps']);
+        alias('down', ['down-mbps']);
+        final alpn = options['alpn'];
+        if (alpn is List && alpn.length == 1) options['alpn'] = alpn.single;
+        checkKeys(
+          {
+            'auth-str',
+            'up',
+            'down',
+            'sni',
+            'alpn',
+            'obfs',
+            'skip-cert-verify',
+            'disable-mtu-discovery',
+          },
+          nonText: {'up', 'down', 'skip-cert-verify', 'disable-mtu-discovery'},
+        );
+        if (!options.containsKey('auth-str')) return false;
+        for (final key in ['up', 'down']) {
+          final value = options[key];
+          if (options.containsKey(key) &&
+              (value is! int || value <= 0 || value > 0xffffffff)) {
+            invalid();
+          }
+        }
+        if (utf8.encode(options['auth-str'] as String).length > 65535 ||
+            utf8.encode(options['alpn'] as String? ?? '').length > 255 ||
+            (options.containsKey('skip-cert-verify') &&
+                options['skip-cert-verify'] != false) ||
+            (options.containsKey('disable-mtu-discovery') &&
+                options['disable-mtu-discovery'] != false) ||
+            const {
+              'faketcp',
+              'wechat',
+            }.contains((options['obfs'] as String?)?.toLowerCase())) {
+          invalid();
+        }
+    }
+    return true;
+  }
+
   /// Match the protocol vocabulary of Corduit's `initialize_corduit` FFI.
   /// Its core config enum also contains types unavailable through this API.
   static const Map<String, String> proxyTypeMapping = {
@@ -1258,6 +1904,22 @@ class ConfigConverter {
     'tuic': 'tuic',
     'wireguard': 'wireguard',
     'http': 'http',
+    'naive': 'naive',
+    'naiveproxy': 'naive',
+    'naive-proxy': 'naive',
+    'naive+https': 'naive',
+    'masque': 'masque',
+    'connect-udp': 'masque',
+    'connect-ip': 'connect-ip',
+    'snell': 'snell',
+    'ssr': 'shadowsocksr',
+    'shadowsocksr': 'shadowsocksr',
+    'hysteria': 'hysteria',
+    'hy1': 'hysteria',
+    'hysteria1': 'hysteria',
+    'socks4': 'socks4',
+    'socks4a': 'socks4',
+    'socks4-a': 'socks4',
     'socks5': 'socks5',
     'socks': 'socks5',
   };
@@ -1270,23 +1932,57 @@ class ConfigConverter {
     'trojan': 'Trojan',
     'hysteria2': 'Hysteria2',
     'tuic': 'TUIC',
-    'wireguard': 'WireGuard',
     'http': 'HTTP / HTTPS',
     'socks5': 'SOCKS5',
   };
 
-  /// The protocols the engine can actually build, named as users know them.
+  /// Capabilities of the published engine. An uninitialised bridge must not
+  /// advertise protocols only present in the sibling build.
   static List<String> get supportedProtocols => [
     for (final outbound in proxyTypeMapping.values.toSet())
       ?_outboundDisplayNames[outbound],
   ];
 
+  static List<String> protocolsFor(String version) => [
+    ...supportedProtocols,
+    if (version == 'Corduit v0.4.8') ...[
+      'WireGuard',
+      'SOCKS4/4a',
+      'NaiveProxy (h2)',
+      'MASQUE (CONNECT-UDP)',
+      'MASQUE (CONNECT-IP)',
+      'Snell 4/5 (TCP)',
+      'ShadowsocksR (TCP)',
+      'Hysteria 1 (TCP)',
+      'TCP relay',
+    ],
+  ];
+
   /// Maps a Clash proxy type onto a corduit outbound type.
   ///
   /// `null` means corduit has no way to build this protocol (`ssh`,
-  /// `shadowquic`, `naive`, ...); such a node is dropped from the outbound
+  /// `shadowquic`, ...); such a node is dropped from the outbound
   /// list and every reference to it is rewritten.
   static String? _mapProxyType(String clashType) => proxyTypeMapping[clashType];
+
+  // A WireGuard entry can carry only IP packets. Never resolve a later
+  // endpoint through the host resolver while building a relay.
+  static bool _wireguardAcceptsHop(Map options, String? host) {
+    if (host == null || host.contains('%')) return false;
+    final remote = InternetAddress.tryParse(host);
+    final local = InternetAddress.tryParse(
+      (options['local-address'] as String? ?? '10.0.0.2').split('/').first,
+    );
+    return local != null &&
+        remote != null &&
+        remote.type == local.type &&
+        remote != local &&
+        !remote.isLoopback &&
+        !remote.isMulticast &&
+        remote.rawAddress.any((byte) => byte != 0) &&
+        (remote.rawAddress.length != 4 ||
+            remote.rawAddress.any((byte) => byte != 255));
+  }
 
   /// The SIP003 plugins the engine builds, as profiles spell them.
   ///
@@ -1351,6 +2047,25 @@ class ConfigConverter {
       'Proxy group "$name" has a non-integer "$key" ($value); corduit ignores '
       'it and the built-in default applies.',
     );
+  }
+
+  // SIP003 plugins establish their own connection and cannot reuse a hop.
+  static bool _shadowsocksHop(Map options) {
+    const fields = {'cipher', 'method', 'password', 'udp'};
+    final password = options['password'];
+    if (!options.keys.every(fields.contains) ||
+        password is! String ||
+        password.isEmpty ||
+        (options.containsKey('udp') && options['udp'] is! bool) ||
+        (options.containsKey('cipher') && options.containsKey('method'))) {
+      return false;
+    }
+    if (!options.containsKey('cipher') && !options.containsKey('method')) {
+      return true;
+    }
+    final cipher = options['cipher'] ?? options['method'];
+    return cipher is String &&
+        _shadowsocksCiphers.contains(cipher.toLowerCase());
   }
 
   /// Why the engine cannot build [cipher], or `null` when it can.
@@ -1472,7 +2187,8 @@ class ConfigConverter {
     }
 
     final proxy = _defaultRuleOutbound(clash, availableOutbounds);
-    final defaultSplit = clashRules.isEmpty && proxy != 'DIRECT';
+    final defaultSplit =
+        RuleCatalog.usesDefaultRouting(clash) && proxy != 'DIRECT';
     final sets = clash['_defaultRuleSets'] as Map<String, String>;
     Iterable<String> learned(
       String name,
@@ -1484,40 +2200,40 @@ class ConfigConverter {
       }
     }
 
-    for (final rule
-        in defaultSplit
-            ? [
-                'DOMAIN-SUFFIX,localhost,DIRECT',
-                'DOMAIN-SUFFIX,local,DIRECT',
-                for (final host in RuleCatalog.proxySites)
-                  'DOMAIN-SUFFIX,$host,$proxy',
-                for (final host in RuleCatalog.proxyHosts)
-                  'DOMAIN,$host,$proxy',
-                ...learned('private', 'DIRECT'),
-                ...learned('reject', 'REJECT'),
-                ...learned('proxy', proxy),
-                ...learned('gfw', proxy),
-                ...learned('direct', 'DIRECT'),
-                'DOMAIN-SUFFIX,cn,DIRECT',
-                if (availableRuleSets.contains(clash['_defaultCnProvider']))
-                  'RULE-SET,${clash['_defaultCnProvider']},DIRECT',
-                'IP-CIDR,127.0.0.0/8,DIRECT,no-resolve',
-                'IP-CIDR,10.0.0.0/8,DIRECT,no-resolve',
-                'IP-CIDR,172.16.0.0/12,DIRECT,no-resolve',
-                'IP-CIDR,192.168.0.0/16,DIRECT,no-resolve',
-                'IP-CIDR,169.254.0.0/16,DIRECT,no-resolve',
-                'IP-CIDR6,::1/128,DIRECT,no-resolve',
-                'IP-CIDR6,fc00::/7,DIRECT,no-resolve',
-                'IP-CIDR6,fe80::/10,DIRECT,no-resolve',
-                ...learned('lancidr', 'DIRECT', cidr: true),
-                ...learned('telegramcidr', proxy, cidr: true),
-                // An unknown CDN hostname keeps the proxy even when its edge
-                // IP geolocates to China. Bare IP connections still use GeoIP.
-                'DOMAIN-REGEX,^[^:]+[.][A-Za-z][A-Za-z0-9-]*[.]?\$,$proxy',
-                ...learned('cncidr', 'DIRECT', cidr: true),
-                'GEOIP,CN,DIRECT,no-resolve',
-              ]
-            : clashRules) {
+    final routing = defaultSplit
+        ? [
+            ...clashRules,
+            'DOMAIN-SUFFIX,localhost,DIRECT',
+            'DOMAIN-SUFFIX,local,DIRECT',
+            for (final host in RuleCatalog.proxySites)
+              'DOMAIN-SUFFIX,$host,$proxy',
+            for (final host in RuleCatalog.proxyHosts) 'DOMAIN,$host,$proxy',
+            ...learned('private', 'DIRECT'),
+            ...learned('reject', 'REJECT'),
+            ...learned('proxy', proxy),
+            ...learned('gfw', proxy),
+            ...learned('direct', 'DIRECT'),
+            'DOMAIN-SUFFIX,cn,DIRECT',
+            if (availableRuleSets.contains(clash['_defaultCnProvider']))
+              'RULE-SET,${clash['_defaultCnProvider']},DIRECT',
+            'IP-CIDR,127.0.0.0/8,DIRECT,no-resolve',
+            'IP-CIDR,10.0.0.0/8,DIRECT,no-resolve',
+            'IP-CIDR,172.16.0.0/12,DIRECT,no-resolve',
+            'IP-CIDR,192.168.0.0/16,DIRECT,no-resolve',
+            'IP-CIDR,169.254.0.0/16,DIRECT,no-resolve',
+            'IP-CIDR6,::1/128,DIRECT,no-resolve',
+            'IP-CIDR6,fc00::/7,DIRECT,no-resolve',
+            'IP-CIDR6,fe80::/10,DIRECT,no-resolve',
+            ...learned('lancidr', 'DIRECT', cidr: true),
+            ...learned('telegramcidr', proxy, cidr: true),
+            // An unknown CDN hostname keeps the proxy even when its edge
+            // IP geolocates to China. Bare IP connections still use GeoIP.
+            'DOMAIN-REGEX,^[^:]+[.][A-Za-z][A-Za-z0-9-]*[.]?\$,$proxy',
+            ...learned('cncidr', 'DIRECT', cidr: true),
+            'GEOIP,CN,DIRECT,no-resolve',
+          ]
+        : clashRules;
+    for (final rule in routing) {
       if (strict && rule is! String) {
         throw FormatException('Malformed routing rule: $rule');
       }
@@ -1533,6 +2249,7 @@ class ConfigConverter {
               ? parts[2].trim()
               : parts[1].trim();
           var mappedType = _mapRuleType(ruleType);
+          if (mappedType == 'wasm') _checkWasmEncoding(payload);
 
           if (mappedType == null) {
             if (strict) {
@@ -1827,6 +2544,7 @@ class ConfigConverter {
       }
 
       if (childPayload.isEmpty) return null;
+      if (childType == 'wasm') _checkWasmEncoding(childPayload);
       if ((childType == 'rule_set' || childType == 'geosite') &&
           !availableRuleSets.contains(childPayload)) {
         return null;
@@ -1848,6 +2566,18 @@ class ConfigConverter {
     return children;
   }
 
+  // Check the envelope offline. The native validator verifies the ABI,
+  // control flow and aggregate cost before installing a routing table.
+  static void _checkWasmEncoding(String hex) {
+    if (hex.length > 8192 ||
+        hex.length.isOdd ||
+        !RegExp(r'^0061736[dD]01000000[0-9a-fA-F]+$').hasMatch(hex)) {
+      throw const FormatException(
+        'WASM requires a hexadecimal WebAssembly v1 module of at most 4096 bytes',
+      );
+    }
+  }
+
   /// Maps a Clash rule type onto a corduit rule type.
   ///
   /// `null` means corduit has no matching rule type (`SCRIPT` and similar);
@@ -1863,6 +2593,8 @@ class ConfigConverter {
         return 'domain_keyword';
       case 'DOMAIN-REGEX':
         return 'domain_regex';
+      case 'WASM':
+        return 'wasm';
       case 'GEOIP':
         return 'geoip';
       case 'IP-CIDR':

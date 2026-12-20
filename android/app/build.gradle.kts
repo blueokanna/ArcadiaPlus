@@ -111,11 +111,41 @@ android {
     
     packaging {
         jniLibs {
-            // AGP >= 8.5.1 aligns uncompressed native libraries to 16 KiB.
-            // Keep APK and Play-generated APKs on the same mmap loading path.
+            // The engine and privileged classifier both map from the installed APK.
             useLegacyPackaging = false
         }
     }
+}
+
+val classifierDir = layout.buildDirectory.dir("generated/arcadia-classifier")
+android.sourceSets.getByName("main").jniLibs.srcDir(classifierDir.get().asFile)
+val host = when {
+    System.getProperty("os.name").startsWith("Windows") -> "windows-x86_64"
+    System.getProperty("os.name").startsWith("Mac") -> "darwin-x86_64"
+    else -> "linux-x86_64"
+}
+val compiler = androidComponents.sdkComponents.ndkDirectory.map {
+    it.file("toolchains/llvm/prebuilt/$host/bin/clang" + if (host.startsWith("windows")) ".exe" else "")
+}
+val targets = mapOf("arm64-v8a" to "aarch64-linux-android", "x86_64" to "x86_64-linux-android",
+    "armeabi-v7a" to "armv7-linux-androideabi")
+for ((abi, target) in targets) {
+    val buildClassifier = tasks.register<Exec>("buildArcadiaClassifier_${target.substringBefore('-')}") {
+        val source = file("src/main/rust/arcadia_bpf.rs")
+        val output = classifierDir.get().file("$abi/libarcadia_bpf.so").asFile
+        inputs.file(source)
+        inputs.file(rootProject.file("../rust-toolchain.toml"))
+        inputs.property("ndk", android.ndkVersion!!)
+        outputs.file(output)
+        val clangTarget = target.replace("armv7-", "armv7a-")
+        executable("rustc")
+        args("--edition=2024", "--crate-type=cdylib", "--target=$target", "-Dwarnings",
+            "-Cpanic=abort", "-Copt-level=s", "-Clto=fat", "-Cstrip=symbols", "-Clinker=${compiler.get().asFile}",
+            "-Clink-arg=--target=$clangTarget${android.defaultConfig.minSdk}",
+            "-Clink-arg=-Wl,-soname,libarcadia_bpf.so,-z,max-page-size=16384,-z,common-page-size=16384,-z,relro,-z,now,-z,defs",
+            source, "-o", output)
+    }
+    tasks.named("preBuild").configure { dependsOn(buildClassifier) }
 }
 
 flutter {

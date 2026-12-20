@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/profile_download.dart';
+import 'package:arcadiaplus/src/services/profile_rule_overrides.dart';
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:arcadiaplus/src/services/service_diagnostics.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
@@ -36,7 +37,13 @@ class ProfilesProvider extends ChangeNotifier {
     unawaited(_initialize());
   }
 
-  final Future<void> Function(String, RuleProviderReport, List<String>, bool)?
+  final Future<void> Function(
+    String,
+    RuleProviderReport,
+    List<String>,
+    bool,
+    String,
+  )?
   onPrepared;
   final Future<bool> Function(String)? validateConfig;
   final _changes = SerialTaskQueue();
@@ -299,6 +306,7 @@ class ProfilesProvider extends ChangeNotifier {
           !_disposed &&
           current.source == profile.source &&
           current.lastUpdated == profile.lastUpdated &&
+          current.ruleOverrides == profile.ruleOverrides &&
           (!automatic || current.autoUpdate);
 
       final usage = _subscriptionUsage(
@@ -306,7 +314,7 @@ class ProfilesProvider extends ChangeNotifier {
       );
       final report = await _prepareAndSave(
         id,
-        configContent,
+        await _effectiveConfig(configContent, profile.ruleOverrides),
         changed: changed,
         forceRules: forceRules,
         persist: () async {
@@ -359,8 +367,16 @@ class ProfilesProvider extends ChangeNotifier {
     required Future<void> Function() persist,
     bool forceRules = false,
     bool preferCache = false,
+    Set<String> requiredProviders = const {},
   }) async {
     Future<void> validateCandidate(RuleProviderReport report) async {
+      for (final provider in requiredProviders) {
+        if (!report.paths.containsKey(provider)) {
+          throw FormatException(
+            'Rule provider "$provider" could not be prepared.',
+          );
+        }
+      }
       final storage = StorageService.instance;
       final candidate = await compute(_convertSubscription, (
         content,
@@ -388,7 +404,7 @@ class ProfilesProvider extends ChangeNotifier {
       persist: () => _changes.run(persist),
     );
     try {
-      await onPrepared?.call(id, report, warnings, changed);
+      await onPrepared?.call(id, report, warnings, changed, content);
     } catch (_) {
       // The profile is already on disk. A failed live reload is a separate
       // failure and must not trigger another subscription download.
@@ -398,7 +414,8 @@ class ProfilesProvider extends ChangeNotifier {
   }
 
   Future<void> _prepareStoredRules(String id, {required bool force}) async {
-    final content = await StorageService.instance.getProfileConfig(id);
+    final storage = StorageService.instance;
+    final content = await storage.getEffectiveProfileConfig(id);
     if (content == null) return;
     final warnings = <String>[];
     final report = await RuleProviderService.instance.prepare(
@@ -408,7 +425,9 @@ class ProfilesProvider extends ChangeNotifier {
       budget: null,
       onWarning: warnings.add,
     );
-    await onPrepared?.call(id, report, warnings, false);
+    if (await storage.getEffectiveProfileConfig(id) == content) {
+      await onPrepared?.call(id, report, warnings, false, content);
+    }
   }
 
   Future<void> deleteProfile(String id) async {
@@ -486,6 +505,64 @@ class ProfilesProvider extends ChangeNotifier {
     return StorageService.instance.getProfileConfig(id);
   }
 
+  static Future<String> _effectiveConfig(
+    String source,
+    String overrides,
+  ) async => overrides.isEmpty
+      ? source
+      : compute(ProfileRuleOverrides.compose, (source, overrides));
+
+  Future<bool> saveRuleOverrides(
+    String id,
+    String value, {
+    required String original,
+  }) async {
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      final storage = StorageService.instance;
+      final source = await storage.getProfileConfig(id);
+      if (source == null) throw const _StaleProfileEdit();
+      final overrides = value.trim();
+      final effective = await _effectiveConfig(source, overrides);
+      final requiredProviders = await compute(
+        ProfileRuleOverrides.providerNames,
+        overrides,
+      );
+      await compute(ConfigConverter.validateSubscription, effective);
+      await _prepareAndSave(
+        id,
+        effective,
+        changed: true,
+        preferCache: true,
+        requiredProviders: requiredProviders,
+        persist: () async {
+          final index = _profiles.indexWhere((profile) => profile.id == id);
+          if (_disposed ||
+              index == -1 ||
+              _profiles[index].ruleOverrides != original ||
+              await storage.getProfileConfig(id) != source) {
+            throw const _StaleProfileEdit();
+          }
+          final next = _profiles[index].copyWith(ruleOverrides: overrides);
+          await storage.updateProfile(next);
+          _profiles[index] = next;
+        },
+      );
+      return true;
+    } on _StaleProfileEdit {
+      _error = 'The profile or its local rules changed. Reopen the editor.';
+      return false;
+    } catch (_) {
+      _error = 'Local rules could not be saved. Check rule syntax, targets and provider availability.';
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<bool> saveProfileConfigContent(
     String id,
     String content, {
@@ -499,17 +576,23 @@ class ProfilesProvider extends ChangeNotifier {
       final storage = StorageService.instance;
       final original = originalContent ?? await storage.getProfileConfig(id);
       if (original == null) throw StateError('Profile not found');
+      final overrides = _profiles
+          .where((profile) => profile.id == id)
+          .firstOrNull
+          ?.ruleOverrides;
+      if (overrides == null) throw const _StaleProfileEdit();
       final normalizedContent = content.trim();
       await compute(ConfigConverter.validateSubscription, normalizedContent);
       await _prepareAndSave(
         id,
-        normalizedContent,
+        await _effectiveConfig(normalizedContent, overrides),
         changed: true,
         preferCache: true,
         persist: () async {
           final index = _profiles.indexWhere((profile) => profile.id == id);
           if (_disposed ||
               index == -1 ||
+              _profiles[index].ruleOverrides != overrides ||
               await storage.getProfileConfig(id) != original) {
             throw const _StaleProfileEdit();
           }

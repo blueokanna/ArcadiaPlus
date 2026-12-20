@@ -10,6 +10,10 @@ on:
         description: Build and publish the macOS disk image and archive
         type: boolean
         default: false
+      build_ios:
+        description: Build and publish the signed iOS Ad Hoc IPA
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -32,6 +36,9 @@ jobs:
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
+
+      - name: Reject vendor directories
+        run: python3 scripts/check_no_vendor_directories.py
 
       - name: Resolve and validate stable release
         id: release
@@ -255,8 +262,11 @@ jobs:
       - name: Build release APK
         run: python3 scripts/retry_gradle_network.py flutter build apk --release --no-pub
 
-      - name: Verify Android 16 KiB native libraries
-        run: python3 scripts/check_android_page_sizes.py build/app/outputs/flutter-apk/app-debug.apk build/app/outputs/flutter-apk/app-release.apk
+      - name: Verify Android 16 KiB alignment, JNI exports and Rust classifiers
+        run: >-
+          python3 scripts/check_android_page_sizes.py --llvm-nm "$ANDROID_NDK_NM"
+          --classifier-dir build/app/generated/arcadia-classifier
+          build/app/outputs/flutter-apk/app-debug.apk build/app/outputs/flutter-apk/app-release.apk
 
       - name: Report why the Android build failed
         if: failure()
@@ -506,6 +516,57 @@ jobs:
         with:
           name: macos
           path: dist/*
+          if-no-files-found: error
+
+  ios:
+    name: Signed iOS Ad Hoc IPA
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ios }}
+    needs: [validate, quality]
+    runs-on: macos-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.97.0'
+          targets: aarch64-apple-ios
+
+      - name: Resolve locked Flutter dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          host="$(sed -nE 's|^ *url: *"(https?://[^"]+)"$|\1|p' pubspec.lock | head -n1)"
+          if [[ -n "$host" ]]; then
+            export PUB_HOSTED_URL="$host"
+          fi
+          flutter pub get --enforce-lockfile
+
+      - name: Archive, sign and verify the device IPA
+        shell: bash
+        env:
+          IOS_DISTRIBUTION_CERTIFICATE_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_BASE64 }}
+          IOS_DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
+          IOS_AD_HOC_PROFILE_BASE64: ${{ secrets.IOS_AD_HOC_PROFILE_BASE64 }}
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          RELEASE_BUILD_NUMBER: ${{ needs.validate.outputs.build_number }}
+        run: bash scripts/build_ios_release.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: dist/ArcadiaPlus-*-ios-arm64-ad-hoc.ipa
           if-no-files-found: error
 
   linux:
@@ -925,7 +986,7 @@ jobs:
 
   publish:
     name: Publish the stable release
-    needs: [validate, android, windows, macos, linux, ohos]
+    needs: [validate, android, windows, macos, ios, linux, ohos]
     if: >-
       ${{ !cancelled() &&
           needs.validate.result == 'success' &&
@@ -933,11 +994,13 @@ jobs:
           needs.windows.result == 'success' &&
           needs.linux.result == 'success' &&
           needs.ohos.result == 'success' &&
-          needs.macos.result == (inputs.build_macos && 'success' || 'skipped') }}
+          needs.macos.result == (inputs.build_macos && 'success' || 'skipped') &&
+          needs.ios.result == (inputs.build_ios && 'success' || 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       INCLUDE_MACOS: ${{ needs.macos.result == 'success' }}
+      INCLUDE_IOS: ${{ needs.ios.result == 'success' }}
     steps:
       - name: Download every staged asset
         uses: actions/download-artifact@v4
@@ -968,6 +1031,9 @@ jobs:
               "ArcadiaPlus-${TAG}-macos-universal.dmg"
               "ArcadiaPlus-${TAG}-macos-universal.zip"
             )
+          fi
+          if [[ "$INCLUDE_IOS" == "true" ]]; then
+            expected+=("ArcadiaPlus-${TAG}-ios-arm64-ad-hoc.ipa")
           fi
           for asset in "${expected[@]}"; do
             if [[ ! -s "dist/$asset" ]]; then
@@ -1015,6 +1081,9 @@ jobs:
             if [[ "$INCLUDE_MACOS" == "true" ]]; then
               asset macos "ArcadiaPlus-${TAG}-macos-universal.dmg"
               asset macos "ArcadiaPlus-${TAG}-macos-universal.pkg"
+            fi
+            if [[ "$INCLUDE_IOS" == "true" ]]; then
+              asset ios "ArcadiaPlus-${TAG}-ios-arm64-ad-hoc.ipa" ad-hoc
             fi
             asset linux "ArcadiaPlus-${TAG}-linux-x64.deb"
             asset linux "ArcadiaPlus-${TAG}-linux-x64.tar.gz"

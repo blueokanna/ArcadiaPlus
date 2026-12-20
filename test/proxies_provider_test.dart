@@ -27,6 +27,69 @@ void main() {
     engine.dispose();
   });
   test(
+    'the updated IP tunnel stack can probe HTTP on WireGuard and CONNECT-IP',
+    () async {
+      provider.loadFromYaml('''
+proxies:
+  - {name: udp, type: masque, server: proxy.invalid, port: 443}
+  - {name: ip, type: connect-ip, server: proxy.invalid, port: 443}
+  - {name: tunnel, type: wireguard, server: 192.0.2.1, port: 51820, private-key: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=, public-key: AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=}
+proxy-groups:
+  - {name: route, type: select, proxies: [udp, ip, tunnel]}
+rules: ["NETWORK,udp,route", "MATCH,REJECT"]
+''');
+      await flush();
+      engine.isReady = true;
+      provider.selectGroup('route');
+      expect(provider.proxies.map((node) => node.name), [
+        'udp',
+        'ip',
+        'tunnel',
+      ]);
+      expect(provider.hasProbeTargets, isFalse);
+      await provider.testAllLatencies();
+      await provider.testLatency('udp');
+      await provider.testLatency('ip');
+      await provider.testLatency('tunnel');
+      expect(engine.measures, isEmpty);
+      expect(provider.getLatency('udp'), isNull);
+      provider.setCoreVersion('Corduit v0.4.8');
+      expect(provider.hasProbeTargets, isTrue);
+      final batch = provider.testAllLatencies();
+      await flush();
+      expect(engine.measures.keys, ['ip', 'tunnel']);
+      engine.measures['ip']!.complete(26);
+      engine.measures['tunnel']!.complete(37);
+      await batch;
+      expect(provider.getLatency('tunnel')?.latencyMs, 37);
+      expect(provider.getLatency('ip')?.latencyMs, 26);
+      provider.setCoreVersion('Corduit v0.4.7');
+      expect(provider.getLatency('tunnel'), isNull);
+      expect(provider.getLatency('ip'), isNull);
+      expect(provider.hasProbeTargets, isFalse);
+    },
+  );
+  test(
+    'relay measurements use the ordered group without testing individual hops',
+    () async {
+      provider.loadFromYaml(
+        config().replaceFirst('type: select', 'type: relay'),
+      );
+      await flush();
+      engine.isReady = true;
+      provider.selectGroup('route');
+      expect(provider.canSelectGroup('route'), isFalse);
+      final batch = provider.testAllLatencies();
+      final single = provider.testLatency('node1');
+      await flush();
+      expect(engine.measures.keys, ['route']);
+      engine.measures['route']!.complete(42);
+      await Future.wait([batch, single]);
+      expect(provider.getLatency('route')?.latencyMs, 42);
+      expect(provider.getLatency('node1'), isNull);
+    },
+  );
+  test(
     'unchanged selection sync does not invalidate the exit IP cache',
     () async {
       await flush();

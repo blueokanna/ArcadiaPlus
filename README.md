@@ -54,13 +54,27 @@ ArcadiaPlus 将订阅管理、出口选择、DNS 策略和连接诊断集成在�
 
 ### 域名过滤
 
-在「设置 → 网络 → 域名过滤」启用全局拒绝列表。`example.com` 精确匹配单个主机名，`*.example.com` 匹配根域名及其子域名。国际化域名使用 Punycode。列表适用于所有配置，也支持未导入配置时启动本地过滤服务。它对进入 Corduit 且可识别域名的新连接生效，优先于订阅路由规则。系统代理旁路流量、纯 IP 目标和已建立的连接不受此列表影响。Linux TUN 需使用内核原生全局模式，域名过滤可通过本地 HTTP/SOCKS 代理使用。
+在「设置 → 网络 → 域名过滤」启用全局拒绝列表。`example.com` 精确匹配单个主机名，`*.example.com` 匹配根域名及其子域名。国际化域名使用 Punycode。列表适用于所有配置，也支持未导入配置时启动本地过滤服务。它对进入 Corduit 且可识别域名的新连接生效，优先于订阅路由规则。系统代理旁路流量、纯 IP 目标和已建立的连接不受此列表影响。Linux 上可通过本地 HTTP/SOCKS 代理使用域名过滤。
+
+### 配置级自定义规则
+
+在「配置 → 更多 → 自定义规则」编辑独立的 YAML 文档。`rules` 按填写顺序插入订阅规则之前。`rule-providers` 支持内联载荷和 HTTPS 来源，自定义提供者名称须与订阅声明区分。全局域名拒绝列表保留最高优先级。全局模式与直连模式遵循各自的路由策略。
+
+保存前会校验规则语法、出口引用与规则集文件。原订阅文件保持独立，订阅刷新会连同已保存的自定义规则一起校验。清空编辑器并保存即可移除本地规则。内联规则集在内容和本地文件通过校验后复用已生成的索引输入文件。
 
 ### 加密 DNS
 
+Android 首次使用时默认开启「禁止明文 DNS（严格）」，保留已保存的选择。普通 VPN 在严格模式下同时接管双栈、局域网和应用自身流量。UDP/TCP 53 交给 Corduit，规则与全局模式均拒绝绕过解析器的 53 和 853 端口连接。解析和引导只使用经过证书校验的加密端点，失败时返回解析错误。
+
+严格模式会将已知公共解析器升级到同一运营方的加密端点，移除订阅中的 `114.114.114.114` 和 `114.114.115.115` 明文引导。分域组只保留兼容的上游。没有可用上游的分域查询在本机失败，避免私有域名进入公共解析器。若主解析器、备用解析器或自定义引导仍不兼容，请在 DNS 设置中指定加密端点。
+
+未连接时，严格模式仍为首页探测、检查更新、下载安装包、刷新订阅和规则集提供加密解析。新建连接和重定向都按当前策略解析，失败时不会回退到系统 DNS。普通 VPN 连接后，更新与下载只通过已验证的本应用 VPN 网络解析。订阅内容的传输安全取决于 URL，请优先使用 HTTPS。
+
+**保护范围** 停机时不接管系统及其他应用。Corduit 直连加密解析器，解析器看到的来源地址可能与代理出口不同。应用自带 DoH 遵循 HTTPS 路由。Android「私人 DNS」指定提供商时，系统可能拒绝在此 VPN 上解析，可改用「自动」。[双栈报文计数与故障测试](docs/routing-and-android-validation.md#修复后的全设备计数)
+
 订阅未配置 DNS，或启用「覆盖 DNS」并使用默认列表时，客户端使用阿里云公网 DNS 的 IPv4 DoH 和 IPv6 DoT。快捷添加提供阿里云 IPv4／IPv6 DoQ（UDP 853）、Quad9 恶意域名拦截、Control D Malware 和 AdGuard 标准版（同时拦截广告与跟踪）。这些预设均未启用成人内容分类过滤。需要恶意域名拦截时，主用和备用列表应选用同一过滤策略。
 
-引导解析器支持带 IPv4 或 IPv6 地址的加密端点。DoT 和 DoQ 可用 `tls://[2400:3200::1]:853#dns.alidns.com` 和 `quic://[2400:3200::1]:853#dns.alidns.com` 这类写法，以 IP 建立连接、以域名校验证书。当前内核要求 DoH／DoH3 的证书与目标 IP 匹配。
+DoH、DoH3、DoT 和 DoQ 均支持指定连接 IP 和证书域名，如 `https://223.5.5.5/dns-query#dns.alidns.com` 或 `tls://[2400:3200::1]:853#dns.alidns.com`。使用 IP 作为证书标识时，它必须与连接地址一致。严格模式下，若分域解析器只提供主机名，请显式配置带 IP 的加密引导，以免私有解析器名称交给自动选择的公共上游。
 
 Fake-IP 使用 IPv4 地址池。启用 IPv6 后，可通过真实地址模式或 `fake-ip-filter` 查询真实 AAAA 记录。在 VPN 运行期间更改 DNS 模式或过滤列表后，需要重新连接以应用客户端 DNS 策略。保存或迁移 DNS 设置失败时，应用沿用已保存的加密策略。
 
@@ -68,7 +82,7 @@ Fake-IP 使用 IPv4 地址池。启用 IPv6 后，可通过真实地址模式或
 
 ## 界面预览
 
-**2026-12-13** 在 Windows 上使用 Flutter 测试运行器渲染了 24 张首页预览，覆盖六种目标布局、中英文及明暗主题。图中服务已停止，无活动配置，流量为零。[完整图集与生成方法](docs/images/README.md)
+**2026-12-20** 在 Windows 上使用 Flutter 测试运行器渲染了 24 张首页预览，覆盖六种目标布局、中英文及明暗主题。预览处于离线停机状态，无活动配置，流量为零，未填入公网地址或风险评分。[完整图集与生成方法](docs/images/README.md)
 
 ### 桌面布局
 
@@ -109,30 +123,39 @@ Fake-IP 使用 IPv4 地址池。启用 IPv6 后，可通过真实地址模式或
 
 | 平台 | 当前实现 | 使用边界 |
 | --- | --- | --- |
-| Android | 双栈 `VpnService`、可选的 root TCP 接管、快捷设置磁贴、实时流量通知、后台规则更新 | 普通模式首次启用需要 VPN 授权。root 开关仅在 UID 0 与防火墙验证通过后显示。启用后会停止普通 VPN，仅接管 IPv4 TCP。需要代理 IPv6 或 UDP 时请使用普通 VPN |
-| Windows | 系统代理、Wintun | TUN 需要管理员权限，需在目标 Windows 环境验证 |
-| Linux | GNOME `gsettings` 系统代理、IPv4 TUN | TUN 仅支持全局模式，需要相应权限。其他桌面环境可能需要手动配置系统代理 |
-| macOS | `networksetup` 系统代理 | 尚无 Network Extension，不提供系统级全隧道 VPN |
-| iOS | Flutter 应用界面 | 尚无 Packet Tunnel Extension，不作为可用 VPN 客户端发布承诺 |
+| Android | 双栈 `VpnService`、可选 Root 透明代理、快捷设置磁贴、实时流量通知和后台规则更新 | 需要双栈或通用 UDP 代理时使用普通 VPN。Root 模式接管新建的公网 IPv4 TCP，另有独立的严格 DNS 保护 |
+| Windows | WinINET 系统代理、Wintun | TUN 需要管理员权限。提权重启会先等旧实例完成退出，管理员实例中需重新启动服务并启用 TUN |
+| Linux | GNOME `gsettings` 系统代理、Corduit 原生 TUN | TUN 需要访问 `/dev/net/tun` 和修改系统路由的权限。可用的物理出口决定接管的地址族。其他桌面环境可手动配置代理。域名过滤使用本地代理入口 |
+| macOS | `networksetup` 系统代理、Corduit 原生 `utun` | `utun` 及路由配置需要相应权限。系统代理遇到其他客户端正在使用的设置时会保留原配置。当前应用包未集成 Network Extension |
+| iOS | Flutter 应用界面、本地代理引擎 | 当前应用包未集成 Packet Tunnel Extension，网络设置只显示本地代理能力 |
 | HarmonyOS NEXT | `VpnExtensionAbility` 与 Rust 数据面接入 | 使用专用工具链，仍需真机验证授权、隧道和分流 |
 
-普通 Android VPN 无需 root。启动和恢复 VPN 时，应用只读取本地接管状态，不调用 `su`。取消系统授权后，本次启动立即结束。仅在已获授权且隧道暂时无法建立时，Android 才有限次重试。Rust 启动数据包处理后，Android 核对本次隧道的文件描述符并保存会话，随后才上报连接成功。
+Android 普通 VPN 无需 Root，随代理自动启停。首页依次显示加载配置、启动 Corduit 和建立网络接管。检测到其他 VPN 时，应用会停止本次启动，避免替换现有隧道。新隧道若在 15 秒内未确认开始处理数据包，Android 会将其关闭。
 
-首页与「设置 → 网络设置」共用同一套 VPN 启停流程。新建隧道后，若 Flutter 未在 15 秒内确认数据包处理已启动，Android 会关闭未确认的隧道。选择 root 接管后，普通 VPN 开关保持禁用，直至退出接管并完成清理。
+「设置 → 网络设置 → 网络接管」显示当前内核提供的 SolidTCP 堆栈。更改 DNS 接管模式会重连运行中的 VPN。
 
-重新打开界面时，Flutter 通过一次平台调用读取 VPN 连接状态、文件描述符和配置指纹，再从 Corduit 读取实际路由模式。打开网络设置页只查询当前状态，不触发会话恢复或计算配置指纹。切换路由模式时，Corduit 一次更新路由器与 Android 网络栈，现有隧道保持连接。
+| 模式 | DNS 处理 | 允许严格模式 |
+| --- | --- | --- |
+| Hijack（默认） | 接管 UDP/TCP 53，按配置返回真实地址或 Fake-IP | 是 |
+| Native | 接管 UDP/TCP 53，返回真实地址并解析其他支持的记录 | 是 |
+| Auto | 接管 UDP 53 地址查询，其他记录及 TCP 可发往原目标 | 否 |
+| Disabled | 使用系统网络的 DNS | 否 |
+
+重新打开界面时，应用核对 VPN 会话、配置指纹与路由模式。切换到全局模式时，严格 DNS 的拒绝规则仍优先于 `GLOBAL` 出口。
 
 Android 用户可从快捷设置磁贴启停当前配置。VPN 通知折叠时显示实时上下行速率，展开后显示本次隧道的累计流量及底层网络的 IPv4、IPv6 地址。ColorOS 流体云的呈现取决于 ROM 与系统设置。
 
-### Android root backend
+### Android Root 与 Tailscale
 
-**root 模式会停止普通 VPN。** `iptables REDIRECT` 仅接管新建的 IPv4 TCP 连接。IPv6、UDP 和常见的 UDP DNS 查询按系统路由发送，可能直接访问公网。需要双栈或 UDP 代理时，请保留普通 `VpnService`。
+Root 接管不占用 Android VPN 槽位。应用前台启动时通过 `su` 验证 UID 0 并测试防火墙能力，通过后才在「高级配置」显示开关。启用时再次验证授权。支持 eBPF 的内核使用随 APK 安装的[固定分类器](android/app/src/main/rust/arcadia_bpf.rs)，挂接不可用时使用等效的 iptables 网段规则。开关选择仅在当前会话内有效。
 
-打开高级设置时，应用通过 `su` 验证 UID 0，并在未接入 `OUTPUT` 的临时链中测试连接跟踪、UID 匹配、本地地址排除和端口重定向。全部通过后才显示开关。启用接管时，应用等待 Android 确认独立的前台服务已启动，再由 Corduit 监听 IPv4 回环地址。应用在 `ARCPLUS_<uid>` 链中排除自身套接字和本地目的地址，最后接入 `OUTPUT`。系统拒绝启动前台服务时，应用不会安装重定向规则。运行期间重新打开设置只复核现有规则。开关偏好仅在当前会话内有效。
+TCP 重定向排除本机、局域网、`100.64.0.0/10`、ArcadiaPlus 和可识别的 Tailscale UID。`tun+`、`tailscale+`、`wg+` 接口及 Tailscale 自身的 DNS 路径保留给原隧道。使用 Tailscale 出口节点时，经该隧道的公网流量也会绕过 Root 代理。
+
+严格 DNS 将其余 IPv4 UDP/TCP 53 重定向到 Corduit 回环监听器，阻断未经接管的 IPv4 和 IPv6 53、853 流量，同时允许内核使用加密上游。缺少双栈过滤能力时启动失败。其他 IPv6 和 UDP 流量使用系统路由。修改 Root DNS 后需要重连。
 
 应用在安装规则前将防火墙程序的路径写入私有存储。停止或回滚时，先解除重定向，再关闭监听器，最后清除记录。如果无法移除规则，应用会保留监听器和重试入口，暂停 VPN 回退。快捷设置磁贴在读取记录期间、接管运行中及清理完成前均不可用。
 
-进程被强制终止后，系统规则可能继续指向已关闭的端口。重新打开应用后，请在高级设置中重试清理。应用会校验原路径和 UID 0，不会根据这条记录自动恢复接管。JVM 测试覆盖进程重建、命令失败与回滚。API 35 模拟器验证了未授权时隐藏开关、前台服务启停和通知撤销。不同 `su` 实现、ROM、SELinux 策略及真实流量转发仍需在已授权的设备上验证。
+进程被强制终止后，系统规则可能继续指向已关闭的端口。重新打开应用，在高级设置中重试清理。API 35 模拟器已用独立的 shell UID 验证 eBPF 重定向、DNS 回环和清理。接管期间，独立测试 VPN 仍收到其路由内的 TCP 报文和发往 `100.100.100.100:53` 的 UDP 标记。[测试范围和方法](docs/routing-and-android-validation.md#root-与其他-vpn)不包含真机 Root 授权或实际 Tailscale 会话。
 
 ## 应用更新
 
@@ -144,6 +167,7 @@ Android 用户可从快捷设置磁贴启停当前配置。VPN 通知折叠时�
 | Linux | Debian 安装版将 `.deb` 交给 PackageKit。压缩包安装提供本地产物路径 |
 | macOS | 使用系统安装程序打开 `.pkg`。也可通过 DMG 中的应用程序手动替换 |
 | Android | 由系统安装程序处理 APK，需要相同的签名和更高的 `versionCode` |
+| iOS | 若发行页提供 Ad Hoc IPA，在 Mac 上用 Apple Configurator 安装到描述文件已登记的设备。按设备提示开启开发者模式。应用内不直接安装 IPA |
 | HarmonyOS NEXT | 通过对应的分发渠道或 DevEco 安装已签名的 HAP。应用内显示发行信息与安装说明 |
 
 实际可用的安装包取决于该版本的构建和签名配置。[发行页](https://github.com/blueokanna/ArcadiaPlus/releases)、[HarmonyOS 签名与安装](ohos/README.md)
@@ -152,13 +176,41 @@ Android 用户可从快捷设置磁贴启停当前配置。VPN 通知折叠时�
 
 启用自动更新的订阅在启动时检查，之后按各自的间隔更新。应用运行期间每 15 分钟检查到期规则，Android 另向系统登记每 24 小时一次的联网后台作业。规则内容变化后，运行中的服务热重载。离线启动、下载失败或服务器返回 `304` 时，应用会核对缓存文件的内容摘要。缺少有效的必需规则时显示错误。
 
-首页出口地址来自通过本地 HTTP 代理发起的独立请求。服务断开或监听器不可用时暂停查询。规则模式下，不同目标可能使用不同出口，具体连接应以连接详情为准。[Android 设备验证脚本](scripts/verify_android_device.py)可通过系统 VPN 检查 DNS 解析，并将公网 IPv4 和 IPv6 与预期出口比较。
+首页停机时直连 [CheckIP](https://checkip.com/) 检测当前公网地址，Android 严格模式下也使用加密解析。运行时检测经过实际 HTTP 监听器，监听器不可用或接管状态不明时暂停。检测服务可看到请求的出口地址，补充地址查询可能使用 IPQuery、ipify 和 IP.SB。分流下各目标可能使用不同出口。
+
+首页优先显示多源网络用途共识和综合风险。流量图下方保留单源 IP 类型、ASN、归属、位置和风险分。参考纯净度为 `100 − 风险分`，优先采用综合评分。Human/Bot 比例是整个 ASN 的流量统计。公开页面的快照和流量数据可能缺失或延迟，缺失值显示为 `—`。
+
+活动连接与连接列表使用同一跟踪器。累计建连数、待回收的 UDP 映射与 TCP 半连接不计入活动数。Windows 回环测试中，2,016 条 SOCKS5 连接分批关闭后，活动数依次为 2,016、1 和 0。参见[设备验证与复测步骤](docs/routing-and-android-validation.md)。
 
 Android VPN 断开后，系统恢复正常路由。Corduit 0.4.7 在发往 HTTP 代理的 `CONNECT` 请求和 `Host` 请求头中为 IPv6 字面地址保留方括号。Windows 在清理 TUN 时保留用户选择的代理模式。
 
 导入时，应用检查规则引用的出口和规则集是否已声明。更新订阅或手动保存配置时，应用会将变更后的配置及其规则集交给内核校验。校验或保存失败时保留原配置、流量信息和规则缓存。编辑期间若订阅内容发生变化，应用会阻止旧草稿覆盖新版。
 
-当前桥接接口支持 Shadowsocks、VMess、VLESS、Trojan、Hysteria2、TUIC、WireGuard、HTTP（含 `tls: true` 的 HTTPS 代理）和 SOCKS5。节点列表与内核配置使用相同的筛选结果。SSR、Snell 和 Hysteria v1 节点会被排除。若规则明确指向已排除的节点、代理组失去全部成员或链式代理缺少任一环节，应用将拒绝更新。代理组暂不支持通过 `use` 动态引入代理提供者。
+| 内核 | 节点与策略组 |
+| --- | --- |
+| 发行依赖 Corduit 0.4.7 | 桥接可导入 Shadowsocks、VMess、VLESS、Trojan、Hysteria 2、TUIC、HTTP、HTTPS 代理和 SOCKS5。该版本缺少本轮 QUIC 和 WireGuard 互通修正。应用拒绝 WireGuard、TCP 链和 WASM 路由配置 |
+| 相邻源码 Corduit 0.4.8 | 另支持 WireGuard、SOCKS4/4a、NaiveProxy（TLS + h2）、MASQUE CONNECT-UDP 与 CONNECT-IP、Snell 4/5、ShadowsocksR、Hysteria 1 和 TCP 链。Snell、ShadowsocksR、Hysteria 1 和 NaiveProxy 仅支持 TCP。 |
+
+NaiveProxy 强制校验 TLS 证书并协商 `h2`。客户端支持填充类型 1 和 0，也兼容仅返回 `Padding` 的旧版服务端。类型 1 在收发两个方向各处理前 8 条记录，随后传输原始字节。
+
+MASQUE 默认协商 HTTP/2 或 HTTP/1.1。可用单项列表 `alpn: [h2]` 或 `alpn: [http/1.1]` 限定协议。代理使用 IP 地址时须用 `sni` 指定证书名称。两种节点均校验证书。
+
+- `masque` 和 `connect-udp` 仅转发 UDP，不提供 HTTP 测速。可用 `alpn: [h3]` 选择 HTTP/3。双方启用 HTTP/3 数据报时，单包 UDP 载荷最多 1,150 字节，另受对端限制。未协商数据报时使用 Capsule。DNS 上游的 `masque://` 仍使用 HTTP/1.1。
+- `connect-ip` 转发 TCP 和 UDP，可经隧道进行 HTTP 测速。代理须分配地址并通告目标路由。IPv4 和 IPv6 分别建隧道，内层 MTU 为 1,280 字节。路由只在内核进程内生效。暂不支持 HTTP/3 和链式接入。
+
+`type: relay` 按 `proxies` 顺序连接 2 至 8 个不同的静态节点。每跳支持 SOCKS5、SOCKS4a、HTTP CONNECT 和无插件的 Shadowsocks 2017 AEAD。HTTPS 代理、NaiveProxy 和 WireGuard 仅可用于首跳。使用 WireGuard 时，第二跳须填写与隧道内地址同族的单播 IP。节点页显示顺序与整链延迟，不能手动选跳。缺少节点、成员重复、引用嵌套组或动态 `use` 时拒绝配置。旧版 `relay` 快照无法恢复，需要从原配置重新生成。普通策略组也暂不支持 `use`。
+
+相邻内核的 WireGuard 节点通过隧道内的 TCP 会话访问测速目标。每个节点配置一个 IPv4 或 IPv6 隧道地址，`local-address`、`ip`、`ipv6` 只能选一项。TCP、UDP 共用隧道，最多 256 个会话。支持换钥和 Cookie 质询，拒绝 `reserved`。
+
+Android Root 模式可保留现有 Tailscale 隧道路由。两套内核均未提供 Tailscale、EasyTier、IKEv2 和 SSTP 原生客户端。
+
+相邻内核的 TUIC v5 仅支持 NewReno，显式选择 BBR 或 CUBIC 会使校验失败。Hysteria 2 的 `up` 限制同一连接中新发的 TCP 和 UDP 载荷总速率，`down` 向服务端通告接收速率，单位为 Mbps。
+
+订阅和自定义规则可混用字符串与结构化动作，例如 `{match: 'NETWORK,udp', action: route, outbound: datagrams}`。`route` 必须指定已有出口，`direct` 和 `reject` 不接受 `outbound`。`match` 支持逻辑组合及规则集引用，`no-resolve` 仅适用于目标地址段、`GEOIP` 和 `RULE-SET`。本地规则优先，首次匹配生效。
+
+Corduit 0.4.8 可在订阅和自定义规则中使用 `WASM,<模块十六进制>,<出口>`，也可嵌入结构化动作的条件。内核以 Rust 解释执行 WebAssembly v1 的整数指令子集，支持前向分支、`br_table` 索引跳转与提前返回。`matches` 读取 14 个 `i32` 参数，非零返回值表示命中。每个模块最多 4 KiB、1,024 条指令，每个跳转表目标额外占用一个指令名额。禁止导入、调用、循环、内存访问及网络请求。校验失败保留原路由表。
+
+外部 sing-box SRS v1–5 规则集可使用 `format: srs` 或 `format: binary`，省略格式时按 `.srs` 路径、URL 或文件签名识别。复合条件使用 `behavior: classical`。`domain` 和 `ipcidr` 仅接受相应的单一条件。单个文件上限 32 MiB，最多 2,097,152 个计数条目。校验失败保留最近一次有效版本。
 
 HLS 下载应分别检查播放列表与媒体分片域名。Fake-IP 有助于保留共享 CDN 地址背后的域名，但不能恢复应用自带 DoH 或缓存真实 IP 中隐藏的域名。相关边界与测试方法见[分流验证记录](docs/routing-and-android-validation.md)。
 
@@ -174,13 +226,43 @@ Flutter 解码图片缓存上限为移动端 6 MiB、32 项，桌面端 12 MiB�
 
 强模糊壁纸的解码长边限制为 1024 像素。域名校验直接扫描原字符串，精确匹配前缀写入复用的 64 KiB 输出缓冲区。SRS 编码原地更新偏移量。Windows 和 HarmonyOS 用压缩快照保留回滚配置。
 
-MRS 规则文件在后台分块计算 SHA-256。规则服务按完整摘要和规则类型缓存最近 64 次成功校验的条目数，不保留文件内容。重复刷新命中缓存时，无需再次通过 Flutter Rust Bridge 传输整份文件。内容或类型变化、记录被淘汰、应用重启后均需重新校验新收到的文件。发布前仍会检查目标文件，损坏的副本由本次通过校验的文件替换。
+MRS 与 SRS 规则文件在后台分块计算 SHA-256。规则服务按完整摘要、格式和规则类型缓存最近 64 次成功校验的条目数，不保留文件内容。重复刷新命中缓存时，无需再次通过 Flutter Rust Bridge 传输整份文件。内容、格式或类型变化、记录被淘汰、应用重启后均需重新校验新收到的文件。发布前仍会检查目标文件，损坏的副本由本次通过校验的文件替换。
 
 Windows 和 Linux 可直接打开安装目录中的 GeoIP 文件。Android 7.0（API 24）及以上版本在后台用 64 KiB 缓冲区核对本地数据库与 APK 条目的长度和 CRC32。内容一致时复用已有文件。检测到等长更新或文件损坏时，应用先校验并同步同一目录下的临时文件，再通过 `rename(2)` 原子替换数据库。替换失败时保留原文件。标准 APK 路径无需将整份数据库载入 Dart。基础 APK 缺少该条目时，应用改用 Flutter 资源加载器。Corduit 负责校验数据库格式。
 
 ## 性能实测
 
+### Corduit 源码规则加载
+
+2026-12-20 在 Windows x64、Rust 1.97.0 上对比两份逐条读取文本的 Corduit 0.4.8 构建。改为按层构建域名索引后，独立内核进程的峰值工作集中位数，30 万条后缀从 **129.43 降至 43.42 MiB**，100 万条从 **291.18 降至 119.59 MiB**。16 轮各查询 100,000 次，均命中 50,000 次。两组加载与匹配耗时范围重叠。原始记录见 Corduit 的 `benches/rule-index-windows-x64-2026-12-20.txt`，整应用内存另见 Android 实测。
+
+上述数据对应相邻仓库的 Corduit 0.4.8 源码。该版本移除了 HTTP CONNECT 和 SOCKS5 为展示目标 IP 发起的额外 DNS 查询。标准发行锁定 crates.io 0.4.7，两版均由应用桥接层统计活动连接。
+
+使用 0.4.8 时，应用根据转换后的规则树和 DNS 策略决定是否准备 `Country.mmdb`。仅含 `MATCH,DIRECT`、`GEOIP,LAN` 或 `GEOIP,PRIVATE` 的非空规则表可跳过数据库安装与加载。嵌套国家规则、空规则表的 CN 自动直连和启用国家过滤的备用 DNS 仍需数据库。热重载首次引入这些条件时，应用会先准备数据库。0.4.7 仍在首次构建路由器前准备数据库。
+
+Android 严格模式下，停机和 Root 模式的首页查询与维护请求也会检查备用 DNS 的国家过滤。启用过滤时，若数据库未能注册，应用会终止这次解析。配置转换在同一后台任务中生成内核 JSON、指纹及回滚信息，避免为生成快照再次解析整份 JSON。
+
+在同一 Windows x64 主机上，两个 Corduit 0.4.8 读者同时打开本项目的 `Country.mmdb`。核对完整内容后共享原始字节，进程峰值工作集中位数从 **20.08 MiB 降至 12.58 MiB**。两组加载耗时范围重叠。该测试只覆盖两个数据库读者。八轮记录见 Corduit 仓库的 `benches/geo-database-windows-x64-2026-12-20.txt`。
+
+### CheckIP 详情解析
+
+首页现在按块提取 CheckIP 的 Nuxt 数据，解压后的整页仍限制为 1.5 MiB。Windows x64、Dart 3.14.2 AOT 使用同一份 533,850 字节的公开页面，按 16 KiB 分块。整页解码和分块提取各运行四个独立进程，每进程预热 5 次、测量 50 次。各轮 P50 的中位数从 **6.52 ms** 降至 **4.09 ms**，进程峰值 RSS 中位数从 **56.16 MiB** 降至 **23.54 MiB**。宿主机同时运行构建任务。测量不含网络请求、Flutter 或 VPN。[复测程序](scripts/benchmark_checkip.dart) · [400 次测量与文件摘要](docs/benchmarks/2026-12-20-checkip-windows.json)
+
 ### Android 冷启动与峰值 RSS
+
+2026-12-20 在联网的 API 35 x86_64 模拟器上，按 A/B、B/A、A/B 顺序安装并冷启动 ArcadiaPlus 1.1.3+2 的两套 Release 包。A 使用发行依赖，B 使用相邻源码。每轮保留应用数据，使用严格 Native DNS、小型分域配置和 `MATCH,DIRECT`。Android `am start -W` 的 `TotalTime` 衡量 Activity 启动，随后单独连接普通 VPN。[六轮原始数据和 APK 校验值](docs/benchmarks/2026-12-20-android-vpn.json)
+
+| 三轮中位数 | Corduit 0.4.7 发行依赖 | Corduit 0.4.8 相邻源码 |
+| --- | ---: | ---: |
+| Activity 冷启动 | 727 ms | 705 ms |
+| 停机首页探测后 RSS | 209.7 MiB | 205.7 MiB |
+| 普通 VPN 连接后 RSS | 227.8 MiB | 226.5 MiB |
+| 断开 VPN 两秒后 RSS | 226.7 MiB | 226.0 MiB |
+| 启动至断开后采样的峰值 RSS | 230.3 MiB | 230.1 MiB |
+
+六轮均完成 VPN 启停，**停机首页的整应用 RSS 已超过 150 MiB 预算**。停机与连接时各有 5 次显示 CheckIP。两组冷启动范围重叠，样本量和网络波动限制了结论，无法确认更换内核能加快启动。[内存构成与复测步骤](docs/routing-and-android-validation.md#普通-vpn-冷启动与内存复测)另列出共享页和私有页。下方离线测试使用不同的设备参数和工作负载。
+
+### Android 离线规则加载
 
 [六次冷启动的原始记录与 APK 校验值](docs/benchmarks/2026-12-20-android-rss.json)来自同一台 Android API 35 模拟器，使用 x86_64 Release、2 核、2560 MiB 内存、1080 × 2340、440 dpi 和宿主 GLES。测试关闭 Vulkan 和外部网络，按 A/B、B/A、A/B 顺序安装并启动两个版本。每次启动前清空基准包数据并授予通知权限。A 使用原有 Dart 资源加载和域名校验路径，B 使用原生 GeoIP 安装与逐字符域名校验。两版均使用 Corduit 0.4.7。
 
@@ -295,15 +377,31 @@ cargo test --manifest-path rust/Cargo.toml --locked
 | Android | `flutter build apk --release` |
 | Windows | `flutter build windows --release` |
 | macOS | `flutter build macos --release` |
+| iOS（未签名构建） | `flutter build ios --release --no-codesign` |
 | Linux | `flutter build linux --release` |
 
-Windows 构建需要 Visual Studio 的 C++ 桌面开发工具，以及创建 Flutter 插件符号链接的权限。CargoKit 在各构建模式中均使用 `--locked`。
+Windows 构建需要 Visual Studio 的 C++ 桌面开发工具，以及创建 Flutter 插件符号链接的权限。CargoKit 在各构建模式中均使用 `--locked`。Android 打包时，Gradle 使用项目固定的 Rust 1.97.0 和 NDK 单独编译 `no_std` 分类器。CargoKit 通过 `rustup run stable` 构建应用内核。两套工具链均需安装 `armv7-linux-androideabi`、`aarch64-linux-android` 和 `x86_64-linux-android` 目标。上方两组 Android 联网测试包的内核使用 Rust 1.100.1。
 
 ### 引擎来源与本地联调
 
 [Cargo.lock](rust/Cargo.lock) 锁定 crates.io 发布的 Corduit `0.4.7`、RecurseX `0.2.7`、Courierust `1.1.3`、NextJson 与 nextjson-derive `0.1.6`。该版本的 Corduit 已提供 Android 透明监听接口，默认构建无需相邻源码仓库。桥接层与内核共享同一份 JNI 和 DNS 依赖。Corduit 的协议核心支持 `no_std + alloc`，完整引擎及 Flutter 桥接层依赖 `std` 提供套接字、线程和系统接口。
 
-仅在联调本地源码时，将 `ArcadiaPlus`、`Corduit` 和 `NextJson` 放在同一父目录，在 ArcadiaPlus 根目录执行以下 PowerShell 命令。首次解析会生成独立的 `.build/local-engines/Cargo.lock`。
+仅联调 Corduit 0.4.8 时，将两个仓库放在同一父目录。在 ArcadiaPlus 根目录使用[独立配置](.cargo/sibling-corduit.toml)，可保留发行版的 NextJson 和 `rust/Cargo.lock`。首次执行时从发行锁复制依赖版本。
+
+```powershell
+$lock = '.build/sibling-corduit/Cargo.lock'
+if (!(Test-Path $lock)) {
+  New-Item -ItemType Directory -Force (Split-Path $lock) | Out-Null
+  Copy-Item rust/Cargo.lock $lock
+}
+cargo +stable --config .cargo/sibling-corduit.toml update --manifest-path rust/Cargo.toml -p corduit --precise 0.4.8
+python scripts/check_engine_dependencies.py --sibling-corduit
+cargo +stable --config .cargo/sibling-corduit.toml test --manifest-path rust/Cargo.toml --locked
+```
+
+如需用同一配置构建 Flutter 客户端，将 `include = ["sibling-corduit.toml"]` 写入本地 `.cargo/local-engines.toml` 后再运行平台构建命令。脚本会核对相邻仓库的实际路径和其余共享依赖的来源。发行检查始终要求 crates.io 依赖。
+
+同时联调 NextJson 时，将 `ArcadiaPlus`、`Corduit` 和 `NextJson` 放在同一父目录，改用以下配置。首次解析会生成独立的 `.build/local-engines/Cargo.lock`。
 
 ```powershell
 Set-Content .cargo/local-engines.toml 'include = ["sibling-engines.toml"]' -Encoding ascii
@@ -313,9 +411,17 @@ cargo +stable test --manifest-path rust/Cargo.toml --all-features --locked
 
 本地覆盖由 [Cargo 配置](.cargo/sibling-engines.toml)定义。发行构建前应移走 `.cargo/local-engines.toml`，并执行 `python scripts/check_engine_dependencies.py`。两个构建的版本号可能相同，实际来源以 Cargo 解析结果为准。
 
-Android 发布前还应运行 `python scripts/check_android_page_sizes.py build/app/outputs/flutter-apk/app-release.apk`。依赖准备、签名和打包流程见[发行工作流](.github/workflows/release.yml)。公开分发前须核验签名。
+Android 发布前，将固定版本 NDK 的 `toolchains/llvm/prebuilt/<宿主平台>/bin` 加到 `PATH`，运行以下命令。
 
-推送版本标签和手动发布默认都跳过 macOS。如需发布 macOS 版，请在推送标签前，从默认分支手动运行 **Stable App Release** 并勾选 `build_macos`。该次发布包含 PKG、DMG 和 ZIP，其中 PKG 与 DMG 记录在应用更新清单中。
+```sh
+python scripts/check_android_page_sizes.py --llvm-nm llvm-nm --classifier-dir build/app/generated/arcadia-classifier build/app/outputs/flutter-apk/app-release.apk
+```
+
+脚本检查 64 位原生库的 16 KiB 对齐、各架构的 JNI 导出和分类器加载类名，并确认未打包 Windows 驱动。它逐字节核对 APK 中的 `Country.mmdb`、三份字体及其许可证与当前源码目录中的文件。每个 ABI 的分类器必须与 Gradle 生成的 Rust 动态库或经同一 NDK `llvm-strip --strip-unneeded` 处理后的产物一致。依赖准备、签名和打包流程见[发行工作流](.github/workflows/release.yml)。公开分发前须核验签名。
+
+版本标签触发的发布跳过 Apple 安装包。从默认分支手动运行 **Stable App Release** 时，`build_macos` 与 `build_ios` 可分别开启，默认均关闭。开启 macOS 构建会生成 PKG、DMG 和 ZIP。
+
+`build_ios` 生成供登记设备安装的 arm64 Ad Hoc IPA。工作流核验包签名、内嵌描述文件、Bundle ID、版本及架构。请在仓库 Actions Secrets 存入 `IOS_DISTRIBUTION_CERTIFICATE_BASE64`（含私钥的 Apple Distribution PKCS#12）、`IOS_DISTRIBUTION_CERTIFICATE_PASSWORD` 和 `IOS_AD_HOC_PROFILE_BASE64`（`com.blueokanna.arcadiaplus` 对应的 Ad Hoc 描述文件）。描述文件须包含该证书与目标设备。选择构建后，签名或导出失败会阻止发布。 [发行工作流](.github/workflows/release.yml)
 
 ### 代码导航
 

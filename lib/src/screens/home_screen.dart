@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:arcadiaplus/src/widgets/theme_picker.dart';
 import 'package:arcadiaplus/src/widgets/exit_identity.dart';
+import 'package:arcadiaplus/src/widgets/ip_assessment_card.dart';
 import 'package:arcadiaplus/src/widgets/memory_info_card.dart';
 import 'package:arcadiaplus/src/services/exit_ip_service.dart';
 import 'package:arcadiaplus/src/services/ip_probe_client.dart';
@@ -161,15 +162,13 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
           ),
           IconButton(
             icon: const Icon(Icons.refresh_outlined),
-            onPressed: () => context.read<AppStateProvider>().refreshStatus(),
+            onPressed: _refresh,
             tooltip: l10n?.refresh ?? 'Refresh',
           ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () async {
-          await context.read<AppStateProvider>().refreshStatus();
-        },
+        onRefresh: _refresh,
         child: SingleChildScrollView(
           key: const PageStorageKey('home-scroll'),
           physics: PlatformUtils.getScrollPhysics(context),
@@ -210,6 +209,8 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                         ),
                         const SizedBox(height: 16),
                         const MotionSection(index: 2, child: _TrafficSection()),
+                        const SizedBox(height: 16),
+                        const IpAssessmentCard(),
                       ],
                     );
                     return Column(
@@ -242,6 +243,11 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
         ),
       ),
     );
+  }
+
+  Future<void> _refresh() async {
+    await context.read<AppStateProvider>().refreshStatus();
+    if (mounted) await context.read<ExitIpController>().refresh();
   }
 }
 
@@ -319,6 +325,7 @@ class _StatusSectionState extends State<_StatusSection> {
         bool isLoading,
         bool unavailable,
         bool localFilter,
+        AndroidVpnStartupPhase? androidStartup,
         String? error,
         ProbeListener? listener,
       })
@@ -326,8 +333,13 @@ class _StatusSectionState extends State<_StatusSection> {
       selector: (_, appState) => (
         isRunning: appState.isServiceRunning,
         isLoading: appState.isLoading,
-        unavailable: PlatformUtils.isOHOS && appState.vpnStatusUnavailable,
+        unavailable:
+            (PlatformUtils.isOHOS && appState.vpnStatusUnavailable) ||
+            (Platform.isAndroid && !appState.captureChecked),
         localFilter: appState.domainFilter.enabled,
+        androidStartup: Platform.isAndroid
+            ? appState.androidVpnStartupPhase
+            : null,
         error: appState.serviceError,
         listener: appState.isServiceRunning ? appState.probeListener : null,
       ),
@@ -339,19 +351,42 @@ class _StatusSectionState extends State<_StatusSection> {
             !snapshot.localFilter &&
             profile.needsSelection;
         final l10n = AppLocalizations.of(context);
+        final zh = Localizations.localeOf(context).languageCode == 'zh';
+        final canProbe =
+            !snapshot.unavailable &&
+            !snapshot.isLoading &&
+            (!snapshot.isRunning || listener != null);
         exit.configure(
-          useProxy: true,
+          useProxy: snapshot.isRunning,
           port: listener?.port ?? 0,
           listener: listener,
-          active: visible && !snapshot.isLoading && listener != null,
+          active: visible && canProbe,
         );
         return StatusCard(
+          serviceLabel: Platform.isAndroid
+              ? (zh ? 'Corduit 内核' : 'Corduit engine')
+              : PlatformUtils.isIOS
+              ? (zh ? '本地代理' : 'Local proxy')
+              : null,
+          startingLabel: switch (snapshot.androidStartup) {
+            AndroidVpnStartupPhase.preparing =>
+              zh ? '正在加载配置和规则' : 'Loading profile and rules',
+            AndroidVpnStartupPhase.startingCore =>
+              zh ? '正在启动 Corduit' : 'Starting Corduit',
+            AndroidVpnStartupPhase.connecting =>
+              zh ? '正在建立 Android 网络接管' : 'Starting Android network capture',
+            null => null,
+          },
           setupAction: chooseProfile
               ? (profile.empty
                     ? l10n?.addProfile ?? 'Add profile'
                     : l10n?.profiles ?? 'Profiles')
               : null,
-          error: snapshot.error,
+          error: snapshot.error?.startsWith('VPN_BUSY:') == true
+              ? (zh
+                    ? '其他 VPN 正在运行。要保留该连接，可在已授权的设备上选择 Root 接管。使用普通 VPN 前请先断开现有连接。'
+                    : 'Another VPN is active. To keep it connected, select Root capture on an authorized device. To use Android VPN, disconnect the other VPN first.')
+              : snapshot.error,
           errorAction: snapshot.error?.contains('DNS') == true
               ? TextButton.icon(
                   onPressed: () => context.push('/dns-settings'),
@@ -361,24 +396,30 @@ class _StatusSectionState extends State<_StatusSection> {
                   ),
                 )
               : null,
-          identity: chooseProfile
-              ? Text(
-                  profile.empty
-                      ? l10n?.addProfileHint ?? 'Add a profile to get started'
-                      : l10n?.noActiveProfile ?? 'Select a profile first',
-                  style: Theme.of(context).textTheme.titleMedium,
-                )
-              : listener == null
+          identity: !canProbe
               ? null
-              : ListenableBuilder(
-                  listenable: exit,
-                  builder: (context, _) => ExitIdentity(
-                    report: exit.report,
-                    ipv6: exit.ipv6?.ip,
-                    loading: exit.loading,
-                    failed: exit.failed,
-                    onRefresh: exit.refresh,
-                  ),
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (chooseProfile)
+                      Text(
+                        profile.empty
+                            ? l10n?.addProfileHint ??
+                                  'Add a profile to get started'
+                            : l10n?.noActiveProfile ?? 'Select a profile first',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ListenableBuilder(
+                      listenable: exit,
+                      builder: (context, _) => ExitIdentity(
+                        report: exit.report,
+                        ipv6: exit.ipv6?.ip,
+                        loading: exit.loading,
+                        failed: exit.failed,
+                        onRefresh: exit.refresh,
+                      ),
+                    ),
+                  ],
                 ),
           isRunning: snapshot.isRunning,
           isLoading: snapshot.isLoading,
@@ -399,7 +440,7 @@ class _StatusSectionState extends State<_StatusSection> {
   }
 }
 
-/// 服务详细统计（仅运行时显示）。
+/// Risk and usage remain available when the proxy is stopped.
 class _ServiceStatsSection extends StatelessWidget {
   const _ServiceStatsSection();
 
@@ -408,15 +449,16 @@ class _ServiceStatsSection extends StatelessWidget {
     return Selector<AppStateProvider, ProxyStatus?>(
       selector: (_, appState) =>
           appState.isServiceRunning ? appState.proxyStatus : null,
-      builder: (context, status, _) => AnimatedSize(
-        duration: AppMotion.duration(context),
+      builder: (context, status, _) => AppMotion.resize(
+        context,
         curve: AnimationUtils.curveEmphasized,
-        child: status == null
-            ? const SizedBox.shrink()
-            : Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: ServiceStatsCard(proxyStatus: status),
-              ),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: ServiceStatsCard(
+            proxyStatus: status,
+            assessment: const RiskSummary(),
+          ),
+        ),
       ),
     );
   }

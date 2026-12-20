@@ -58,7 +58,7 @@ rules: ["MATCH,DIRECT"]
   // Auto proxy settings
   bool _autoSystemProxy = true;
   bool _autoVpnClose = true;
-  AppLifecycleListener? _windowsExitListener;
+  AppLifecycleListener? _desktopExitListener;
 
   // Connection stats from tracker
   BigInt _totalConnections = BigInt.zero;
@@ -116,6 +116,10 @@ rules: ["MATCH,DIRECT"]
   SystemInfo? get systemInfo => _systemInfo;
   int? get peakResidentBytes => _peakResidentBytes;
   bool get isLoading => _isLoading;
+  bool _captureChecked = false;
+  bool get captureChecked => _captureChecked;
+  AndroidVpnStartupPhase? get androidVpnStartupPhase => _androidVpnStartupPhase;
+  AndroidVpnStartupPhase? _androidVpnStartupPhase;
   String? get serviceError => _serviceError;
   String? get recursiveDnsWarning => _recursiveDnsWarning;
   bool get autoSystemProxy => _autoSystemProxy;
@@ -125,8 +129,11 @@ rules: ["MATCH,DIRECT"]
 
   ProxyMode get _effectiveProxyMode => _engineMode(_proxyMode, _domainFilter);
 
-  static ProxyMode _engineMode(ProxyMode mode, DomainFilterSettings filter) =>
-      filter.applies ? ProxyMode.rule : mode;
+  bool get _androidDnsProtected =>
+      Platform.isAndroid && _appliedDnsSettings?.requireEncryptedDns == true;
+
+  ProxyMode _engineMode(ProxyMode mode, DomainFilterSettings filter) =>
+      filter.applies || _androidDnsProtected ? ProxyMode.rule : mode;
 
   // Version info
   String get version => _version;
@@ -144,14 +151,20 @@ rules: ["MATCH,DIRECT"]
   AppStateProvider() {
     AppLifecycle.instance.active.addListener(_onLifecycleChanged);
     _initialization = _loadSettings();
-    if (Platform.isWindows) {
-      _windowsExitListener = AppLifecycleListener(
+    if (PlatformUtils.isDesktop) {
+      _desktopExitListener = AppLifecycleListener(
         onExitRequested: () async {
-          final restored = await _operations.run(() async {
+          final stopped = await _operations.run(() async {
             await _initialization;
-            return _restoreWindowsProxy();
+            final platform = PlatformProxyService.instance;
+            if (_isServiceRunning ||
+                platform.tunModeEnabled ||
+                platform.tunNeedsCleanup) {
+              return _stopService();
+            }
+            return !Platform.isWindows || await _restoreWindowsProxy();
           });
-          if (restored) return AppExitResponse.exit;
+          if (stopped) return AppExitResponse.exit;
           if (!_disposed) notifyListeners();
           return AppExitResponse.cancel;
         },
@@ -169,6 +182,7 @@ rules: ["MATCH,DIRECT"]
     RuleProviderReport report,
     List<String> warnings,
     bool contentChanged,
+    String source,
   ) => _operations.run(() async {
     if (_disposed || profileId != _activeProfileId) return;
     if (contentChanged && !_isServiceRunning) _isInitialized = false;
@@ -176,12 +190,16 @@ rules: ["MATCH,DIRECT"]
         (contentChanged ||
             _reloadPending ||
             !mapEquals(report.paths, _ruleSetReport.paths))) {
-      if (!await _refreshRuleSets(prepared: (report, warnings))) {
+      if (!await _refreshRuleSets(
+        prepared: (source: source, report: report, warnings: warnings),
+      )) {
         ServiceDiagnostics.maintenance(
           'Live reload failed for profile $profileId.',
         );
       }
-    } else if (_isServiceRunning) {
+    } else if (_isServiceRunning &&
+        await StorageService.instance.getEffectiveProfileConfig(profileId) ==
+            source) {
       _ruleSetReport = report;
       notifyListeners();
     }
@@ -202,7 +220,7 @@ rules: ["MATCH,DIRECT"]
     AppLifecycle.instance.active.removeListener(_onLifecycleChanged);
     _systemInfoTimer?.cancel();
     _statusTimer?.cancel();
-    _windowsExitListener?.dispose();
+    _desktopExitListener?.dispose();
     super.dispose();
   }
 
@@ -271,8 +289,11 @@ rules: ["MATCH,DIRECT"]
     try {
       final platform = PlatformProxyService.instance;
       final capture = await platform.attachAndroidCapture();
+      _captureChecked = !platform.rootCleanupPending;
       if (capture == null || _disposed) return;
-      if (!_domainFilter.applies) _proxyMode = platform.currentProxyMode;
+      if (!_domainFilter.applies && !capture.protectDns) {
+        _proxyMode = platform.currentProxyMode;
+      }
       _activeProfileId = await StorageService.instance.getActiveProfileId();
       final fingerprint = capture.fingerprint;
       _appliedConfig = null;
@@ -291,7 +312,12 @@ rules: ["MATCH,DIRECT"]
               : null,
         );
       }
-      _appliedDnsSettings = await StorageService.instance.getDnsSettings();
+      final savedDns = await StorageService.instance.getDnsSettings();
+      _appliedDnsSettings = savedDns.copyWith(
+        requireEncryptedDns: capture.protectDns,
+        useRecursiveResolver:
+            !capture.protectDns && savedDns.useRecursiveResolver,
+      );
       _recursiveDnsAddress = (await getRecursiveDnsStatus()).listen;
       late final ProxyStatus status;
       await ConfiguredProxyEngine.instance.configure(_activeProfileId, (
@@ -311,6 +337,7 @@ rules: ["MATCH,DIRECT"]
       _syncTimers();
       notifyListeners();
     } catch (error) {
+      _captureChecked = false;
       debugPrint('Cannot synchronize the Android VPN session: $error');
     }
   }
@@ -408,7 +435,9 @@ rules: ["MATCH,DIRECT"]
 
       final configContent = activeProfileId == null
           ? _localFilterProfile
-          : await StorageService.instance.getProfileConfig(activeProfileId);
+          : await StorageService.instance.getEffectiveProfileConfig(
+              activeProfileId,
+            );
       if (configContent == null) {
         debugPrint('Active profile config not found');
         _isInitialized = false;
@@ -423,7 +452,7 @@ rules: ["MATCH,DIRECT"]
         await _ensureRecursiveDns(dnsSettings);
       }
 
-      final (jsonConfig, report) = await _generateConfig(
+      final (jsonConfig, next, report) = await _generateConfig(
         activeProfileId,
         configContent,
         generalSettings.copyWith(mode: _proxyMode.name),
@@ -431,7 +460,7 @@ rules: ["MATCH,DIRECT"]
         preferCachedRules: startResolver,
       );
 
-      await NativeCoreService.instance.prepareGeoIp();
+      await _prepareGeoIp(next);
       final local = ConfiguredProxyEngine.instance;
       if (PlatformUtils.isOHOS && startResolver) {
         // Only the extension needs a full rule index to forward traffic.
@@ -445,7 +474,7 @@ rules: ["MATCH,DIRECT"]
         });
       }
       _activeProfileId = activeProfileId;
-      _appliedConfig = await _rememberApplied(jsonConfig);
+      _appliedConfig = next;
       _appliedDnsSettings = dnsSettings;
       _appliedGeneralSettings = generalSettings;
       _reloadPending = false;
@@ -507,6 +536,7 @@ rules: ["MATCH,DIRECT"]
     }
     if (local.supportsProfile(_activeProfileId)) return;
     await local.configure(_activeProfileId, (_) async {
+      await _prepareGeoIp(applied);
       final config = await compute(_readRollback, applied);
       await initializeCorduit(configJson: config);
     });
@@ -517,7 +547,7 @@ rules: ["MATCH,DIRECT"]
 
   /// Materialises the profile's rule sets and converts the profile into the
   /// engine's JSON document, collecting every conversion warning.
-  Future<(String, RuleProviderReport)> _generateConfig(
+  Future<(String, AppliedConfiguration, RuleProviderReport)> _generateConfig(
     String? profileId,
     String configContent,
     GeneralSettings generalSettings, {
@@ -547,7 +577,7 @@ rules: ["MATCH,DIRECT"]
                 preferCache: preferCachedRules,
                 onWarning: warnings.add,
               ));
-    final converted = await compute(_convertProfile, (
+    final (jsonConfig, snapshot, messages) = await compute(_convertProfile, (
       configContent,
       generalSettings,
       dnsSettings,
@@ -555,16 +585,16 @@ rules: ["MATCH,DIRECT"]
       systemDnsServers,
       report.paths,
       domainFilter ?? _domainFilter,
+      _keepRollback,
     ));
-    final jsonConfig = converted.$1;
-    warnings.addAll(converted.$2);
+    warnings.addAll(messages);
     for (final state in report.states) {
       if (state.error != null) {
         debugPrint('Rule provider ${state.name}: ${state.error}');
       }
     }
     _configWarnings = List.unmodifiable(warnings.toSet());
-    return (jsonConfig, report);
+    return (jsonConfig, snapshot, report);
   }
 
   /// Re-checks every rule set against its declared interval and, when the
@@ -579,7 +609,7 @@ rules: ["MATCH,DIRECT"]
     final storage = StorageService.instance;
     var success = true;
     for (final profile in await storage.getProfiles()) {
-      final source = await storage.getProfileConfig(profile.id);
+      final source = await storage.getEffectiveProfileConfig(profile.id);
       if (source == null) continue;
       final warnings = <String>[];
       final report = await RuleProviderService.instance.prepare(
@@ -590,11 +620,11 @@ rules: ["MATCH,DIRECT"]
         onWarning: warnings.add,
       );
       if (report.states.any((state) => state.error != null)) success = false;
-      if (await storage.getProfileConfig(profile.id) != source) {
+      if (await storage.getEffectiveProfileConfig(profile.id) != source) {
         success = false;
         continue;
       }
-      await applyProfileRefresh(profile.id, report, warnings, false);
+      await applyProfileRefresh(profile.id, report, warnings, false, source);
       if (_reloadPending && profile.id == _activeProfileId) success = false;
     }
     return success;
@@ -602,7 +632,8 @@ rules: ["MATCH,DIRECT"]
 
   Future<bool> _refreshRuleSets({
     bool force = false,
-    (RuleProviderReport, List<String>)? prepared,
+    ({String source, RuleProviderReport report, List<String> warnings})?
+    prepared,
     ProxyMode? mode,
     DomainFilterSettings? domainFilter,
   }) async {
@@ -622,25 +653,28 @@ rules: ["MATCH,DIRECT"]
     try {
       final configContent = profileId == null
           ? _localFilterProfile
-          : await storage.getProfileConfig(profileId);
+          : await storage.getEffectiveProfileConfig(profileId);
       if (configContent == null) return false;
+      final matchingReport =
+          prepared != null && prepared.source == configContent
+          ? (prepared.report, prepared.warnings)
+          : null;
 
       final generalSettings =
           (_isServiceRunning ? _appliedGeneralSettings : null) ??
           await storage.getGeneralSettings();
-      final (jsonConfig, report) = await _generateConfig(
+      final (jsonConfig, next, report) = await _generateConfig(
         profileId,
         configContent,
         generalSettings.copyWith(mode: nextMode.name),
         forceRuleSets: force,
-        preferCachedRules: domainFilter != null,
+        preferCachedRules: prepared != null || domainFilter != null,
         dnsSettings: _isServiceRunning ? _appliedDnsSettings : null,
         domainFilter: nextFilter,
-        prepared: prepared,
+        prepared: matchingReport,
       );
-      if (_isServiceRunning &&
-          !(_appliedConfig?.matches(jsonConfig) ?? false)) {
-        await _applyReload(jsonConfig, _engineMode(nextMode, nextFilter));
+      if (_isServiceRunning && !next.sameAs(_appliedConfig)) {
+        await _applyReload(jsonConfig, next, _engineMode(nextMode, nextFilter));
       }
       _ruleSetReport = report;
       _reloadPending = false;
@@ -655,15 +689,24 @@ rules: ["MATCH,DIRECT"]
     }
   }
 
-  Future<AppliedConfiguration> _rememberApplied(String config) => compute(
-    _snapshotApplied,
-    (config, PlatformUtils.isOHOS || Platform.isWindows),
-  );
+  bool get _keepRollback => PlatformUtils.isOHOS || Platform.isWindows;
 
-  Future<void> _applyReload(String config, ProxyMode engineMode) async {
-    await NativeCoreService.instance.prepareGeoIp();
+  Future<AppliedConfiguration> _rememberApplied(String config) =>
+      compute(_snapshotApplied, (config, _keepRollback));
+
+  Future<void> _prepareGeoIp(AppliedConfiguration next) async {
+    if (next.needsGeoIp(_version)) {
+      await NativeCoreService.instance.prepareGeoIp();
+    }
+  }
+
+  Future<void> _applyReload(
+    String config,
+    AppliedConfiguration next,
+    ProxyMode engineMode,
+  ) async {
+    await _prepareGeoIp(next);
     if (!PlatformUtils.isOHOS) {
-      final next = await _rememberApplied(config);
       Object? rejected;
       StackTrace? rejectedAt;
       try {
@@ -704,7 +747,6 @@ rules: ["MATCH,DIRECT"]
     }
     final platform = PlatformProxyService.instance;
     final previous = _appliedConfig;
-    final next = await _rememberApplied(config);
     final local = ConfiguredProxyEngine.instance;
     if (!_isServiceRunning) {
       await local.configure(
@@ -851,8 +893,25 @@ rules: ["MATCH,DIRECT"]
         (current) => current.copyWith(mode: restoredMode.name),
       );
     }
-    if (Platform.isWindows) await _restoreWindowsProxy();
+    if (Platform.isWindows) {
+      await _restoreWindowsProxy();
+    } else if (PlatformUtils.isDesktop) {
+      final platform = PlatformProxyService.instance;
+      try {
+        if (Platform.isMacOS) {
+          await platform.restoreMacOSSystemProxy();
+        } else {
+          await platform.restoreGnomeSystemProxy();
+        }
+      } catch (error) {
+        _serviceError = 'System proxy restoration failed: $error';
+        ServiceDiagnostics.failure(_serviceError!);
+      }
+    }
     await _adoptMobileVpn();
+    if (Platform.isAndroid) {
+      unawaited(PlatformProxyService.instance.refreshRootCapability());
+    }
     if (NativeCoreService.instance.isReady && !_isServiceRunning) {
       await PlatformProxyService.instance.configureProxyMode(
         _effectiveProxyMode,
@@ -908,7 +967,9 @@ rules: ["MATCH,DIRECT"]
             Platform.isLinux &&
             !PlatformUtils.isOHOS &&
             await PlatformProxyService.instance.checkTunModeStatus()) {
-          throw UnsupportedError('Linux TUN requires native Global mode');
+          throw UnsupportedError(
+            'Linux TUN and domain filtering cannot run together',
+          );
         }
         await StorageService.instance.saveDomainFilterSettings(
           next,
@@ -987,7 +1048,8 @@ rules: ["MATCH,DIRECT"]
     final live =
         NativeCoreService.instance.isReady &&
         (_isInitialized || _isServiceRunning);
-    final reloadForFilter = _domainFilter.applies && _isServiceRunning;
+    final reloadForFilter =
+        (_domainFilter.applies || _androidDnsProtected) && _isServiceRunning;
     Future<void> applyMode(ProxyMode from, ProxyMode to) async {
       if (reloadForFilter) {
         await _applyLiveDomainRouting(from, _domainFilter, to, _domainFilter);
@@ -1070,10 +1132,23 @@ rules: ["MATCH,DIRECT"]
   Future<bool> setRootBackendEnabled(bool enabled) => _operations.run(() async {
     await _initialization;
     final platform = PlatformProxyService.instance;
-    final changed = await platform.setRootBackendEnabled(enabled);
+    final dns =
+        _appliedDnsSettings ?? await StorageService.instance.getDnsSettings();
+    _serviceError = null;
+    final changed = await platform.setRootBackendEnabled(enabled, dns: dns);
+    _captureChecked = !platform.rootCleanupPending;
+    if (!changed &&
+        _isServiceRunning &&
+        !platform.androidCaptureActive &&
+        !platform.rootCleanupPending) {
+      final message = platform.lastTunError ?? platform.rootCapabilityReason;
+      await _stopService();
+      _serviceError = message;
+    }
     if (platform.androidCaptureActive && !_isServiceRunning) {
       await _adoptMobileVpn();
     }
+    notifyListeners();
     return changed;
   });
 
@@ -1101,6 +1176,9 @@ rules: ["MATCH,DIRECT"]
 
     _isLoading = true;
     _serviceError = null;
+    if (Platform.isAndroid) {
+      _androidVpnStartupPhase = AndroidVpnStartupPhase.preparing;
+    }
     notifyListeners();
 
     try {
@@ -1118,6 +1196,10 @@ rules: ["MATCH,DIRECT"]
         throw StateError(
           _initializationError ?? 'No usable profile is selected',
         );
+      }
+      if (Platform.isAndroid) {
+        _androidVpnStartupPhase = AndroidVpnStartupPhase.startingCore;
+        notifyListeners();
       }
 
       debugPrint('Starting ArcadiaPlus proxy...');
@@ -1147,24 +1229,29 @@ rules: ["MATCH,DIRECT"]
           final reason =
               platform.lastSystemProxyError ?? 'Cannot enable the system proxy';
           if (Platform.isWindows) throw StateError(reason);
+          _serviceError = reason;
           ServiceDiagnostics.failure(reason);
         }
       }
 
       if (Platform.isAndroid) {
-        final captureStarted =
-            platform.rootBackendRequested && await platform.enableRootBackend();
-        if (platform.rootCleanupPending) {
-          throw StateError(
-            platform.rootCapabilityReason ?? 'Root cleanup is incomplete',
-          );
-        }
-        if (!captureStarted &&
-            !platform.tunModeEnabled &&
-            !await platform.enableTunMode(
-              mode: _effectiveProxyMode,
-              allowLan: _appliedGeneralSettings!.allowLan,
-            )) {
+        _androidVpnStartupPhase = AndroidVpnStartupPhase.connecting;
+        notifyListeners();
+        if (platform.rootBackendRequested) {
+          if (!await platform.enableRootBackend(
+            protectDns: _androidDnsProtected,
+          )) {
+            throw StateError(
+              platform.rootCapabilityReason ?? 'Android root capture failed',
+            );
+          }
+        } else if (!await platform.enableTunMode(
+          mode: _effectiveProxyMode,
+          allowLan: _appliedGeneralSettings!.allowLan,
+          protectDns: _androidDnsProtected,
+          interceptDns:
+              _appliedDnsSettings?.effectiveTunDnsMode != TunDnsMode.disabled,
+        )) {
           final error = platform.lastTunError;
           if (error != null) throw StateError(error);
           // The user dismissed Android's VPN consent dialog.
@@ -1178,22 +1265,26 @@ rules: ["MATCH,DIRECT"]
       debugPrint('ArcadiaPlus proxy started successfully');
       return true;
     } catch (e, stackTrace) {
-      _serviceError = e.toString();
-      ServiceDiagnostics.failure(_serviceError!);
+      final failure = e is StateError ? e.message : e.toString();
+      ServiceDiagnostics.failure(failure);
       debugPrint('Failed to start service: $e');
       debugPrint('Stack trace: $stackTrace');
       if (!PlatformUtils.isOHOS) await _stopService();
+      _serviceError = failure;
       _isInitialized = false;
       return false;
     } finally {
+      _androidVpnStartupPhase = null;
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  Future<void> stopService() => _operations.run(_stopService);
+  Future<void> stopService() => _operations.run(() async {
+    await _stopService();
+  });
 
-  Future<void> _stopService() async {
+  Future<bool> _stopService() async {
     await _initialization;
     _isLoading = true;
     notifyListeners();
@@ -1206,23 +1297,28 @@ rules: ["MATCH,DIRECT"]
         _syncTimers();
       }
 
+      final platform = PlatformProxyService.instance;
       if (Platform.isAndroid ||
           PlatformUtils.isOHOS ||
-          PlatformProxyService.instance.tunModeEnabled) {
-        final platform = PlatformProxyService.instance;
+          platform.tunModeEnabled ||
+          platform.tunNeedsCleanup) {
         final session = _ohosSession;
         final stopped = PlatformUtils.isOHOS
             ? session == null
                   ? platform.ohosClient == null
                   : await platform.stopOhosSession(session)
             : await platform.disableTunMode();
-        if (!stopped) throw StateError('Could not confirm tunnel shutdown');
+        if (!stopped) {
+          throw StateError(
+            platform.lastTunError ?? 'Could not confirm tunnel shutdown',
+          );
+        }
         debugPrint('VPN disabled automatically');
 
         if (PlatformUtils.isOHOS) {
           await _acceptOhosSnapshot(null);
           _serviceError = null;
-          return;
+          return true;
         } else {
           await Future.delayed(const Duration(milliseconds: 500));
         }
@@ -1232,16 +1328,11 @@ rules: ["MATCH,DIRECT"]
             probeListener?.port ??
             (await StorageService.instance.getGeneralSettings()).mixedPort;
         await PlatformProxyService.instance.restoreWindowsSystemProxy(port);
-      } else if (PlatformUtils.isDesktop) {
-        final platform = PlatformProxyService.instance;
-        final listener = probeListener;
-        if (listener != null &&
-            await platform.isSystemProxyPointingAt(listener) &&
-            !await platform.disableSystemProxy()) {
-          throw StateError(
-            'System proxy cleanup failed; keeping the listener available',
-          );
-        }
+      } else if (PlatformUtils.isLinux && !PlatformUtils.isOHOS) {
+        await platform.restoreGnomeSystemProxy();
+      } else if (Platform.isMacOS) {
+        await platform.restoreMacOSSystemProxy();
+        await platform.checkSystemProxyStatus();
       }
 
       await ConfiguredProxyEngine.instance.stop(stopCorduit);
@@ -1254,9 +1345,12 @@ rules: ["MATCH,DIRECT"]
       _proxyStatus = null;
       _ohosSession = null;
       _resetTraffic();
+      _serviceError = null;
       debugPrint('ArcadiaPlus service stopped');
+      return true;
     } catch (e) {
       debugPrint('Failed to stop service: $e');
+      _serviceError = e.toString();
       if (PlatformUtils.isOHOS) {
         try {
           await _acceptOhosSnapshot(
@@ -1266,7 +1360,7 @@ rules: ["MATCH,DIRECT"]
           _markVpnUnavailable();
         }
         _serviceError = e.toString();
-        return;
+        return false;
       }
       final platform = PlatformProxyService.instance;
       try {
@@ -1283,6 +1377,7 @@ rules: ["MATCH,DIRECT"]
         _isInitialized = false;
         _resetTraffic();
       }
+      return false;
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -1290,8 +1385,7 @@ rules: ["MATCH,DIRECT"]
   }
 
   Future<void> restartService() => _operations.run(() async {
-    await _stopService();
-    await _startService();
+    if (await _stopService()) await _startService();
   });
 
   void _resetTraffic() {
@@ -1343,6 +1437,9 @@ rules: ["MATCH,DIRECT"]
       throw StateError('No configuration for the VPN extension');
     }
     try {
+      // A restored session may be rolled back before the local engine starts.
+      final needsGeoIp = applied.needsGeoIp(_version);
+      if (needsGeoIp) await NativeCoreService.instance.prepareGeoIp();
       final file = await _ohosConfigFile();
       final directory = await file.parent.create(recursive: true);
       final selections = await ProfileSelections.saved(_activeProfileId);
@@ -1357,7 +1454,9 @@ rules: ["MATCH,DIRECT"]
       PlatformProxyService.instance.prepareOhosEngine(
         configPath: file.path,
         profileId: _activeProfileId,
-        geoipPath: NativeCoreService.instance.geoIpDatabasePath,
+        geoipPath: needsGeoIp
+            ? NativeCoreService.instance.geoIpDatabasePath
+            : null,
         logPath: '${directory.path}${Platform.pathSeparator}engine.log',
       );
     } catch (e) {
@@ -1663,7 +1762,12 @@ rules: ["MATCH,DIRECT"]
       return false;
     }
     try {
-      await NativeCoreService.instance.prepareGeoIp();
+      final native = NativeCoreService.instance;
+      if (native.geoIpDatabasePath == null &&
+          (!AppliedConfiguration.supportsLazyGeoIp(_version) ||
+              await compute(AppliedConfiguration.requiresGeoIp, configJson))) {
+        await native.prepareGeoIp();
+      }
       return await testConfig(configJson: configJson);
     } catch (_) {
       debugPrint('The native engine rejected the configuration.');
@@ -1693,17 +1797,18 @@ rules: ["MATCH,DIRECT"]
         _domainFilter,
         mode: _proxyMode.name,
       );
+      final next = await _rememberApplied(config);
       if (reload || _isServiceRunning) {
-        await _applyReload(config, _effectiveProxyMode);
+        await _applyReload(config, next, _effectiveProxyMode);
       } else {
-        await NativeCoreService.instance.prepareGeoIp();
+        await _prepareGeoIp(next);
         await ConfiguredProxyEngine.instance.configure(_activeProfileId, (
           _,
         ) async {
           await initializeCorduit(configJson: config);
         });
         _isInitialized = true;
-        _appliedConfig = await _rememberApplied(config);
+        _appliedConfig = next;
       }
       await _refreshStatus();
     } finally {
@@ -1846,11 +1951,13 @@ rules: ["MATCH,DIRECT"]
   }
 }
 
+enum AndroidVpnStartupPhase { preparing, startingCore, connecting }
+
 AppliedConfiguration _snapshotApplied((String, bool) input) =>
     AppliedConfiguration(input.$1, keepRollback: input.$2);
 
 // Parsing large subscriptions must not compete with gestures and frame layout.
-(String, List<String>) _convertProfile(
+(String, AppliedConfiguration, List<String>) _convertProfile(
   (
     String,
     GeneralSettings,
@@ -1859,11 +1966,12 @@ AppliedConfiguration _snapshotApplied((String, bool) input) =>
     List<String>,
     Map<String, String>,
     DomainFilterSettings,
+    bool,
   )
   input,
 ) {
   final warnings = <String>[];
-  final json = ConfigConverter.convertClashYamlToJson(
+  final config = ConfigConverter.convertClashYaml(
     input.$1,
     generalSettings: input.$2,
     dnsSettings: input.$3,
@@ -1874,5 +1982,9 @@ AppliedConfiguration _snapshotApplied((String, bool) input) =>
     requireCompleteRules: true,
     onWarning: warnings.add,
   );
-  return (json, warnings);
+  final (json, snapshot) = AppliedConfiguration.encode(
+    config,
+    keepRollback: input.$8,
+  );
+  return (json, snapshot, warnings);
 }

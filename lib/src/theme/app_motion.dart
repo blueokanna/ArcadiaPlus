@@ -29,4 +29,19 @@ abstract final class AppMotion {
 
   static Duration duration(BuildContext context, [Duration value = standard]) =>
       enabled(context) ? value : Duration.zero;
+
+  /// A zero-duration AnimatedSize may invalidate itself during layout.
+  static Widget resize(
+    BuildContext context, {
+    required Widget child,
+    AlignmentGeometry alignment = Alignment.center,
+    Curve curve = standardCurve,
+  }) => enabled(context)
+      ? AnimatedSize(
+          duration: standard,
+          alignment: alignment,
+          curve: curve,
+          child: child,
+        )
+      : child;
 }

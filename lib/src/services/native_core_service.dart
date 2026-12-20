@@ -124,8 +124,8 @@ class NativeCoreService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// An idle dashboard needs the bridge but no routing database. All engine
-  /// entry points await the same installation before constructing a router.
+  /// Configuration, validation and reload share one in-flight installation
+  /// when the active engine or its effective routing and DNS policy need it.
   Future<void> prepareGeoIp() {
     if (!isReady) throw StateError('Native core is not ready');
     if (_geoIpDatabasePath != null) return Future.value();

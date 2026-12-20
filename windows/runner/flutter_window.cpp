@@ -26,7 +26,8 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
-  proxy_channel_ = CreateSystemProxyChannel(flutter_controller_->engine()->messenger());
+  proxy_channel_ = CreateSystemProxyChannel(
+      flutter_controller_->engine()->messenger(), GetHandle());
   update_channel_ = CreateUpdateInstallerChannel(
       flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());

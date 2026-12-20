@@ -7,9 +7,12 @@ typedef RootStatus = Map<Object?, Object?>;
 final class AndroidRootSession {
   AndroidRootSession(this._invoke, this._changed);
 
-  final Future<RootStatus?> Function(String method) _invoke;
+  final Future<RootStatus?> Function(String method, {bool protectDns}) _invoke;
   final VoidCallback _changed;
   bool ready = false;
+  bool ebpf = false;
+  bool protectedDns = false;
+  String? fingerprint;
   bool active = false;
   bool requested = false;
   bool cleanupPending = false;
@@ -21,7 +24,10 @@ final class AndroidRootSession {
 
   void _accept(RootStatus status) {
     ready = status['ready'] == true;
+    ebpf = ready && status['ebpf'] == true;
     active = status['active'] == true && ready;
+    protectedDns = active && status['protectDns'] == true;
+    fingerprint = active ? status['fingerprint'] as String? : null;
     cleanupPending =
         status['cleanupPending'] == true ||
         (!ready && status['active'] == true);
@@ -31,9 +37,9 @@ final class AndroidRootSession {
     _changed();
   }
 
-  Future<bool> _read(String method) async {
+  Future<bool> _read(String method, {bool protectDns = false}) async {
     try {
-      final result = await _invoke(method);
+      final result = await _invoke(method, protectDns: protectDns);
       if (result == null ||
           result['ready'] is! bool ||
           result['active'] is! bool ||
@@ -53,6 +59,9 @@ final class AndroidRootSession {
       // A missing reply can follow a committed native transaction.
       cleanupPending = hasResources || method == 'startRootBackend';
       active = false;
+      protectedDns = false;
+      ebpf = false;
+      fingerprint = null;
       ready = false;
       requested = false;
       reason = error.toString();
@@ -73,10 +82,16 @@ final class AndroidRootSession {
     return hasResources;
   }
 
-  Future<bool> start() async {
+  Future<bool> start({bool protectDns = false}) async {
     if (!requested || cleanupPending) return false;
-    if (await _read('startRootBackend') && active && !cleanupPending) {
+    if (await _read('startRootBackend', protectDns: protectDns) &&
+        active &&
+        !cleanupPending &&
+        protectDns == protectedDns) {
       return true;
+    }
+    if (active && protectedDns != protectDns) {
+      reason = 'Root DNS protection was not confirmed';
     }
     requested = false;
     if (hasResources) {
@@ -95,6 +110,7 @@ final class AndroidRootSession {
   Future<bool> setEnabled(
     bool enabled, {
     required bool vpnEnabled,
+    bool protectDns = false,
     required Future<bool> Function() engineRunning,
     required Future<bool> Function() stopVpn,
     required Future<bool> Function() restoreVpn,
@@ -119,7 +135,7 @@ final class AndroidRootSession {
       }
       if (vpnEnabled && !await stopVpn()) return false;
       requested = true;
-      if (await start()) return true;
+      if (await start(protectDns: protectDns)) return true;
       if (vpnEnabled && !hasResources) await restoreVpn();
       return false;
     } catch (error) {

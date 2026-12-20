@@ -44,10 +44,16 @@ pub(crate) fn configuration(config: String) {
     checkpoint(&mut store);
 }
 
+pub(crate) fn current_dns() -> Result<nextjson::Value, corduit::CorduitError> {
+    crate::android_dns::section(&STORE.lock().state.config)
+}
+
 #[cfg(target_os = "android")]
 pub(crate) fn fingerprint() -> Option<String> {
     let store = STORE.lock();
-    store.path.as_ref()?;
+    if store.state.config.is_empty() {
+        return None;
+    }
     let hash = corduit::crypto::hash::Sha256::digest(store.state.config.as_bytes());
     Some(hash.iter().map(|byte| format!("{byte:02x}")).collect())
 }
@@ -249,6 +255,7 @@ pub(crate) fn restore(path: &Path) -> Result<(), String> {
         return Ok(());
     }
     let state = read_snapshot(path)?;
+    crate::api::check_outbound_wire(&state.config).map_err(|e| e.to_string())?;
     let result = (|| {
         if let Some(geoip) = &state.geoip
             && let Err(error) = crate::geo_database::install(Path::new(geoip))

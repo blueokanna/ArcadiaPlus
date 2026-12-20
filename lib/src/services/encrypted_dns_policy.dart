@@ -9,6 +9,28 @@ abstract final class EncryptedDnsPolicy {
   static const quad9TlsIpv6 = 'tls://[2620:fe::fe]:853#dns.quad9.net';
   static const adGuardTls = 'tls://94.140.14.14:853#dns.adguard-dns.com';
 
+  // Corduit 0.4.7 requires a nonempty upstream group. Preserve a split DNS
+  // match even when none of its servers can be upgraded. Loopback plus a
+  // reserved TLS identity prevents sending the query to a public resolver.
+  static const closedRoute = 'tls://127.0.0.1:1#blocked.invalid';
+
+  static String _plainAddress(String value) {
+    if (InternetAddress.tryParse(value) != null) return value;
+    final endpoint = Uri.tryParse(
+      value.contains('://') ? value : 'udp://$value',
+    );
+    if (endpoint == null ||
+        !const {'udp', 'tcp'}.contains(endpoint.scheme) ||
+        endpoint.userInfo.isNotEmpty ||
+        endpoint.path.isNotEmpty ||
+        endpoint.hasQuery ||
+        endpoint.hasFragment ||
+        (endpoint.hasPort && endpoint.port != 53)) {
+      return value;
+    }
+    return InternetAddress.tryParse(endpoint.host)?.address ?? value;
+  }
+
   static const defaults = [
     aliDnsHttps,
     aliDnsTlsIpv6,
@@ -35,33 +57,48 @@ abstract final class EncryptedDnsPolicy {
     '2a10:50c0::ad2:ff': 'tls://[2a10:50c0::ad2:ff]:853#dns.adguard-dns.com',
   };
 
+  static bool _dnsName(String name) =>
+      name.length <= 253 &&
+      !RegExp(r'^[0-9.]+$').hasMatch(name) &&
+      name
+          .split('.')
+          .every(
+            (label) =>
+                label.isNotEmpty &&
+                label.length <= 63 &&
+                !label.startsWith('-') &&
+                !label.endsWith('-') &&
+                RegExp(r'^[a-zA-Z0-9-]+$').hasMatch(label),
+          );
+
   static bool accepts(String value, {bool literal = false}) {
     try {
-      if (RegExp(r':0+(?:[/#?]|$)').hasMatch(value)) return false;
+      if (RegExp(r'[^\x21-\x7e]|\\').hasMatch(value)) return false;
       final uri = Uri.tryParse(value);
       if (uri == null) return false;
       final http = uri.scheme == 'https' || uri.scheme == 'h3';
-      final host = uri.host;
-      final validHost =
-          host.isNotEmpty &&
-          host.length <= 253 &&
-          !host.startsWith('.') &&
-          !host.endsWith('.') &&
-          RegExp(r'^[a-zA-Z0-9_.:\-]+$').hasMatch(host);
-      return validHost &&
-          uri.hasAuthority &&
-          const {'https', 'tls', 'quic', 'h3'}.contains(uri.scheme) &&
-          uri.userInfo.isEmpty &&
-          !uri.authority.contains('%') &&
-          (http
-              ? (!uri.hasQuery || uri.path.startsWith('/'))
-              : (uri.path.isEmpty && !uri.hasQuery)) &&
-          (!uri.hasFragment ||
-              (uri.fragment.isNotEmpty &&
-                  RegExp(r'^[a-zA-Z0-9_.:\-]+$').hasMatch(uri.fragment))) &&
-          (!uri.hasPort || (uri.port > 0 && uri.port <= 65535)) &&
-          !RegExp(r'[\s\x00-\x1f\x7f]').hasMatch(value) &&
-          (!literal || InternetAddress.tryParse(uri.host) != null);
+      if (!uri.hasAuthority ||
+          (!http && uri.scheme != 'tls' && uri.scheme != 'quic')) {
+        return false;
+      }
+      // Validate the raw authority/path too. Uri normalizes escapes, empty
+      // ports and dot segments before Corduit sees the original string.
+      final endpoint = value.substring(uri.scheme.length + 3).split('#').first;
+      final slash = endpoint.indexOf('/');
+      final authority = slash < 0 ? endpoint : endpoint.substring(0, slash);
+      if (authority.contains(RegExp(r'[%@?]|:0*$')) ||
+          (slash >= 0 && (!http || endpoint.length - slash > 8192)) ||
+          (uri.hasPort && (uri.port <= 0 || uri.port > 65535))) {
+        return false;
+      }
+      final address = InternetAddress.tryParse(uri.host);
+      if (address == null && (literal || !_dnsName(uri.host))) return false;
+      if (!uri.hasFragment) return true;
+      final identity = value.substring(value.indexOf('#') + 1);
+      final ip = InternetAddress.tryParse(identity);
+      return ip == null
+          ? _dnsName(identity)
+          : ip == address && !identity.contains('%');
     } on FormatException {
       return false;
     }
@@ -70,29 +107,42 @@ abstract final class EncryptedDnsPolicy {
   static Map<String, dynamic> apply(
     Map<String, dynamic> config, {
     bool strict = true,
+    bool subscription = false,
+    bool customUpstreams = false,
     void Function(String)? onWarning,
   }) {
     final unsupported = <String>{};
     final plaintextRoles = <String>{};
+    final closed = <String>{};
     List<String> encrypted(Object? raw, String role, {bool literal = false}) {
       final source = (raw as List?)?.cast<String>() ?? const <String>[];
       final accepted = <String>{};
       var keptPlaintext = false;
       for (final entry in source) {
         final value = entry.trim();
-        final upgraded = dnsUpgrades[value] ?? value;
+        final address = _plainAddress(value);
+        final upgraded = dnsUpgrades[address] ?? value;
         if (!accepts(upgraded, literal: literal)) {
           if (!strict) {
             accepted.add(value);
             keptPlaintext = true;
             continue;
           }
-          final uri = Uri.tryParse(value);
-          final label = uri != null && uri.userInfo.isNotEmpty
-              ? '${uri.scheme}://${uri.host}'
-              : value.replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ');
+          if (subscription &&
+              (role == 'nameserver-policy' ||
+                  (!customUpstreams &&
+                      role == 'default-nameserver' &&
+                      const {
+                        '114.114.114.114',
+                        '114.114.115.115',
+                      }.contains(address)))) {
+            plaintextRoles.add(role);
+            continue;
+          }
+          // A URI may contain credentials, a token in its path or a query.
+          final literalAddress = InternetAddress.tryParse(value);
           unsupported.add(
-            '$role: ${label.length > 160 ? label.substring(0, 160) : label}',
+            literalAddress == null ? role : '$role: ${literalAddress.address}',
           );
           continue;
         }
@@ -112,10 +162,24 @@ abstract final class EncryptedDnsPolicy {
       'default-nameserver',
       literal: true,
     );
-    final policy = <String, List<String>>{
-      for (final entry in (config['nameserver_policy'] as Map).entries)
-        entry.key as String: encrypted(entry.value, 'nameserver-policy'),
-    };
+    final policy = <String, List<String>>{};
+    for (final entry in (config['nameserver_policy'] as Map).entries) {
+      final key = entry.key as String;
+      // Do not send the name of a private split resolver to an inferred
+      // public bootstrap server. An explicit encrypted bootstrap may resolve it.
+      final group = encrypted(
+        entry.value,
+        'nameserver-policy',
+        literal: strict && subscription && bootstrap.isEmpty,
+      );
+      if (strict && subscription && group.isEmpty) {
+        closed.add(key);
+        plaintextRoles.add('nameserver-policy');
+        policy[key] = const [closedRoute];
+      } else {
+        policy[key] = group;
+      }
+    }
     if (!strict) {
       if (plaintextRoles.isNotEmpty) {
         onWarning?.call(
@@ -139,6 +203,12 @@ abstract final class EncryptedDnsPolicy {
         'or turn off encrypted DNS protection to use subscription DNS.',
       );
     }
+    if (plaintextRoles.isNotEmpty) {
+      onWarning?.call(
+        'Strict DNS excluded incompatible subscription endpoints in '
+        '${plaintextRoles.join(', ')}. ${closed.length} split DNS routes are blocked.',
+      );
+    }
     final bootstrapServers = bootstrap.isNotEmpty
         ? bootstrap
         : {...selected, ...fallback}
@@ -157,6 +227,11 @@ abstract final class EncryptedDnsPolicy {
       'fallback': fallback,
       'default_nameserver': bootstrapServers,
       'nameserver_policy': policy,
+      if (closed.isNotEmpty)
+        'fake_ip_filter': {
+          ...?config['fake_ip_filter'] as List?,
+          ...closed,
+        }.toList(),
     };
   }
 }

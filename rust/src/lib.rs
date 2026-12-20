@@ -27,6 +27,8 @@ mod geo_database;
 mod logging;
 mod memory;
 
+#[cfg(any(target_os = "android", test))]
+mod android_dns;
 #[cfg(target_os = "android")]
 pub mod android_jni;
 pub mod api;

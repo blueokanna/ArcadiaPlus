@@ -3,26 +3,84 @@ import 'dart:io' show File, GZipCodec;
 
 import 'package:crypto/crypto.dart';
 
+import '../services/config_converter.dart';
 import '../services/ip_probe_client.dart';
 
-/// Keeps configuration identity and the local probe endpoint.
+/// Keeps configuration identity, database requirements and the local probe endpoint.
 final class AppliedConfiguration {
   const AppliedConfiguration.fromFingerprint(
     this._fingerprint, {
     this.probeListener,
-  }) : _rollback = null;
+  }) : _rollback = null,
+       _needsGeoIp = true;
 
   AppliedConfiguration(String source, {bool keepRollback = false})
-    : this._(source, utf8.encode(source), keepRollback);
+    : this._(jsonDecode(source), utf8.encode(source), keepRollback);
 
-  AppliedConfiguration._(String source, List<int> bytes, bool keepRollback)
+  /// Serialize once in the conversion isolate. Only the exact wire string and
+  /// the small snapshot cross back to the UI, never the full configuration tree.
+  static (String, AppliedConfiguration) encode(
+    Map<String, dynamic> config, {
+    required bool keepRollback,
+  }) {
+    final source = jsonEncode(config);
+    return (
+      source,
+      AppliedConfiguration._(config, utf8.encode(source), keepRollback),
+    );
+  }
+
+  AppliedConfiguration._(Map config, List<int> bytes, bool keepRollback)
     : _fingerprint = sha256.convert(bytes).toString(),
       _rollback = keepRollback ? GZipCodec(level: 1).encode(bytes) : null,
-      probeListener = _listener(jsonDecode(source));
+      _needsGeoIp = _requiresDatabase(config),
+      probeListener = _listener(config);
 
   final String _fingerprint;
   final List<int>? _rollback;
+  final bool _needsGeoIp;
   final ProbeListener? probeListener;
+
+  // Earlier routers discover files at construction and reuse the same manager
+  // on reload. They must see the database even for an initially local profile.
+  static bool supportsLazyGeoIp(String version) => version == 'Corduit v0.4.8';
+
+  bool needsGeoIp(String version) => !supportsLazyGeoIp(version) || _needsGeoIp;
+
+  /// Validation can inspect the wire document without retaining a snapshot.
+  static bool requiresGeoIp(String source) =>
+      _requiresDatabase(jsonDecode(source));
+
+  static bool _requiresDatabase(Map config) {
+    if (ConfigConverter.dnsNeedsGeoIp(config['dns'])) return true;
+    final rules = config['rules'];
+    // An empty top-level table enables automatic country bypass.
+    return rules is! List || rules.isEmpty || _usesGeo(rules, 0);
+  }
+
+  static bool _usesGeo(List rules, int depth) {
+    // Let the native validator diagnose malformed or excessively nested input.
+    if (depth >= 32) return true;
+    for (final rule in rules) {
+      if (rule is! Map) return true;
+      final kind = rule[depth == 0 ? 'rule_type' : 'type'];
+      if (kind is! String) return true;
+      switch (kind.trim().toLowerCase()) {
+        case 'geosite':
+          // Raw GEOSITE initializes the shared database manager too.
+          return true;
+        case 'geoip':
+          final code = rule['payload'];
+          if (code is! String ||
+              !const {'LAN', 'PRIVATE'}.contains(code.toUpperCase())) {
+            return true;
+          }
+      }
+      final children = rule['rules'];
+      if (children is List && _usesGeo(children, depth + 1)) return true;
+    }
+    return false;
+  }
 
   String? get rollbackSource =>
       _rollback == null ? null : utf8.decode(GZipCodec().decode(_rollback));
@@ -73,6 +131,9 @@ final class AppliedConfiguration {
   }
 
   bool matchesFingerprint(String digest) => _fingerprint == digest;
+
+  bool sameAs(AppliedConfiguration? other) =>
+      _fingerprint == other?._fingerprint;
 
   bool matches(String candidate) => matchesFingerprint(fingerprint(candidate));
 

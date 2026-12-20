@@ -6,6 +6,44 @@ use std::time::Duration;
 const PROBE_HOST: &str = "example.com";
 
 #[test]
+fn closed_split_dns_reaches_neither_the_default_nor_forced_fallback() {
+    use recurse_x::{Name, RrType};
+    let sentinel = TcpListener::bind("127.0.0.1:0").unwrap();
+    sentinel.set_nonblocking(true).unwrap();
+    let trap = format!("tls://{}#public.test", sentinel.local_addr().unwrap());
+    let mut settings = EngineDnsSettings {
+        nameservers: vec![trap.clone()],
+        fallback: vec![trap],
+        fallback_domain: vec!["+.private.test".into()],
+        ..Default::default()
+    };
+    settings.policy.insert(
+        "+.private.test".into(),
+        vec!["tls://127.0.0.1:1#blocked.invalid".into()],
+    );
+    let engine = engine_resolver::EngineResolver::from_settings(settings).unwrap();
+    let client = engine.client_resolver().unwrap();
+    for domain in ["private.test", "host.private.test"] {
+        assert!(engine.uses_policy(domain));
+        for v6 in [false, true] {
+            assert!(engine.resolve_ips(domain, v6).is_err());
+        }
+        for kind in [RrType::A, RrType::AAAA, RrType::TXT] {
+            assert!(
+                client
+                    .resolve(&Name::from_ascii(domain).unwrap(), kind)
+                    .is_err()
+            );
+        }
+    }
+    client.shutdown();
+    assert_eq!(
+        sentinel.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
+#[test]
 fn encrypted_lookup_failure_does_not_use_the_system_answer() {
     for role in ["primary", "bootstrap", "fallback"] {
         assert_encrypted_failure(role);
@@ -36,6 +74,8 @@ fn assert_encrypted_failure(role: &str) {
             loop {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
+                        // Windows can inherit nonblocking mode from the listener.
+                        stream.set_nonblocking(false).unwrap();
                         stream
                             .set_read_timeout(Some(Duration::from_secs(3)))
                             .unwrap();

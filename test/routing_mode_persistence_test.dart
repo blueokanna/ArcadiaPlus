@@ -5,12 +5,14 @@ import 'dart:io';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/dns_settings_provider.dart';
 import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
+import 'package:arcadiaplus/src/providers/profiles_provider.dart';
 import 'package:arcadiaplus/src/rust/api.dart' as core;
 import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/domain_filter_settings.dart';
 import 'package:arcadiaplus/src/services/native_core_service.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/services/profile_selections.dart';
+import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -238,7 +240,10 @@ rules:
   - IN-TYPE,unassigned,REJECT
   - MATCH,REJECT
 ''';
-      await storage.saveProfileConfig('local', profile);
+      await storage.addProfile(
+        ProfileConfig(id: 'local', name: 'Local', type: 'file', source: ''),
+        content: profile,
+      );
       await storage.setActiveProfileId('local');
       final preferences = await SharedPreferences.getInstance();
       await preferences.setString(
@@ -282,9 +287,62 @@ rules:
       }
 
       final first = AppStateProvider();
+      final profiles = ProfilesProvider(
+        onPrepared: first.applyProfileRefresh,
+        validateConfig: first.testConfiguration,
+      );
+      addTearDown(profiles.dispose);
+      await profiles.loadProfiles();
       try {
         expect(await first.startService(), isTrue, reason: first.serviceError);
         expect(first.probeListener?.port, initialPort);
+        expect(await fetch(initialPort), 'local-origin');
+        const blockLoopback = '''
+rule-providers:
+  local-networks: {type: inline, behavior: ipcidr, payload: ['127.0.0.1/32']}
+rules: ['RULE-SET,local-networks,REJECT']''';
+        expect(
+          await profiles.saveRuleOverrides(
+            'local',
+            blockLoopback,
+            original: '',
+          ),
+          isTrue,
+          reason: profiles.error,
+        );
+        await fetch(initialPort, status: HttpStatus.badGateway);
+        final oldSource = (await storage.getEffectiveProfileConfig('local'))!;
+        final oldReport = await RuleProviderService.instance.prepare(
+          'local',
+          oldSource,
+          preferCache: true,
+        );
+        final blockOther = blockLoopback.replaceFirst(
+          '127.0.0.1/32',
+          '192.0.2.0/24',
+        );
+        expect(
+          await profiles.saveRuleOverrides(
+            'local',
+            blockOther,
+            original: blockLoopback,
+          ),
+          isTrue,
+          reason: profiles.error,
+        );
+        expect(await fetch(initialPort), 'local-origin');
+        await first.applyProfileRefresh(
+          'local',
+          oldReport,
+          [],
+          false,
+          oldSource,
+        );
+        expect(await fetch(initialPort), 'local-origin');
+        expect(
+          await profiles.saveRuleOverrides('local', '', original: blockOther),
+          isTrue,
+        );
         expect(await fetch(initialPort), 'local-origin');
         final invalid = ConfigConverter.convertClashYamlToJson(
           profile.replaceFirst(

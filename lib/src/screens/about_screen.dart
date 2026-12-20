@@ -122,7 +122,9 @@ class _AboutScreenState extends State<AboutScreen> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final protocol in ConfigConverter.supportedProtocols)
+                    for (final protocol in ConfigConverter.protocolsFor(
+                      engineVersion,
+                    ))
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,

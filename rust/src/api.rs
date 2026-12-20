@@ -119,16 +119,121 @@ pub async fn validate_mrs(bytes: Vec<u8>, behavior: String) -> Result<u32, Strin
     .await
 }
 
+/// Validate an intact sing-box binary provider before cache publication.
+/// Classical counts top-level rules. Typed sets count encoded keys or ranges.
+#[frb]
+pub async fn validate_srs(bytes: Vec<u8>, behavior: String) -> Result<u32, String> {
+    run(move || {
+        if bytes.len() > 32 * 1024 * 1024 {
+            return Err("SRS exceeds the 32 MiB input limit".to_string());
+        }
+        let rules = engine::engine::ruleset::srs::decode(&bytes).map_err(|e| e.to_string())?;
+        let mut count = 0_usize;
+        for rule in &rules {
+            let typed = !rule.invert && rule.logical.is_none() && rule.condition_count() == 1;
+            let entries = match behavior.as_str() {
+                "classical" => Some(1),
+                "domain" if typed => rule.domains.as_ref().map(|set| set.len()),
+                "ipcidr" if typed => rule.ip_cidr.as_ref().map(|set| set.range_count()),
+                _ => None,
+            }
+            .ok_or_else(|| {
+                "SRS conditions differ from the declared behavior. Use classical for compound rules"
+                    .to_string()
+            })?;
+            count = count
+                .checked_add(entries)
+                .filter(|n| *n <= 1 << 21)
+                .ok_or_else(|| "SRS entry count exceeds the provider limit".to_string())?;
+        }
+        if count == 0 {
+            return Err("Empty SRS rule set".to_string());
+        }
+        Ok(count as u32)
+    })
+    .await
+}
+
+/// Older saved engine profiles may predate the explicit relay-chain wire type.
+/// Reject the ambiguous spelling even on a newer engine so switching builds
+/// never changes the route taken by an existing snapshot.
+pub(crate) fn check_outbound_wire(json: &str) -> Result<(), engine::CorduitError> {
+    let contains_type = |name: &[u8]| {
+        json.as_bytes()
+            .windows(name.len())
+            .any(|s| s.eq_ignore_ascii_case(name))
+    };
+    let legacy = engine::api::get_version() == "Corduit v0.4.7";
+    if !json.contains("\\u")
+        && !contains_type(b"\"relay\"")
+        && !(legacy && contains_type(b"\"wireguard\""))
+    {
+        return Ok(());
+    }
+    #[derive(nextjson::NsonDeserialize)]
+    struct Profile {
+        outbounds: Vec<Outbound>,
+    }
+    #[derive(nextjson::NsonDeserialize)]
+    struct Outbound {
+        outbound_type: String,
+    }
+    let profile: Profile = nextjson::from_str(json)
+        .map_err(|_| engine::CorduitError::Config("Invalid outbound declarations".into()))?;
+    if legacy
+        && profile
+            .outbounds
+            .iter()
+            .any(|o| o.outbound_type.eq_ignore_ascii_case("wireguard"))
+    {
+        return Err(engine::CorduitError::Config("WireGuard requires Corduit 0.4.8 or newer for interoperable handshakes and TCP sessions".into()));
+    }
+    if profile
+        .outbounds
+        .iter()
+        .any(|o| o.outbound_type.eq_ignore_ascii_case("relay"))
+    {
+        return Err(engine::CorduitError::Config("Legacy relay snapshot is unsafe. Reopen the original profile with a chain-capable engine".into()));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn legacy_relay_wire_is_rejected_even_in_restart_snapshots() {
+    for spelling in ["relay", "ReLaY", r"rel\u0061y"] {
+        let json = format!(r#"{{"outbounds":[{{"outbound_type":"{spelling}"}}]}}"#);
+        assert!(check_outbound_wire(&json).is_err());
+    }
+    check_outbound_wire(r#"{"outbounds":[{"outbound_type":"relay-chain","tag":"relay"}]}"#)
+        .unwrap();
+}
+
+#[test]
+fn legacy_wireguard_snapshots_are_not_started_or_probed() {
+    let legacy = engine::api::get_version() == "Corduit v0.4.7";
+    for ty in ["wireguard", "WiReGuard", r"wireg\u0075ard"] {
+        let doc = format!(r#"{{"outbounds":[{{"outbound_type":"{ty}"}}]}}"#);
+        assert_eq!(check_outbound_wire(&doc).is_err(), legacy);
+    }
+    check_outbound_wire(r#"{"outbounds":[{"outbound_type":"direct","tag":"wireguard"}]}"#).unwrap();
+}
+
 /// Validate a config without starting anything.
 #[frb]
 pub async fn test_config(config_json: String) -> std::result::Result<bool, String> {
-    run(move || engine::api::test_config(config_json)).await
+    run(move || {
+        check_outbound_wire(&config_json)?;
+        engine::api::test_config(config_json)
+    })
+    .await
 }
 
 /// Build the engine from a JSON config. Does not start listeners.
 #[frb]
 pub async fn initialize_corduit(config_json: String) -> std::result::Result<(), String> {
     run(move || {
+        check_outbound_wire(&config_json)?;
         #[cfg(any(target_os = "android", test))]
         let resume_config = config_json.clone();
         engine::api::initialize_corduit(config_json)?;
@@ -156,6 +261,9 @@ pub async fn stop_corduit() -> std::result::Result<(), String> {
 #[frb]
 pub async fn reload_corduit(config_json: String) -> std::result::Result<(), String> {
     run(move || {
+        check_outbound_wire(&config_json)?;
+        #[cfg(target_os = "android")]
+        crate::android_dns::check_reload(&config_json)?;
         #[cfg(any(target_os = "android", test))]
         let resume_config = config_json.clone();
         engine::api::reload_corduit(config_json)?;
@@ -170,7 +278,16 @@ pub async fn reload_corduit(config_json: String) -> std::result::Result<(), Stri
 /// Engine status snapshot.
 #[frb]
 pub async fn get_corduit_status() -> std::result::Result<ProxyStatus, String> {
-    run(|| engine::api::get_corduit_status().map(ProxyStatus::from)).await
+    run(|| {
+        engine::api::get_corduit_status().map(|value| {
+            let mut status = ProxyStatus::from(value);
+            // Corduit 0.4.7 also counts retained Android UDP mappings. Keep the
+            // dashboard on the same registry as the live connection list.
+            status.connection_count = engine::engine::global_tracker().active_count() as u32;
+            status
+        })
+    })
+    .await
 }
 
 // ============== Proxy control ==============
@@ -377,14 +494,19 @@ pub async fn get_traffic_stats() -> std::result::Result<TrafficStats, String> {
 
 #[frb]
 pub async fn get_traffic_stats_dto() -> std::result::Result<TrafficStatsDto, String> {
-    run(|| engine::api::get_traffic_stats_dto().map(TrafficStatsDto::from)).await
+    run(|| {
+        engine::api::get_traffic_stats_dto().map(|value| {
+            let mut stats = TrafficStatsDto::from(value);
+            stats.connection_count = engine::engine::global_tracker().active_count() as u32;
+            stats
+        })
+    })
+    .await
 }
 
 /// Active connections as the UI's connection list.
 ///
-/// corduit's own `get_connections` discards the tracker result and always
-/// returns an empty list, so this reads the tracker-backed active connections
-/// instead. Same rows, one source of truth.
+/// Convert the same active tracker rows used by the dashboard counters.
 #[frb]
 pub async fn get_connections() -> std::result::Result<Vec<ConnectionInfo>, String> {
     run(|| engine::api::get_active_connections().map(convert_vec)).await

@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 
+import 'android_probe_dns.dart';
+
 typedef IpProbeClientFactory = Dio Function(bool useProxy, int proxyPort);
 
 typedef ProbeListener = ({
@@ -34,6 +36,9 @@ Dio createIpProbeClient(
   dio.httpClientAdapter = IOHttpClientAdapter(
     createHttpClient: () {
       final client = HttpClient();
+      if (!useProxy && Platform.isAndroid) {
+        client.connectionFactory = AndroidProbeDns().connect;
+      }
       final host = localProxyHost(listener?.host);
       final port = listener?.port ?? proxyPort;
       final authority = Uri(host: host, port: port).authority;

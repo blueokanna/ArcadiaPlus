@@ -105,6 +105,7 @@
     </application>
     
     <queries>
+        <package android:name="com.tailscale.ipn" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

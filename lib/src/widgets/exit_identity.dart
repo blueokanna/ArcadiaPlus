@@ -30,6 +30,31 @@ class ExitIdentity extends StatelessWidget {
     final c = Theme.of(context).colorScheme;
     final t = Theme.of(context).textTheme;
     final value = report;
+    if (value == null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            Text(
+              loading
+                  ? l10n.exitChecking
+                  : failed
+                  ? l10n.exitUnavailable
+                  : l10n.exitProvider,
+              style: t.bodyMedium?.copyWith(color: c.onSurfaceVariant),
+            ),
+            if (!loading)
+              IconButton.filledTonal(
+                tooltip: l10n.exitRefresh,
+                onPressed: onRefresh,
+                icon: const Icon(Icons.refresh_rounded, size: 20),
+              ),
+          ],
+        ),
+      );
+    }
     String addressLabel(String ip) {
       if (!ip.contains(':')) return 'IPv4  $ip';
       final compact = ip.length <= 16
@@ -38,46 +63,39 @@ class ExitIdentity extends StatelessWidget {
       return 'IPv6  $compact';
     }
 
-    final network = switch (value?.network ?? IpNetworkKind.unknown) {
-      IpNetworkKind.residentialCandidate => l10n.exitResidential,
-      IpNetworkKind.mobile => l10n.exitMobile,
-      IpNetworkKind.hosting => l10n.exitHosting,
-      IpNetworkKind.proxy => l10n.exitProxy,
-      IpNetworkKind.unknown => l10n.exitUnknown,
-    };
-    final score = value?.riskScore;
-    final risk = score == null
-        ? l10n.exitUnrated
-        : score <= 10
-        ? l10n.exitLowRisk
-        : l10n.exitRiskScore(score);
-    final detail = value == null
-        ? l10n.exitRefresh
-        : '${value.source} · ${TimeOfDay.fromDateTime(value.checkedAt).format(context)}\n${l10n.exitAssessment}';
+    final network =
+        value.assessment?.networkLabel ??
+        switch (value.network) {
+          IpNetworkKind.residentialCandidate => l10n.exitResidential,
+          IpNetworkKind.mobile => l10n.exitMobile,
+          IpNetworkKind.hosting => l10n.exitHosting,
+          IpNetworkKind.proxy => l10n.exitProxy,
+          IpNetworkKind.unknown => l10n.exitUnknown,
+        };
+    final score = value.riskScore;
+    final risk = score == null ? l10n.exitUnrated : l10n.exitRiskScore(score);
+    final detail =
+        '${value.source} · ${TimeOfDay.fromDateTime(value.checkedAt).format(context)}\n${l10n.exitAssessment}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         GestureDetector(
-          onLongPress: value == null
-              ? null
-              : () => Clipboard.setData(ClipboardData(text: value.ip)),
+          onLongPress: () => Clipboard.setData(ClipboardData(text: value.ip)),
           child: AnimatedSwitcher(
             duration: AppMotion.duration(context, AppMotion.short),
             switchInCurve: AppMotion.standardCurve,
             switchOutCurve: AppMotion.standardCurve,
             child: Text(
-              value == null
-                  ? (loading ? l10n.exitChecking : '—')
-                  : addressLabel(value.ip),
-              key: ValueKey(value?.ip ?? (loading ? 'loading' : 'empty')),
+              addressLabel(value.ip),
+              key: ValueKey(value.ip),
               style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
           ),
         ),
-        if (ipv6 != null && ipv6 != value?.ip)
+        if (ipv6 != null && ipv6 != value.ip)
           GestureDetector(
             onLongPress: () => Clipboard.setData(ClipboardData(text: ipv6!)),
             child: Text(addressLabel(ipv6!), style: t.bodyMedium),
@@ -119,7 +137,7 @@ class ExitIdentity extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          value?.organization ??
+          value.organization ??
               (failed ? l10n.exitUnavailable : l10n.exitProvider),
           style: t.bodySmall,
           maxLines: 2,
@@ -133,7 +151,7 @@ class ExitIdentity extends StatelessWidget {
               loading ? Icons.more_horiz : Icons.refresh_rounded,
               size: 16,
             ),
-            label: Text(value?.source ?? l10n.exitRefresh),
+            label: Text(value.source),
             style: TextButton.styleFrom(
               padding: EdgeInsets.zero,
               minimumSize: const Size(48, 48),

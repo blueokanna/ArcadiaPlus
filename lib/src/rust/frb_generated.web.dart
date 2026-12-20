@@ -1700,6 +1700,12 @@ class RustLibWire implements BaseWire {
     JSAny bytes,
     String behavior,
   ) => wasmModule.wire__crate__api__validate_mrs(port_, bytes, behavior);
+
+  void wire__crate__api__validate_srs(
+    NativePortType port_,
+    JSAny bytes,
+    String behavior,
+  ) => wasmModule.wire__crate__api__validate_srs(port_, bytes, behavior);
 }
 
 @JS('wasm_bindgen')
@@ -2022,6 +2028,12 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
   );
 
   external void wire__crate__api__validate_mrs(
+    NativePortType port_,
+    JSAny bytes,
+    String behavior,
+  );
+
+  external void wire__crate__api__validate_srs(
     NativePortType port_,
     JSAny bytes,
     String behavior,

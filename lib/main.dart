@@ -281,10 +281,12 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
           ),
         ),
         ChangeNotifierProvider(create: (_) => LocaleProvider()),
-        ChangeNotifierProvider(
+        ChangeNotifierProxyProvider<AppStateProvider, ProxiesProvider>(
           create: (context) => ProxiesProvider(
             prepareEngine: context.read<AppStateProvider>().prepareEngine,
           ),
+          update: (_, state, provider) =>
+              provider!..setCoreVersion(state.version),
         ),
         ChangeNotifierProvider(create: (_) => DnsSettingsProvider()),
         ChangeNotifierProvider(create: (_) => GeneralSettingsProvider()),

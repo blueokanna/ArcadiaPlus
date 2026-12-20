@@ -13,7 +13,13 @@ import android.os.Process;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.InputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -22,7 +28,9 @@ import java.net.Socket;
 import java.net.SocketException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import javax.net.ssl.HttpsURLConnection;
 
 /** Runs outside the VPN application's UID; platform TLS verification stays enabled. */
@@ -114,6 +122,107 @@ public final class NetworkProbe extends Instrumentation {
             return false;
         } finally {
             if (connection != null) connection.disconnect();
+        }
+    }
+
+    // A successful TCP connect to the user-space stack does not prove a
+    // packet escaped. The companion listener checks for the unique payload.
+    private boolean sendMarker(int port, boolean tcp, String nonce) {
+        String label = "GUARD " + (tcp ? "TCP" : "UDP") + " port=" + port;
+        byte[] payload = nonce.getBytes(StandardCharsets.US_ASCII);
+        boolean written = false;
+        try {
+            InetSocketAddress target = new InetSocketAddress(InetAddress.getByName("10.0.2.2"), port);
+            if (tcp) {
+                try (Socket socket = new Socket(Proxy.NO_PROXY)) {
+                    socket.connect(target, 3000);
+                    socket.getOutputStream().write(payload);
+                    written = true;
+                    socket.setSoTimeout(2000);
+                    if (socket.getInputStream().read() >= 0 && port == 853) {
+                        emit(label + " FAIL unexpected reply");
+                        return false;
+                    }
+                }
+            } else {
+                try (DatagramSocket socket = new DatagramSocket()) {
+                    socket.connect(target);
+                    socket.send(new DatagramPacket(payload, payload.length));
+                }
+            }
+            emit(label + " sent");
+            return true;
+        } catch (java.io.IOException error) {
+            // A local send failure (e.g. EPERM before Android activates a new
+            // probe UID) cannot establish that Corduit rejected the packet.
+            boolean closed = port == 853 && written;
+            emit(label + (closed ? " closed " : " FAIL ") + error);
+            return closed;
+        }
+    }
+
+    private boolean checkDnsBoundary(String server, boolean tcp, boolean unavailable) {
+        String host = unavailable ? "failed-vpn-check.test" : "vpn-dns-check.test";
+        String label = "DNS " + (tcp ? "TCP" : "UDP") + " server=" + server + " host=" + host;
+        try {
+            InetSocketAddress destination = new InetSocketAddress(InetAddress.getByName(server), 53);
+            int id = ThreadLocalRandom.current().nextInt(65536);
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            DataOutputStream question = new DataOutputStream(buffer);
+            question.writeShort(id);
+            question.writeShort(0x0100);
+            question.writeShort(1);
+            question.write(new byte[6]);
+            for (String part : host.split("\\.")) {
+                question.writeByte(part.length());
+                question.writeBytes(part);
+            }
+            question.writeByte(0);
+            question.writeShort(1);
+            question.writeShort(1);
+            byte[] query = buffer.toByteArray();
+            byte[] response;
+            if (tcp) {
+                try (Socket socket = new Socket(Proxy.NO_PROXY)) {
+                    socket.connect(destination, 5000);
+                    socket.setSoTimeout(12000);
+                    DataOutputStream output = new DataOutputStream(socket.getOutputStream());
+                    output.writeShort(query.length);
+                    output.write(query);
+                    DataInputStream input = new DataInputStream(socket.getInputStream());
+                    response = new byte[input.readUnsignedShort()];
+                    input.readFully(response);
+                }
+            } else {
+                try (DatagramSocket socket = new DatagramSocket()) {
+                    socket.connect(destination);
+                    socket.setSoTimeout(12000);
+                    socket.send(new DatagramPacket(query, query.length));
+                    DatagramPacket packet = new DatagramPacket(new byte[512], 512);
+                    socket.receive(packet);
+                    response = Arrays.copyOf(packet.getData(), packet.getLength());
+                }
+            }
+            DataInputStream reply = new DataInputStream(new ByteArrayInputStream(response));
+            if (reply.readUnsignedShort() != id) throw new Exception("Wrong DNS transaction ID");
+            int flags = reply.readUnsignedShort();
+            int questions = reply.readUnsignedShort();
+            int answers = reply.readUnsignedShort();
+            int rcode = flags & 15;
+            if ((flags & 0x8000) == 0 || questions != 1 || rcode != (unavailable ? 2 : 0)
+                    || answers != (unavailable ? 0 : 1)) {
+                throw new Exception("Unexpected DNS response code=" + rcode + " answers=" + answers);
+            }
+            if (!unavailable && (response.length < query.length + 4
+                    || !Arrays.equals(Arrays.copyOfRange(response, response.length - 4, response.length),
+                    InetAddress.getByName("192.0.2.53").getAddress()))) {
+                throw new Exception("The configured hosts answer was not returned");
+            }
+            emit(label + " rcode=" + rcode + " OK");
+            return true;
+        } catch (Exception error) {
+            emit(label + " FAIL " + error);
+            return false;
         }
     }
 
@@ -218,7 +327,8 @@ public final class NetworkProbe extends Instrumentation {
         Activity foreground = null;
         try {
             String localRoute = options.getString("localRoute");
-            if (localRoute == null) {
+            boolean dnsBoundary = Boolean.parseBoolean(options.getString("dnsBoundary"));
+            if (localRoute == null && !dnsBoundary) {
                 foreground = startActivitySync(new Intent(getTargetContext(), ProbeActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             }
@@ -229,6 +339,24 @@ public final class NetworkProbe extends Instrumentation {
             int rounds = Math.max(1, Math.min(10, Integer.parseInt(options.getString("rounds", "1"))));
             for (int round = 0; round < rounds; round++) {
                 emit("ROUND " + (round + 1));
+                if (dnsBoundary) {
+                    for (String server : new String[] {"10.0.2.2", "fd00::53"}) {
+                        for (boolean tcp : new boolean[] {false, true}) {
+                            if (!checkDnsBoundary(server, tcp, false)) failed++;
+                            if (!checkDnsBoundary(server, tcp, true)) failed++;
+                        }
+                    }
+                    String nonce = options.getString("guardNonce");
+                    if (nonce != null) {
+                        int control = Integer.parseInt(options.getString("guardPort"));
+                        for (boolean tcp : new boolean[] {false, true}) {
+                            if (!sendMarker(control, tcp, nonce)) failed++;
+                            if (!sendMarker(853, tcp, nonce)) failed++;
+                        }
+                    }
+                    requireVpn();
+                    continue;
+                }
                 if (localRoute != null) {
                     for (String host : new String[] {"192.0.2.7", "2001:db8::7", "198.51.100.77"}) {
                         if (!checkLocalRoute(host, localRoute)) failed++;

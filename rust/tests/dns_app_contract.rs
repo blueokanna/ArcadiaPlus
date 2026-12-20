@@ -164,6 +164,35 @@ fn public_https_dns_uses_the_actual_corduit_resolver() {
 }
 
 #[test]
+fn encrypted_http_endpoints_preserve_the_certificate_name() {
+    for scheme in ["https", "h3"] {
+        for address in ["192.0.2.53", "[2001:db8::53]"] {
+            let url = format!("{scheme}://{address}/dns-query#dns.private.test");
+            let server = corduit::dns::Upstream::parse(&url).unwrap();
+            assert!(server.is_literal());
+            assert_eq!(server.tls_name(), Some("dns.private.test"));
+            let mismatched = format!("{scheme}://{address}/dns-query#192.0.2.54");
+            assert!(corduit::dns::Upstream::parse(&mismatched).is_err());
+        }
+    }
+}
+
+#[test]
+#[ignore = "public network: verify DoH with a pinned address and hostname"]
+fn public_pinned_doh_checks_the_requested_hostname() {
+    let lookup = |name: &str| {
+        EngineResolver::from_settings(EngineDnsSettings {
+            nameservers: vec![format!("https://223.5.5.5/dns-query#{name}")],
+            ..EngineDnsSettings::default()
+        })
+        .unwrap()
+        .resolve_ips("example.com", false)
+    };
+    assert!(!lookup("dns.alidns.com").unwrap().is_empty());
+    assert!(lookup("unrelated.invalid").is_err());
+}
+
+#[test]
 #[ignore = "requires public IPv6 and access to TCP port 853"]
 fn public_ipv6_dot_resolves_a_and_aaaa() {
     let engine = EngineResolver::from_settings(EngineDnsSettings {

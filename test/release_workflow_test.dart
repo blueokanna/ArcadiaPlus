@@ -90,35 +90,38 @@ void main() {
     expect(source.toLowerCase(), isNot(contains('nightly')));
   });
 
-  test('only an opted-in manual release requires macOS to succeed', () {
+  test('only opted-in manual releases require Apple installers to succeed', () {
     final workflow = loadYaml(
       File('.github/workflows/release.yml').readAsStringSync(),
     ) as YamlMap;
-    final input = workflow['on']['workflow_dispatch']['inputs']['build_macos'];
-    expect(input['type'], 'boolean');
-    expect(input['default'], isFalse);
-
+    final inputs = workflow['on']['workflow_dispatch']['inputs'];
     final jobs = workflow['jobs'] as YamlMap;
-    expect(
-      jobs['macos']['if'],
-      contains(
-        "github.event_name == 'workflow_dispatch' && inputs.build_macos",
-      ),
-    );
     final publish = jobs['publish'] as YamlMap;
     const requiredJobs = ['validate', 'android', 'windows', 'linux', 'ohos'];
-    expect(publish['needs'], unorderedEquals([...requiredJobs, 'macos']));
+    expect(
+      publish['needs'],
+      unorderedEquals([...requiredJobs, 'macos', 'ios']),
+    );
     final condition = publish['if'] as String;
     expect(condition, contains('!cancelled()'));
     for (final job in requiredJobs) {
       expect(condition, contains("needs.$job.result == 'success'"));
     }
-    expect(
-      condition,
-      contains(
-        "needs.macos.result == (inputs.build_macos && 'success' || 'skipped')",
-      ),
-    );
+    for (final platform in ['macos', 'ios']) {
+      final input = 'build_$platform';
+      expect(inputs[input]['type'], 'boolean');
+      expect(inputs[input]['default'], isFalse);
+      expect(
+        jobs[platform]['if'],
+        contains("github.event_name == 'workflow_dispatch' && inputs.$input"),
+      );
+      expect(
+        condition,
+        contains(
+          "needs.$platform.result == (inputs.$input && 'success' || 'skipped')",
+        ),
+      );
+    }
   });
 
   test('release manifests keep primary assets compatible and add local alternatives', () {
@@ -131,6 +134,16 @@ void main() {
       (step) => step['name'] == 'Create the update manifest and checksums',
     );
     final script = manifest['run'] as String;
+    expect(
+      script,
+      contains(r'asset ios "ArcadiaPlus-${TAG}-ios-arm64-ad-hoc.ipa" ad-hoc'),
+    );
+    expect(
+      (jobs['ios']['steps'] as YamlList).any(
+        (step) => step['run'] == 'bash scripts/build_ios_release.sh',
+      ),
+      isTrue,
+    );
     for (final (primary, alternative) in [
       ('windows-x64-setup.exe', 'windows-x64-portable.zip'),
       ('linux-x64.deb', 'linux-x64.tar.gz'),
@@ -291,9 +304,21 @@ void main() {
         (run) => run.contains('flutter build apk'),
       );
       expect(apkBuilds, hasLength(apkCount), reason: file);
+      final verify = commands.singleWhere(
+        (run) => run.contains('scripts/check_android_page_sizes.py'),
+      );
+      expect(verify, contains(r'--llvm-nm "$ANDROID_NDK_NM"'), reason: file);
+      expect(
+        verify,
+        contains('--classifier-dir build/app/generated/arcadia-classifier'),
+        reason: file,
+      );
       for (final run in apkBuilds) {
         expect(commands.indexOf(run), greaterThan(setupIndex), reason: file);
         expect(run, contains('retry_gradle_network.py flutter build apk'));
+        expect(commands.indexOf(verify), greaterThan(commands.indexOf(run)));
+        final mode = run.contains('--release') ? 'release' : 'debug';
+        expect(verify, contains('build/app/outputs/flutter-apk/app-$mode.apk'));
       }
       expect(
         commands.singleWhere((run) => run.contains(':app:lintRelease')),

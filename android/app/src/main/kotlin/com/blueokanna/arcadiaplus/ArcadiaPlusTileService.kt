@@ -72,6 +72,8 @@ class ArcadiaPlusTileService : TileService() {
         if (RootBackend.hasResources() != false || ArcadiaPlusVpnService.transitioning) return
         if (ArcadiaPlusVpnService.connected) {
             ArcadiaPlusVpnService.quickStop(this)
+        } else if (AndroidRuntime.hasOtherVpn(this)) {
+            return
         } else if (VpnService.prepare(this) == null) {
             ArcadiaPlusVpnService.quickStart(this)
         } else {

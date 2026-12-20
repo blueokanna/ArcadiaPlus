@@ -3,6 +3,7 @@ import 'package:arcadiaplus/src/services/exit_ip_service.dart';
 import 'package:arcadiaplus/src/services/ip_probe_client.dart';
 import 'package:dio/dio.dart';
 
+import 'dart:async';
 import 'dart:io';
 
 import 'support/test_fonts.dart';
@@ -23,6 +24,10 @@ import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
+import 'package:arcadiaplus/src/providers/dns_settings_provider.dart';
+import 'package:arcadiaplus/src/services/storage_service.dart'
+    show DnsSettings, TunDnsMode;
+import 'package:arcadiaplus/src/widgets/android_capture_settings.dart';
 import 'package:arcadiaplus/src/providers/network_settings_provider.dart';
 import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
 import 'package:arcadiaplus/src/screens/home_screen.dart';
@@ -30,12 +35,21 @@ import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/rust/types.dart';
 import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/widgets/exit_identity.dart';
+import 'package:arcadiaplus/src/widgets/quick_actions.dart';
 import 'package:arcadiaplus/src/widgets/status_card.dart';
 import 'package:arcadiaplus/src/widgets/routing_mode_selector.dart';
 import 'package:arcadiaplus/src/widgets/traffic_chart.dart';
 
 // UI fixtures do not initialize a core, change OS proxy settings or use profiles.
 class _DashboardState extends ChangeNotifier implements AppStateProvider {
+  int restarts = 0;
+  final restartGate = Completer<void>();
+  @override
+  Future<void> restartService() {
+    restarts++;
+    return restartGate.future;
+  }
+
   @override
   String? get serviceError => null;
   @override
@@ -405,7 +419,200 @@ void main() {
     },
   );
 
-  testWidgets('dashboard probes only through a running HTTP listener', (
+  testWidgets('strict DNS options fit phone widths and respect text scaling', (
+    tester,
+  ) async {
+    final state = _DashboardState();
+    final saved = <DnsSettings>[];
+    final dns = DnsSettingsProvider(
+      read: () async => DnsSettings(requireEncryptedDns: true),
+      write: (next) async => saved.add(next),
+    );
+    addTearDown(dns.dispose);
+    addTearDown(state.dispose);
+    Widget settings(double scale) => app(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AppStateProvider>.value(value: state),
+          ChangeNotifierProvider.value(value: dns),
+        ],
+        child: const SizedBox(
+          width: 370,
+          child: AndroidCaptureSettings(busy: false, root: false),
+        ),
+      ),
+      scale: scale,
+    );
+    await tester.pumpWidget(settings(1));
+    await tester.pumpAndSettle();
+    expect(find.byType(Switch), findsNothing);
+    expect(find.text('SolidTCP'), findsOneWidget);
+    double y(String label) => tester.getCenter(find.text(label)).dy;
+    expect(y('Native'), y('Hijack'));
+    for (final label in ['Auto', 'Disabled']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    expect(saved, isEmpty);
+    await tester.tap(find.text('Native'));
+    await tester.pumpAndSettle();
+    expect(saved.single.tunDnsMode, TunDnsMode.native);
+    await tester.pumpWidget(settings(2));
+    await tester.pumpAndSettle();
+    expect(y('Native'), lessThan(y('Hijack')));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('VPN mode changes wait for storage and reconnect only once', (
+    tester,
+  ) async {
+    final state = _DashboardState()..isServiceRunning = true;
+    final gate = Completer<void>();
+    final writes = <TunDnsMode>[];
+    final dns = DnsSettingsProvider(
+      read: () async => DnsSettings(tunDnsMode: TunDnsMode.hijack),
+      write: (next) async {
+        writes.add(next.tunDnsMode);
+        if (writes.length == 1) throw StateError('storage unavailable');
+        await gate.future;
+      },
+    );
+    addTearDown(dns.dispose);
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      app(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AppStateProvider>.value(value: state),
+            ChangeNotifierProvider.value(value: dns),
+          ],
+          child: const AndroidCaptureSettings(busy: false, root: false),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Native'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('storage unavailable'), findsOneWidget);
+    expect(state.restarts, 0);
+    expect(dns.settings.tunDnsMode, TunDnsMode.hijack);
+
+    await tester.tap(find.text('Native'));
+    await tester.tap(find.text('Native'));
+    await tester.pump();
+    expect(dns.isSaving, isTrue);
+    expect(state.restarts, 0);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(dns.settings.tunDnsMode, TunDnsMode.native);
+    await tester.tap(find.text('Hijack'));
+    await tester.pump();
+    expect(writes, [TunDnsMode.native, TunDnsMode.native]);
+    expect(state.restarts, 1);
+    state.restartGate.complete();
+    await tester.pumpAndSettle();
+    expect(dns.saveError, isNull);
+    expect(state.restarts, 1);
+  });
+
+  testWidgets('iOS reports the running local proxy without a tunnel', (
+    tester,
+  ) async {
+    final state = _DashboardState()..isServiceRunning = true;
+    final network = _NetworkState();
+    addTearDown(state.dispose);
+    addTearDown(network.dispose);
+    await tester.pumpWidget(
+      app(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AppStateProvider>.value(value: state),
+            ChangeNotifierProvider<NetworkSettingsProvider>.value(
+              value: network,
+            ),
+          ],
+          child: const QuickActions(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final card = find.widgetWithText(ListTile, 'Local proxy');
+    expect(card, findsOneWidget);
+    expect(find.text('VPN Proxy'), findsNothing);
+    expect(
+      find.descendant(of: card, matching: find.byIcon(Icons.check_rounded)),
+      findsOneWidget,
+    );
+    expect(find.byType(Switch), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('reduced motion stack details and Root capture follow state', (
+    tester,
+  ) async {
+    final state = _DashboardState();
+    final dns = DnsSettingsProvider(read: () async => DnsSettings());
+    addTearDown(dns.dispose);
+    addTearDown(state.dispose);
+    Widget panel(bool root) => app(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AppStateProvider>.value(value: state),
+          ChangeNotifierProvider.value(value: dns),
+        ],
+        child: SizedBox(
+          width: 288,
+          child: AndroidCaptureSettings(busy: false, root: root),
+        ),
+      ),
+      scale: 2,
+      reduced: true,
+    );
+    await tester.pumpWidget(panel(false));
+    await tester.pumpAndSettle();
+    void checkStackButton(bool expanded) {
+      final node = tester.getSemantics(find.text('SolidTCP'));
+      expect(
+        node,
+        isSemantics(
+          label: 'Network stack\nSolidTCP',
+          isButton: true,
+          hasTapAction: true,
+          hasExpandedState: true,
+          isExpanded: expanded,
+        ),
+      );
+      expect(node.rect.height, greaterThanOrEqualTo(48));
+      expect(
+        node.rect.height,
+        lessThan(tester.getSize(find.byType(AndroidCaptureSettings)).height),
+      );
+    }
+
+    final details = find.textContaining('TCP, UDP and DNS');
+    expect(details, findsNothing);
+    checkStackButton(false);
+    await tester.tap(find.text('SolidTCP'));
+    await tester.pump();
+    expect(details, findsOneWidget);
+    checkStackButton(true);
+    expect(
+      tester.widget<AnimatedRotation>(find.byType(AnimatedRotation)).duration,
+      Duration.zero,
+    );
+    await tester.tap(find.text('Network stack'));
+    await tester.pumpAndSettle();
+    expect(details, findsNothing);
+    checkStackButton(false);
+    await tester.pumpWidget(panel(true));
+    await tester.pumpAndSettle();
+    expect(find.text('Root capture'), findsOneWidget);
+    expect(find.text('SolidTCP'), findsNothing);
+    expect(find.text('Native'), findsNothing);
+    expect(find.byType(Switch), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('dashboard uses direct probes only when stopped and ready', (
     tester,
   ) async {
     final state = _DashboardState();
@@ -434,8 +641,9 @@ void main() {
       ),
     );
     await tester.pump(const Duration(seconds: 1));
-    expect(requests, isEmpty);
-    expect(find.byType(ExitIdentity), findsNothing);
+    expect(requests, [(false, 0)]);
+    expect(find.byType(ExitIdentity), findsOneWidget);
+    requests.clear();
 
     state.isServiceRunning = true;
     state.notifyListeners();
@@ -459,9 +667,9 @@ void main() {
     state.isServiceRunning = false;
     state.notifyListeners();
     await tester.pump();
-    await tester.pump(const Duration(seconds: 31));
-    expect(requests, [(true, 7891)]);
-    expect(find.byType(ExitIdentity), findsNothing);
+    await tester.pump(const Duration(seconds: 1));
+    expect(requests, [(true, 7891), (false, 0)]);
+    expect(find.byType(ExitIdentity), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

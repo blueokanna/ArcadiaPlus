@@ -8,6 +8,10 @@ import org.junit.Test
 class RootSessionTest {
     private val commands = mutableListOf<String>()
     private val chains = mutableMapOf("OUTPUT" to mutableListOf<String>())
+    private val filter4 = mutableMapOf("OUTPUT" to mutableListOf<String>())
+    private val filter6 = mutableMapOf("OUTPUT" to mutableListOf<String>())
+    private var dnsLive = false
+    private var pinned = false
     private var authorized = true
     private var reject: (String) -> Boolean = { false }
     private var starts = 0
@@ -20,20 +24,30 @@ class RootSessionTest {
     private var saved: String? = null
     private val session = newSession()
 
-    private fun newSession() = RootSession(
+    private fun newSession(classifier: String? = null) = RootSession(
         uid = 10123,
         findSu = { "su" },
         binaries = { listOf("iptables") },
-        execute = { _, command -> execute(command.removePrefix("iptables -t nat ")) },
+        execute = { _, command -> when {
+            command.startsWith("iptables -t filter ") -> execute(command.removePrefix("iptables -t filter "), filter4)
+            command.startsWith("ip6tables -t filter ") -> execute(command.removePrefix("ip6tables -t filter "), filter6)
+            command == "loader load 10123" -> "".also { pinned = true }
+            command == "loader remove 10123" -> "".also { pinned = false }
+            else -> execute(command.removePrefix("iptables -t nat "))
+        } },
         acquireForeground = { canStartForeground.also { foreground = it } },
         releaseForeground = { foreground = false },
         startListener = { check(foreground); starts++; port },
         stopListener = { check(foreground); stops++; canStop },
         savePendingBinary = { if (writable) saved = it; writable },
         pendingBinary = saved,
+        classifier = classifier,
+        peerUid = { 10124 },
+        startDns = { dnsLive = true; 12456 },
+        stopDns = { dnsLive = false; true },
     )
 
-    private fun execute(command: String): String? {
+    private fun execute(command: String, chains: MutableMap<String, MutableList<String>> = this.chains): String? {
         commands.add(command)
         if (command == "id -u") return if (authorized) "0\n" else "10123\n"
         if (!authorized || reject(command)) return null
@@ -60,6 +74,93 @@ class RootSessionTest {
             else -> error(command)
         }
         return if (ok) "" else null
+    }
+
+    @Test fun strictRootProtectsBothFamiliesAndPreservesPeerTraffic() {
+        chains["POSTROUTING"] = mutableListOf()
+        val root = newSession("loader")
+        assertEquals(true, root.probe()["ebpf"])
+        assertFalse(pinned)
+        assertEquals(true, root.start(true)["protectDns"])
+        assertTrue(pinned && dnsLive)
+        assertEquals("iptables:bpf:dns", saved)
+        val proxy = chains.getValue("ARCPLUS_10123")
+        assertTrue(proxy.last().contains("-m bpf --object-pinned /sys/fs/bpf/arcadiaplus_10123"))
+        assertTrue(proxy.contains("-d 100.64.0.0/10 -j RETURN"))
+        for (rules in listOf(proxy, chains.getValue("AP_DNS_10123"), filter4.getValue("AP_DNS_10123"), filter6.getValue("AP_DNS_10123"))) {
+            assertTrue(rules.contains("-m owner --uid-owner 10124 -j RETURN"))
+            assertTrue(rules.contains("-o tun+ -j RETURN"))
+            assertTrue(rules.contains("-o tailscale+ -j RETURN"))
+        }
+        for (table in listOf(filter4, filter6)) {
+            for (protocol in listOf("udp", "tcp")) {
+                for (port in listOf(53, 853)) assertTrue(table.getValue("AP_DNS_10123").contains("-p $protocol --dport $port -j REJECT"))
+            }
+        }
+        assertEquals(true, root.probe()["active"])
+        reject = { it.startsWith("-D OUTPUT -j AP_DNS") }
+        assertEquals(true, root.stop()["cleanupPending"])
+        assertTrue(dnsLive)
+        reject = { false }
+        assertEquals(false, root.stop()["cleanupPending"])
+        assertFalse(dnsLive || pinned || foreground)
+        assertEquals(setOf("OUTPUT", "POSTROUTING"), chains.keys)
+        assertEquals(setOf("OUTPUT"), filter6.keys)
+        assertEquals(setOf("OUTPUT"), filter4.keys)
+    }
+
+    @Test fun failedIpv6FilterRollsBackWithoutPermittingPlaintext() {
+        chains["POSTROUTING"] = mutableListOf()
+        reject = { it.contains("--dport 853 -j REJECT") }
+        assertEquals(false, session.start(true)["active"])
+        assertFalse(session.hasResources() || foreground || dnsLive)
+        assertEquals(setOf("OUTPUT"), filter6.keys)
+        assertTrue(chains.getValue("OUTPUT").isEmpty())
+    }
+
+    @Test fun classifierUnavailableAfterProbeFallsBackBeforeAttaching() {
+        chains["POSTROUTING"] = mutableListOf()
+        val root = newSession("loader")
+        assertEquals(true, root.probe()["ebpf"])
+        reject = { it.contains("-m bpf") }
+        val state = root.start(true)
+        assertEquals(true, state["active"])
+        assertEquals(true, state["protectDns"])
+        assertEquals(false, state["ebpf"])
+        assertFalse(pinned)
+        assertEquals("iptables:dns", saved)
+        val rules = chains.getValue("ARCPLUS_10123")
+        assertEquals(1, rules.count { it.contains("REDIRECT") })
+        for (network in listOf("10.0.0.0/8", "100.64.0.0/10", "172.16.0.0/12", "192.168.0.0/16")) {
+            assertTrue(rules.dropLast(1).contains("-d $network -j RETURN"))
+        }
+        assertEquals(false, root.stop()["cleanupPending"])
+    }
+
+    @Test fun coldStartChecksClassifierAndAuthorizationBeforeBinding() {
+        val root = newSession("loader")
+        authorized = false
+        assertEquals(false, root.start()["active"])
+        assertEquals(0, starts)
+        authorized = true
+        assertEquals(true, root.start()["ebpf"])
+        assertTrue(pinned)
+        assertEquals(false, root.stop()["cleanupPending"])
+        assertFalse(pinned)
+    }
+
+    @Test fun interruptedRootCaptureRemovesOnlyTheJournaledResources() {
+        chains["POSTROUTING"] = mutableListOf("-j other")
+        val root = newSession("loader")
+        root.probe()
+        assertEquals(true, root.start(true)["active"])
+        val replacement = newSession("loader")
+        assertEquals(true, replacement.status()["cleanupPending"])
+        assertEquals(false, replacement.stop()["cleanupPending"])
+        assertFalse(pinned)
+        assertEquals(listOf("-j other"), chains["POSTROUTING"])
+        assertTrue(filter4.getValue("OUTPUT").isEmpty())
+        assertTrue(filter6.getValue("OUTPUT").isEmpty())
     }
 
     @Test fun probeNeverAttachesRulesOrStartsTheListener() {

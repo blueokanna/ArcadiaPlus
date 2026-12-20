@@ -1,0 +1,719 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:arcadiaplus/src/rust/api.dart' as core;
+import 'package:arcadiaplus/src/rust/frb_generated.dart';
+import 'package:arcadiaplus/src/services/config_converter.dart';
+import 'package:arcadiaplus/src/services/domain_ruleset_encoder.dart';
+import 'package:arcadiaplus/src/services/profile_rule_overrides.dart';
+import 'package:arcadiaplus/src/services/rule_catalog.dart';
+import 'package:arcadiaplus/src/services/rule_provider_service.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show ExternalLibrary;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+const profile = '''
+mixed-port: 17890
+proxies:
+  - {name: entry, type: socks5, server: 127.0.0.1, port: 1080}
+  - {name: exit, type: http, server: exit.invalid, port: 8080}
+proxy-groups:
+  - {name: ordered, type: relay, proxies: [entry, exit]}
+rules:
+  - {match: 'AND,((NETWORK,tcp),(DST-PORT,443))', action: route, outbound: ordered}
+  - {match: 'IP-CIDR,192.0.2.0/24', action: direct, no-resolve: true}
+  - MATCH,REJECT
+''';
+
+final shadowsocksChain = profile
+    .replaceFirst(
+      'type: socks5',
+      'type: ss, password: one, cipher: aes-128-gcm',
+    )
+    .replaceFirst(
+      'type: http',
+      'type: shadowsocks, password: two, method: chacha20-ietf-poly1305',
+    );
+
+const extended = '''
+mixed-port: 17890
+proxies:
+  - {name: datagrams, type: connect-udp, server: 127.0.0.1, port: 443, sni: localhost, udp: true}
+  - {name: sn, type: snell, server: localhost, port: 8443, psk: key, version: 5}
+  - {name: legacy, type: ssr, server: localhost, port: 8444, password: key, cipher: aes-256-cfb, protocol: origin, obfs: plain}
+  - {name: hy, type: hy1, server: localhost, port: 8445, auth-str: key, alpn: [hysteria]}
+rules:
+  - {match: 'NETWORK,udp', action: route, outbound: datagrams}
+  - MATCH,REJECT
+''';
+
+String wire(String yaml) =>
+    ConfigConverter.convertClashYamlToJson(yaml, requireCompleteRules: true);
+
+// matches(..., destination_port, ...) returns destination_port == 443.
+const port443 =
+    '0061736d01000000011301600e7f7f7f7f7f7f7f7f7f7f7f7f7f7f017f'
+    '03020100070b01076d61746368657300000a0a010800200141bb03460b';
+// Return 1 immediately for TCP on port 80, otherwise return 0.
+const tcp80 =
+    '0061736d01000000011301600e7f7f7f7f7f7f7f7f7f7f7f7f7f7f017f'
+    '03020100070b01076d61746368657300000a1901170020004106460440'
+    '4101200141d000460d011a0b41000b';
+// Index by destination port minus 80. Cases 0 and 2 exit the inner block,
+// all other ports (including unsigned underflow) return 0 from the function.
+const ports80And82 =
+    '0061736d01000000011301600e7f7f7f7f7f7f7f7f7f7f7f7f7f7f017f'
+    '03020100070b01076d61746368657300000a16011400027f4100200141'
+    'd0006b0e03000100010b450b';
+const scriptProfile =
+    '''
+mixed-port: 17890
+rules:
+  - {match: 'AND,((WASM,$port443),(NETWORK,tcp))', action: reject}
+  - WASM,$port443,DIRECT
+  - MATCH,REJECT
+''';
+
+const wireGuardProfile = '''
+mixed-port: 17890
+proxies:
+  - {name: wg, type: wireguard, server: 192.0.2.1, port: 51820, privateKey: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=, peer-public-key: AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=, ip: 10.1.0.2/32, mtu: 1420, udp: true}
+rules:
+  - MATCH,wg
+''';
+final wireGuardChain = wireGuardProfile.replaceFirst(
+  'rules:\n  - MATCH,wg',
+  '''  - {name: exit, type: http, server: 10.1.0.1, port: 3128}
+proxy-groups:
+  - {name: ordered, type: relay, proxies: [wg, exit]}
+rules:
+  - MATCH,ordered''',
+);
+const quicProfile = '''
+mixed-port: 17890
+proxies:
+  - {name: h, type: hy2, server: localhost, port: 8443, auth: secret, up: 1, alpn: [h3], udp: true}
+  - {name: t, type: tuic, server: localhost, port: 8444, uuid: f8a3a191-6215-459d-9220-670f062f39a0, password: secret, congestion_control: new-reno, reduce-rtt: false}
+rules:
+  - MATCH,REJECT
+''';
+
+// Each local CONNECT server identifies the selected route in its response.
+// No test destination is resolved through the host network.
+Future<void> exerciseReload(String version, Map<String, String> paths) async {
+  final authorities = <String>[];
+  Future<ServerSocket> endpoint(String label) async {
+    // HttpServer runs Uri.parse on the request target. Numeric CONNECT
+    // authorities such as 223.5.5.5:443 are valid here but fail URI parsing.
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((stream) async {
+      var connected = false;
+      String? start;
+      try {
+        final lines = ascii.decoder
+            .bind(stream)
+            .transform(const LineSplitter());
+        await for (final line in lines.timeout(const Duration(seconds: 5))) {
+          if (line.isNotEmpty) {
+            start ??= line;
+            continue;
+          }
+          if (!connected) {
+            final match = RegExp(r'^CONNECT (\S+) HTTP/1\.1$')
+                .firstMatch(start!);
+            expect(match, isNotNull, reason: start);
+            authorities.add(match![1]!);
+            stream.write('HTTP/1.1 200 Connection established\r\n\r\n');
+            await stream.flush();
+            connected = true;
+            start = null;
+          } else {
+            expect(start, 'GET /route HTTP/1.1');
+            stream.write(
+              'HTTP/1.1 200 OK\r\nContent-Length: ${label.length}\r\nConnection: close\r\n\r\n$label',
+            );
+            await stream.flush();
+            break;
+          }
+        }
+      } finally {
+        await stream.close();
+      }
+    });
+    return server;
+  }
+
+  final first = await endpoint('first');
+  final second = await endpoint('second');
+  final reservation = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  final port = reservation.port;
+  await reservation.close();
+  String document(String condition, String outbound) =>
+      ConfigConverter.convertClashYamlToJson(
+        '''
+mixed-port: $port
+bind-address: 127.0.0.1
+dns: {enable: false}
+proxies:
+  - {name: first, type: http, server: 127.0.0.1, port: ${first.port}}
+  - {name: second, type: http, server: 127.0.0.1, port: ${second.port}}
+rule-providers:
+  names: {type: file, behavior: domain, format: srs, path: '${paths['names']!.replaceAll('\\', '/')}' }
+rules:
+  - {match: 'AND,((RULE-SET,names),($condition))', action: route, outbound: $outbound}
+  - MATCH,${outbound == 'first' ? 'second' : 'first'}
+''',
+        ruleProviderPaths: paths,
+        requireCompleteRules: true,
+      );
+  Future<String> via(String host, int targetPort) async {
+    authorities.clear();
+    final client = HttpClient()..findProxy = (_) => 'PROXY 127.0.0.1:$port';
+    try {
+      final request = await client.getUrl(
+        Uri.http('$host:$targetPort', '/route'),
+      );
+      final response = await request.close().timeout(
+        const Duration(seconds: 5),
+      );
+      final body = await utf8.decoder.bind(response).join();
+      expect(
+        response.statusCode,
+        200,
+        reason: '$version routing $host:$targetPort returned $body',
+      );
+      expect(authorities, ['$host:$targetPort']);
+      return body;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  await core.initializeCorduit(configJson: document('DST-PORT,443', 'first'));
+  try {
+    await core.startCorduit();
+    expect(await via('example.org', 443), 'first');
+    expect(await via('missing.invalid', 443), 'second');
+    await core.reloadCorduit(configJson: document('DST-PORT,443', 'second'));
+    expect(await via('example.org', 443), 'second');
+    final script = document('WASM,$port443', 'first');
+    if (version == 'Corduit v0.4.8') {
+      await core.reloadCorduit(configJson: script);
+      expect(await via('example.org', 443), 'first');
+      expect(await via('example.org', 80), 'second');
+      expect(await via('missing.invalid', 443), 'second');
+      await expectLater(
+        core.reloadCorduit(
+          configJson: script.replaceFirst('200141bb03460b', '200141bb03100b'),
+        ),
+        throwsA(anything),
+      );
+      expect(await via('example.org', 443), 'first');
+      final earlyReturn = document('WASM,$tcp80', 'first');
+      await core.reloadCorduit(configJson: earlyReturn);
+      expect(await via('example.org', 80), 'first');
+      expect(await via('example.org', 443), 'second');
+      expect(await via('missing.invalid', 80), 'second');
+      await expectLater(
+        core.reloadCorduit(
+          configJson: earlyReturn.replaceFirst('460d011a', '460d021a'),
+        ),
+        throwsA(anything),
+      );
+      expect(await via('example.org', 80), 'first');
+      final table = document('WASM,$ports80And82', 'first');
+      await core.reloadCorduit(configJson: table);
+      for (final port in [79, 80, 81, 82, 83, 443]) {
+        expect(
+          await via('example.org', port),
+          port == 80 || port == 82 ? 'first' : 'second',
+          reason: 'br_table at port $port',
+        );
+      }
+      await expectLater(
+        core.reloadCorduit(
+          configJson: table.replaceFirst('0e0300010001', '0e0300010002'),
+        ),
+        throwsA(anything),
+      );
+      expect(await via('example.org', 82), 'first');
+      expect(await via('example.org', 81), 'second');
+
+      // Install the bundled database only after the existing router has
+      // already processed non-Geo traffic. Both destinations stay on loopback
+      // CONNECT peers and only their literal addresses enter the country test.
+      await core.setGeoipDatabasePath(
+        path: File('assets/Country.mmdb').absolute.path,
+      );
+      final geo = jsonDecode(document('NETWORK,tcp', 'first')) as Map;
+      geo['rules'][0]['rules'][0] = {
+        'type': 'geoip',
+        'payload': 'CN',
+        'outbound': 'first',
+        'no_resolve': true,
+      };
+      await core.reloadCorduit(configJson: jsonEncode(geo));
+      expect(await via('223.5.5.5', 443), 'first');
+      expect(await via('1.1.1.1', 443), 'second');
+      geo['rules'][0]['rules'][0]['payload'] = 'bad-code';
+      await expectLater(
+        core.reloadCorduit(configJson: jsonEncode(geo)),
+        throwsA(anything),
+      );
+      expect(await via('223.5.5.5', 443), 'first');
+    } else {
+      await expectLater(
+        core.reloadCorduit(configJson: script),
+        throwsA(anything),
+      );
+      expect(await via('example.org', 443), 'second');
+    }
+  } finally {
+    await core.stopCorduit();
+  }
+}
+
+void main() {
+  const library = String.fromEnvironment('RULESET_NATIVE_LIBRARY');
+  test(
+    'Shadowsocks hops keep both credentials and reject separate transports',
+    () {
+      final nodes = jsonDecode(wire(shadowsocksChain))['outbounds'] as List;
+      expect(jsonDecode(nodes[2]['options'])['password'], 'one');
+      expect(
+        jsonDecode(nodes[3]['options'])['method'],
+        'chacha20-ietf-poly1305',
+      );
+      expect(jsonDecode(nodes[4]['options'])['outbounds'], ['entry', 'exit']);
+      for (final bad in [
+        'plugin: obfs, plugin-opts: {mode: http}',
+        'plugin-opts: {}',
+        'method: aes-256-gcm',
+        'tls: true',
+        'udp: 1',
+      ]) {
+        final yaml = shadowsocksChain.replaceFirst(
+          'type: ss,',
+          'type: ss, $bad,',
+        );
+        expect(
+          () => ConfigConverter.validateSubscription(yaml),
+          throwsFormatException,
+        );
+        expect(() => wire(yaml), throwsException);
+      }
+      final missing = shadowsocksChain.replaceFirst('password: two, ', '');
+      expect(
+        () => ConfigConverter.validateSubscription(missing),
+        throwsFormatException,
+      );
+      expect(
+        () => wire(missing),
+        throwsA(
+          predicate((e) => e.toString().contains('Unsupported relay hop 2')),
+        ),
+      );
+    },
+  );
+  test(
+    'CONNECT-IP keeps the tunnel type and requires a verified stream transport',
+    () {
+      final profile = extended.replaceFirst('connect-udp', 'connect-ip');
+      expect(
+        ConfigConverter.parseProxyConfig(profile).proxies.first.displayType,
+        'MASQUE · IP',
+      );
+      for (final alpn in ['h2', 'http/1.1']) {
+        final node = jsonDecode(
+          wire(profile.replaceFirst('udp: true', 'alpn: [$alpn]')),
+        )['outbounds'][2];
+        expect(node['outbound_type'], 'connect-ip');
+        expect(jsonDecode(node['options'])['alpn'], [alpn]);
+      }
+      for (final option in [
+        'alpn: [h3]',
+        'alpn: [h2, http/1.1]',
+        'udp: false',
+        'username: only',
+        'skip-cert-verify: true',
+      ]) {
+        expect(
+          () => ConfigConverter.validateSubscription(
+            profile.replaceFirst('udp: true', option),
+          ),
+          throwsFormatException,
+          reason: option,
+        );
+      }
+    },
+  );
+  test('WireGuard relay needs a reachable numeric second hop', () {
+    ConfigConverter.validateSubscription(wireGuardChain);
+    ConfigConverter.validateSubscription(
+      wireGuardChain
+          .replaceFirst('ip: 10.1.0.2/32', 'ipv6: "2001:db8::2/128"')
+          .replaceFirst('10.1.0.1', '"2001:db8::1"'),
+    );
+    for (final invalid in [
+      wireGuardChain.replaceFirst('[wg, exit]', '[exit, wg]'),
+      for (final server in [
+        'exit.invalid',
+        '"2001:db8::1"',
+        '127.0.0.1',
+        '0.0.0.0',
+        '10.1.0.2',
+        '224.0.0.1',
+      ])
+        wireGuardChain.replaceFirst('10.1.0.1', server),
+    ]) {
+      expect(
+        () => ConfigConverter.validateSubscription(invalid),
+        throwsFormatException,
+      );
+    }
+  });
+  test('WireGuard aliases, key lengths and inner addresses are checked', () {
+    final config = jsonDecode(wire(wireGuardProfile));
+    final options = jsonDecode(config['outbounds'][2]['options']);
+    expect(
+      options.keys,
+      unorderedEquals(['local-address', 'private-key', 'public-key', 'mtu']),
+    );
+    expect(options['local-address'], '10.1.0.2/32');
+    for (final (from, to) in [
+      ('privateKey:', 'privateKey: bad, private-key:'),
+      ('AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=', 'AAAA'),
+      ('ip: 10.1.0.2/32', 'ip: 10.1.0.2/33'),
+      ('ip: 10.1.0.2/32', 'ip: 127.0.0.1'),
+      ('ip: 10.1.0.2/32', 'ipv6: 10.1.0.2'),
+      ('ip: 10.1.0.2/32, mtu: 1420', 'ipv6: "2001:db8::2/128", mtu: 1279'),
+      ('udp: true', 'udp: false'),
+      ('udp: true', 'reserved: [1, 2, 3]'),
+    ]) {
+      expect(
+        () => ConfigConverter.validateSubscription(
+          wireGuardProfile.replaceFirst(from, to),
+        ),
+        throwsFormatException,
+        reason: to,
+      );
+    }
+  });
+  test('WASM predicates preserve exact bytes and action precedence', () {
+    final rules = jsonDecode(wire(scriptProfile))['rules'] as List;
+    expect(rules.first['rules'][0]['type'], 'wasm');
+    expect(rules.first['rules'][0]['payload'], port443);
+    expect(rules.first['outbound'], 'REJECT');
+    expect(rules[1]['rule_type'], 'wasm');
+    expect(rules[1]['payload'], port443);
+    for (final bad in ['', 'abc', '${port443}z0', '${port443}0', '00' * 4097]) {
+      expect(
+        () => ConfigConverter.validateSubscription(
+          scriptProfile.replaceFirst(port443, bad),
+        ),
+        throwsFormatException,
+      );
+    }
+  });
+  test(
+    'QUIC option aliases are unambiguous and enforce protocol capabilities',
+    () {
+      final rows = jsonDecode(wire(quicProfile))['outbounds'] as List;
+      expect(jsonDecode(rows[2]['options'])['password'], 'secret');
+      expect(
+        jsonDecode(rows[3]['options'])['congestion-controller'],
+        'new-reno',
+      );
+      for (final (from, to) in [
+        ('auth: secret', 'auth: secret, password: other'),
+        ('up: 1', 'up: 4294967296'),
+        ('up: 1', 'up: -1'),
+        ('up: 1', 'ports: 443-449'),
+        ('up: 1', 'obfs: salamander, obfs-password: abc'),
+        ('udp: true', 'udp: false'),
+        ('alpn: [h3]', 'alpn: [h2]'),
+        ('new-reno', 'newreno, congestion-controller: newreno'),
+        ('new-reno', 'bbr'),
+        ('new-reno', 'cubic'),
+        ('reduce-rtt: false', 'reduce-rtt: true'),
+        ('reduce-rtt: false', 'zero-rtt-handshake: false, reduce-rtt: false'),
+        ('reduce-rtt: false', 'skip-cert-verify: "false"'),
+        ('reduce-rtt: false', 'heartbeat-interval: 99'),
+      ]) {
+        expect(
+          () => ConfigConverter.validateSubscription(
+            quicProfile.replaceFirst(from, to),
+          ),
+          throwsFormatException,
+          reason: to,
+        );
+      }
+    },
+  );
+  test(
+    'UDP and TCP capabilities survive node parsing and strict conversion',
+    () {
+      final nodes = ConfigConverter.parseProxyConfig(extended);
+      expect(nodes.proxies.map((e) => e.supportsHttpProbe), [
+        false,
+        true,
+        true,
+        true,
+      ]);
+      final rows = jsonDecode(wire(extended))['outbounds'] as List;
+      expect(rows.map((e) => e['outbound_type']), [
+        'direct',
+        'reject',
+        'masque',
+        'snell',
+        'shadowsocksr',
+        'hysteria',
+        'selector',
+      ]);
+      expect(jsonDecode(rows[2]['options']), {'sni': 'localhost'});
+      expect(jsonDecode(rows[5]['options'])['alpn'], 'hysteria');
+      for (final protocol in ['h3', 'h2', 'http/1.1']) {
+        final yaml = extended.replaceFirst('udp: true', 'alpn: [$protocol]');
+        final proxy = jsonDecode(wire(yaml))['outbounds'][2];
+        expect(jsonDecode(proxy['options'])['alpn'], [protocol]);
+      }
+      for (final (from, to) in [
+        ('udp: true', 'alpn: h3'),
+        ('udp: true', 'alpn: []'),
+        ('udp: true', 'alpn: [h3, h2]'),
+        ('udp: true', 'alpn: [h3-29]'),
+        ('sni: localhost', 'sni: 127.0.0.1'),
+        ('udp: true', 'udp: false'),
+        ('udp: true', 'username: reader'),
+        ('udp: true', 'skip-cert-verify: true'),
+        ('version: 5', 'version: 6'),
+        ('protocol: origin', 'protocol: unsupported'),
+        ('alpn: [hysteria]', 'alpn: [h3, hysteria]'),
+        ('alpn: [hysteria]', 'udp: true'),
+        ('alpn: [hysteria]', 'up: 0'),
+      ]) {
+        expect(
+          () => wire(extended.replaceFirst(from, to)),
+          throwsException,
+          reason: to,
+        );
+      }
+    },
+  );
+  test(
+    'relay order, nested actions and local precedence survive conversion',
+    () {
+      final yaml = ProfileRuleOverrides.compose((
+        profile,
+        '''
+rules:
+  - {match: 'DOMAIN,first.invalid', action: reject}
+''',
+      ));
+      ConfigConverter.validateSubscription(yaml);
+      final config = jsonDecode(wire(yaml)) as Map;
+      final chain = (config['outbounds'] as List).singleWhere(
+        (row) => row['tag'] == 'ordered',
+      );
+      expect(chain['outbound_type'], 'relay-chain');
+      expect(jsonDecode(chain['options'])['outbounds'], ['entry', 'exit']);
+      final rules = config['rules'] as List;
+      expect(rules.map((r) => r['outbound']), [
+        'REJECT',
+        'ordered',
+        'DIRECT',
+        'REJECT',
+      ]);
+      expect((rules[1]['rules'] as List).map((r) => r['outbound']), [
+        'ordered',
+        'ordered',
+      ]);
+      expect(rules[2]['no_resolve'], true);
+      final preview = ConfigConverter.parseClashConfig(yaml);
+      expect(preview.proxyGroups.first.isRelay, true);
+      expect(preview.rules.first, 'DOMAIN,first.invalid,REJECT');
+      expect(
+        RuleCatalog.references({
+          'rules': [
+            {'match': 'NOT,((RULE-SET,external))', 'action': 'reject'},
+          ],
+        }).single.name,
+        'external',
+      );
+    },
+  );
+  test('no fallback for missing hops, unsupported TLS, unknown actions or injected targets', () {
+    for (final (from, to) in [
+      ('entry, exit', 'entry, missing'),
+      ('entry, exit', 'entry, entry'),
+      ('entry, exit', 'entry, ordered'),
+      ('entry, exit', 'entry'),
+      ('type: relay', 'type: relay-chain'),
+      ('type: relay', 'type: relay, use: []'),
+      ('type: http', 'type: http, tls: true'),
+      ('type: http', 'type: naive'),
+      ('type: socks5', 'type: socks5, tls: true'),
+      ('type: socks5', 'type: socks4, version: 4'),
+      ('type: socks5', 'type: naive, skip-cert-verify: true'),
+      ('type: socks5', 'type: naive, alpn: [http/1.1]'),
+      ('type: http', 'type: socks4a, udp: true'),
+      ('action: route', 'action: reject'),
+      ('action: route', 'action: missing'),
+      ('action: direct', 'action: direct, extra: false'),
+      ('no-resolve: true', "no-resolve: 'true'"),
+      ('outbound: ordered', "outbound: 'ordered,DIRECT'"),
+      ('IP-CIDR,192.0.2.0/24', 'IP-CIDR,192.0.2.0/24,REJECT'),
+    ]) {
+      final bad = profile.replaceFirst(from, to);
+      expect(
+        () => ConfigConverter.validateSubscription(bad),
+        throwsFormatException,
+        reason: to,
+      );
+      expect(() => wire(bad), throwsException, reason: to);
+    }
+  });
+  test('SRS source detection validates intact bytes and keeps the last verified copy', () async {
+    final root = await Directory.systemTemp.createTemp('arcadia-srs-');
+    addTearDown(() => root.delete(recursive: true));
+    final valid = [
+      83,
+      82,
+      83,
+      1,
+      ...zlib.encode([1, 0, 9, 1, 1, 187, 255, 0]),
+    ];
+    var bytes = valid;
+    var validations = 0;
+    final service = RuleProviderService(
+      storageRoot: () async => root,
+      client: MockClient((_) async => http.Response.bytes(bytes, 200)),
+      srsValidator: ({required bytes, required behavior}) async {
+        validations++;
+        expect(behavior, 'classical');
+        if (bytes.length != valid.length) {
+          throw const FormatException('truncated');
+        }
+        expect(bytes, valid);
+        return 1;
+      },
+    );
+    addTearDown(service.dispose);
+    for (final (name, suffix, format) in [
+      ('by-name', '.SRS?q=1', ''),
+      ('explicit', '', 'format: srs,'),
+      ('signature', '', ''),
+    ]) {
+      bytes = valid;
+      final yaml =
+          '''
+rule-providers:
+  ports: {type: http, $format url: 'https://rules.invalid/list$suffix'}
+rules:
+  - {match: 'RULE-SET,ports', action: reject}
+''';
+      final report = await service.prepare(name, yaml);
+      expect(report.entryCount, 1);
+      final file = File(report.paths['ports']!);
+      expect(await file.readAsBytes(), valid);
+      bytes = valid.sublist(0, valid.length - 2);
+      final retry = await service.prepare(name, yaml, force: true);
+      expect(retry.paths, report.paths);
+      expect(await file.readAsBytes(), valid);
+    }
+    expect(validations, 4);
+  });
+  test('native validation of SRS and versioned relay profiles', () async {
+    await RustLib.init(
+      externalLibrary: ExternalLibrary.open(File(library).absolute.path),
+    );
+    addTearDown(RustLib.dispose);
+    final version = await core.getVersion();
+    final config = wire(profile);
+    expect(
+      ConfigConverter.protocolsFor(version).contains('TCP relay'),
+      version == 'Corduit v0.4.8',
+    );
+    for (final yaml in [
+      profile,
+      shadowsocksChain,
+      extended,
+      extended.replaceFirst('connect-udp', 'connect-ip'),
+      extended.replaceFirst('udp: true', 'alpn: [h3]'),
+      scriptProfile,
+      wireGuardProfile,
+      wireGuardChain,
+      profile
+          .replaceFirst(
+            'type: socks5',
+            'type: naiveproxy, username: reader, password: secret',
+          )
+          .replaceFirst('type: http', 'type: socks4a'),
+    ]) {
+      final check = core.testConfig(configJson: wire(yaml));
+      if (version == 'Corduit v0.4.8') {
+        expect(await check, isTrue);
+      } else {
+        await expectLater(check, throwsA(anything));
+      }
+    }
+    if (version == 'Corduit v0.4.8') {
+      expect(await core.testConfig(configJson: wire(quicProfile)), isTrue);
+      final invalid = scriptProfile.replaceFirst(
+        '200141bb03460b',
+        '200141bb03100b',
+      );
+      expect(await core.testConfig(configJson: wire(invalid)), isFalse);
+    }
+    await expectLater(
+      core.testConfig(configJson: config.replaceFirst('relay-chain', 'relay')),
+      throwsA(contains('Legacy relay')),
+    );
+    final root = await Directory.systemTemp.createTemp('arcadia-srs-native-');
+    addTearDown(() => root.delete(recursive: true));
+    final source = File('${root.path}/names');
+    final file = File('${root.path}/names.srs');
+    await source.writeAsString('full:example.org\nfull:second.invalid\n');
+    await encodeDomainRules(source, file, 2);
+    final payload = await file.readAsBytes();
+    expect(await core.validateSrs(bytes: payload, behavior: 'domain'), 2);
+    await expectLater(
+      core.validateSrs(bytes: payload, behavior: 'ipcidr'),
+      throwsA(anything),
+    );
+    final service = RuleProviderService(storageRoot: () async => root);
+    addTearDown(service.dispose);
+    final yaml =
+        '''
+rule-providers:
+  names: {type: file, behavior: domain, path: '${file.path.replaceAll('\\', '/')}'}
+rules:
+  - {match: 'RULE-SET,names', action: reject}
+  - {match: MATCH, action: direct}
+''';
+    final report = await service.prepare('native', yaml);
+    expect(report.entryCount, 2);
+    final loaded = ConfigConverter.convertClashYamlToJson(
+      yaml,
+      ruleProviderPaths: report.paths,
+      requireCompleteRules: true,
+    );
+    expect(await core.testConfig(configJson: loaded), true);
+    await file.writeAsBytes(payload.sublist(0, payload.length - 2));
+    final warnings = <String>[];
+    final retry = await service.prepare(
+      'native',
+      yaml,
+      force: true,
+      onWarning: warnings.add,
+    );
+    expect(warnings, isNotEmpty);
+    expect(retry.paths, report.paths);
+    expect(await File(retry.paths['names']!).readAsBytes(), payload);
+    await exerciseReload(version, retry.paths);
+    expect((await service.prepare('empty', yaml)).paths, isEmpty);
+  }, skip: library.isEmpty);
+}

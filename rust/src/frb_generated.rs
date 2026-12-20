@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueNom,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -22153862;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1049794832;
 
 // Section: executor
 
@@ -2088,6 +2088,32 @@ fn wire__crate__api__validate_mrs_impl(
                 transform_result_dco::<_, _, String>(
                     (move || async move {
                         let output_ok = crate::api::validate_mrs(api_bytes, api_behavior).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__validate_srs_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    bytes: impl CstDecode<Vec<u8>>,
+    behavior: impl CstDecode<String>,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::DcoCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "validate_srs",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_bytes = bytes.cst_decode();
+            let api_behavior = behavior.cst_decode();
+            move |context| async move {
+                transform_result_dco::<_, _, String>(
+                    (move || async move {
+                        let output_ok = crate::api::validate_srs(api_bytes, api_behavior).await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -5754,6 +5780,15 @@ mod io {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_arcadiaplus_wire__crate__api__validate_srs(
+        port_: i64,
+        bytes: *mut wire_cst_list_prim_u_8_loose,
+        behavior: *mut wire_cst_list_prim_u_8_strict,
+    ) {
+        wire__crate__api__validate_srs_impl(port_, bytes, behavior)
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_arcadiaplus_cst_new_box_autoadd_bool(value: bool) -> *mut bool {
         flutter_rust_bridge::for_generated::new_leak_box_ptr(value)
     }
@@ -7920,6 +7955,15 @@ mod web {
         behavior: String,
     ) {
         wire__crate__api__validate_mrs_impl(port_, bytes, behavior)
+    }
+
+    #[wasm_bindgen]
+    pub fn wire__crate__api__validate_srs(
+        port_: flutter_rust_bridge::for_generated::MessagePort,
+        bytes: Box<[u8]>,
+        behavior: String,
+    ) {
+        wire__crate__api__validate_srs_impl(port_, bytes, behavior)
     }
 }
 #[cfg(target_family = "wasm")]

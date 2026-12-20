@@ -11,6 +11,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'maintenance_http.dart';
+
 enum UpdatePackage {
   apk('android', 'android-release.apk'),
   windowsSetup('windows', 'windows-x64-setup.exe'),
@@ -141,8 +143,8 @@ class UpdateService {
     Dio? dio,
     String? operatingSystem,
     String? executable,
-  }) : _client = client ?? http.Client(),
-       _dio = dio ?? Dio(),
+  }) : _client = client ?? MaintenanceHttp.client(),
+       _dio = dio ?? MaintenanceHttp.dio(),
        _executable = executable ?? Platform.resolvedExecutable,
        _platform = switch (operatingSystem ?? Platform.operatingSystem) {
          'harmonyos' => 'ohos',

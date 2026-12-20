@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import 'checkip.dart';
 import 'ip_probe_client.dart';
 import 'proxy_selection_events.dart';
 import '../utils/app_lifecycle.dart';
@@ -21,6 +22,8 @@ class ExitIpReport {
     this.countryCode,
     this.network = IpNetworkKind.unknown,
     this.riskScore,
+    this.assessment,
+    this.traffic,
   });
   final String ip;
   final String source;
@@ -29,13 +32,41 @@ class ExitIpReport {
   final String? countryCode;
   final IpNetworkKind network;
   final int? riskScore;
+  final CheckIpAssessment? assessment;
+  final AsnTraffic? traffic;
+
+  ExitIpReport assessed(CheckIpAssessment details, [AsnTraffic? traffic]) =>
+      ExitIpReport(
+        ip: ip,
+        source: 'CheckIP',
+        checkedAt: checkedAt,
+        organization: details.company ?? details.owner ?? organization,
+        countryCode: countryCode,
+        network: switch (details.networkLabel) {
+          'DataCenter' => IpNetworkKind.hosting,
+          'Mobile' => IpNetworkKind.mobile,
+          'Residential' => IpNetworkKind.residentialCandidate,
+          _ => IpNetworkKind.unknown,
+        },
+        riskScore: details.overall ?? details.score,
+        assessment: details,
+        traffic: traffic,
+      );
 
   factory ExitIpReport.parse(
     Map<String, dynamic> data, {
     required String source,
   }) {
     final ip = data['ip'];
-    if (ip is! String || InternetAddress.tryParse(ip) == null) {
+    final address = ip is String && !ip.contains('%')
+        ? InternetAddress.tryParse(ip)
+        : null;
+    if (address == null ||
+        address.isLoopback ||
+        address.isLinkLocal ||
+        address.isMulticast ||
+        address == InternetAddress.anyIPv4 ||
+        address == InternetAddress.anyIPv6) {
       throw const FormatException('Invalid exit IP response');
     }
     final risk = data['risk'] is Map ? data['risk'] as Map : const {};
@@ -64,12 +95,12 @@ class ExitIpReport {
         ? value.trim().substring(0, value.trim().length.clamp(0, 200))
         : null;
     return ExitIpReport(
-      ip: ip,
+      ip: address.address,
       source: source,
       checkedAt: DateTime.now(),
       organization:
           text(isp['org']) ?? text(data['organization']) ?? text(data['isp']),
-      countryCode: text(location['country_code']),
+      countryCode: text(location['country_code']) ?? text(data['countryCode']),
       network: kind,
       riskScore: score is num && score.isFinite && score >= 0 && score <= 100
           ? score.toInt()
@@ -103,6 +134,7 @@ class ExitIpController extends ChangeNotifier {
   Dio? _client;
   Timer? _debounce;
   Timer? _retry;
+  Completer<void>? _cancel;
   bool _disposed = false;
   bool _proxy = false;
   bool _active = false;
@@ -111,9 +143,10 @@ class ExitIpController extends ChangeNotifier {
   int _generation = 0;
   ExitIpReport? ipv4;
   ExitIpReport? ipv6;
-  ExitIpReport? get report => ipv4 ?? ipv6;
+  ExitIpReport? get report => ipv6?.source == 'CheckIP' ? ipv6 : ipv4 ?? ipv6;
   bool loading = false;
   bool failed = false;
+  bool get canRefresh => _active && !loading;
 
   void _lifecycle() => configure(
     useProxy: _proxy,
@@ -138,7 +171,11 @@ class ExitIpController extends ChangeNotifier {
   }) {
     if (_disposed) return;
     _visible = active;
-    active = active && AppLifecycle.instance.isActive;
+    active =
+        active &&
+        AppLifecycle.instance.isActive &&
+        (!useProxy ||
+            (listener?.port ?? port) > 0 && (listener?.port ?? port) <= 65535);
     final changed =
         _proxy != useProxy ||
         _port != port ||
@@ -151,6 +188,7 @@ class ExitIpController extends ChangeNotifier {
     _active = active;
     if (changed || !active) {
       _generation++;
+      _cancelLookup();
       _client?.close(force: true);
       _client = null;
       _debounce?.cancel();
@@ -161,6 +199,9 @@ class ExitIpController extends ChangeNotifier {
         ipv6 = null;
         failed = false;
         _lastAttempt = null;
+        scheduleMicrotask(() {
+          if (!_disposed) notifyListeners();
+        });
       }
     }
     if (active &&
@@ -181,20 +222,66 @@ class ExitIpController extends ChangeNotifier {
     }
   }
 
+  void _cancelLookup() {
+    final pending = _cancel;
+    _cancel = null;
+    if (pending != null && !pending.isCompleted) pending.complete();
+  }
+
   Future<void> refresh() async {
     if (_disposed || !_active || loading) return;
     _retry?.cancel();
     final generation = ++_generation;
-    bool current() => !_disposed && _active && generation == _generation;
+    var finished = false;
+    bool current() =>
+        !finished && !_disposed && _active && generation == _generation;
     loading = true;
     failed = false;
+    ipv4 = null;
+    ipv6 = null;
     notifyListeners();
+    if (!current()) return;
     final client =
         clientFactory?.call(_proxy, _port) ??
         createIpProbeClient(_proxy, _port, listener: _listener);
     _client = client;
-    var foundV4 = false;
-    var foundV6 = false;
+    final cancelled = _cancel = Completer<void>();
+    final deadline = Timer(const Duration(seconds: 24), _cancelLookup);
+    Future<void> enrich(ExitIpReport base) async {
+      final address = InternetAddress(base.ip);
+      void publish(ExitIpReport updated) {
+        if (!current()) return;
+        if (address.type == InternetAddressType.IPv4) {
+          ipv4 = updated;
+        } else {
+          ipv6 = updated;
+        }
+        notifyListeners();
+      }
+
+      try {
+        final details = await CheckIpAssessment.read(client, address);
+        if (!current() || details == null) return;
+        publish(base.assessed(details));
+        final asn = details.asn;
+        if (asn == null || !current()) return;
+        final traffic = parseAsnTraffic(
+          jsonDecode(
+            await readProbe(
+              client,
+              Uri.https('checkip.com', '/api/asn/traffic', {
+                'asn': asn.substring(2),
+              }),
+            ),
+          ),
+          asn,
+        );
+        if (traffic != null) publish(base.assessed(details, traffic));
+      } on Exception {
+        // A page layout change or unavailable Radar data must not erase an IP.
+      }
+    }
+
     Future<void> probe(
       InternetAddressType family,
       List<(String, String)> sources,
@@ -202,28 +289,20 @@ class ExitIpController extends ChangeNotifier {
       for (final (url, source) in sources) {
         if (!current()) return;
         try {
-          final response = await client.get<Object?>(
-            url,
-            options: Options(
-              followRedirects: false,
-              responseType: ResponseType.json,
-            ),
-          );
-          if (response.statusCode != 200) continue;
-          final body = response.data;
-          final data = body is String ? jsonDecode(body) : body;
+          final data = jsonDecode(await readProbe(client, Uri.parse(url)));
           if (data is! Map<String, dynamic>) continue;
           final next = ExitIpReport.parse(data, source: source);
           if (!current()) return;
           final type = InternetAddress(next.ip).type;
+          if (type != family && source != 'CheckIP') continue;
           if (type == InternetAddressType.IPv6) {
+            if (ipv6?.source == 'CheckIP') return;
             ipv6 = next;
-            foundV6 = true;
-          } else if (family == InternetAddressType.IPv4) {
+          } else {
             ipv4 = next;
-            foundV4 = true;
           }
           notifyListeners();
+          if (source == 'CheckIP') await enrich(next);
           if (family == type) return;
         } catch (_) {
           // The location fallback never inherits another provider's risk flags.
@@ -232,28 +311,33 @@ class ExitIpController extends ChangeNotifier {
     }
 
     try {
-      await Future.wait([
-        probe(InternetAddressType.IPv4, [
-          ('https://api.ipquery.io/?format=json', 'IPQuery'),
-          ('https://api.ipify.org?format=json', 'ipify'),
-          ('https://api-ipv4.ip.sb/geoip', 'IP.SB'),
-        ]),
-        probe(InternetAddressType.IPv6, [
-          ('https://api-ipv6.ip.sb/geoip', 'IP.SB'),
-          ('https://api6.ipify.org?format=json', 'ipify'),
-        ]),
+      await Future.any<void>([
+        cancelled.future,
+        Future.wait([
+          probe(InternetAddressType.IPv4, [
+            ('https://checkip.com/json', 'CheckIP'),
+            ('https://api.ipquery.io/?format=json', 'IPQuery'),
+            ('https://api.ipify.org?format=json', 'ipify'),
+            ('https://api-ipv4.ip.sb/geoip', 'IP.SB'),
+          ]),
+          probe(InternetAddressType.IPv6, [
+            ('https://api-ipv6.ip.sb/geoip', 'IP.SB'),
+            ('https://api6.ipify.org?format=json', 'ipify'),
+          ]),
+        ]).then<void>((_) {}),
       ]);
       if (current()) {
-        if (!foundV4) ipv4 = null;
-        if (!foundV6) ipv6 = null;
         failed = report == null;
         _lastAttempt = _now();
         if (failed) _retry = Timer(const Duration(seconds: 30), refresh);
       }
     } finally {
+      deadline.cancel();
+      if (identical(_cancel, cancelled)) _cancel = null;
       client.close(force: true);
       if (identical(_client, client)) _client = null;
       if (current()) {
+        finished = true;
         loading = false;
         notifyListeners();
       }
@@ -264,6 +348,7 @@ class ExitIpController extends ChangeNotifier {
   void dispose() {
     AppLifecycle.instance.active.removeListener(_lifecycle);
     _disposed = true;
+    _cancelLookup();
     _generation++;
     _debounce?.cancel();
     _retry?.cancel();

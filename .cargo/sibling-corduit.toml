@@ -1,0 +1,6 @@
+# Opt in with cargo --config .cargo/sibling-corduit.toml or local-engines.toml.
+[patch.crates-io]
+corduit = { path = "../Corduit" }
+
+[resolver]
+lockfile-path = ".build/sibling-corduit/Cargo.lock"

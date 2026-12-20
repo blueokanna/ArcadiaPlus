@@ -12,7 +12,7 @@ abstract final class DnsConfigurationValidator {
   static Future<String?> readActiveProfile() async {
     final store = StorageService.instance;
     final id = await store.getActiveProfileId();
-    return id == null ? null : store.getProfileConfig(id);
+    return id == null ? null : store.getEffectiveProfileConfig(id);
   }
 
   static Future<void> validate(String profile, DnsSettings settings) =>

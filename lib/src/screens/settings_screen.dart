@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:arcadiaplus/src/widgets/app_bottom_sheet.dart';
 
 import '../widgets/page_insets.dart';
@@ -353,39 +355,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                 const SizedBox(height: 24),
 
-                if (PlatformUtils.isDesktop || PlatformUtils.isAndroid) ...[
-                  _buildSectionHeader(
-                    context,
-                    l10n?.network ?? 'Network',
-                    Icons.wifi_outlined,
-                  ),
-                  Card(
-                    elevation: 0,
-                    color: colorScheme.surfaceContainerLow,
-                    child: Column(
-                      children: [
-                        AdaptiveListTile(
-                          title: Text(
-                            l10n?.networkSettings ?? 'Network Settings',
-                          ),
-                          subtitle: Text(
-                            PlatformUtils.isAndroid
-                                ? (l10n?.vpnProxy ?? 'VPN Proxy')
-                                : (l10n?.systemProxyTunUwp ??
-                                      'System proxy, TUN, UWP loopback'),
-                          ),
-                          leading: Icon(
-                            Icons.settings_ethernet_outlined,
-                            color: colorScheme.primary,
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => context.push('/network-settings'),
-                        ),
-                      ],
+                _buildSectionHeader(
+                  context,
+                  l10n?.network ?? 'Network',
+                  Icons.wifi_outlined,
+                ),
+                Card(
+                  elevation: 0,
+                  color: colorScheme.surfaceContainerLow,
+                  child: AdaptiveListTile(
+                    title: Text(l10n?.networkSettings ?? 'Network Settings'),
+                    subtitle: Text(
+                      (l10n ?? AppLocalizations(const Locale('en')))
+                          .networkSettingsSummary(Platform.operatingSystem),
                     ),
+                    leading: Icon(
+                      Icons.settings_ethernet_outlined,
+                      color: colorScheme.primary,
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/network-settings'),
                   ),
-                  const SizedBox(height: 24),
-                ],
+                ),
+                const SizedBox(height: 24),
 
                 // 服务设置
                 _buildSectionHeader(

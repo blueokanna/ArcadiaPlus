@@ -55,6 +55,8 @@ void main() {
         'tls://[2400:3200::1]:853#dns.alidns.com',
         'quic://[2400:3200::1]:853#dns.alidns.com',
         'https://223.5.5.5/dns-query',
+        'https://[2400:3200::1]/dns-query#dns.alidns.com',
+        'h3://[2400:3200::1]/dns-query#dns.alidns.com',
       ]) {
         expect(isBootstrapUpstream(address), isTrue, reason: address);
       }
@@ -62,7 +64,7 @@ void main() {
         '2400::::1',
         '[2400:3200::1]:invalid',
         'quic://dns.alidns.com',
-        'https://[2400:3200::1]/dns-query#dns.alidns.com',
+        'https://[2400:3200::1]/dns-query#2400:3200::2',
       ]) {
         expect(isBootstrapUpstream(address), isFalse, reason: address);
       }

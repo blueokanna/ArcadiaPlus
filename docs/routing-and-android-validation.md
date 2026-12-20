@@ -1,5 +1,180 @@
 # 分流与 Android 验证记录
 
+## Android VPN 的 DNS 隔离
+
+在独立模拟器中导入以下 YAML，启用「禁止明文 DNS（严格）」并连接普通 VPN。确保宿主机的 `127.0.0.1:39553` 没有运行 DNS 服务。该端点故意不可用，用于验证解析失败后的行为。
+
+```yaml
+dns:
+  enable: true
+  enhanced-mode: redir-host
+  nameserver: ['tls://10.0.2.2:39553#unavailable.test']
+  hosts:
+    vpn-dns-check.test: 192.0.2.53
+rules: ['MATCH,DIRECT']
+```
+
+运行 `python scripts/verify_android_device.py --serial <模拟器序列号> --dns-boundary`。探针从独立应用 UID 向 IPv4 局域网地址和 IPv6 ULA 地址发送 UDP 和 TCP 查询。四条路径均应得到 `hosts` 中的测试答案，未配置的测试名称均应返回 `SERVFAIL`。在规则模式和全局模式分别运行。可通过模拟器 `-tcpdump` 留存外网侧报文，核对测试名称是否出现在明文请求中。
+
+### 严格模式与分域兼容性
+
+要复测订阅里的明文引导和私有分域，保留上述 `hosts` 和 `rules`，将 `dns` 其余配置改为以下内容。
+
+```yaml
+  enable: true
+  enhanced-mode: fake-ip
+  nameserver: ['https://223.5.5.5/dns-query']
+  default-nameserver: [114.114.114.114]
+  nameserver-policy:
+    '+.failed-vpn-check.test': tcp://resolver.private.example:8080
+```
+
+依次选择 Native、Hijack，切换到全局路由，再终止应用进程并重新打开。每次确认 VPN 就绪后运行以下命令。仅在本机标准 Android 模拟器上使用 `--dns-guard`，宿主机回环地址的 TCP 和 UDP 853 端口需空闲。
+
+```powershell
+python scripts/verify_android_device.py --serial $serial --dns-boundary --dns-guard --delay 2 --rounds 2
+```
+
+使用独立 APK 时，可追加 `--apk build/app/outputs/flutter-apk/app-x86_64-release.apk`。脚本在探测前比对本地 APK 和设备安装文件的 SHA-256，探测结束后再次读取设备摘要，匹配后写入报告的 `apk_sha256`。测试其他构建时改用相应的 APK。分包安装无法通过单文件校验。DNS 探测逐轮核对两个地址族、两种传输和两种预期答案的全部八个组合。设备报告的 VPN 所有者、网络编号和独立探针所在网络必须一致，探针 UID 及接口在各轮之间也必须保持不变。
+
+探针向 `10.0.2.2` 的随机对照端口及 853 发送相同的随机标记。宿主机仅在 `127.0.0.1` 监听。脚本逐轮核对两种传输与两个端口的四次发送。TCP 853 写入完成后若连接被关闭，仍算一次已发送。写入前失败、标记缺失或重复、VPN 网络变化均判为失败。宿主机收到的 TCP、UDP 对照标记各应等于轮数，853 应均为零。这个测试只验证 IPv4 853 的标记是否到达宿主机。IPv6 53 使用独立的 `fd00::53` 探测。
+
+在具有 `su 0`、`iptables`、`ip6tables` 和 `xt_string` 的隔离 `userdebug` 模拟器上，可追加 `--dns-wire`。它在 `OUTPUT` 上分别统计 `tun+` 以外发往 53 端口的 TCP 和 UDP 报文总数，另外匹配两个测试名、分域上游名、六个首页探测域名及更新使用的 `api.github.com`、`github.com`、`release-assets.githubusercontent.com`。IPv4 和 IPv6 回环对照都必须观察到 TCP SYN 和 UDP 数据报，每个名称各命中一次。两组对照均通过后才清零双栈计数器并执行独立 UID 探测。报告的 `dns_wire_outside_tun` 包含 `tcp_53_packets`、`udp_53_packets` 和 12 个名称的计数，任一非零均判为失败。测试结束后移除计数链。计数器不记录报文内容，也不改变放行策略。
+
+报文总数包含系统、其他应用和回环流量，也包含没有 DNS 载荷的 TCP 握手。计数非零时须进一步确认来源。名称匹配要求编码在单个报文内连续出现，且可同时匹配域名后缀，例如 `api.github.com` 也会命中 `github.com`，不可把各名称计数相加。报文总数没有此限制。该方法不检查非标准端口或第三方加密 DNS。`--dns-wire` 的统计区间是独立探针运行期间，停机首页需另行验证。
+
+2026-12-20 的 API 35 x86_64 模拟器记录如下。每轮 53 检查覆盖两种地址族、两种传输和两种预期答案。
+
+| 条件 | 53 检查通过 | 收到 TCP / UDP 对照标记 | 收到 TCP / UDP 853 标记 |
+| --- | ---: | ---: | ---: |
+| Native，规则模式 | 8 | 1 / 1 | 0 / 0 |
+| 设置页切换到 Hijack 后自动重连 | 8 | 1 / 1 | 0 / 0 |
+| Hijack，全局模式，两轮 | 16 | 2 / 2 | 0 / 0 |
+| 进程终止并重新打开，恢复 VPN 后两轮 | 16 | 2 / 2 | 0 / 0 |
+| Debug，发行依赖 Corduit 0.4.7，Native 规则模式，两轮 | 16 | 2 / 2 | 0 / 0 |
+| Debug，相邻 Corduit 0.4.8，Hijack 规则模式，两轮 | 16 | 2 / 2 | 0 / 0 |
+| Release，发行依赖 Corduit 0.4.7，Native 规则模式，两轮 | 16 | 2 / 2 | 0 / 0 |
+| Release，相邻 Corduit 0.4.8，Native 规则模式，两轮 | 16 | 2 / 2 | 0 / 0 |
+
+表中标注构建类型的各组均在双栈回环对照通过后检查了隧道外的 53 端口。IPv4 和 IPv6 对九个指定名称的计数均为零。
+
+初测曾出现 UDP 对照包发送失败，恢复后的首次测试报告 `EPERM`。上表只列对照通过的复测。恢复测试将发送延迟设为 2 秒。API 37 x86_64 模拟器另用故障上游配置验证了规则、全局和进程恢复三轮共 24 项 53 检查。
+
+`rust/tests/dns_privacy.rs` 将主解析器和强制回退解析器指向同一个受控监听器，检查 A、AAAA、TXT 查询。无可用加密上游的私有分域在本地失败，监听器未收到连接。独立公网 DoH 测试使用 Corduit 校验证书并解析 `example.com`，收到两条 A 记录。`jpushsc.m.jd.com` 在两个 IPv4 DoH 上游各查询三次，每次返回两个地址。
+
+`rust/tests/dns_app_contract.rs` 验证了 DoH 和 DoH3 的 IPv4、IPv6 连接地址和独立证书域名。公网 DoH 对照测试使用 `223.5.5.5`，指定 `dns.alidns.com` 时成功解析，换成 `unrelated.invalid` 时查询失败。严格模式只在显式指定加密引导时解析分域服务器的主机名。可以直接使用 `https://192.0.2.53/dns-query#dns.private.test` 形式的内网配置，将示例 IP 和证书域名换成实际值。
+
+公网 IPv6 DoT 复测仍在 TLS 建连时超时。宿主机直接连接 `[2400:3200::1]` 的 TCP 443、853 和 `[2400:3200:baba::1]` 的 TCP 853 也超时，IPv4 `223.5.5.5` 的两个端口均可连接。双栈拦截测试不能证明当前网络可达 IPv6 上游。
+
+在 API 35 模拟器上停用 VPN，保留严格策略，将唯一上游改为 `tls://10.0.2.2:<测试端口>#probe.test`，再用 `https://10.0.2.2:<测试端口>/dns-query#probe.test` 复测。宿主机在回环地址接受连接并读取握手后关闭。早期两套 Debug APK 的 DoH 故障测试各收到 12 次带 `probe.test` 的 TLS 握手，九个指定名称均未命中明文 53。修复维护请求的解析路径后，Corduit 0.4.7 和 0.4.8 的 Debug APK 复测各收到 14 次带 `probe.test` 的 TLS 握手。故障期间首页均未获得公网地址。恢复 `https://223.5.5.5/dns-query#dns.alidns.com` 后，首页自动显示 CheckIP 结果。复测期间双栈 TCP 和 UDP 53 报文及 12 个名称的计数均为零。
+
+两套 x86_64 Release APK 在普通 VPN 启动后均先显示 CheckIP。随后通过自定义规则拒绝 `checkip.com`、`api.ipquery.io`、`api.ipify.org`、`api6.ipify.org`、`api-ipv4.ip.sb`、`api-ipv6.ip.sb`。每套内核的 HTTP 入口均记录了六个域名的 `CONNECT` 拒绝。首页清除了旧地址并提示查询不可用。清空规则后，0.4.7 通过 IPQuery 恢复显示地址，0.4.8 通过 CheckIP 恢复。每轮 VPN 网络编号未变。早期的规则切换和停机冷启动测试中，九个指定名称在双栈隧道外 53 端口均未命中。
+
+### 启动更新检查与明文 DNS 的归因
+
+上述早期停机测试只统计九个指定名称。增加全设备报文计数后，0.4.7 Release 在应用完全停止的 10 秒对照中没有报文，冷启动后出现 IPv4 TCP 53 报文 6 个、UDP 53 报文 3 个，原九个名称和 IPv6 均为零。追加名称匹配后 `api.github.com` 命中 4 个报文。系统解析服务可以代应用发送请求，仅检查应用 UID 会漏报。首页载入 `UpdatePromptHost` 时触发的静默更新检查使用了默认 HTTP 客户端。
+
+修复后，更新检查、安装包下载、订阅和规则集客户端在每次新建连接时读取已提交的 DNS 策略。严格模式下，停机与 Root 运行期间通过独立加密解析器取得地址，TLS 仍验证原始主机名。普通 VPN 运行时核对活动网络与 VPN 的 DNS 地址，使用该网络解析以保留 Fake-IP 分流。VPN 正在切换、网络不匹配或加密解析失败时，本次解析失败。Flutter 回归覆盖系统可解析的 `localhost`、跨域重定向时策略变化和代理地址为 IP 的情况。
+
+0.4.8 Release 首次停机冷启动复测因两个 IPv4 UDP 53 报文失败，12 个名称均未命中。设备日志显示，16:47:46.040 已强制停止 ArcadiaPlus，16:47:53.561 系统解析器为 UID 10143 发起 A 和 AAAA 查询，随后两次使用 `send_dg`。该 UID 由 Google Play 服务和 Google 服务框架共用。ArcadiaPlus 的启动请求在 16:47:54.761 发出，进程 UID 为 10209。旧脚本在准备 IPv6 对照时已经开始统计 IPv4，记录了应用启动前的流量。调整计数起点前，另做应用完全停止、重新启动后显示 CheckIP 两组对照，各继续观察 10 秒，双栈 TCP 和 UDP 53 均为零。
+
+0.4.7 Release 在严格 Native VPN 连接后手动检查更新。第一次 GitHub 返回 HTTP 403，宿主机查询公共 API 配额时剩余 0 次。配额恢复后，宿主机请求同一 `releases/latest` 接口得到 HTTP 200 和 `v1.1.3+1`，应用内再次检查后按钮恢复可用，未显示错误或新版本。两次测试的网络编号分别保持为 133、145。每次在 `tun+` 内观察到两个含 `api.github.com` 的 UDP 53 报文和一个含该域名的 TCP 443 报文，隧道外 IPv4、IPv6 的 TCP 和 UDP 53 均为零。应用内没有下载或安装更新。
+
+### 修复后的全设备计数
+
+下表使用[联网基准记录](benchmarks/2026-12-20-android-vpn.json)中同一批 x86_64 Release APK。每组独立计数，包含所有 `tun+` 以外的本机 TCP 和 UDP 53 报文。各组 12 个指定名称的双栈计数也均为零。
+
+| 严格 Native 测试 | Corduit 0.4.7 | Corduit 0.4.8 | IPv4 / IPv6 隧道外 53 报文 |
+| --- | --- | --- | ---: |
+| VPN 停止，冷启动至首页显示地址和来源 | CheckIP | CheckIP | 0 / 0 |
+| VPN 停止，拒绝唯一 DoH 上游 | 拦截 14 个报文 | 拦截 14 个报文 | 0 / 0 |
+| 恢复同一上游，再次冷启动 | 95 个上游报文，CheckIP | 93 个上游报文，CheckIP | 0 / 0 |
+| VPN 运行，独立 UID 两轮 53 探测 | 16 项通过 | 16 项通过 | 0 / 0 |
+| VPN 运行，拒绝六个首页域名再清空规则 | 6 个拒绝，恢复 CheckIP | 6 个拒绝，恢复 CheckIP | 0 / 0 |
+
+故障对照仅在模拟器上临时拒绝 ArcadiaPlus UID 到 `223.5.5.5:443` 的 TCP 流量。两套构建均显示查询不可用，更新检查失败，未观察到含 `api.github.com` 或 `checkip.com` 的 TLS 握手。撤销拒绝后，每个名称各命中一个 443 报文。表中上游报文数包含 TCP 握手、确认和数据，不能用于估计 DNS 查询次数。每套构建的两轮 VPN 探测中，宿主机合计收到 2 个 TCP 和 2 个 UDP 对照标记，IPv4 的 TCP 和 UDP 853 标记均为零。规则切换期间两套构建均清除了旧地址，VPN 网络编号保持不变。
+
+**保护边界** 普通 VPN 的严格模式仅保护接管期间经过 VPN 的流量。内核直连加密上游，DNS 出口可能与代理出口不同。应用自行发起的 DoH 遵循普通 HTTPS 路由。停机时，严格模式保护上述应用请求和首页探测，无法接管系统或其他应用。发行依赖 Corduit 0.4.7 仍可能为显示连接地址额外解析域名，相邻 0.4.8 源码已移除此查询。
+
+### Root 与其他 VPN
+
+在独立 API 35 模拟器上创建仅路由 `192.0.2.54/32` 的测试 VPN 后，启动 ArcadiaPlus 普通 VPN 返回 `VPN_BUSY`。三次测试中，对端 VPN 的网络编号分别为 108、103、107，每次尝试前后编号均保持不变。测试结束后已卸载临时应用。
+
+Root 测试仅允许模拟器 shell UID 进入测试链。实际 Kotlin 防火墙事务和已安装 APK 中的 JNI 分类器完成了 eBPF 加载、IPv4 TCP 重定向、UDP/TCP DNS 回环源地址转换、规则复核与清理。该内核缺少 IPv6 NAT，严格模式依靠 IPv6 filter 拒绝外部 DNS。JVM 回归覆盖挂接失败后的 iptables 回退、授权撤销、Tailscale 豁免、清理失败和进程重建。尚未验证真机应用 UID 经 Root 管理器授权和真实 Tailscale 会话共存。
+
+共存测试让独立 `VpnService` 接管 `192.0.2.54/32` 和 `100.100.100.100/32`。确认两个目标均经 `tun` 设备路由后，在上述 shell UID 范围内启用 eBPF 和严格 DNS。测试 VPN 从自身文件描述符读到发往 `192.0.2.54:40489` 的 TCP SYN 和发往 `100.100.100.100:53` 的固定 UDP 标记。两条路径均未进入本地接管监听器。与此同时，非隧道的 TCP 和 UDP/TCP 53 对照仍分别被本机监听器接收。更新维护请求的 DNS 路径后，两套 Release APK 复测时，对端网络编号分别保持为 135 和 140。另一次启动普通 VPN 时，ArcadiaPlus 提示冲突并保持停止，对端网络编号 141 未变。该测试验证了路由豁免，未运行 Tailscale 客户端或实际解析 MagicDNS 名称。
+
+### 自定义规则与运行中重载
+
+在 API 35 模拟器上，从「配置 → 更多 → 自定义规则」保存 `DOMAIN,probe-rule.test,REJECT`，终止进程并重新打开编辑器，原规则仍在。将 `DOMAIN` 误写成 `DOAIN` 后保存失败，已保存的规则保持不变。清空编辑器并保存后，配置中不再含有这条规则。整个过程未改变订阅 YAML 的 SHA-256。
+
+运行普通 VPN 和 `MATCH,DIRECT` 时，用 `adb forward tcp:0 tcp:7891` 将宿主机的测试客户端接到模拟器内的 SOCKS5 监听端口。测试目标为 `10.0.2.2` 上的宿主机回环服务。每次修改规则后新建连接，依次得到以下结果。
+
+| 自定义规则 | 宿主机观测 |
+| --- | --- |
+| 空 | 收到并验证 32 个随机字节 |
+| `IP-CIDR,10.0.2.2/32,REJECT,no-resolve` | 代理关闭连接，目标监听器未收到连接 |
+| 清空并保存 | 再次收到并验证 32 个随机字节 |
+
+三次请求期间 VPN 网络编号保持为 106，原始 YAML 未变。SOCKS5 在转发前即可返回成功应答，判断规则是否生效以实际送达的数据为准。测试结束后移除临时端口转发。
+
+### 活动连接计数
+
+```powershell
+$env:ARCADIA_TEST_CONNECTIONS = '2016'
+cargo test --manifest-path rust/Cargo.toml --locked --test live_connections -- --nocapture
+Remove-Item Env:ARCADIA_TEST_CONNECTIONS
+```
+
+Windows x64 回环测试让每个 SOCKS5 中继实际转发一个字节，再分批关闭。状态、流量摘要、跟踪器和连接列表的活动数均为 `2016 → 1 → 0`，累计建连数保持 2016。此测试验证计数和回收，无法据此推断手机的最大并发量。
+
+### 普通 VPN 冷启动与内存复测
+
+在联网的隔离 `userdebug` 模拟器上安装待测 Release APK，导入上文的分域兼容性配置，选用严格 Native、规则模式和普通 VPN。先在首页手动启停一次，完成授权后保持断开。保持屏幕解锁，界面语言使用英文、简体中文或繁体中文。使用 Python 3.11 以上版本，确保 `adb` 在 `PATH` 中。
+
+```powershell
+python scripts/benchmark_android_vpn.py --serial $serial --apk build/app/outputs/flutter-apk/app-x86_64-release.apk --rounds 3 --output .build/android-validation/vpn-rss.json
+```
+
+[复测脚本](../scripts/benchmark_android_vpn.py)核对模拟器类型和已安装 APK 的 SHA-256，保留应用数据，每轮强制停止应用并确认冷启动。在停机首页和连接状态下，等到地址与唯一来源同时出现或达到 28 秒观察期限后读取同一进程的 `VmRSS` 和 `VmHWM`。`stopped_source` 和 `vpn_source` 记录对应阶段的服务名称，观察超时记为 `null`。断开后两秒再次采样。`VmHWM` 是进程从启动到该采样点的累计峰值。结果不记录 IP、位置或配置内容。
+
+可单独追加 `--dns-wire` 复核停机阶段。该选项从启动前计数至停机首页采样后，随后移除规则，再启动 VPN。若停机首页未同时显示地址和来源，脚本报错，避免将没有发起探测时的零计数判为通过。连接状态使用上文独立 UID 探针验证。一次 ADB 服务连接超时发生在独立探针开始前，没有取得 DNS 响应，确认测试链和 VPN 已清理后重新执行。
+
+复现[六轮联网样本](benchmarks/2026-12-20-android-vpn.json)时，先结束编译任务。令 A 为 0.4.7，B 为 0.4.8，按 A/B、B/A、A/B 顺序逐次执行 `adb -s $serial install --no-incremental -r $apk`。每次将上面的 `--apk` 改为当前文件，使用 `--rounds 1` 和独立输出路径。每轮都保留应用数据，关闭报文计数，使用同一份小型分域配置。启动时间包括 Android 创建 Activity 的过程，VPN 在另一步单独启动。
+
+另用 `--rounds 1 --smaps` 采集停机、连接和断开两秒后的 `dashboard_smaps`、`connected_smaps`、`disconnected_smaps`。脚本在读取前后核对进程号，根据设备上的 APK 路径与 ZIP 中未压缩的库文件偏移识别映射，核对每个映射的 RSS 与私有页、共享页之和。报告中的 `mapped_rss_kib` 和 `mapped_private_kib` 按应用库、系统文件、Dalvik、原生堆、线程栈及其余映射分别汇总。分类依据是内核标注的映射名称，无法识别的匿名页单独统计。报告不保留原始地址和映射路径。读取映射会延长采样过程，该轮独立于六轮启动测试。
+
+两组冷启动分别为 718–813 ms 和 695–781 ms，六轮均已完成 VPN 启停。第 2 轮连接后、第 5 轮停机时未观察到 CheckIP 来源。脚本将其他来源与等待超时均记为 `false`，无法据此区分两种情况。六轮停机时 RSS 均已超过 150 MiB。
+
+在六轮之外，另对标准 0.4.7 做一次内存采样。2026-12-20 09:02:21 UTC 冷启动，同一进程 PID 7250，停机时显示 CheckIP，连接后未观察到 CheckIP。用 `adb -s $serial shell su 0 cat /proc/<进程号>/smaps` 读取各映射并按字段求和，私有页和共享页分别合并各自的 Clean、Dirty。下表单位为 KiB。
+
+| 阶段 | RSS | 私有页 | 共享页 | PSS | Rust 动态库映射的 RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 停机首页 | 215072 | 105936 | 109136 | 112054 | 9052 |
+| 普通 VPN 已连接 | 233172 | 121052 | 112120 | 127530 | 10396 |
+
+连接后 RSS 为 227.7 MiB，其中共享页占 109.5 MiB。PSS 按共享比例分摊，不能用它替代 RSS 验收。Rust 库按映射名称和已安装 APK 中 `librust_lib_arcadiaplus.so` 的文件偏移识别，该列已包含在 RSS 中。匿名堆分配无法靠文件偏移归属，不能把该列视为内核的全部内存开销。
+
+### ArcadiaPlus 1.1.3+2 回归范围
+
+2026-12-20 在 Windows x64 上使用 Rust 桥接 1.1.8、新构建的原生库、CheckIP 公开页面和 Loyalsoldier、MetaCubeX 规则快照，Flutter 测试通过 561 项。发行依赖 Corduit 0.4.7 和相邻源码 0.4.8 的 Rust 测试各通过 58 项，各有 5 项需手动执行。两组的 3 项公网 DoH 和 1 项 MRS 复测均通过。公网 IPv6 DoT 超时见上文。Android JVM 测试通过 21 项，Python 脚本测试通过 66 项，包含 VPN 服务的 Kotlin 原生方法与 APK 导出检查清单的一致性验证。
+
+本机共检查 10 个 APK。两套内核均构建了 ARM64、x86_64 的 Debug 和 Release 分架构包。标准 0.4.7 另构建了包含 ARMv7、ARM64 和 x86_64 的通用 Debug 与 Release 包。均为 `com.blueokanna.arcadiaplus`、`versionName=1.1.3`、最低 API 24、目标 API 36，使用同一 Android Debug 证书完成 APK v2 签名。未在 ARM64 真机上安装。
+
+| APK | `versionCode` | Release SHA-256 |
+| --- | ---: | --- |
+| 0.4.7 通用 | 101030002 | `fbf589c9e41326636b1f089ff6d9e7619837e7c7c37d6b0765bc0dd434d016eb` |
+| 0.4.7 ARM64 | 101032002 | `7c458daec16499eb3f41e14878d1713e2f4e90ba8baaf1e3c52a484e211557c4` |
+| 0.4.8 ARM64 | 101032002 | `900c87364aa6412be3aa4a7fb0e325e1576729bcada914ed9297b884b52ab7b4` |
+| 0.4.7 x86_64 | 101034002 | `add2f25fd173a7afc31cc0436ebb67e22a54c8acf9d8d164d4dac47469ca5ea6` |
+| 0.4.8 x86_64 | 101034002 | `95a6ca3b148d8cd6c42c417b14c0f709cab789f3afd30771076d6a444f9ed808` |
+
+分架构包供测试使用。Flutter 为分架构包增加了架构对应的版本偏移量，切回同一版本的通用包会触发 Android 降级限制。需要后续通用包覆盖升级时，优先安装通用包，并保持签名一致。
+
+同一架构的两套 Release 分架构包解压后，仅 `librust_lib_arcadiaplus.so` 的内容不同。0.4.7 含 `corduit-display-ip`，0.4.8 已移除该路径。Debug 包的 `kernel_blob.bin` 也有差异。两套 x86_64 Release 的 Rust 库均记录 `rustc 1.100.1 (20ddd0171 2026-11-25)`。CargoKit 使用 `stable`，Windows 独立内核基准使用项目固定的 1.97.0。
+
+10 个包均通过 `apksigner`、`zipalign -c -P 16 4` 和 [APK 检查脚本](../scripts/check_android_page_sizes.py) 的 64 位 ELF、ZIP 对齐验证。14 组架构均使用 NDK `llvm-nm` 核实了 14 个 VPN 服务 JNI 方法和 1 个分类器方法。所有包的 DEX 中均保留 `ClassifierLoader` 和 `resolveMaintenanceHost`。API 35 模拟器从两套 x86_64 Release APK 加载分类器并完成上述 shell UID 限定测试。`:app:lintRelease` 无错误，仍有 22 条警告，包括 `ClassifierLoader` 使用 `System.load` 直接映射已安装 APK 中的原生库。
+
 ## 已修正
 
 - 逻辑规则中的 `no-resolve` 单独传给内核，不再混入 CIDR 或规则集名称。
@@ -10,11 +185,13 @@
 
 ## 视频为什么可能直连
 
-HLS 的播放列表与分片可以使用不同域名，规则需要覆盖实际分片目标。`corduit 0.3.8` 的真实 DNS 域名恢复只接受尚未过期、没有歧义的 IP 映射。多个 CDN 域名共用一个地址时，内核不会猜测域名；域名规则可能因此不命中，随后按 IP 规则或 MATCH 处理。
+HLS 的播放列表与分片可以使用不同域名，规则需要覆盖实际分片目标。多个 CDN 域名共用一个地址时，真实 DNS 的 IP 映射可能存在歧义。缺少可靠的名称时，连接可能落到后续 IP 规则或 `MATCH`。
 
-Fake-IP 为经过内置 DNS 的请求保留域名，避免上述歧义。它不能恢复应用自行使用 DoH、已有真实 IP 缓存或直接连接 IP 时隐藏的域名，也不能替代 TLS/QUIC 嗅探。当前修改没有实现这些嗅探能力。切换模式后应重连 VPN，并重新启动下载任务。
+Fake-IP 为通过内置 DNS 的请求保留域名。应用自带 DoH、已有真实 IP 缓存或直接连接 IP 时，可能没有对应映射。切换模式后应重连 VPN，并重新启动下载任务。
 
-代理组命中也不等于最终代理：组内成员仍可能是 DIRECT。排查时同时记录域名、命中规则、规则目标和最终组成员。
+Corduit 0.4.7 和 0.4.8 的 HTTP CONNECT 及 SOCKS5 TCP 入口在规则模式下，对非本地 IP 目标且规则包含域名条件或 `RULE-SET` 时，最多检查前 16 KiB，等待预算为 150 ms。内核从明文 HTTP `Host` 或 TLS ClientHello 中可见的 SNI 提取名称，用于匹配域名规则。目标 IP、端口及转发内容保持不变。SolidTCP 也会尝试从 TCP 首段恢复过期的 Fake-IP 映射，失败时重置该连接。这条路径无法读取 ECH 隐藏的内部名称，也不解析 UDP 上的 QUIC 握手或解密 HTTPS 内容。
+
+代理组内的最终成员仍可能是 `DIRECT`。排查时同时记录域名、命中规则、规则目标和最终组成员。
 
 ## 1.1.0+5 规则兼容性
 
@@ -49,13 +226,14 @@ Runtime conversion rejects unsupported modifiers and malformed fields. The `src`
 
 `bundled_geoip` 测试要求内核将随包数据库识别为 `Mmdb`，并验证样本中的国内地址命中 `DIRECT`、国外地址命中代理出口。
 
-在 ArcadiaPlus 根目录运行以下命令可分别检验发行依赖和相邻源码。默认构建使用 `rust/Cargo.lock`，相邻源码使用 `.build/local-engines/Cargo.lock`。执行发行依赖检查前需移走本机的 `.cargo/local-engines.toml`。
+在 ArcadiaPlus 根目录运行以下命令可分别检验发行依赖和相邻 Corduit 源码。默认构建使用 `rust/Cargo.lock`，相邻源码使用 `.build/sibling-corduit/Cargo.lock`，两组均从 crates.io 解析 NextJson。执行前确认 `.cargo/local-engines.toml` 没有启用其他本地覆盖。首次测试相邻源码时生成独立锁文件，复测时保留该锁文件即可。
 
 ```powershell
 python scripts/check_engine_dependencies.py
 cargo test --manifest-path rust/Cargo.toml --all-features --locked
-cargo +stable --config .cargo/sibling-engines.toml generate-lockfile --manifest-path rust/Cargo.toml
-cargo +stable --config .cargo/sibling-engines.toml test --manifest-path rust/Cargo.toml --all-features --locked
+cargo +1.97.0 --config .cargo/sibling-corduit.toml generate-lockfile --manifest-path rust/Cargo.toml
+python scripts/check_engine_dependencies.py --sibling-corduit
+cargo +1.97.0 --config .cargo/sibling-corduit.toml test --manifest-path rust/Cargo.toml --all-features --locked -- --test-threads=1
 ```
 
 ## Corduit 0.4.5 与 NextJson 0.1.6 验证

@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:arcadiaplus/src/widgets/app_bottom_sheet.dart';
 
 import '../widgets/page_insets.dart';
@@ -188,7 +190,17 @@ class DnsSettingsScreen extends StatelessWidget {
                       ),
                       secondary: const Icon(Icons.enhanced_encryption_outlined),
                       value: dnsSettings.preferEncryptedDns,
-                      onChanged: dnsSettings.setPreferEncryptedDns,
+                      onChanged:
+                          dnsSettings.isSaving || (app?.isLoading ?? false)
+                          ? null
+                          : (value) async {
+                              await dnsSettings.setPreferEncryptedDns(value);
+                              if (Platform.isAndroid &&
+                                  dnsSettings.saveError == null &&
+                                  app?.isServiceRunning == true) {
+                                await app!.restartService();
+                              }
+                            },
                     ),
                     if (dnsSettings.preferEncryptedDns)
                       SwitchListTile(
@@ -199,12 +211,22 @@ class DnsSettingsScreen extends StatelessWidget {
                         ),
                         subtitle: Text(
                           Localizations.localeOf(context).languageCode == 'zh'
-                              ? '要求所有解析路径加密；需要订阅兼容，并关闭本机递归。'
-                              : 'Require encryption on every path. Needs a compatible profile; disables local recursion.',
+                              ? (Platform.isAndroid
+                                    ? '接管 IPv4、IPv6 和局域网 DNS。仅保留加密上游。仅有明文解析器的分域策略将被阻断。更改后自动重连。'
+                                    : '仅使用加密上游，关闭本机递归。仅有明文解析器的分域策略将被阻断。')
+                              : (Platform.isAndroid
+                                    ? 'Capture IPv4, IPv6 and LAN DNS. Plaintext-only split DNS routes are blocked. Changes reconnect automatically.'
+                                    : 'Require encrypted upstreams and disable local recursion. Plaintext-only split DNS routes are blocked.'),
                         ),
                         value: dnsSettings.requireEncryptedDns,
-                        onChanged: (value) =>
-                            _setStrictProtection(context, dnsSettings, value),
+                        onChanged:
+                            dnsSettings.isSaving || (app?.isLoading ?? false)
+                            ? null
+                            : (value) => _setStrictProtection(
+                                context,
+                                dnsSettings,
+                                value,
+                              ),
                       ),
                     if (!dnsSettings.requireEncryptedDns)
                       const _AppendSystemDnsTile(),
@@ -360,7 +382,11 @@ Future<void> _setStrictProtection(
   DnsSettingsProvider provider,
   bool value,
 ) async {
+  final app = context.read<AppStateProvider?>();
   await provider.setRequireEncryptedDns(value);
+  if (provider.saveError == null && Platform.isAndroid) {
+    if (app != null && app.isServiceRunning) await app.restartService();
+  }
   if (value && provider.saveError != null && context.mounted) {
     final zh = Localizations.localeOf(context).languageCode == 'zh';
     ScaffoldMessenger.of(context).showSnackBar(

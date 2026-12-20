@@ -58,7 +58,7 @@ void main() {
     },
   );
 
-  test('all DNS roles receive compatibility handling with warnings', () {
+  test('public aliases are upgraded and explicit identities survive', () {
     final warnings = <String>[];
     final result = DnsTransportCompatibility.apply({
       'nameservers': ['https://dns.google/dns-query'],
@@ -69,21 +69,30 @@ void main() {
       },
     }, onWarning: warnings.add);
     expect(result['nameservers'], ['https://8.8.8.8/dns-query']);
-    expect(result['fallback'], ['tls://dot.pub']);
+    expect(result['fallback'], ['tls://1.12.12.12#dot.pub']);
     expect(result['default_nameserver'], ['tls://9.9.9.9:853#dns.quad9.net']);
     expect(result['nameserver_policy']['+.example'], [
-      'https://223.5.5.5/dns-query',
+      'https://223.5.5.5/dns-query#dns.alidns.com',
     ]);
-    expect(warnings, hasLength(4));
+    expect(warnings, hasLength(3));
   });
 
   test(
-    'runtime refuses unknown DoH identities without replacing private DNS',
+    'DoH and DoH3 keep private hostnames and reject malformed identities',
     () {
       for (final address in [
         'https://private.example/dns-query',
-        'https://1.1.1.1/dns-query#wrong.example',
+        'https://192.0.2.1/dns-query#resolver.example',
         'h3://private.example/dns-query',
+        'h3://[2001:db8::1]/dns-query#resolver.example',
+      ]) {
+        expect(DnsTransportCompatibility.upstream(address), address);
+      }
+      for (final address in [
+        'https://1.1.1.1/dns-query#1.0.0.1',
+        'https://192.0.2.1/dns-query#invalid..example',
+        'h3://private.example/dns-query#-bad.test',
+        'h3://private.example/dns-query#foo_bar',
       ]) {
         expect(
           () => ConfigConverter.convertClashYamlToJson('''

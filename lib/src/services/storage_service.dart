@@ -9,6 +9,9 @@ import '../utils/serial_task_queue.dart';
 import 'domain_filter_settings.dart';
 import 'encrypted_dns_policy.dart';
 import 'profile_metadata_migration.dart';
+import 'profile_rule_overrides.dart';
+
+enum TunDnsMode { auto, disabled, native, hijack }
 
 /// DNS settings model.
 ///
@@ -85,6 +88,12 @@ class DnsSettings {
   final bool requireEncryptedDns;
   final bool preferEncryptedDns;
   final String dnsMode;
+  final TunDnsMode tunDnsMode;
+  TunDnsMode get effectiveTunDnsMode =>
+      requireEncryptedDns &&
+          (tunDnsMode == TunDnsMode.disabled || tunDnsMode == TunDnsMode.auto)
+      ? TunDnsMode.hijack
+      : tunDnsMode;
   final List<String> nameservers;
   final List<String> fallback;
 
@@ -106,6 +115,7 @@ class DnsSettings {
     this.requireEncryptedDns = false,
     this.preferEncryptedDns = false,
     this.dnsMode = defaultMode,
+    this.tunDnsMode = TunDnsMode.hijack,
     this.nameservers = defaultNameservers,
     this.fallback = const [],
     this.bootstrap = const [],
@@ -123,6 +133,7 @@ class DnsSettings {
     'requireEncryptedDns': requireEncryptedDns,
     'preferEncryptedDns': preferEncryptedDns,
     'dnsMode': dnsMode,
+    'tunDnsMode': tunDnsMode.name,
     'nameservers': nameservers,
     'fallback': fallback,
     'bootstrap': bootstrap,
@@ -137,6 +148,11 @@ class DnsSettings {
     requireEncryptedDns: json['requireEncryptedDns'] as bool? ?? false,
     preferEncryptedDns: json['preferEncryptedDns'] as bool? ?? false,
     dnsMode: normaliseMode(json['dnsMode']),
+    tunDnsMode:
+        TunDnsMode.values
+            .where((m) => m.name == json['tunDnsMode'])
+            .firstOrNull ??
+        TunDnsMode.hijack,
     nameservers: (json['nameservers'] as List?)?.cast<String>() ?? const [],
     fallback: (json['fallback'] as List?)?.cast<String>() ?? const [],
     bootstrap: (json['bootstrap'] as List?)?.cast<String>() ?? const [],
@@ -189,6 +205,7 @@ class DnsSettings {
     bool? requireEncryptedDns,
     bool? preferEncryptedDns,
     String? dnsMode,
+    TunDnsMode? tunDnsMode,
     List<String>? nameservers,
     List<String>? fallback,
     List<String>? bootstrap,
@@ -202,6 +219,7 @@ class DnsSettings {
       requireEncryptedDns: requireEncryptedDns ?? this.requireEncryptedDns,
       preferEncryptedDns: preferEncryptedDns ?? this.preferEncryptedDns,
       dnsMode: dnsMode ?? this.dnsMode,
+      tunDnsMode: tunDnsMode ?? this.tunDnsMode,
       nameservers: nameservers ?? this.nameservers,
       fallback: fallback ?? this.fallback,
       bootstrap: bootstrap ?? this.bootstrap,
@@ -371,6 +389,7 @@ class ProfileConfig {
   final int? totalTraffic;
   final bool autoUpdate;
   final int autoUpdateInterval; // in minutes
+  final String ruleOverrides;
 
   ProfileConfig({
     required this.id,
@@ -383,6 +402,7 @@ class ProfileConfig {
     this.totalTraffic,
     this.autoUpdate = false,
     this.autoUpdateInterval = 180,
+    this.ruleOverrides = '',
   });
 
   Map<String, dynamic> toJson() => {
@@ -396,6 +416,7 @@ class ProfileConfig {
     'totalTraffic': totalTraffic,
     'autoUpdate': autoUpdate,
     'autoUpdateInterval': autoUpdateInterval,
+    if (ruleOverrides.isNotEmpty) 'ruleOverrides': ruleOverrides,
   };
 
   factory ProfileConfig.fromJson(Map<String, dynamic> json) => ProfileConfig(
@@ -413,6 +434,7 @@ class ProfileConfig {
     totalTraffic: json['totalTraffic'] as int?,
     autoUpdate: json['autoUpdate'] as bool? ?? false,
     autoUpdateInterval: json['autoUpdateInterval'] as int? ?? 180,
+    ruleOverrides: json['ruleOverrides'] as String? ?? '',
   );
 
   ProfileConfig copyWith({
@@ -426,6 +448,7 @@ class ProfileConfig {
     int? totalTraffic,
     bool? autoUpdate,
     int? autoUpdateInterval,
+    String? ruleOverrides,
   }) {
     return ProfileConfig(
       id: id ?? this.id,
@@ -438,6 +461,7 @@ class ProfileConfig {
       totalTraffic: totalTraffic ?? this.totalTraffic,
       autoUpdate: autoUpdate ?? this.autoUpdate,
       autoUpdateInterval: autoUpdateInterval ?? this.autoUpdateInterval,
+      ruleOverrides: ruleOverrides ?? this.ruleOverrides,
     );
   }
 }
@@ -821,6 +845,23 @@ class StorageService {
     return null;
   }
 
+  /// Runtime and validation share the same effective document. The raw file is
+  /// kept available for subscription comparison and source editing.
+  Future<String?> getEffectiveProfileConfig(String profileId) async {
+    final source = await getProfileConfig(profileId);
+    if (source == null) return null;
+    final profiles = await getProfiles();
+    final overrides =
+        profiles
+            .where((profile) => profile.id == profileId)
+            .firstOrNull
+            ?.ruleOverrides ??
+        '';
+    return overrides.isEmpty
+        ? source
+        : compute(ProfileRuleOverrides.compose, (source, overrides));
+  }
+
   // ==================== Active Profile ====================
 
   Future<String?> getActiveProfileId() async {
@@ -906,16 +947,22 @@ class StorageService {
   // Startup and live reload must never see a pending SharedPreferences value.
   Future<DnsSettings> getDnsSettings() => _dnsChanges.run(() async {
     final json = _prefs?.getString('dnsSettings');
-    if (json == null) return DnsSettings();
+    if (json == null) {
+      return DnsSettings(requireEncryptedDns: Platform.isAndroid);
+    }
 
     final DnsSettings settings;
     final DnsSettings migrated;
     try {
-      settings = DnsSettings.fromJson(jsonDecode(json));
+      final saved = jsonDecode(json) as Map<String, dynamic>;
+      settings = DnsSettings.fromJson({
+        if (Platform.isAndroid) 'requireEncryptedDns': true,
+        ...saved,
+      });
       migrated = settings.withCurrentNameserverDefaults();
     } catch (_) {
       debugPrint('Failed to decode DNS settings');
-      return DnsSettings();
+      return DnsSettings(requireEncryptedDns: Platform.isAndroid);
     }
     if (identical(migrated, settings)) return settings;
     try {

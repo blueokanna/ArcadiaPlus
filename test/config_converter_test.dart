@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:arcadiaplus/src/services/config_converter.dart';
+import 'package:arcadiaplus/src/services/profile_rule_overrides.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 
 /// Decodes the converter output into the JSON map corduit will see.
@@ -28,6 +29,38 @@ Map<String, dynamic> optionsOf(Object? raw) =>
     jsonDecode(raw! as String) as Map<String, dynamic>;
 
 void main() {
+  test(
+    'local rules preserve default routing and legacy provider declarations',
+    () {
+      const subscription = '''
+proxies: [{name: remote, type: socks5, server: 192.0.2.1, port: 1080}]
+rule_providers:
+  upstream: {type: inline, behavior: domain, payload: ['+.example.test']}
+''';
+      const local = "rules: ['RULE-SET,upstream,REJECT']";
+      final effective = ProfileRuleOverrides.compose((subscription, local));
+      const paths = {'upstream': '/data/upstream.rules'};
+      final rules =
+          convert(effective, ruleProviderPaths: paths)['rules'] as List;
+      expect(rules.first['payload'], 'upstream');
+      expect(rules.first['outbound'], 'REJECT');
+      expect(
+        rules.skip(1),
+        convert(subscription, ruleProviderPaths: paths)['rules'],
+      );
+      expect(
+        () => ProfileRuleOverrides.compose((
+          subscription,
+          '''
+rule-providers:
+  upstream: {type: inline, behavior: domain, payload: ['other.test']}
+''',
+        )),
+        throwsFormatException,
+      );
+    },
+  );
+
   test('LAN listeners require complete inbound credentials', () {
     const yaml = 'mixed-port: 7897\nallow-lan: true\nbind-address: "*"\n';
     final warnings = <String>[];
@@ -675,7 +708,15 @@ rules: []
     ]);
   });
 
-  test('the advertised protocol list covers every mapped outbound', () {
+  test('WireGuard requires a core with interoperable handshakes', () {
+    expect(
+      ConfigConverter.protocolsFor('Corduit v0.4.7'),
+      isNot(contains('WireGuard')),
+    );
+    expect(
+      ConfigConverter.protocolsFor('Corduit v0.4.8'),
+      contains('WireGuard'),
+    );
     expect(
       ConfigConverter.supportedProtocols,
       containsAll(<String>[
@@ -685,7 +726,6 @@ rules: []
         'Trojan',
         'Hysteria2',
         'TUIC',
-        'WireGuard',
         'HTTP / HTTPS',
         'SOCKS5',
       ]),

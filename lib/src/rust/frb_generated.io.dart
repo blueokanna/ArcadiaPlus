@@ -1389,6 +1389,125 @@ class RustLibWire implements BaseWire {
     ffi.Pointer<T> Function<T extends ffi.NativeType>(String symbolName) lookup,
   ) : _lookup = lookup;
 
+  int arcadia_ohos_query(
+    ffi.Pointer<ffi.Char> command,
+    ffi.Pointer<ffi.Char> argument,
+    ffi.Pointer<ffi.Void> context,
+    ffi.Pointer<
+      ffi.NativeFunction<
+        ffi.Void Function(
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<ffi.Uint8>,
+          ffi.UintPtr,
+        )
+      >
+    >
+    receive,
+  ) {
+    return _arcadia_ohos_query(command, argument, context, receive);
+  }
+
+  late final _arcadia_ohos_queryPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<
+              ffi.NativeFunction<
+                ffi.Void Function(
+                  ffi.Pointer<ffi.Void>,
+                  ffi.Pointer<ffi.Uint8>,
+                  ffi.UintPtr,
+                )
+              >
+            >,
+          )
+        >
+      >('arcadia_ohos_query');
+  late final _arcadia_ohos_query = _arcadia_ohos_queryPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<
+            ffi.NativeFunction<
+              ffi.Void Function(
+                ffi.Pointer<ffi.Void>,
+                ffi.Pointer<ffi.Uint8>,
+                ffi.UintPtr,
+              )
+            >
+          >,
+        )
+      >();
+
+  int arcadia_ohos_running() {
+    return _arcadia_ohos_running();
+  }
+
+  late final _arcadia_ohos_runningPtr =
+      _lookup<ffi.NativeFunction<ffi.Int Function()>>('arcadia_ohos_running');
+  late final _arcadia_ohos_running = _arcadia_ohos_runningPtr
+      .asFunction<int Function()>();
+
+  int arcadia_ohos_selector(
+    ffi.Pointer<ffi.Char> group,
+    ffi.Pointer<ffi.Char> member,
+    ffi.Pointer<ffi.Void> context,
+    ffi.Pointer<
+      ffi.NativeFunction<
+        ffi.Void Function(
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<ffi.Uint8>,
+          ffi.UintPtr,
+        )
+      >
+    >
+    receive,
+  ) {
+    return _arcadia_ohos_selector(group, member, context, receive);
+  }
+
+  late final _arcadia_ohos_selectorPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<
+              ffi.NativeFunction<
+                ffi.Void Function(
+                  ffi.Pointer<ffi.Void>,
+                  ffi.Pointer<ffi.Uint8>,
+                  ffi.UintPtr,
+                )
+              >
+            >,
+          )
+        >
+      >('arcadia_ohos_selector');
+  late final _arcadia_ohos_selector = _arcadia_ohos_selectorPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<
+            ffi.NativeFunction<
+              ffi.Void Function(
+                ffi.Pointer<ffi.Void>,
+                ffi.Pointer<ffi.Uint8>,
+                ffi.UintPtr,
+              )
+            >
+          >,
+        )
+      >();
+
   int arcadia_ohos_set_protect_callback(
     ffi.Pointer<ffi.NativeFunction<ffi.Int Function(ffi.Int)>> callback,
   ) {
@@ -1428,6 +1547,7 @@ class RustLibWire implements BaseWire {
     ffi.Pointer<ffi.Char> log_path,
     int tun_fd,
     int protect_process,
+    ffi.Pointer<ffi.Char> mode,
   ) {
     return _arcadia_ohos_start(
       config_path,
@@ -1435,6 +1555,7 @@ class RustLibWire implements BaseWire {
       log_path,
       tun_fd,
       protect_process,
+      mode,
     );
   }
 
@@ -1447,6 +1568,7 @@ class RustLibWire implements BaseWire {
             ffi.Pointer<ffi.Char>,
             ffi.Int,
             ffi.Int,
+            ffi.Pointer<ffi.Char>,
           )
         >
       >('arcadia_ohos_start');
@@ -1458,6 +1580,7 @@ class RustLibWire implements BaseWire {
           ffi.Pointer<ffi.Char>,
           int,
           int,
+          ffi.Pointer<ffi.Char>,
         )
       >();
 
@@ -3254,6 +3377,34 @@ class RustLibWire implements BaseWire {
       >('frbgen_arcadiaplus_wire__crate__api__validate_mrs');
   late final _wire__crate__api__validate_mrs =
       _wire__crate__api__validate_mrsPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_loose>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            )
+          >();
+
+  void wire__crate__api__validate_srs(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_loose> bytes,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> behavior,
+  ) {
+    return _wire__crate__api__validate_srs(port_, bytes, behavior);
+  }
+
+  late final _wire__crate__api__validate_srsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_loose>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >('frbgen_arcadiaplus_wire__crate__api__validate_srs');
+  late final _wire__crate__api__validate_srs =
+      _wire__crate__api__validate_srsPtr
           .asFunction<
             void Function(
               int,

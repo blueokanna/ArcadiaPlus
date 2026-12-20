@@ -123,6 +123,11 @@ void main() {
     }
 
     try {
+      // The built-in routing table includes GEOIP,CN even when the HLS
+      // domains match earlier. Initialize it exactly as the application does.
+      await core.setGeoipDatabasePath(
+        path: File('assets/Country.mmdb').absolute.path,
+      );
       final config = ConfigConverter.convertClashYamlToJson(
         jsonEncode({
           'mixed-port': port,

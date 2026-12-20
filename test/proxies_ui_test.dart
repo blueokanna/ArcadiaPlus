@@ -28,6 +28,73 @@ void main() {
   setUpAll(() async {
     await loadAppFonts();
   });
+  for (final (width, scale, brightness) in [
+    (320.0, 2.0, Brightness.dark),
+    (1200.0, 1.0, Brightness.light),
+  ]) {
+    testWidgets('ordered hops and UDP-only controls at $width', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 1120);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final engine = FakeEngine();
+      final provider = PreviewProvider(engine: engine)
+        ..loadFromYaml('''
+proxies:
+  - {name: Gateway, type: http, server: entry.invalid, port: 443, tls: true}
+  - {name: Remote, type: socks4a, server: exit.invalid, port: 1080}
+  - {name: Packets, type: masque, server: udp.invalid, port: 443}
+proxy-groups:
+  - {name: Chain, type: relay, proxies: [Gateway, Remote]}
+  - {name: UDP, type: select, proxies: [Packets]}
+''');
+      await tester.pump();
+      engine.isReady = true;
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ProxiesProvider>.value(
+          value: provider,
+          child: MaterialApp(
+            theme: AppTheme.createTheme(AppTheme.defaultTheme, brightness),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(scale),
+                disableAnimations: true,
+              ),
+              child: child!,
+            ),
+            home: const ProxiesScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('TCP relay · 2 hops'), findsOneWidget);
+      expect(find.text('HTTPS'), findsOneWidget);
+      expect(find.text('SOCKS4a'), findsOneWidget);
+      expect(find.byTooltip('Node layout'), findsNothing);
+      await tester.tap(find.text('Gateway'));
+      expect(engine.calls, isEmpty);
+      await tester.tap(find.byIcon(Icons.speed_rounded));
+      await tester.pump();
+      expect(engine.measures.keys, ['Chain']);
+      engine.measures['Chain']!.complete(42);
+      await tester.pumpAndSettle();
+      expect(find.text('TCP relay · 2 hops · 42 ms'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Remote');
+      await tester.pumpAndSettle();
+      expect(find.text('Gateway'), findsNothing);
+      expect(find.text('2'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '');
+      provider.selectGroup('UDP');
+      await tester.pumpAndSettle();
+      expect(find.text('MASQUE · UDP'), findsOneWidget);
+      expect(find.byIcon(Icons.speed_rounded), findsNothing);
+      expect(find.text('Not tested'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      provider.dispose();
+      engine.dispose();
+    });
+  }
   testWidgets('native keyboard activation and node semantics', (tester) async {
     var taps = 0;
     final semantics = tester.ensureSemantics();
