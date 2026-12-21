@@ -138,7 +138,7 @@ pub unsafe extern "C" fn arcadia_ohos_start(
         corduit::api::set_ohos_process_protected(protect_process != 0);
         corduit::api::set_ohos_vpn_fd(tun_fd);
         let fingerprint = corduit::crypto::hash::Sha256::digest(config.as_bytes());
-        if let Err(error) = corduit::api::initialize_corduit(config) {
+        if let Err(error) = crate::engine_profile::initialize(config) {
             error!("engine initialization failed: {error}");
             return -4;
         }
@@ -149,7 +149,7 @@ pub unsafe extern "C" fn arcadia_ohos_start(
         if unsafe { arcadia_ohos_set_proxy_mode(mode) } != 0 {
             return -8;
         }
-        if let Err(error) = corduit::api::start_corduit() {
+        if let Err(error) = crate::engine_profile::start() {
             error!("engine start failed: {error}");
             return -5;
         }

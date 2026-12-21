@@ -732,6 +732,82 @@ rules: []
     );
   });
 
+  test('Corduit 0.4.8 tunnel outbounds and aliases survive conversion', () {
+    const yaml = '''
+proxies:
+  - {name: ike, type: ike, server: 192.0.2.10, auth: psk, psk: shared-secret, request-internal-ip: false}
+  - {name: secure, type: sstp, server: sstp.example.com, username: reader, password: secret, auth: pap, sni: sstp.example.com}
+  - {name: control, type: ts, auth-key: tskey-test, control-url: https://control.example.com, hostname: arcadia, advertiseExitNode: false}
+  - {name: mesh, type: et, peer: tcp://mesh.example.com:11010, network-name: arcadia, network-secret: shared-secret, secure-mode: true, peer-id: 7, mtu: 1380, protocol: tcp}
+  - {name: shadow, type: shadow-tls, server: shadow.example.com, port: 443, sni: shadow.example.com, password: secret}
+rules: ['MATCH,REJECT']
+''';
+
+    ConfigConverter.validateSubscription(yaml);
+    final converted = convert(yaml);
+    final outbounds = converted['outbounds'] as List<dynamic>;
+    final byTag = <String, Map>{
+      for (final outbound in outbounds)
+        (outbound as Map)['tag'] as String: outbound,
+    };
+    expect(byTag['ike']!['outbound_type'], 'ikev2');
+    expect(byTag['ike']!['port'], 500);
+    expect(byTag['secure']!['outbound_type'], 'sstp');
+    expect(byTag['secure']!['port'], 443);
+    expect(byTag['control']!['outbound_type'], 'tailscale');
+    expect(byTag['mesh']!['outbound_type'], 'easytier');
+    expect(byTag['shadow']!['outbound_type'], 'shadowtls');
+    expect(optionsOf(byTag['ike']!['options'])['request-internal-ip'], false);
+    expect(optionsOf(byTag['secure']!['options'])['auth'], 'pap');
+    expect(
+      optionsOf(byTag['control']!['options'])['advertise-exit-node'],
+      false,
+    );
+    expect(optionsOf(byTag['mesh']!['options'])['peer-id'], 7);
+
+    final parsed = ConfigConverter.parseProxyConfig(yaml);
+    expect(parsed.proxies.map((proxy) => proxy.displayType), [
+      'IKEv2',
+      'SSTP',
+      'Tailscale',
+      'EasyTier',
+      'ShadowTLS',
+    ]);
+    expect(parsed.proxies.every((proxy) => !proxy.supportsHttpProbe), isTrue);
+  });
+
+  test('IKEv2 certificate profiles preserve inline PEM', () {
+    const yaml = '''
+proxies:
+  - name: ike
+    type: ikev2
+    server: vpn.example.com
+    auth: cert
+    client-cert: &cert |
+      -----BEGIN CERTIFICATE-----
+      test-fixture
+      -----END CERTIFICATE-----
+    client-key: /configured/client.key
+    ca-cert: *cert
+rules: ["MATCH,ike"]
+''';
+    ConfigConverter.validateSubscription(yaml);
+    final outbounds = convert(yaml)['outbounds'] as List;
+    final ike = outbounds.firstWhere((item) => item['tag'] == 'ike');
+    expect(
+      optionsOf(ike['options'])['client-cert'],
+      contains('\ntest-fixture\n'),
+    );
+  });
+
+  test('Corduit version capabilities accept later compatible releases', () {
+    expect(ConfigConverter.supportsCorduit048('Corduit v0.4.7'), isFalse);
+    expect(ConfigConverter.supportsCorduit048('Corduit v0.4.8'), isTrue);
+    expect(ConfigConverter.supportsCorduit048('Corduit v0.4.9'), isTrue);
+    expect(ConfigConverter.supportsCorduit048('Corduit v0.5.0'), isTrue);
+    expect(ConfigConverter.supportsCorduit048('unknown'), isFalse);
+  });
+
   test(
     'protocols corduit cannot build are dropped and references rewritten',
     () {

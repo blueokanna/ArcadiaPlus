@@ -12,7 +12,7 @@ SPEC.loader.exec_module(engine)
 class DependencyChecks(unittest.TestCase):
     def setUp(self):
         self.expected = {
-            "corduit": "0.4.5",
+            "corduit": "0.4.8",
             "recurse-x": "0.2.6",
             "courierust": "1.1.3",
             "nextjson": "0.1.6",
@@ -172,6 +172,7 @@ class DependencyChecks(unittest.TestCase):
         engine.validate_manifest(engine.read_toml(rust / "Cargo.toml"))
         locked = engine.validate_lock(engine.read_toml(rust / "Cargo.lock"))
         self.assertEqual(set(locked), set(engine.PACKAGES))
+        self.assertEqual(locked['corduit'], self.expected['corduit'])
 
 
 if __name__ == "__main__":

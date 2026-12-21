@@ -265,15 +265,15 @@ pub(crate) fn restore(path: &Path) -> Result<(), String> {
         if let Some((listen, cache)) = &state.recursion {
             crate::recursive_dns::start(listen, cache.as_deref())?;
         }
-        corduit::api::initialize_corduit(state.config.clone()).map_err(|e| e.to_string())?;
+        crate::engine_profile::initialize(state.config.clone())?;
         for (group, member) in &state.selections {
             corduit::api::select_proxy(group.clone(), member.clone()).map_err(|e| e.to_string())?;
         }
         corduit::api::set_proxy_mode(state.mode).map_err(|e| e.to_string())?;
-        corduit::api::start_corduit().map_err(|e| e.to_string())
+        crate::engine_profile::start().map_err(|e| e.to_string())
     })();
     if result.is_err() {
-        let _ = corduit::api::stop_corduit();
+        let _ = crate::engine_profile::stop();
         let _ = crate::recursive_dns::stop();
         return result;
     }
@@ -386,11 +386,12 @@ mod tests {
           "inbounds":[{"inbound_type":"mixed","tag":"mixed","listen":"127.0.0.1","port":$PORT,"options":"{}"}],
           "outbounds":[{"outbound_type":"direct","tag":"DIRECT","options":"{}"},
             {"outbound_type":"reject","tag":"BLOCK","options":"{}"},
-            {"outbound_type":"selector","tag":"choice","options":"{\"outbounds\":[\"DIRECT\",\"BLOCK\"]}"}],
+            {"outbound_type":"sstp","tag":"tunnel","server":"vpn.invalid","port":443,"options":"{\"username\":\"tester\",\"password\":\"fixture\"}"},
+            {"outbound_type":"selector","tag":"choice","options":"{\"outbounds\":[\"DIRECT\",\"BLOCK\",\"tunnel\"]}"}],
           "rules":[{"rule_type":"match","payload":"","outbound":"choice"}] }"#.replace("$PORT", &port.to_string());
-        corduit::api::initialize_corduit(config.clone()).unwrap();
+        crate::engine_profile::initialize(config.clone()).unwrap();
         configuration(config);
-        corduit::api::select_proxy("choice".into(), "BLOCK".into()).unwrap();
+        corduit::api::select_proxy("choice".into(), "tunnel".into()).unwrap();
         corduit::api::set_proxy_mode(1).unwrap();
         corduit::api::start_corduit().unwrap();
         arm(&path).unwrap();
@@ -400,7 +401,7 @@ mod tests {
                 .selections
                 .get("choice")
                 .unwrap(),
-            "BLOCK"
+            "tunnel"
         );
         corduit::api::stop_corduit().unwrap();
         *STORE.lock() = Store::default(); // process death loses memory, not the file
@@ -411,7 +412,13 @@ mod tests {
             corduit::api::get_selected_proxy_in_group("choice".into())
                 .unwrap()
                 .as_deref(),
-            Some("BLOCK")
+            Some("tunnel")
+        );
+        assert!(
+            corduit::api::get_proxies()
+                .unwrap()
+                .iter()
+                .any(|node| { node.tag == "tunnel" && node.protocol_type == "sstp" })
         );
         disarm();
         corduit::api::stop_corduit().unwrap();

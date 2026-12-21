@@ -182,29 +182,28 @@ TCP 重定向排除本机、局域网、`100.64.0.0/10`、ArcadiaPlus 和可识�
 
 活动连接与连接列表使用同一跟踪器。累计建连数、待回收的 UDP 映射与 TCP 半连接不计入活动数。Windows 回环测试中，2,016 条 SOCKS5 连接分批关闭后，活动数依次为 2,016、1 和 0。参见[设备验证与复测步骤](docs/routing-and-android-validation.md)。
 
-Android VPN 断开后，系统恢复正常路由。Corduit 0.4.7 在发往 HTTP 代理的 `CONNECT` 请求和 `Host` 请求头中为 IPv6 字面地址保留方括号。Windows 在清理 TUN 时保留用户选择的代理模式。
+Android VPN 断开后，系统恢复正常路由。Corduit 0.4.8 在发往 HTTP 代理的 `CONNECT` 请求和 `Host` 请求头中为 IPv6 字面地址保留方括号。Windows 在清理 TUN 时保留用户选择的代理模式。
 
 导入时，应用检查规则引用的出口和规则集是否已声明。更新订阅或手动保存配置时，应用会将变更后的配置及其规则集交给内核校验。校验或保存失败时保留原配置、流量信息和规则缓存。编辑期间若订阅内容发生变化，应用会阻止旧草稿覆盖新版。
 
 | 内核 | 节点与策略组 |
 | --- | --- |
-| 发行依赖 Corduit 0.4.7 | 桥接可导入 Shadowsocks、VMess、VLESS、Trojan、Hysteria 2、TUIC、HTTP、HTTPS 代理和 SOCKS5。该版本缺少本轮 QUIC 和 WireGuard 互通修正。应用拒绝 WireGuard、TCP 链和 WASM 路由配置 |
-| 相邻源码 Corduit 0.4.8 | 另支持 WireGuard、SOCKS4/4a、NaiveProxy（TLS + h2）、MASQUE CONNECT-UDP 与 CONNECT-IP、Snell 4/5、ShadowsocksR、Hysteria 1 和 TCP 链。Snell、ShadowsocksR、Hysteria 1 和 NaiveProxy 仅支持 TCP。 |
+| Corduit 0.4.8 | 桥接可导入 Shadowsocks、VMess、VLESS、Trojan、Hysteria 1/2、TUIC、HTTP、HTTPS、SOCKS5、SOCKS4/4a、WireGuard、NaiveProxy、MASQUE、Snell、ShadowsocksR、IKEv2、SSTP、Tailscale、EasyTier 和 ShadowTLS v3。策略组支持 TCP relay，规则支持 WASM。 |
 
 NaiveProxy 强制校验 TLS 证书并协商 `h2`。客户端支持填充类型 1 和 0，也兼容仅返回 `Padding` 的旧版服务端。类型 1 在收发两个方向各处理前 8 条记录，随后传输原始字节。
 
 MASQUE 默认协商 HTTP/2 或 HTTP/1.1。可用单项列表 `alpn: [h2]` 或 `alpn: [http/1.1]` 限定协议。代理使用 IP 地址时须用 `sni` 指定证书名称。两种节点均校验证书。
 
 - `masque` 和 `connect-udp` 仅转发 UDP，不提供 HTTP 测速。可用 `alpn: [h3]` 选择 HTTP/3。双方启用 HTTP/3 数据报时，单包 UDP 载荷最多 1,150 字节，另受对端限制。未协商数据报时使用 Capsule。DNS 上游的 `masque://` 仍使用 HTTP/1.1。
-- `connect-ip` 转发 TCP 和 UDP，可经隧道进行 HTTP 测速。代理须分配地址并通告目标路由。IPv4 和 IPv6 分别建隧道，内层 MTU 为 1,280 字节。UDP 关联复用已选地址和源端口，内核逐包检查路由。路由只在进程内生效。相邻内核已与 Xray 26.11.9 的 HTTP/2 服务端完成双栈回环互通。暂不支持 HTTP/3。
+- `connect-ip` 转发 TCP 和 UDP，可经隧道进行 HTTP 测速。代理须分配地址并通告目标路由。IPv4 和 IPv6 分别建隧道，内层 MTU 为 1,280 字节。UDP 关联复用已选地址和源端口，内核逐包检查路由。路由只在进程内生效。Corduit 0.4.8 已与 Xray 26.11.9 的 HTTP/2 服务端完成双栈回环互通。暂不支持 HTTP/3。
 
-`type: relay` 按 `proxies` 顺序连接 2 至 8 个不同的静态节点。每跳支持 SOCKS5、SOCKS4a、HTTP CONNECT 和无插件的 Shadowsocks 2017 AEAD。HTTPS 代理、NaiveProxy、WireGuard 和 CONNECT-IP 仅可用于首跳。两种 IP 隧道的第二跳须填写单播 IP。WireGuard 要求地址与隧道内地址同族，CONNECT-IP 要求地址位于代理通告的 TCP 可达范围内。节点页显示顺序与整链延迟，不能手动选跳。缺少节点、成员重复、引用嵌套组或动态 `use` 时拒绝配置。旧版 `relay` 快照无法恢复，需要从原配置重新生成。普通策略组也暂不支持 `use`。
+`type: relay` 按 `proxies` 顺序连接 2 至 8 个不同的静态节点。每跳支持 SOCKS5、SOCKS4a、HTTP CONNECT 和无插件的 Shadowsocks 2017 AEAD。HTTPS 代理、NaiveProxy、WireGuard、IKEv2 和 CONNECT-IP 仅可用于首跳。IP 隧道的第二跳须填写单播 IP。WireGuard 和 IKEv2 要求地址与配置的隧道内地址同族，CONNECT-IP 要求地址位于代理通告的 TCP 可达范围内。节点页显示顺序与整链延迟，不能手动选跳。缺少节点、成员重复、引用嵌套组或动态 `use` 时拒绝配置。旧版 `relay` 快照需要从原配置重新生成。普通策略组也暂不支持 `use`。
 
-相邻内核的 WireGuard 节点通过隧道内的 TCP 会话访问测速目标。每个节点配置一个 IPv4 或 IPv6 隧道地址，`local-address`、`ip`、`ipv6` 只能选一项。TCP、UDP 共用隧道，最多 256 个会话。支持换钥和 Cookie 质询，拒绝 `reserved`。
+Corduit 0.4.8 的 WireGuard、IKEv2、SSTP、Tailscale 和 EasyTier 节点可以通过隧道内的 TCP 会话访问测速目标。WireGuard 每个节点配置一个 IPv4 或 IPv6 隧道地址，`local-address`、`ip`、`ipv6` 只能选一项。TCP、UDP 共用隧道，最多 256 个会话。支持换钥和 Cookie 质询，拒绝 `reserved`。IKEv2 支持 PSK、证书和 EAP-MSCHAPv2，SSTP 支持 PAP、MS-CHAPv2 和 EAP-MSCHAPv2，Tailscale 支持控制面与静态 WireGuard 对端，EasyTier 支持普通和 `secure-mode` 组网。
 
-Android Root 模式可保留现有 Tailscale 隧道路由。两套内核均未提供 Tailscale、EasyTier、IKEv2 和 SSTP 原生客户端。
+独立 ShadowTLS v3 节点提供 TCP 转发。使用 Shadowsocks `shadow-tls` 插件的节点可进行 HTTP 测速。Android Root 模式可保留现有 Tailscale 隧道路由。
 
-相邻内核的 TUIC v5 仅支持 NewReno，显式选择 BBR 或 CUBIC 会使校验失败。Hysteria 2 的 `up` 限制同一连接中新发的 TCP 和 UDP 载荷总速率，`down` 向服务端通告接收速率，单位为 Mbps。
+Corduit 0.4.8 的 TUIC v5 仅支持 NewReno，显式选择 BBR 或 CUBIC 会使校验失败。Hysteria 2 的 `up` 限制同一连接中新发的 TCP 和 UDP 载荷总速率，`down` 向服务端通告接收速率，单位为 Mbps。
 
 订阅和自定义规则可混用字符串与结构化动作，例如 `{match: 'NETWORK,udp', action: route, outbound: datagrams}`。`route` 必须指定已有出口，`direct` 和 `reject` 不接受 `outbound`。`match` 支持逻辑组合及规则集引用，`no-resolve` 仅适用于目标地址段、`GEOIP` 和 `RULE-SET`。本地规则优先，首次匹配生效。
 
@@ -236,7 +235,7 @@ Windows 和 Linux 可直接打开安装目录中的 GeoIP 文件。Android 7.0�
 
 2026-12-20 在 Windows x64、Rust 1.97.0 上对比两份逐条读取文本的 Corduit 0.4.8 构建。改为按层构建域名索引后，独立内核进程的峰值工作集中位数，30 万条后缀从 **129.43 降至 43.42 MiB**，100 万条从 **291.18 降至 119.59 MiB**。16 轮各查询 100,000 次，均命中 50,000 次。两组加载与匹配耗时范围重叠。原始记录见 Corduit 的 `benches/rule-index-windows-x64-2026-12-20.txt`，整应用内存另见 Android 实测。
 
-上述数据对应相邻仓库的 Corduit 0.4.8 源码。该版本移除了 HTTP CONNECT 和 SOCKS5 为展示目标 IP 发起的额外 DNS 查询。标准发行锁定 crates.io 0.4.7，两版均由应用桥接层统计活动连接。
+上述数据来自当时的 Corduit 0.4.8 源码构建。当前发行依赖为 crates.io 上的 Corduit 0.4.8，该版本也移除了 HTTP CONNECT 和 SOCKS5 为展示目标 IP 发起的额外 DNS 查询。
 
 使用 0.4.8 时，应用根据转换后的规则树和 DNS 策略决定是否准备 `Country.mmdb`。仅含 `MATCH,DIRECT`、`GEOIP,LAN` 或 `GEOIP,PRIVATE` 的非空规则表可跳过数据库安装与加载。嵌套国家规则、空规则表的 CN 自动直连和启用国家过滤的备用 DNS 仍需数据库。热重载首次引入这些条件时，应用会先准备数据库。0.4.7 仍在首次构建路由器前准备数据库。
 
@@ -250,9 +249,9 @@ Android 严格模式下，停机和 Root 模式的首页查询与维护请求也
 
 ### Android 冷启动与峰值 RSS
 
-2026-12-20 在联网的 API 35 x86_64 模拟器上，按 A/B、B/A、A/B 顺序安装并冷启动 ArcadiaPlus 1.1.3+2 的两套 Release 包。A 使用发行依赖，B 使用相邻源码。每轮保留应用数据，使用严格 Native DNS、小型分域配置和 `MATCH,DIRECT`。Android `am start -W` 的 `TotalTime` 衡量 Activity 启动，随后单独连接普通 VPN。正式复测使用最新 APK 摘要，并记录显示来源、VPN 网络编号和三阶段 RSS。[六轮原始数据和 APK 校验值](docs/benchmarks/2026-12-20-android-vpn.json)
+2026-12-20 在联网的 API 35 x86_64 模拟器上，按 A/B、B/A、A/B 顺序安装并冷启动 ArcadiaPlus 1.1.3+2 的两套历史 Release 包。A 使用 Corduit 0.4.7 发行依赖，B 使用 Corduit 0.4.8 相邻源码。每轮保留应用数据，使用严格 Native DNS、小型分域配置和 `MATCH,DIRECT`。Android `am start -W` 的 `TotalTime` 衡量 Activity 启动，随后单独连接普通 VPN。正式复测使用最新 APK 摘要，并记录显示来源、VPN 网络编号和三阶段 RSS。[六轮原始数据和 APK 校验值](docs/benchmarks/2026-12-20-android-vpn.json)
 
-| 三轮中位数 | Corduit 0.4.7 发行依赖 | Corduit 0.4.8 相邻源码 |
+| 历史三轮中位数 | 历史 Corduit 0.4.7 发行依赖 | 历史 Corduit 0.4.8 相邻源码 |
 | --- | ---: | ---: |
 | Activity 冷启动 | 1789 ms | 1707 ms |
 | 停机首页探测后 RSS | 208.4 MiB | 208.0 MiB |
@@ -264,7 +263,7 @@ Android 严格模式下，停机和 Root 模式的首页查询与维护请求也
 
 ### Android 离线规则加载
 
-[六次冷启动的原始记录与 APK 校验值](docs/benchmarks/2026-12-20-android-rss.json)来自同一台 Android API 35 模拟器，使用 x86_64 Release、2 核、2560 MiB 内存、1080 × 2340、440 dpi 和宿主 GLES。测试关闭 Vulkan 和外部网络，按 A/B、B/A、A/B 顺序安装并启动两个版本。每次启动前清空基准包数据并授予通知权限。A 使用原有 Dart 资源加载和域名校验路径，B 使用原生 GeoIP 安装与逐字符域名校验。两版均使用 Corduit 0.4.7。
+[六次冷启动的原始记录与 APK 校验值](docs/benchmarks/2026-12-20-android-rss.json)来自同一台 Android API 35 模拟器，使用 x86_64 Release、2 核、2560 MiB 内存、1080 × 2340、440 dpi 和宿主 GLES。测试关闭 Vulkan 和外部网络，按 A/B、B/A、A/B 顺序安装并启动两个历史版本。每次启动前清空基准包数据并授予通知权限。A 使用原有 Dart 资源加载和域名校验路径，B 使用原生 GeoIP 安装与逐字符域名校验。两版均使用当时的 Corduit 0.4.7。
 
 | 截至各阶段的进程峰值 RSS 中位数 | A | B |
 | --- | ---: | ---: |
@@ -330,7 +329,7 @@ Windows x64 Release 使用隔离的测试目录和 Impeller OpenGL ES 后端。[
 <details>
 <summary>复测步骤</summary>
 
-使用默认发行依赖和 Python 3.11 或更高版本，在 PowerShell 中执行以下命令。基准程序使用独立的应用数据目录。写入与验证命令必须依次执行，且两次启动应具有不同的进程号。`$mihomo` 指向 Clash Verge 随附的 Mihomo 可执行文件，`$baseline` 指向使用 Corduit 0.4.4 的归档桥接库。缺少历史构建时可省略 `--baseline-dll $baseline`。
+使用仓库锁定的引擎依赖和 Python 3.11 或更高版本，在 PowerShell 中执行以下命令。基准程序使用独立的应用数据目录。写入与验证命令必须依次执行，且两次启动应具有不同的进程号。`$mihomo` 指向 Clash Verge 随附的 Mihomo 可执行文件，`$baseline` 指向使用 Corduit 0.4.4 的归档桥接库。缺少历史构建时可省略 `--baseline-dll $baseline`。
 
 ```powershell
 python scripts/check_engine_dependencies.py
@@ -384,9 +383,9 @@ Windows 构建需要 Visual Studio 的 C++ 桌面开发工具，以及创建 Flu
 
 ### 引擎来源与本地联调
 
-[Cargo.lock](rust/Cargo.lock) 锁定 crates.io 发布的 Corduit `0.4.7`、RecurseX `0.2.7`、Courierust `1.1.3`、NextJson 与 nextjson-derive `0.1.6`。该版本的 Corduit 已提供 Android 透明监听接口，默认构建无需相邻源码仓库。桥接层与内核共享同一份 JNI 和 DNS 依赖。Corduit 的协议核心支持 `no_std + alloc`，完整引擎及 Flutter 桥接层依赖 `std` 提供套接字、线程和系统接口。
+标准构建从 crates.io 解析 Corduit `0.4.8`、RecurseX `0.2.7`、Courierust `1.1.3`、NextJson 与 nextjson-derive `0.1.6`。应用桥接层通过 Corduit 的原生配置接口加载 IKEv2、SSTP、Tailscale、EasyTier 和独立 ShadowTLS 节点，Flutter 配置和重启快照沿用原有格式。桥接层与内核共享同一份 JNI 和 DNS 依赖。Corduit 的协议核心支持 `no_std + alloc`，完整引擎及 Flutter 桥接层依赖 `std` 提供套接字、线程和系统接口。[依赖锁文件](rust/Cargo.lock)
 
-仅联调 Corduit 0.4.8 时，将两个仓库放在同一父目录。在 ArcadiaPlus 根目录使用[独立配置](.cargo/sibling-corduit.toml)，可保留发行版的 NextJson 和 `rust/Cargo.lock`。首次执行时从发行锁复制依赖版本。
+如需联调 Corduit 源码，将 ArcadiaPlus 和版本为 `0.4.8` 的 Corduit 源码放在同一父目录。在 ArcadiaPlus 根目录使用独立配置可保留发行版的 NextJson 和 `rust/Cargo.lock`。首次执行时从发行锁复制依赖版本。[本地联调配置](.cargo/sibling-corduit.toml)
 
 ```powershell
 $lock = '.build/sibling-corduit/Cargo.lock'

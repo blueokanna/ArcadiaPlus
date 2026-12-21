@@ -69,6 +69,44 @@ rules: ["NETWORK,udp,route", "MATCH,REJECT"]
       expect(provider.hasProbeTargets, isFalse);
     },
   );
+  test('Corduit 0.4.8 tunnel protocols share the HTTP probe path', () async {
+    provider.loadFromYaml('''
+proxies:
+  - {name: ike, type: ike, server: 192.0.2.10, port: 500, auth: psk, psk: shared-secret}
+  - {name: secure, type: sstp, server: sstp.example.com, port: 443, username: reader, password: secret, auth: pap}
+  - {name: control, type: ts, auth-key: tskey-test, control-url: https://control.example.com, hostname: arcadia}
+  - {name: mesh, type: et, peer: tcp://mesh.example.com:11010, network-name: arcadia, network-secret: shared-secret, secure-mode: true}
+proxy-groups:
+  - {name: route, type: select, proxies: [ike, secure, control, mesh]}
+rules: ["MATCH,route"]
+''');
+    await flush();
+    engine.isReady = true;
+    provider.selectGroup('route');
+    expect(provider.proxies.map((proxy) => proxy.engineType), [
+      'ikev2',
+      'sstp',
+      'tailscale',
+      'easytier',
+    ]);
+    expect(provider.hasProbeTargets, isFalse);
+
+    provider.setCoreVersion('Corduit v0.4.8');
+    expect(provider.hasProbeTargets, isTrue);
+    final batch = provider.testAllLatencies();
+    await flush();
+    expect(engine.measures.keys, ['ike', 'secure', 'control', 'mesh']);
+    for (final entry in engine.measures.entries.toList()) {
+      entry.value.complete(entry.key.length + 10);
+    }
+    await batch;
+    expect(provider.latencyResults.values.map((result) => result.latencyMs), [
+      13,
+      16,
+      17,
+      14,
+    ]);
+  });
   test(
     'relay measurements use the ordered group without testing individual hops',
     () async {

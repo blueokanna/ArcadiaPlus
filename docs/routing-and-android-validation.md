@@ -1,5 +1,11 @@
 # 分流与 Android 验证记录
 
+## Corduit 0.4.8 发布版适配
+
+Windows x64 使用 crates.io 锁定的 Corduit 0.4.8 重建原生库。Flutter 回归验证了混合配置中的 IKEv2、SSTP、Tailscale、EasyTier 和 ShadowTLS 类型、监听启动、SRS 与 WASM 分流、IKEv2 首跳校验及热重载失败回退。Rust 回归覆盖了带 SSTP 节点的 VPN 快照与选中成员恢复。
+
+Android ARM64 和 x86_64 Debug APK 通过 JNI 导出和页面对齐检查。API 37 x86_64 离线模拟器加载含五种协议的测试配置，启动普通 VPN，显示对应节点名称，停止后释放 VPN 网络。对离线测试节点发起批量测速时，四种隧道显示失败，独立 ShadowTLS 显示协议名称且无 HTTP 测速结果。这轮设备测试覆盖应用集成，公网服务端互通未在此轮验证。
+
 ## Android VPN 的 DNS 隔离
 
 在独立模拟器中导入以下 YAML，启用「禁止明文 DNS（严格）」并连接普通 VPN。确保宿主机的 `127.0.0.1:39553` 没有运行 DNS 服务。该端点故意不可用，用于验证解析失败后的行为。
@@ -51,10 +57,10 @@ python scripts/verify_android_device.py --serial $serial --dns-boundary --dns-gu
 | 设置页切换到 Hijack 后自动重连 | 8 | 1 / 1 | 0 / 0 |
 | Hijack，全局模式，两轮 | 16 | 2 / 2 | 0 / 0 |
 | 进程终止并重新打开，恢复 VPN 后两轮 | 16 | 2 / 2 | 0 / 0 |
-| Debug，发行依赖 Corduit 0.4.7，Native 规则模式，两轮 | 16 | 2 / 2 | 0 / 0 |
-| Debug，相邻 Corduit 0.4.8，Hijack 规则模式，两轮 | 16 | 2 / 2 | 0 / 0 |
-| Release，发行依赖 Corduit 0.4.7，Native 规则模式，两轮 | 16 | 2 / 2 | 0 / 0 |
-| Release，相邻 Corduit 0.4.8，Native 规则模式，两轮 | 16 | 2 / 2 | 0 / 0 |
+| 历史 Debug，Corduit 0.4.7 发行依赖，Native 规则模式，两轮 | 16 | 2 / 2 | 0 / 0 |
+| 历史 Debug，相邻 Corduit 0.4.8，Hijack 规则模式，两轮 | 16 | 2 / 2 | 0 / 0 |
+| 历史 Release，Corduit 0.4.7 发行依赖，Native 规则模式，两轮 | 16 | 2 / 2 | 0 / 0 |
+| 历史 Release，相邻 Corduit 0.4.8，Native 规则模式，两轮 | 16 | 2 / 2 | 0 / 0 |
 
 表中标注构建类型的各组均在双栈回环对照通过后检查了隧道外的 53 端口。IPv4 和 IPv6 对九个指定名称的计数均为零。
 
@@ -94,7 +100,7 @@ python scripts/verify_android_device.py --serial $serial --dns-boundary --dns-gu
 
 故障对照仅在模拟器上临时拒绝 ArcadiaPlus UID 到 `223.5.5.5:443` 的 TCP 流量。两套构建均显示查询不可用，更新检查失败，未观察到含 `api.github.com` 或 `checkip.com` 的 TLS 握手。撤销拒绝后，每个名称各命中一个 443 报文。表中上游报文数包含 TCP 握手、确认和数据，不能用于估计 DNS 查询次数。每套构建的两轮 VPN 探测中，宿主机合计收到 2 个 TCP 和 2 个 UDP 对照标记，IPv4 的 TCP 和 UDP 853 标记均为零。规则切换期间两套构建均清除了旧地址，VPN 网络编号保持不变。
 
-**保护边界** 普通 VPN 的严格模式仅保护接管期间经过 VPN 的流量。内核直连加密上游，DNS 出口可能与代理出口不同。应用自行发起的 DoH 遵循普通 HTTPS 路由。停机时，严格模式保护上述应用请求和首页探测，无法接管系统或其他应用。发行依赖 Corduit 0.4.7 仍可能为显示连接地址额外解析域名，相邻 0.4.8 源码已移除此查询。
+**保护边界** 普通 VPN 的严格模式仅保护接管期间经过 VPN 的流量。内核直连加密上游，DNS 出口可能与代理出口不同。应用自行发起的 DoH 遵循普通 HTTPS 路由。停机时，严格模式保护上述应用请求和首页探测，无法接管系统或其他应用。历史 Corduit 0.4.7 构建仍可能为显示连接地址额外解析域名，Corduit 0.4.8 发布版已移除此查询。
 
 ### Root 与其他 VPN
 
@@ -164,9 +170,9 @@ python scripts/benchmark_android_vpn.py --serial $serial --apk build/app/outputs
 
 ### ArcadiaPlus 1.1.3+2 回归范围
 
-2026-12-20 至 21 日在 Windows x64 上使用 Rust 桥接 1.1.8、新构建的原生库、CheckIP 公开页面和 Loyalsoldier、MetaCubeX 规则快照。两套 Flutter DLL 回归各通过 592 项，另有 1 项跳过。发行依赖 Corduit 0.4.7 和相邻源码 0.4.8 的桥接测试各通过 58 项，各有 5 项忽略。Corduit 全量 Rust 测试在 1.95 和 1.97 工具链下各通过 1,443 项，各有 15 项忽略。1.97 的独立互通专项通过 157 项，SRS 互通通过 1 项。Android JVM 测试通过 21 项，Python 脚本测试通过 89 项。公网 IPv6 DoT 超时见上文。
+2026-12-20 至 21 日在 Windows x64 上使用 Rust 桥接 1.1.8、新构建的原生库、CheckIP 公开页面和 Loyalsoldier、MetaCubeX 规则快照。两套 Flutter DLL 回归各通过 592 项，另有 1 项跳过。历史 Corduit 0.4.7 发行依赖和相邻源码 0.4.8 的桥接测试各通过 58 项，各有 5 项忽略。Corduit 全量 Rust 测试在 1.95 和 1.97 工具链下各通过 1,443 项，各有 15 项忽略。1.97 的独立互通专项通过 157 项，SRS 互通通过 1 项。Android JVM 测试通过 21 项，Python 脚本测试通过 89 项。公网 IPv6 DoT 超时见上文。
 
-本机共检查 10 个 APK。两套内核均构建了 ARM64、x86_64 的 Debug 和 Release 分架构包。标准 0.4.7 另构建了包含 ARMv7、ARM64 和 x86_64 的通用 Debug 与 Release 包。均为 `com.blueokanna.arcadiaplus`、`versionName=1.1.3`、最低 API 24、目标 API 36，使用同一 Android Debug 证书完成 APK v2 签名。未在 ARM64 真机上安装。
+本机共检查 10 个历史 APK。两套内核均构建了 ARM64、x86_64 的 Debug 和 Release 分架构包。标准 0.4.7 另构建了包含 ARMv7、ARM64 和 x86_64 的通用 Debug 与 Release 包。均为 `com.blueokanna.arcadiaplus`、`versionName=1.1.3`、最低 API 24、目标 API 36，使用同一 Android Debug 证书完成 APK v2 签名。未在 ARM64 真机上安装。
 
 | APK | `versionCode` | Release SHA-256 |
 | --- | ---: | --- |
@@ -233,7 +239,7 @@ Runtime conversion rejects unsupported modifiers and malformed fields. The `src`
 
 `bundled_geoip` 测试要求内核将随包数据库识别为 `Mmdb`，并验证样本中的国内地址命中 `DIRECT`、国外地址命中代理出口。
 
-在 ArcadiaPlus 根目录运行以下命令可分别检验发行依赖和相邻 Corduit 源码。默认构建使用 `rust/Cargo.lock`，相邻源码使用 `.build/sibling-corduit/Cargo.lock`，两组均从 crates.io 解析 NextJson。执行前确认 `.cargo/local-engines.toml` 没有启用其他本地覆盖。首次测试相邻源码时生成独立锁文件，复测时保留该锁文件即可。
+在 ArcadiaPlus 根目录运行以下命令可检验 `rust/Cargo.lock` 锁定的 crates.io Corduit 0.4.8，也可联调相邻 Corduit 源码。相邻源码使用 `.build/sibling-corduit/Cargo.lock`，两组均从 crates.io 解析 NextJson。执行前确认 `.cargo/local-engines.toml` 没有启用其他本地覆盖。首次测试相邻源码时生成独立锁文件，复测时可继续使用。
 
 ```powershell
 python scripts/check_engine_dependencies.py

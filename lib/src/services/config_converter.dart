@@ -24,12 +24,15 @@ class ParsedProxy {
     this.options = const {},
   });
 
+  String get engineType =>
+      ConfigConverter.proxyTypeMapping[type.toLowerCase()] ??
+      type.toLowerCase();
+
   bool get supportsHttpProbe => !const {
     'masque',
-    'connect-udp',
-    'connect-ip',
-    'wireguard',
-  }.contains(type.toLowerCase());
+    'shadowtls',
+    ...ConfigConverter.ipTunnelProtocols,
+  }.contains(engineType);
 
   String get displayType {
     switch (type.toLowerCase()) {
@@ -81,6 +84,22 @@ class ParsedProxy {
       case 'socks5':
       case 'socks':
         return 'SOCKS5';
+      case 'ikev2':
+      case 'ike':
+      case 'ipsec':
+      case 'ipsec-ikev2':
+        return 'IKEv2';
+      case 'sstp':
+        return 'SSTP';
+      case 'tailscale':
+      case 'ts':
+        return 'Tailscale';
+      case 'easytier':
+      case 'et':
+        return 'EasyTier';
+      case 'shadowtls':
+      case 'shadow-tls':
+        return 'ShadowTLS';
       default:
         return type;
     }
@@ -144,6 +163,30 @@ class ParsedClashConfig {
 
 /// Converts Clash YAML configuration to ArcadiaPlus JSON format
 class ConfigConverter {
+  static const ipTunnelProtocols = {
+    'wireguard',
+    'connect-ip',
+    'ikev2',
+    'sstp',
+    'tailscale',
+    'easytier',
+  };
+
+  /// Whether the running engine includes the Corduit 0.4.8 protocol and
+  /// routing fixes. The engine reports versions as `Corduit vX.Y.Z`, but the
+  /// parser accepts a plain semantic version as well for tests and diagnostics.
+  static bool supportsCorduit048(String version) {
+    final match = RegExp(r'(\d+)\.(\d+)\.(\d+)').firstMatch(version);
+    if (match == null) return false;
+    const minimum = [0, 4, 8];
+    for (var i = 0; i < minimum.length; i++) {
+      final part = int.tryParse(match.group(i + 1)!);
+      if (part == null) return false;
+      if (part != minimum[i]) return part > minimum[i];
+    }
+    return true;
+  }
+
   /// Keep credentials, the DNS policy and the rule table out of the node page.
   static ParsedClashConfig parseProxyConfig(String yamlContent) =>
       _parseClashConfig(yamlContent, nodesOnly: true);
@@ -1274,7 +1317,16 @@ class ConfigConverter {
         options.remove('server');
         options.remove('port');
         final server = proxyMap['server'];
-        final port = int.tryParse(proxyMap['port']?.toString() ?? '');
+        final port = proxyMap['port'] == null
+            ? switch (mappedType) {
+                'ikev2' => 500,
+                'sstp' => 443,
+                _ => null,
+              }
+            : int.tryParse(proxyMap['port'].toString());
+        if (strict && proxyMap['port'] != null && port == null) {
+          throw FormatException('Proxy "$name" needs a valid port');
+        }
         if (const {
           'snell',
           'hysteria',
@@ -1284,21 +1336,26 @@ class ConfigConverter {
           'masque',
           'connect-ip',
           'wireguard',
+          'ikev2',
+          'sstp',
+          'tailscale',
+          'easytier',
+          'shadowtls',
         }.contains(mappedType)) {
-          if (!_validateExtendedOptions(mappedType, options, server, name)) {
-            onWarning?.call(
-              'Proxy "$name" requires credentials for $mappedType and was excluded.',
-            );
+          if (!_validateExtendedOptions(
+            mappedType,
+            options,
+            server,
+            port,
+            name,
+          )) {
+            final message =
+                'Proxy "$name" has incomplete or unsupported $mappedType options.';
+            onWarning?.call('$message The node was excluded.');
             continue;
           }
         }
-        if (strict &&
-            (server is! String ||
-                server.trim().isEmpty ||
-                _hasControlByte(server) ||
-                port == null ||
-                port < 1 ||
-                port > 65535)) {
+        if (strict && !_hasValidEndpoint(mappedType, server, port, options)) {
           throw FormatException('Proxy "$name" needs a valid server and port');
         }
 
@@ -1426,7 +1483,8 @@ class ConfigConverter {
           for (final (i, tag) in members.indexed) {
             final hop = leaves[tag];
             final options = hop?['options'] as Map? ?? const {};
-            final valid = switch (hop?['outbound_type']) {
+            final type = hop?['outbound_type'];
+            final valid = switch (type) {
               'socks5' =>
                 (options['tls'] ?? false) == false &&
                     !options.containsKey('security'),
@@ -1450,11 +1508,17 @@ class ConfigConverter {
                     _ipTunnelAcceptsHop(
                       leaves[members[1]]?['server'] as String?,
                     ),
-              'wireguard' =>
+              'wireguard' || 'ikev2' =>
                 i == 0 &&
                     _ipTunnelAcceptsHop(
                       leaves[members[1]]?['server'] as String?,
-                      wireguard: options,
+                      localAddress: type == 'wireguard'
+                          ? options['local-address'] as String? ?? '10.0.0.2'
+                          : _ikev2AddressFields
+                                    .map((key) => options[key])
+                                    .whereType<String>()
+                                    .firstOrNull ??
+                                '',
                     ),
               _ => false,
             };
@@ -1551,6 +1615,7 @@ class ConfigConverter {
     String type,
     Map<String, dynamic> options,
     Object? server,
+    int? port,
     String name,
   ) {
     Never invalid() => throw FormatException(
@@ -1638,6 +1703,404 @@ class ConfigConverter {
       final mtu = options.containsKey('mtu') ? options['mtu'] : 1420;
       if (mtu is! int || mtu < (ipv6 ? 1280 : 576) || mtu > 65472) invalid();
       return true;
+    }
+    if (type == 'ikev2') {
+      _validateTunnelOptions(
+        options,
+        const {
+          'auth',
+          'auth-method',
+          'method',
+          'psk',
+          'preshared-key',
+          'pre-shared-key',
+          'preSharedKey',
+          'shared-secret',
+          'secret',
+          'username',
+          'user',
+          'eap-username',
+          'password',
+          'eap-password',
+          'client-cert',
+          'client-certificate',
+          'certificate',
+          'cert',
+          'client-key',
+          'private-key',
+          'privateKey',
+          'key',
+          'ca-cert',
+          'ca',
+          'server-ca',
+          'server-cert',
+          'root-ca',
+          'ca-certificate',
+          'server-id',
+          'remote-id',
+          'remote-identity',
+          'local-id',
+          'local-identity',
+          'identity',
+          'local-address',
+          'localAddress',
+          'ip',
+          'ipv6',
+          'inner-address',
+          'mtu',
+          'nat-t',
+          'request-internal-ip',
+        },
+        bools: const {'nat-t', 'request-internal-ip'},
+        numbers: const {'mtu'},
+      );
+      final method =
+          (options['auth'] ?? options['auth-method'] ?? options['method'])
+              ?.toString()
+              .trim()
+              .toLowerCase();
+      final hasPsk = const {
+        'psk',
+        'preshared-key',
+        'pre-shared-key',
+        'preSharedKey',
+        'shared-secret',
+        'secret',
+      }.any(options.containsKey);
+      final hasEapCredentials =
+          (options['username'] ?? options['user'] ?? options['eap-username']) !=
+              null &&
+          (options['password'] ?? options['eap-password']) != null;
+      final hasCertificate = const {
+        'client-cert',
+        'client-certificate',
+        'certificate',
+        'cert',
+      }.any(options.containsKey);
+      final hasClientKey = const {
+        'client-key',
+        'private-key',
+        'privateKey',
+        'key',
+      }.any(options.containsKey);
+      final hasCa = const {
+        'ca-cert',
+        'ca',
+        'server-ca',
+        'server-cert',
+        'root-ca',
+        'ca-certificate',
+      }.any(options.containsKey);
+      switch (method) {
+        case null:
+        case '':
+          if (hasCertificate || hasClientKey) {
+            if (!hasCertificate || !hasClientKey || !hasCa) return false;
+          } else if (hasEapCredentials) {
+            if (!hasCa) return false;
+          } else if (!hasPsk) {
+            return false;
+          }
+        case 'psk':
+        case 'shared-key':
+        case 'shared':
+          if (!hasPsk) return false;
+        case 'cert':
+        case 'certificate':
+        case 'x509':
+          if (!hasCertificate || !hasClientKey || !hasCa) return false;
+        case 'eap':
+        case 'eap-mschapv2':
+        case 'mschapv2':
+        case 'eap_mschapv2':
+          if (!hasEapCredentials || !hasCa) return false;
+        default:
+          invalid();
+      }
+      final mtu = options['mtu'];
+      if (mtu != null && (mtu is! int || mtu < 576 || mtu > 65535)) {
+        invalid();
+      }
+      for (final key in _ikev2AddressFields) {
+        final value = options[key];
+        if (value is String &&
+            InternetAddress.tryParse(value.split('/').first) == null) {
+          invalid();
+        }
+      }
+      return true;
+    }
+    if (type == 'sstp') {
+      _validateTunnelOptions(
+        options,
+        const {
+          'username',
+          'user',
+          'password',
+          'auth',
+          'auth-method',
+          'method',
+          'ca-cert',
+          'ca',
+          'server-ca',
+          'server-cert',
+          'root-ca',
+          'ca-certificate',
+          'skip-cert-verify',
+          'sni',
+          'server-name',
+          'servername',
+          'local-address',
+          'localAddress',
+          'ip',
+          'mtu',
+        },
+        bools: const {'skip-cert-verify'},
+        numbers: const {'mtu'},
+      );
+      if ((options['username'] ?? options['user']) is! String ||
+          options['password'] is! String) {
+        return false;
+      }
+      final method =
+          (options['auth'] ?? options['auth-method'] ?? options['method'])
+              ?.toString()
+              .trim()
+              .toLowerCase();
+      if (method != null &&
+          !const {
+            'mschapv2',
+            'ms-chap-v2',
+            'mschap',
+            'chap',
+            'ms-chapv2',
+            'pap',
+            'eap',
+            'eap-mschapv2',
+            'eap_mschapv2',
+          }.contains(method)) {
+        invalid();
+      }
+      if (options['skip-cert-verify'] == true) invalid();
+      final mtu = options['mtu'];
+      if (mtu != null && (mtu is! int || mtu < 576 || mtu > 65472)) {
+        invalid();
+      }
+      for (final key in ['local-address', 'localAddress', 'ip']) {
+        final value = options[key];
+        if (value is String &&
+            InternetAddress.tryParse(value.split('/').first) == null) {
+          invalid();
+        }
+      }
+      return true;
+    }
+    if (type == 'tailscale') {
+      for (final (alias, canonical) in const [
+        ('advertiseExitNode', 'advertise-exit-node'),
+        ('pre-shared-key', 'preshared-key'),
+        ('publicKey', 'peer-public-key'),
+      ]) {
+        if (options.containsKey(alias)) {
+          if (options.containsKey(canonical)) invalid();
+          options[canonical] = options.remove(alias);
+        }
+      }
+      _validateTunnelOptions(
+        options,
+        const {
+          'auth-key',
+          'authKey',
+          'authkey',
+          'preauth-key',
+          'preAuthKey',
+          'control-url',
+          'controlUrl',
+          'control-server',
+          'server-url',
+          'serverUrl',
+          'login-server',
+          'hostname',
+          'state',
+          'state-file',
+          'stateFile',
+          'private-key',
+          'privateKey',
+          'machine-key',
+          'machineKey',
+          'node-key',
+          'nodeKey',
+          'control-key',
+          'controlKey',
+          'server-public-key',
+          'serverPublicKey',
+          'peer-public-key',
+          'peerPublicKey',
+          'public-key',
+          'static-peer',
+          'endpoint',
+          'preshared-key',
+          'presharedKey',
+          'local-address',
+          'localAddress',
+          'ip',
+          'ipv6',
+          'mtu',
+          'advertise-exit-node',
+          'ca-cert',
+          'ca',
+          'server-ca',
+          'server-cert',
+          'root-ca',
+          'control-ca',
+          'ca-certificate',
+        },
+        bools: const {'advertise-exit-node'},
+        numbers: const {'mtu'},
+      );
+      final hasControl = [
+        'control-url',
+        'controlUrl',
+        'control-server',
+        'server-url',
+        'serverUrl',
+        'login-server',
+        'auth-key',
+        'authKey',
+        'authkey',
+        'preauth-key',
+        'preAuthKey',
+      ].any(options.containsKey);
+      final hasStaticPeer = [
+        'peer-public-key',
+        'peerPublicKey',
+        'public-key',
+        'static-peer',
+      ].any(options.containsKey);
+      if (hasStaticPeer && !hasControl) {
+        final privateKey =
+            options['private-key'] ??
+            options['privateKey'] ??
+            options['node-key'] ??
+            options['nodeKey'];
+        if (privateKey is! String || privateKey.isEmpty) return false;
+        if (options['endpoint'] == null &&
+            options['static-peer'] == null &&
+            (server is! String || server.trim().isEmpty || port == null)) {
+          return false;
+        }
+      }
+      return hasControl ||
+          hasStaticPeer ||
+          (server is String &&
+              server.trim().isNotEmpty &&
+              !_hasControlByte(server));
+    }
+    if (type == 'easytier') {
+      _validateTunnelOptions(
+        options,
+        const {
+          'network-name',
+          'networkName',
+          'network-secret',
+          'networkSecret',
+          'secret',
+          'credential',
+          'peer-id',
+          'peerId',
+          'hostname',
+          'instance-name',
+          'local-address',
+          'localAddress',
+          'ip',
+          'ipv4',
+          'ipv6',
+          'mtu',
+          'protocol',
+          'peer',
+          'server-url',
+          'control-url',
+          'public-server',
+          'relay-server',
+          'static-peer',
+          'secure-mode',
+          'secureMode',
+        },
+        bools: const {'secure-mode', 'secureMode'},
+        numbers: const {'mtu'},
+        numberOrText: const {'peer-id', 'peerId'},
+      );
+      if (options['secure-mode'] == true || options['secureMode'] == true) {
+        final secret =
+            options['network-secret'] ??
+            options['networkSecret'] ??
+            options['secret'] ??
+            options['credential'];
+        if (secret is! String || secret.isEmpty) return false;
+      }
+      final peerId = options['peer-id'] ?? options['peerId'];
+      if (peerId != null) {
+        final value = peerId is int
+            ? peerId
+            : int.tryParse(peerId is String ? peerId.trim() : '');
+        if (value == null || value < 1 || value > 0xffffffff) invalid();
+      }
+      final mtu = options['mtu'];
+      if (mtu != null && (mtu is! int || mtu < 576 || mtu > 1900)) {
+        invalid();
+      }
+      final protocol = options['protocol'];
+      if (protocol != null &&
+          (protocol is! String || protocol.trim().toLowerCase() != 'tcp')) {
+        invalid();
+      }
+      for (final key in [
+        'local-address',
+        'localAddress',
+        'ip',
+        'ipv4',
+        'ipv6',
+      ]) {
+        final value = options[key];
+        if (value is String &&
+            InternetAddress.tryParse(value.split('/').first) == null) {
+          invalid();
+        }
+      }
+      return true;
+    }
+    if (type == 'shadowtls') {
+      // ShadowTLS needs a downstream protocol after its handshake, so the
+      // standalone node cannot answer an HTTP latency probe.
+      final password = options['password'];
+      final sni =
+          options['sni'] ?? options['server-name'] ?? options['tls-host'];
+      final version = options['version'];
+      if (version != null && version != 3 && version != '3') invalid();
+      if (version != null) options['version'] = '3';
+      if (options.containsKey('udp') && options.remove('udp') != false) {
+        invalid();
+      }
+      final alpn = options['alpn'];
+      if (alpn is List) {
+        if (alpn.isEmpty ||
+            alpn.any(
+              (value) =>
+                  value is! String ||
+                  value.isEmpty ||
+                  value.contains(',') ||
+                  _hasControlByte(value),
+            )) {
+          invalid();
+        }
+        options['alpn'] = alpn.join(',');
+      }
+      return password is String &&
+          password.isNotEmpty &&
+          !_hasControlByte(password) &&
+          sni is String &&
+          sni.trim().isNotEmpty &&
+          !_hasControlByte(sni);
     }
     if (type == 'tuic' || type == 'hysteria2') {
       final alpn = options['alpn'];
@@ -1896,8 +2359,122 @@ class ConfigConverter {
     return true;
   }
 
-  /// Match the protocol vocabulary of Corduit's `initialize_corduit` FFI.
-  /// Its core config enum also contains types unavailable through this API.
+  static void _validateTunnelOptions(
+    Map<String, dynamic> options,
+    Set<String> fields, {
+    Set<String> bools = const {},
+    Set<String> numbers = const {},
+    Set<String> numberOrText = const {},
+  }) {
+    for (final entry in options.entries) {
+      if (!fields.contains(entry.key)) {
+        throw FormatException(
+          'Invalid or unsupported tunnel option "${entry.key}"',
+        );
+      }
+      final value = entry.value;
+      if (bools.contains(entry.key)) {
+        if (value is! bool) {
+          throw FormatException('Tunnel option "${entry.key}" must be boolean');
+        }
+      } else if (numbers.contains(entry.key)) {
+        if (value is! int || value < 0) {
+          throw FormatException(
+            'Tunnel option "${entry.key}" must be a non-negative integer',
+          );
+        }
+      } else if (numberOrText.contains(entry.key)) {
+        if (value is! String && value is! int) {
+          throw FormatException(
+            'Tunnel option "${entry.key}" must be text or an integer',
+          );
+        }
+      } else if (value is! String ||
+          value.isEmpty ||
+          _hasControlByte(
+            _certificateFields.contains(entry.key) &&
+                    value.startsWith('-----BEGIN ')
+                ? value.replaceAll(RegExp(r'[\r\n]'), '')
+                : value,
+          )) {
+        throw FormatException(
+          'Tunnel option "${entry.key}" must be non-empty text',
+        );
+      }
+    }
+  }
+
+  static const _certificateFields = {
+    'client-cert',
+    'client-certificate',
+    'certificate',
+    'cert',
+    'client-key',
+    'private-key',
+    'privateKey',
+    'key',
+    'ca-cert',
+    'ca',
+    'server-ca',
+    'server-cert',
+    'root-ca',
+    'control-ca',
+    'ca-certificate',
+  };
+
+  static const _ikev2AddressFields = [
+    'local-address',
+    'localAddress',
+    'ip',
+    'ipv6',
+    'inner-address',
+  ];
+
+  static bool _hasValidEndpoint(
+    String type,
+    Object? server,
+    int? port,
+    Map<String, dynamic> options,
+  ) {
+    final hasServer =
+        server is String &&
+        server.trim().isNotEmpty &&
+        !_hasControlByte(server);
+    if (port != null && (port < 1 || port > 65535)) return false;
+    if (hasServer && port != null) return true;
+    if (type == 'easytier') {
+      return hasServer ||
+          const {
+            'peer',
+            'static-peer',
+            'server-url',
+            'control-url',
+            'public-server',
+            'relay-server',
+          }.any(options.containsKey);
+    }
+    if (type == 'tailscale') {
+      return hasServer ||
+          const {
+            'control-url',
+            'controlUrl',
+            'control-server',
+            'server-url',
+            'serverUrl',
+            'login-server',
+            'auth-key',
+            'authKey',
+            'authkey',
+            'preauth-key',
+            'preAuthKey',
+            'endpoint',
+            'static-peer',
+          }.any(options.containsKey);
+    }
+    return false;
+  }
+
+  /// Map subscription spellings onto Corduit's outbound types.
   static const Map<String, String> proxyTypeMapping = {
     'ss': 'shadowsocks',
     'shadowsocks': 'shadowsocks',
@@ -1927,6 +2504,17 @@ class ConfigConverter {
     'socks4-a': 'socks4',
     'socks5': 'socks5',
     'socks': 'socks5',
+    'ikev2': 'ikev2',
+    'ike': 'ikev2',
+    'ipsec': 'ikev2',
+    'ipsec-ikev2': 'ikev2',
+    'sstp': 'sstp',
+    'tailscale': 'tailscale',
+    'ts': 'tailscale',
+    'easytier': 'easytier',
+    'et': 'easytier',
+    'shadowtls': 'shadowtls',
+    'shadow-tls': 'shadowtls',
   };
 
   /// How each outbound type is written for people.
@@ -1941,16 +2529,13 @@ class ConfigConverter {
     'socks5': 'SOCKS5',
   };
 
-  /// Capabilities of the published engine. An uninitialised bridge must not
-  /// advertise protocols only present in the sibling build.
-  static List<String> get supportedProtocols => [
-    for (final outbound in proxyTypeMapping.values.toSet())
-      ?_outboundDisplayNames[outbound],
-  ];
+  /// Baseline capabilities before the running core version is available.
+  static List<String> get supportedProtocols =>
+      _outboundDisplayNames.values.toList();
 
   static List<String> protocolsFor(String version) => [
     ...supportedProtocols,
-    if (version == 'Corduit v0.4.8') ...[
+    if (supportsCorduit048(version)) ...[
       'WireGuard',
       'SOCKS4/4a',
       'NaiveProxy (h2)',
@@ -1960,6 +2545,11 @@ class ConfigConverter {
       'ShadowsocksR (TCP)',
       'Hysteria 1 (TCP)',
       'TCP relay',
+      'IKEv2',
+      'SSTP',
+      'Tailscale',
+      'EasyTier',
+      'ShadowTLS v3 (TCP)',
     ],
   ];
 
@@ -1970,9 +2560,9 @@ class ConfigConverter {
   /// list and every reference to it is rewritten.
   static String? _mapProxyType(String clashType) => proxyTypeMapping[clashType];
 
-  // An IP tunnel needs a numeric next hop. Only WireGuard has a local
-  // address before the handshake. CONNECT-IP learns it from the proxy.
-  static bool _ipTunnelAcceptsHop(String? host, {Map? wireguard}) {
+  // CONNECT-IP learns its address from the proxy. WireGuard and IKEv2
+  // use a configured inner address to check the second hop's family.
+  static bool _ipTunnelAcceptsHop(String? host, {String? localAddress}) {
     if (host == null || host.contains('%')) return false;
     final remote = InternetAddress.tryParse(host);
     if (remote == null || remote.isLoopback || remote.isMulticast) return false;
@@ -1981,16 +2571,14 @@ class ConfigConverter {
         (bytes.length == 4 && bytes.every((b) => b == 255))) {
       return false;
     }
-    if (wireguard == null) {
+    if (localAddress == null) {
       if (remote.isLinkLocal) return false;
       if (bytes.length == 4) return bytes.first != 0;
       return !(bytes[10] == 255 &&
           bytes[11] == 255 &&
           bytes.take(10).every((b) => b == 0));
     }
-    final local = InternetAddress.tryParse(
-      (wireguard['local-address'] as String? ?? '10.0.0.2').split('/').first,
-    );
+    final local = InternetAddress.tryParse(localAddress.split('/').first);
     return local != null && remote.type == local.type && remote != local;
   }
 

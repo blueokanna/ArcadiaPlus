@@ -182,14 +182,13 @@ The dashboard prioritizes network usage consensus and overall risk. Below the tr
 
 Active counts use the connection list’s tracker. Cumulative connections, retained UDP mappings and half-open TCP connections are separate. In a Windows loopback test, closing 2,016 SOCKS5 relays in batches took the active count from 2,016 to 1 and then 0. See the [device validation notes](docs/routing-and-android-validation.md).
 
-Android resumes normal routing when the VPN disconnects. Corduit 0.4.7 encloses IPv6 literals in brackets in both the `CONNECT` request target and the `Host` header sent to an HTTP proxy. Windows preserves the selected routing mode during TUN cleanup.
+Android resumes normal routing when the VPN disconnects. Corduit 0.4.8 encloses IPv6 literals in brackets in both the `CONNECT` request target and the `Host` header sent to an HTTP proxy. Windows preserves the selected routing mode during TUN cleanup.
 
 On import, the application checks that routing rules reference declared outbounds and rule sets. The engine validates subscription changes and manual edits with their rule sets before saving. If validation or saving fails, the previous profile, traffic quota and cached rules remain available. If the subscription changes while the editor is open, the application prevents the older draft from overwriting the new version.
 
 | Engine | Nodes and policy groups |
 | --- | --- |
-| Published Corduit 0.4.7 | The bridge imports Shadowsocks, VMess, VLESS, Trojan, Hysteria 2, TUIC, HTTP, HTTPS proxies and SOCKS5. This build predates the QUIC and WireGuard interoperability fixes. The app rejects WireGuard, TCP chains and WASM routing rules. |
-| Sibling Corduit 0.4.8 source | Adds WireGuard, SOCKS4/4a, NaiveProxy (TLS + h2), MASQUE CONNECT-UDP and CONNECT-IP, Snell 4/5, ShadowsocksR, Hysteria 1 and TCP chains. Snell, ShadowsocksR, Hysteria 1 and NaiveProxy carry TCP only. |
+| Corduit 0.4.8 | The bridge imports Shadowsocks, VMess, VLESS, Trojan, Hysteria 1/2, TUIC, HTTP, HTTPS, SOCKS5, SOCKS4/4a, WireGuard, NaiveProxy, MASQUE, Snell, ShadowsocksR, IKEv2, SSTP, Tailscale, EasyTier and ShadowTLS v3. It also supports TCP relay groups and WASM routing. |
 
 NaiveProxy requires a valid TLS certificate and `h2`. The client supports padding types 1 and 0 and legacy servers that return only `Padding`. Type 1 frames the first eight records independently in each direction, then passes through the remaining bytes.
 
@@ -198,13 +197,13 @@ MASQUE negotiates HTTP/2 or HTTP/1.1 by default. Pin one protocol with `alpn: [h
 - `masque` and `connect-udp` carry UDP only and have no HTTP latency probe. Set `alpn: [h3]` for HTTP/3. Negotiated HTTP/3 Datagrams carry up to 1,150 UDP payload bytes, subject to a smaller peer limit. Peers without datagram support use capsules. DNS upstreams using `masque://` still use HTTP/1.1.
 - `connect-ip` carries TCP and UDP and can probe HTTP latency inside the tunnel. The proxy must assign an address and advertise a route to the destination. IPv4 and IPv6 use separate tunnels with a 1,280-byte MTU. UDP associations reuse the selected address and source port. The engine checks each packet against current routes, which apply only inside the process. The sibling engine passed dual-stack loopback tests with the Xray 26.11.9 HTTP/2 server. HTTP/3 is unavailable for this node type.
 
-`type: relay` connects 2–8 distinct static nodes in `proxies` order. Each hop can use SOCKS5, SOCKS4a, HTTP CONNECT or Shadowsocks 2017 AEAD without plugins. HTTPS proxies, NaiveProxy, WireGuard and CONNECT-IP can serve as the entry. Both IP tunnels require a numeric unicast address at hop 2. It must match the WireGuard tunnel family or fall within a CONNECT-IP route that permits TCP. The node page shows hop order and end-to-end latency. Manual hop selection, missing or duplicate nodes, nested groups and dynamic `use` membership are rejected. Legacy `relay` snapshots must be regenerated from the original profile. Other groups also lack dynamic `use` membership.
+`type: relay` connects 2–8 distinct static nodes in `proxies` order. Each hop can use SOCKS5, SOCKS4a, HTTP CONNECT or Shadowsocks 2017 AEAD without plugins. HTTPS proxies, NaiveProxy, WireGuard, IKEv2 and CONNECT-IP can serve as the entry. IP tunnels require a numeric unicast address at hop 2. It must match the configured inner address family for WireGuard and IKEv2 or fall within a CONNECT-IP route that permits TCP. The node page shows hop order and end-to-end latency. Manual hop selection, missing or duplicate nodes, nested groups and dynamic `use` membership are rejected. Regenerate legacy `relay` snapshots from the original profile. Other groups also lack dynamic `use` membership.
 
-WireGuard probes in the sibling build reach the HTTP target over TCP inside the tunnel. Each node uses one IPv4 or IPv6 inner address. Specify only one of `local-address`, `ip` and `ipv6`. Up to 256 TCP and UDP flows share a tunnel. The client handles rekeying and cookie challenges and rejects `reserved`.
+Corduit 0.4.8 WireGuard, IKEv2, SSTP, Tailscale and EasyTier nodes can reach an HTTP probe target over TCP inside their tunnel. WireGuard uses one IPv4 or IPv6 inner address per node. Specify only one of `local-address`, `ip` and `ipv6`. Up to 256 TCP and UDP flows share a tunnel. The client handles rekeying and cookie challenges and rejects `reserved`. IKEv2 supports PSK, certificate and EAP-MSCHAPv2 authentication. SSTP supports PAP, MS-CHAPv2 and EAP-MSCHAPv2. Tailscale supports its control plane and static WireGuard peers. EasyTier supports classic and `secure-mode` meshes.
 
-Android Root capture can preserve routes owned by an existing Tailscale tunnel. Neither build includes native Tailscale, EasyTier, IKEv2 or SSTP clients.
+Standalone ShadowTLS v3 nodes forward TCP. HTTP latency probes are available for Shadowsocks nodes using the `shadow-tls` plugin. Android Root capture can preserve routes owned by an existing Tailscale tunnel.
 
-In the sibling build TUIC v5 uses NewReno and rejects explicit requests for BBR or CUBIC. Hysteria 2 `up` caps new TCP and UDP payloads across one connection. `down` advertises the receive rate to the server. Both use Mbps.
+Corduit 0.4.8 TUIC v5 uses NewReno and rejects explicit requests for BBR or CUBIC. Hysteria 2 `up` caps new TCP and UDP payloads across one connection. `down` advertises the receive rate to the server. Both use Mbps.
 
 Subscription and custom rules can mix strings and actions such as `{match: 'NETWORK,udp', action: route, outbound: datagrams}`. `route` requires an existing outbound. `direct` and `reject` take no outbound. `match` accepts logical conditions and rule-set references. `no-resolve` applies to destination CIDRs, `GEOIP` and `RULE-SET`. Local rules run first, and the first match wins.
 
@@ -236,7 +235,7 @@ Windows and Linux open the packaged GeoIP database in place. On Android 7.0 (API
 
 On December 20, 2026, two Corduit 0.4.8 builds on Windows x64 with Rust 1.97.0 read text rules incrementally. Building the domain index one level at a time reduced median peak working set from **129.43 to 43.42 MiB** for 300,000 suffixes and from **291.18 to 119.59 MiB** for one million. All 16 runs recorded 50,000 hits in 100,000 lookups. Load and lookup times overlapped between builds. Corduit records the isolated process measurements in `benches/rule-index-windows-x64-2026-12-20.txt`. The Android measurements cover the whole app separately.
 
-These measurements cover the sibling Corduit 0.4.8 source build. It removes display-only DNS lookups for HTTP CONNECT and SOCKS5. Standard releases pin crates.io 0.4.7. The app bridge counts active connections for both versions.
+These measurements used historical Corduit 0.4.8 source builds. The current crates.io release of Corduit 0.4.8 also removes display-only DNS lookups for HTTP CONNECT and SOCKS5.
 
 With 0.4.8, the app checks the converted rules and DNS policy before preparing `Country.mmdb`. A nonempty table containing only `MATCH,DIRECT`, `GEOIP,LAN` or `GEOIP,PRIVATE` can skip installation and loading. Country rules at any nesting level, implicit CN bypass with an empty table and country filtering on fallback DNS still require the database. A live reload prepares the database before applying a policy that first needs it. With 0.4.7 the app still prepares it before building the first router.
 
@@ -250,9 +249,9 @@ The dashboard extracts the Nuxt snapshot as the CheckIP response arrives. The en
 
 ### Android cold starts and peak RSS
 
-On December 20, 2026, a networked API 35 x86_64 emulator installed and cold-started two Release builds of ArcadiaPlus 1.1.3+2 in A/B, B/A, A/B order. A used the published dependency and B used the sibling source. Each run retained app data and used strict Native DNS with a small split DNS profile and `MATCH,DIRECT`. Android `am start -W` reports activity launch time as `TotalTime`. The test then started the VPN separately. The final rerun recorded the APK digest, displayed source, VPN network identifier and RSS at all three stages. [All six runs and APK checksums](docs/benchmarks/2026-12-20-android-vpn.json)
+On December 20, 2026, a networked API 35 x86_64 emulator installed and cold-started two historical Release builds of ArcadiaPlus 1.1.3+2 in A/B, B/A, A/B order. A used the Corduit 0.4.7 published dependency and B used the Corduit 0.4.8 sibling source. Each run retained app data and used strict Native DNS with a small split DNS profile and `MATCH,DIRECT`. Android `am start -W` reports activity launch time as `TotalTime`. The test then started the VPN separately. The final rerun recorded the APK digest, displayed source, VPN network identifier and RSS at all three stages. [All six runs and APK checksums](docs/benchmarks/2026-12-20-android-vpn.json)
 
-| Median of three runs | Corduit 0.4.7 from crates.io | Corduit 0.4.8 from source |
+| Historical median of three runs | Historical Corduit 0.4.7 from crates.io | Historical Corduit 0.4.8 from source |
 | --- | ---: | ---: |
 | Cold activity launch | 1789 ms | 1707 ms |
 | RSS after dashboard lookup with VPN off | 208.4 MiB | 208.0 MiB |
@@ -264,7 +263,7 @@ All six runs connected and disconnected successfully. **Process RSS exceeded 150
 
 ### Offline rule loading on Android
 
-[Six cold starts and APK checksums](docs/benchmarks/2026-12-20-android-rss.json) were recorded on one Android API 35 emulator with x86_64 Release builds, two cores, 2560 MiB of RAM, a 1080 × 2340 display at 440 dpi and host GLES. Vulkan and external networking were disabled. The test installed the builds in A/B, B/A, A/B order, clearing benchmark storage and granting notification permission before each launch. A used the previous Dart asset loader and domain validator. B used native GeoIP installation and scanned domain labels in place. Both used Corduit 0.4.7.
+[Six cold starts and APK checksums](docs/benchmarks/2026-12-20-android-rss.json) were recorded on one Android API 35 emulator with x86_64 Release builds, two cores, 2560 MiB of RAM, a 1080 × 2340 display at 440 dpi and host GLES. Vulkan and external networking were disabled. The test installed the historical builds in A/B, B/A, A/B order, clearing benchmark storage and granting notification permission before each launch. A used the previous Dart asset loader and domain validator. B used native GeoIP installation and scanned domain labels in place. Both used Corduit 0.4.7 at the time.
 
 | Median peak process RSS through each stage | A | B |
 | --- | ---: | ---: |
@@ -330,7 +329,7 @@ The host was near capacity in the first run, so the comparison was repeated afte
 <details>
 <summary>Reproducing the measurements</summary>
 
-Use the default crates.io dependencies and run these commands in PowerShell with Python 3.11 or later. The benchmark uses a separate application data directory. Run the write and verification phases in sequence and check that their process IDs differ. Set `$mihomo` to the Mihomo executable bundled with Clash Verge and `$baseline` to the archived Corduit 0.4.4 bridge DLL. Omit `--baseline-dll $baseline` if the earlier build is unavailable.
+Use the repository's locked engine dependencies and run these commands in PowerShell with Python 3.11 or later. The benchmark uses a separate application data directory. Run the write and verification phases in sequence and check that their process IDs differ. Set `$mihomo` to the Mihomo executable bundled with Clash Verge and `$baseline` to the archived Corduit 0.4.4 bridge DLL. Omit `--baseline-dll $baseline` if the earlier build is unavailable.
 
 ```powershell
 python scripts/check_engine_dependencies.py
@@ -384,9 +383,9 @@ Windows builds require Visual Studio's Desktop development with C++ workload and
 
 ### Engine sources and local development
 
-[Cargo.lock](rust/Cargo.lock) pins the crates.io releases of Corduit `0.4.7`, RecurseX `0.2.7`, Courierust `1.1.3`, NextJson `0.1.6` and nextjson-derive `0.1.6`. Corduit includes the Android transparent listener API, so a standard build needs no sibling checkout. The bridge and engine share the same JNI and DNS dependencies. The Corduit protocol core supports `no_std + alloc`. The full engine and Flutter bridge use `std` for sockets, threads and system interfaces.
+A standard build resolves Corduit `0.4.8`, RecurseX `0.2.7`, Courierust `1.1.3`, NextJson `0.1.6` and nextjson-derive `0.1.6` from crates.io. The bridge loads IKEv2, SSTP, Tailscale, EasyTier and standalone ShadowTLS nodes through the native Corduit profile API. Flutter configuration and restart snapshots use the existing wire format. The bridge and engine share the same JNI and DNS dependencies. The Corduit protocol core supports `no_std + alloc`. The full engine and Flutter bridge use `std` for sockets, threads and system interfaces. [Dependency lockfile](rust/Cargo.lock)
 
-To test Corduit 0.4.8, place `ArcadiaPlus` and `Corduit` under the same parent directory. From the ArcadiaPlus root, use the [Corduit override](.cargo/sibling-corduit.toml) to keep the published NextJson dependency and the standard `rust/Cargo.lock`. Seed the separate lockfile from the release lock on first use.
+For local development, place `ArcadiaPlus` and a Corduit checkout with package version `0.4.8` under the same parent directory. Run Cargo from the ArcadiaPlus root with the override to keep the published NextJson dependency and the standard `rust/Cargo.lock`. Seed the separate lockfile from the release lock on first use. [Local Cargo configuration](.cargo/sibling-corduit.toml)
 
 ```powershell
 $lock = '.build/sibling-corduit/Cargo.lock'

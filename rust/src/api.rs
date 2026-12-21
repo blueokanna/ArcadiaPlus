@@ -163,7 +163,7 @@ pub(crate) fn check_outbound_wire(json: &str) -> Result<(), engine::CorduitError
             .windows(name.len())
             .any(|s| s.eq_ignore_ascii_case(name))
     };
-    let legacy = engine::api::get_version() == "Corduit v0.4.7";
+    let legacy = !supports_corduit_048(&engine::api::get_version());
     if !json.contains("\\u")
         && !contains_type(b"\"relay\"")
         && !(legacy && contains_type(b"\"wireguard\""))
@@ -198,6 +198,24 @@ pub(crate) fn check_outbound_wire(json: &str) -> Result<(), engine::CorduitError
     Ok(())
 }
 
+fn supports_corduit_048(version: &str) -> bool {
+    let mut parts = version
+        .split(|character: char| !character.is_ascii_digit() && character != '.')
+        .find(|part| part.split('.').count() >= 3)
+        .unwrap_or_default()
+        .split('.');
+    let Some(major) = parts.next().and_then(|part| part.parse::<u32>().ok()) else {
+        return false;
+    };
+    let Some(minor) = parts.next().and_then(|part| part.parse::<u32>().ok()) else {
+        return false;
+    };
+    let Some(patch) = parts.next().and_then(|part| part.parse::<u32>().ok()) else {
+        return false;
+    };
+    (major, minor, patch) >= (0, 4, 8)
+}
+
 #[cfg(test)]
 #[test]
 fn legacy_relay_wire_is_rejected_even_in_restart_snapshots() {
@@ -211,7 +229,7 @@ fn legacy_relay_wire_is_rejected_even_in_restart_snapshots() {
 
 #[test]
 fn legacy_wireguard_snapshots_are_not_started_or_probed() {
-    let legacy = engine::api::get_version() == "Corduit v0.4.7";
+    let legacy = !supports_corduit_048(&engine::api::get_version());
     for ty in ["wireguard", "WiReGuard", r"wireg\u0075ard"] {
         let doc = format!(r#"{{"outbounds":[{{"outbound_type":"{ty}"}}]}}"#);
         assert_eq!(check_outbound_wire(&doc).is_err(), legacy);
@@ -222,25 +240,20 @@ fn legacy_wireguard_snapshots_are_not_started_or_probed() {
 /// Validate a config without starting anything.
 #[frb]
 pub async fn test_config(config_json: String) -> std::result::Result<bool, String> {
-    run(move || {
-        check_outbound_wire(&config_json)?;
-        engine::api::test_config(config_json)
-    })
-    .await
+    run(move || crate::engine_profile::test(config_json)).await
 }
 
 /// Build the engine from a JSON config. Does not start listeners.
 #[frb]
 pub async fn initialize_corduit(config_json: String) -> std::result::Result<(), String> {
     run(move || {
-        check_outbound_wire(&config_json)?;
         #[cfg(any(target_os = "android", test))]
         let resume_config = config_json.clone();
-        engine::api::initialize_corduit(config_json)?;
+        crate::engine_profile::initialize(config_json)?;
         crate::rule_index::invalidate();
         #[cfg(any(target_os = "android", test))]
         crate::vpn_resume::configuration(resume_config);
-        Ok::<(), engine::CorduitError>(())
+        Ok::<(), String>(())
     })
     .await
 }
@@ -248,29 +261,28 @@ pub async fn initialize_corduit(config_json: String) -> std::result::Result<(), 
 /// Start listeners, outbounds and the DNS server.
 #[frb]
 pub async fn start_corduit() -> std::result::Result<(), String> {
-    run(|| engine::api::start_corduit()).await
+    run(crate::engine_profile::start).await
 }
 
 /// Stop the engine and release every listener it owns.
 #[frb]
 pub async fn stop_corduit() -> std::result::Result<(), String> {
-    run(|| engine::api::stop_corduit().inspect(|_| crate::rule_index::invalidate())).await
+    run(|| crate::engine_profile::stop().inspect(|_| crate::rule_index::invalidate())).await
 }
 
 /// Replace the running config.
 #[frb]
 pub async fn reload_corduit(config_json: String) -> std::result::Result<(), String> {
     run(move || {
-        check_outbound_wire(&config_json)?;
         #[cfg(target_os = "android")]
-        crate::android_dns::check_reload(&config_json)?;
+        crate::android_dns::check_reload(&config_json).map_err(|error| error.to_string())?;
         #[cfg(any(target_os = "android", test))]
         let resume_config = config_json.clone();
-        engine::api::reload_corduit(config_json)?;
+        crate::engine_profile::reload(config_json)?;
         crate::rule_index::invalidate();
         #[cfg(any(target_os = "android", test))]
         crate::vpn_resume::configuration(resume_config);
-        Ok::<(), engine::CorduitError>(())
+        Ok::<(), String>(())
     })
     .await
 }
@@ -281,7 +293,7 @@ pub async fn get_corduit_status() -> std::result::Result<ProxyStatus, String> {
     run(|| {
         engine::api::get_corduit_status().map(|value| {
             let mut status = ProxyStatus::from(value);
-            // Corduit 0.4.7 also counts retained Android UDP mappings. Keep the
+            // Corduit 0.4.8 also counts retained Android UDP mappings. Keep the
             // dashboard on the same registry as the live connection list.
             status.connection_count = engine::engine::global_tracker().active_count() as u32;
             status
@@ -294,21 +306,21 @@ pub async fn get_corduit_status() -> std::result::Result<ProxyStatus, String> {
 
 /// Start the engine straight from a config document.
 ///
-/// The name keeps corduit's spelling; the engine parses **JSON** in the
-/// `CorduitConfig` shape (`outbound_type`/`inbound_type`/`rule_type` plus a
-/// JSON `options` string), not YAML.
+/// Corduit accepts native and Clash-shaped JSON or YAML here.
 #[frb]
 pub async fn start_proxy_from_yaml(yaml_config: String) -> std::result::Result<(), String> {
     run(move || {
+        let _lifecycle = crate::engine_profile::LIFECYCLE.lock();
         engine::api::start_proxy_from_yaml(yaml_config).inspect(|_| crate::rule_index::invalidate())
     })
     .await
 }
 
-/// Start the engine from a config file holding the same JSON document.
+/// Start the engine from a Corduit profile file.
 #[frb]
 pub async fn start_proxy_from_file(config_path: String) -> std::result::Result<(), String> {
     run(move || {
+        let _lifecycle = crate::engine_profile::LIFECYCLE.lock();
         engine::api::start_proxy_from_file(config_path).inspect(|_| crate::rule_index::invalidate())
     })
     .await
@@ -316,7 +328,7 @@ pub async fn start_proxy_from_file(config_path: String) -> std::result::Result<(
 
 #[frb]
 pub async fn stop_proxy() -> std::result::Result<(), String> {
-    run(|| engine::api::stop_proxy().inspect(|_| crate::rule_index::invalidate())).await
+    stop_corduit().await
 }
 
 #[frb]
@@ -324,21 +336,22 @@ pub async fn is_proxy_running() -> std::result::Result<bool, String> {
     run(|| engine::api::is_proxy_running()).await
 }
 
-/// Replace the running config from a config document (JSON, same shape as
-/// [`start_proxy_from_yaml`]).
+/// Replace the running config from a native or Clash-shaped profile.
 #[frb]
 pub async fn reload_config_from_yaml(yaml_config: String) -> std::result::Result<(), String> {
     run(move || {
+        let _lifecycle = crate::engine_profile::LIFECYCLE.lock();
         engine::api::reload_config_from_yaml(yaml_config)
             .inspect(|_| crate::rule_index::invalidate())
     })
     .await
 }
 
-/// Replace the running config from a JSON config file on disk.
+/// Replace the running config from a Corduit profile file.
 #[frb]
 pub async fn reload_config_from_file(config_path: String) -> std::result::Result<(), String> {
     run(move || {
+        let _lifecycle = crate::engine_profile::LIFECYCLE.lock();
         engine::api::reload_config_from_file(config_path)
             .inspect(|_| crate::rule_index::invalidate())
     })

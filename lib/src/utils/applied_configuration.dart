@@ -43,7 +43,8 @@ final class AppliedConfiguration {
 
   // Earlier routers discover files at construction and reuse the same manager
   // on reload. They must see the database even for an initially local profile.
-  static bool supportsLazyGeoIp(String version) => version == 'Corduit v0.4.8';
+  static bool supportsLazyGeoIp(String version) =>
+      ConfigConverter.supportsCorduit048(version);
 
   bool needsGeoIp(String version) => !supportsLazyGeoIp(version) || _needsGeoIp;
 

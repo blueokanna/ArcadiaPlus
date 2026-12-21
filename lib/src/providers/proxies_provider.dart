@@ -84,7 +84,7 @@ class ProxiesProvider extends ChangeNotifier {
   bool _ipTunnelProbe = false;
 
   void setCoreVersion(String version) {
-    final supported = version == 'Corduit v0.4.8';
+    final supported = ConfigConverter.supportsCorduit048(version);
     if (_ipTunnelProbe == supported) return;
     _ipTunnelProbe = supported;
     _measurementGeneration++;
@@ -96,10 +96,7 @@ class ProxiesProvider extends ChangeNotifier {
     final proxy = _proxiesByName[name];
     return proxy?.supportsHttpProbe == true ||
         (_ipTunnelProbe &&
-            const {
-              'wireguard',
-              'connect-ip',
-            }.contains(proxy?.type.toLowerCase())) ||
+            ConfigConverter.ipTunnelProtocols.contains(proxy?.engineType)) ||
         _groupsByName[name]?.isRelay == true;
   }
 

@@ -13,7 +13,7 @@ name = "rust_lib_arcadiaplus"
 crate-type = ["rlib", "cdylib", "staticlib"]
 
 [dependencies]
-corduit = { version = "0.4.7", default-features = false, features = [
+corduit = { version = "=0.4.8", default-features = false, features = [
     "std",
     "tls",
     "tls13",
@@ -24,6 +24,11 @@ corduit = { version = "0.4.7", default-features = false, features = [
     "shadowtls",
     "tuic",
     "wireguard",
+    "ikev2",
+    "sstp",
+    "tailscale",
+    "easytier",
+    "tls-mitm",
 ] }
 
 flutter_rust_bridge = { version = "2.13.0", default-features = false, features = [

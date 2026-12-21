@@ -95,6 +95,12 @@ proxy-groups:
 rules:
   - MATCH,ordered''',
 );
+final ikev2Chain = profile
+    .replaceFirst(
+      'type: socks5, server: 127.0.0.1, port: 1080',
+      'type: ikev2, server: vpn.invalid, psk: fixture, local-address: 10.1.0.2',
+    )
+    .replaceFirst('exit.invalid', '10.1.0.1');
 const quicProfile = '''
 mixed-port: 17890
 proxies:
@@ -104,9 +110,27 @@ rules:
   - MATCH,REJECT
 ''';
 
+const newProtocolNodes = '''
+  - {name: ike, type: ike, server: 192.0.2.10, port: 500, auth: psk, psk: shared-secret}
+  - {name: secure, type: sstp, server: sstp.example.com, port: 443, username: reader, password: secret, auth: pap, sni: sstp.example.com}
+  - {name: control, type: ts, auth-key: tskey-test, control-url: https://control.example.com, hostname: arcadia, advertiseExitNode: false}
+  - {name: mesh, type: et, peer: tcp://mesh.example.com:11010, network-name: arcadia, network-secret: shared-secret, secure-mode: true, peer-id: 7}
+  - {name: shadow, type: shadow-tls, server: shadow.example.com, port: 443, password: secret, sni: shadow.example.com, version: 3, alpn: [h2, http/1.1], udp: false}
+''';
+
+const corduit048Tunnels =
+    '''
+mixed-port: 17890
+proxies:
+$newProtocolNodes
+rules:
+  - MATCH,ike
+''';
+
 // Each local CONNECT server identifies the selected route in its response.
 // No test destination is resolved through the host network.
 Future<void> exerciseReload(String version, Map<String, String> paths) async {
+  final hasNewProtocols = ConfigConverter.supportsCorduit048(version);
   final authorities = <String>[];
   Future<ServerSocket> endpoint(String label) async {
     // HttpServer runs Uri.parse on the request target. Numeric CONNECT
@@ -164,6 +188,8 @@ dns: {enable: false}
 proxies:
   - {name: first, type: http, server: 127.0.0.1, port: ${first.port}}
   - {name: second, type: http, server: 127.0.0.1, port: ${second.port}}
+  - {name: socks, type: socks5, server: socks.invalid, port: 1080, udp: true, tls: false}
+${hasNewProtocols ? newProtocolNodes : ''}
 rule-providers:
   names: {type: file, behavior: domain, format: srs, path: '${paths['names']!.replaceAll('\\', '/')}' }
 rules:
@@ -198,13 +224,29 @@ rules:
 
   await core.initializeCorduit(configJson: document('DST-PORT,443', 'first'));
   try {
+    expect((await core.getCorduitStatus()).running, isFalse);
+    await expectLater(
+      Socket.connect('127.0.0.1', port),
+      throwsA(isA<SocketException>()),
+    );
+    if (hasNewProtocols) {
+      final outbounds = {
+        for (final proxy in await core.getProxies())
+          proxy.tag: proxy.protocolType,
+      };
+      expect(outbounds, containsPair('ike', 'ikev2'));
+      expect(outbounds, containsPair('secure', 'sstp'));
+      expect(outbounds, containsPair('control', 'tailscale'));
+      expect(outbounds, containsPair('mesh', 'easytier'));
+      expect(outbounds, containsPair('shadow', 'shadowtls'));
+    }
     await core.startCorduit();
     expect(await via('example.org', 443), 'first');
     expect(await via('missing.invalid', 443), 'second');
     await core.reloadCorduit(configJson: document('DST-PORT,443', 'second'));
     expect(await via('example.org', 443), 'second');
     final script = document('WASM,$port443', 'first');
-    if (version == 'Corduit v0.4.8') {
+    if (hasNewProtocols) {
       await core.reloadCorduit(configJson: script);
       expect(await via('example.org', 443), 'first');
       expect(await via('example.org', 80), 'second');
@@ -409,6 +451,24 @@ void main() {
       );
     }
   });
+
+  test(
+    'IKEv2 relay requires a configured inner address for the second hop',
+    () {
+      expect(wire(ikev2Chain), contains('relay-chain'));
+      for (final yaml in [
+        ikev2Chain.replaceFirst(', local-address: 10.1.0.2', ''),
+        ikev2Chain.replaceFirst('10.1.0.1', 'exit.invalid'),
+        ikev2Chain.replaceFirst('10.1.0.1', '10.1.0.2'),
+        ikev2Chain.replaceFirst('10.1.0.1', "'2001:db8::1'"),
+      ]) {
+        expect(
+          () => ConfigConverter.validateSubscription(yaml),
+          throwsFormatException,
+        );
+      }
+    },
+  );
   test('WireGuard aliases, key lengths and inner addresses are checked', () {
     final config = jsonDecode(wire(wireGuardProfile));
     final options = jsonDecode(config['outbounds'][2]['options']);
@@ -669,7 +729,7 @@ rules:
     final config = wire(profile);
     expect(
       ConfigConverter.protocolsFor(version).contains('TCP relay'),
-      version == 'Corduit v0.4.8',
+      ConfigConverter.supportsCorduit048(version),
     );
     for (final yaml in [
       profile,
@@ -678,9 +738,11 @@ rules:
       extended,
       extended.replaceFirst('connect-udp', 'connect-ip'),
       extended.replaceFirst('udp: true', 'alpn: [h3]'),
+      corduit048Tunnels,
       scriptProfile,
       wireGuardProfile,
       wireGuardChain,
+      ikev2Chain,
       profile
           .replaceFirst(
             'type: socks5',
@@ -689,13 +751,13 @@ rules:
           .replaceFirst('type: http', 'type: socks4a'),
     ]) {
       final check = core.testConfig(configJson: wire(yaml));
-      if (version == 'Corduit v0.4.8') {
+      if (ConfigConverter.supportsCorduit048(version)) {
         expect(await check, isTrue);
       } else {
         await expectLater(check, throwsA(anything));
       }
     }
-    if (version == 'Corduit v0.4.8') {
+    if (ConfigConverter.supportsCorduit048(version)) {
       expect(await core.testConfig(configJson: wire(quicProfile)), isTrue);
       final invalid = scriptProfile.replaceFirst(
         '200141bb03460b',
@@ -707,6 +769,16 @@ rules:
       core.testConfig(configJson: config.replaceFirst('relay-chain', 'relay')),
       throwsA(contains('Legacy relay')),
     );
+    if (ConfigConverter.supportsCorduit048(version)) {
+      final invalid = wire(corduit048Tunnels).replaceFirst(
+        '"outbound_type":"ikev2"',
+        '"outbound_type":"ikev2","outbound_type":"direct"',
+      );
+      await expectLater(
+        core.testConfig(configJson: invalid),
+        throwsA(anything),
+      );
+    }
     final root = await Directory.systemTemp.createTemp('arcadia-srs-native-');
     addTearDown(() => root.delete(recursive: true));
     final source = File('${root.path}/names');
