@@ -36,13 +36,20 @@ void main() {
           messenger.setMockMethodCallHandler(windowsProxy, null);
         });
       }
+      const earlierWarning = 'Configured DNS upstreams remain active';
+      ServiceDiagnostics.warning(earlierWarning);
       final state = AppStateProvider();
       addTearDown(state.dispose);
       expect(await state.startService(), isFalse);
       expect(state.isServiceRunning, isFalse);
       expect(state.serviceError, contains('Native core'));
       const logs = NativeLogSource();
-      expect((await logs.read()).single, contains(state.serviceError!));
+      final entries = await logs.read();
+      expect(entries, anyElement(contains(earlierWarning)));
+      expect(
+        entries.where((entry) => entry.contains(state.serviceError!)),
+        hasLength(1),
+      );
       await logs.clear();
       expect(ServiceDiagnostics.entries, isEmpty);
     },
