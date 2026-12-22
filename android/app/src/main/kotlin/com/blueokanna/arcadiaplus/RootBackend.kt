@@ -18,16 +18,16 @@ import java.util.concurrent.TimeUnit
  */
 internal object RootBackend {
     private const val TAG = "ArcadiaPlusRoot"
-    private const val MAX_OUTPUT_BYTES = 64 * 1024
+    internal const val MAX_OUTPUT_BYTES = 64 * 1024
     private const val COMMAND_TIMEOUT_MS = 8_000L
-    private val safeToken = Regex("[A-Za-z0-9_./:+=~-]+")
+    internal val safeToken = Regex("[A-Za-z0-9_./:+=~-]+")
     private val SU_PATHS = listOf(
         "/system/xbin/su",
         "/system/bin/su",
         "/sbin/su",
         "/vendor/bin/su",
     )
-    private val IPTABLES_PATHS = listOf(
+    internal val IPTABLES_PATHS = listOf(
         "/system/bin/iptables",
         "/system/xbin/iptables",
         "/sbin/iptables",
@@ -73,12 +73,11 @@ internal object RootBackend {
         pendingBinary = state.getString("pending_binary", null),
         startDns = { try { ArcadiaPlusVpnService.nativeStartRootDns() } catch (_: LinkageError) { -1 } },
         stopDns = { try { ArcadiaPlusVpnService.nativeStopRootDns() } catch (_: LinkageError) { false } },
-        classifier = context.applicationInfo.sourceDir.takeIf { path ->
-            path.startsWith("/data/app/") && path.endsWith("/base.apk") &&
-                !path.contains(':') && !path.contains("..") && safeToken.matches(path)
-        }?.let { apk ->
-            val bits = if (Process.is64Bit()) "64" else "32"
-            "CLASSPATH=$apk /system/bin/app_process$bits /system/bin com.blueokanna.arcadiaplus.ClassifierLoader"
+        classifier = appProcess(context.applicationInfo.sourceDir, "ClassifierLoader"),
+        openLease = { su, journal ->
+            appProcess(context.applicationInfo.sourceDir, "RootLeaseMain")?.let { entry ->
+                RootCommandLease.open(su, entry, Process.myUid(), journal)
+            }
         },
         peerUid = {
             try {
@@ -87,10 +86,21 @@ internal object RootBackend {
         },
     )
 
+    internal fun appProcess(apk: String?, entry: String): String? {
+        if (apk == null || !apk.startsWith("/data/app/") || !apk.endsWith("/base.apk") ||
+            apk.contains(':') || apk.contains("..") || !safeToken.matches(apk)) return null
+        val bits = if (Process.is64Bit()) "64" else "32"
+        return "CLASSPATH=$apk /system/bin/app_process$bits /system/bin com.blueokanna.arcadiaplus.$entry"
+    }
+
     private fun runSu(su: String, command: String): String? {
         require(command.split(' ').all(safeToken::matches))
+        return runCommand(ProcessBuilder(su, "-c", command))
+    }
+
+    internal fun runCommand(builder: ProcessBuilder): String? {
         val process = try {
-            ProcessBuilder(su, "-c", command).redirectErrorStream(true).start()
+            builder.redirectErrorStream(true).start()
         } catch (_: Exception) {
             return null
         }

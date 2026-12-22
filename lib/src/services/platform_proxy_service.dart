@@ -107,6 +107,15 @@ class PlatformProxyService extends ChangeNotifier {
     if (Platform.isAndroid) await _modeChanges.run(_root.refresh);
   }
 
+  Future<bool> restoreRootPreference({required bool enabled}) =>
+      _modeChanges.run(() async {
+        _root.requested = enabled;
+        await _root.adopt();
+        if (_root.cleanupPending && !await _root.stop()) return false;
+        notifyListeners();
+        return true;
+      });
+
   Future<bool> setRootBackendEnabled(
     bool enabled, {
     required DnsSettings dns,

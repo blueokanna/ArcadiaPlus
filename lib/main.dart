@@ -82,6 +82,7 @@ void _registerAndroidCommands() {
   const channel = MethodChannel('com.arcadiaplus/runtime');
   channel.setMethodCallHandler((call) async {
     if (call.method == 'showUi') {
+      if (_uiMounted) unawaited(_androidState.restoreAndroidRootCapture());
       _showUi();
       return true;
     }
@@ -229,6 +230,9 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
   @override
   void initState() {
     super.initState();
+    if (Platform.isAndroid) {
+      unawaited(_androidState.restoreAndroidRootCapture());
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _showErrorDialogIfNeeded();
     });

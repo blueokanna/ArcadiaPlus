@@ -30,6 +30,7 @@ import 'package:arcadiaplus/src/utils/platform_utils.dart';
 import 'package:arcadiaplus/src/utils/serial_task_queue.dart';
 
 class AppStateProvider extends ChangeNotifier {
+  static const _rootPreference = 'androidRootCapture';
   final _operations = SerialTaskQueue();
   late final Future<void> _initialization;
   bool _disposed = false;
@@ -1135,7 +1136,15 @@ rules: ["MATCH,DIRECT"]
     final dns =
         _appliedDnsSettings ?? await StorageService.instance.getDnsSettings();
     _serviceError = null;
+    final prefs = await SharedPreferences.getInstance();
+    if (!enabled) await prefs.remove(_rootPreference);
     final changed = await platform.setRootBackendEnabled(enabled, dns: dns);
+    if (changed && enabled) {
+      await prefs.setString(
+        _rootPreference,
+        platform.rootBackendActive ? 'resume' : 'enabled',
+      );
+    }
     _captureChecked = !platform.rootCleanupPending;
     if (!changed &&
         _isServiceRunning &&
@@ -1150,6 +1159,30 @@ rules: ["MATCH,DIRECT"]
     }
     notifyListeners();
     return changed;
+  });
+
+  Future<void> restoreAndroidRootCapture() => _operations.run(() async {
+    await _initialization;
+    if (_disposed) return;
+    final prefs = await SharedPreferences.getInstance();
+    final preference = prefs.getString(_rootPreference);
+    final platform = PlatformProxyService.instance;
+    _captureChecked = await platform.restoreRootPreference(
+      enabled: preference != null,
+    );
+    if (_isServiceRunning && !platform.androidCaptureActive) {
+      _isServiceRunning = false;
+      _isInitialized = false;
+      _resetTraffic();
+      _syncTimers();
+    }
+    if (_captureChecked &&
+        !_isServiceRunning &&
+        !platform.tunModeEnabled &&
+        preference == 'resume') {
+      await _startService();
+    }
+    notifyListeners();
   });
 
   Future<bool> startService() => _operations.run(_startService);
@@ -1238,6 +1271,8 @@ rules: ["MATCH,DIRECT"]
         _androidVpnStartupPhase = AndroidVpnStartupPhase.connecting;
         notifyListeners();
         if (platform.rootBackendRequested) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(_rootPreference, 'resume');
           if (!await platform.enableRootBackend(
             protectDns: _androidDnsProtected,
           )) {
@@ -1281,6 +1316,11 @@ rules: ["MATCH,DIRECT"]
   }
 
   Future<void> stopService() => _operations.run(() async {
+    if (Platform.isAndroid &&
+        PlatformProxyService.instance.rootBackendRequested) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_rootPreference, 'enabled');
+    }
     await _stopService();
   });
 

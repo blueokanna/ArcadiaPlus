@@ -174,8 +174,18 @@ void main() {
       expect(await session.adopt(), isTrue);
       reply = (_) => idle;
       expect(await session.adopt(), isFalse);
-      expect(session.requested, isFalse);
+      expect(session.requested, isTrue);
       expect(session.handlesVpnDisconnect, isFalse);
+    });
+
+    test('denied root on relaunch preserves the saved preference', () async {
+      session.requested = true;
+      reply = (_) => {...idle, 'ready': false};
+      expect(await session.start(), isFalse);
+      expect(session.requested, isTrue);
+      expect(session.hasResources, isFalse);
+      reply = (_) => running;
+      expect(await session.start(), isTrue);
     });
 
     test('a late VPN stop notification leaves root capture running', () async {

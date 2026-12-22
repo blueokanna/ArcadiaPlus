@@ -16,19 +16,19 @@ internal class RootSession(
     private val peerUid: () -> Int? = { null },
     private val startDns: () -> Int = { -1 },
     private val stopDns: () -> Boolean = { false },
+    private val openLease: ((String, String) -> RootCommandLease?)? = null,
 ) {
     init { require(uid > 0) }
 
     private val chain = "ARCPLUS_$uid"
     private val testChain = "ARCPLUS_TEST_$uid"
     private val owner = "-m owner --uid-owner $uid -j RETURN"
-    // Locally routed destinations leave OUTPUT through lo. Android GKI can
-    // omit xt_addrtype even when owner, conntrack and REDIRECT are available.
     private val local = "-o lo -j RETURN"
     private val newTcp = "-p tcp -m conntrack --ctstate NEW"
     private val jump = "$newTcp -j $chain"
     private val legacyOwner = "-m owner --uid-owner $uid $newTcp -j RETURN"
     private var resources: Firewall? = null
+    private var lease: RootCommandLease? = null
     @Volatile private var pendingBinary = pendingBinary
     private var port: Int? = null
     private var dnsPort: Int? = null
@@ -122,7 +122,13 @@ internal class RootSession(
                 return report(false, "Corduit transparent listener failed")
             }
             port = bound
-            resources = firewall
+            lease = openLease?.invoke(su, journal)
+            if (openLease != null && lease == null) {
+                if (!release()) return status()
+                return report(false, "Cannot open the root firewall connection")
+            }
+            val live = Firewall(su, binary, connection = lease)
+            resources = live
             if (dns != null) {
                 val listener = startDns()
                 if (listener !in 1024..65535) {
@@ -130,9 +136,9 @@ internal class RootSession(
                     return report(false, "Cannot start the encrypted DNS listener")
                 }
                 dnsPort = listener
-                guard = dns
+                guard = live.dnsGuard()
             }
-            if (dns?.install(dnsPort ?: -1) != false && firewall.install(bound)) {
+            if (guard?.install(dnsPort ?: -1) != false && live.install(bound)) {
                 installed = true
                 return report(true)
             }
@@ -144,13 +150,15 @@ internal class RootSession(
     @Synchronized
     fun stop(): Map<String, Any> {
         val saved = pendingBinary ?: return status()
-        if (resources == null && port == null) {
+        if ((resources == null && port == null && guard == null) || lease?.connected == false) {
             val su = findSu() ?: return report(false, "su executable not found")
             val transport = saved.removeSuffix(":dns")
             val binary = binaries().firstOrNull { it == transport.removeSuffix(":bpf") }
                 ?: return report(false, "The original iptables executable is unavailable")
-            val firewall = Firewall(su, binary, pinned = transport.endsWith(":bpf"))
-            if (!firewall.authorized()) return report(false, "su did not provide UID 0")
+            lease = openLease?.invoke(su, saved)
+            if (openLease != null && lease == null) return report(false, "Cannot open the root firewall connection")
+            val firewall = Firewall(su, binary, pinned = transport.endsWith(":bpf"), connection = lease)
+            if (lease == null && !firewall.authorized()) return report(false, "su did not provide UID 0")
             resources = firewall
             if (saved.endsWith(":dns")) guard = firewall.dnsGuard()
         }
@@ -170,6 +178,8 @@ internal class RootSession(
             return false
         }
         guard = null
+        lease?.disarm()
+        lease = null
         if (dnsPort != null && !stopDns()) {
             report(false, "DNS listener did not stop")
             return false
@@ -192,9 +202,13 @@ internal class RootSession(
         return true
     }
 
-    private inner class Firewall(val su: String, val binary: String, private var pinned: Boolean = false) {
+    private inner class Firewall(
+        val su: String, val binary: String, private var pinned: Boolean = false,
+        private val connection: RootCommandLease? = null,
+    ) {
         private val peer = peerUid()?.takeIf { it > 0 && it != uid }
-        fun dnsGuard() = RootDnsGuard(uid, binary, peer) { command -> execute(su, command) }
+        private fun command(value: String) = if (connection == null) execute(su, value) else connection.execute(value)
+        fun dnsGuard() = RootDnsGuard(uid, binary, peer, ::command)
         private val exemptions = buildList {
             add(owner)
             add(local)
@@ -209,7 +223,7 @@ internal class RootSession(
         private val privateRanges = listOf("0.0.0.0/8", "10.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16",
             "172.16.0.0/12", "192.168.0.0/16", "224.0.0.0/3").map { "-d $it -j RETURN" }
         fun authorized() = execute(su, "id -u")?.trim() == "0"
-        private fun run(args: String) = execute(su, "$binary -t nat $args")
+        private fun run(args: String) = command("$binary -t nat $args")
         private fun ok(args: String) = run(args) != null
         fun list() = run("-S")?.takeIf { table -> table.lineSequence().any { it.startsWith("-P OUTPUT ") } }
         fun exists(table: String, name: String) = table.lineSequence().any { it == "-N $name" }
@@ -222,15 +236,15 @@ internal class RootSession(
 
         private fun loadClassifier(): Boolean {
             val path = classifier ?: return false
-            if (execute(su, "$path remove $uid") == null) return false
-            pinned = execute(su, "$path load $uid") != null
+            if (command("$path remove $uid") == null) return false
+            pinned = command("$path load $uid") != null
             return pinned
         }
 
         private fun detachClassifier(): Boolean {
             if (!pinned) return true
             val path = classifier ?: return false
-            if (execute(su, "$path remove $uid") == null) return false
+            if (command("$path remove $uid") == null) return false
             pinned = false
             return true
         }

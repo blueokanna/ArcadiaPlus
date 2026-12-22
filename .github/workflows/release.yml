@@ -407,25 +407,11 @@ jobs:
           [Files]
           Source: "$($PWD.Path)\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
           [Icons]
-          Name: "{autoprograms}\ArcadiaPlus"; Filename: "{app}\arcadiaplus.exe"
-          Name: "{autodesktop}\ArcadiaPlus"; Filename: "{app}\arcadiaplus.exe"; Tasks: desktopicon
+          Name: "{autoprograms}\ArcadiaPlus"; Filename: "{app}\arcadiaplus.exe"; WorkingDir: "{app}"
+          Name: "{autodesktop}\ArcadiaPlus"; Filename: "{app}\arcadiaplus.exe"; WorkingDir: "{app}"; Tasks: desktopicon
           [Run]
-          Filename: "{app}\arcadiaplus.exe"; Description: "{cm:LaunchProgram,ArcadiaPlus}"; Flags: nowait postinstall skipifsilent
-          [Code]
-          function PrepareToInstall(var NeedsRestart: Boolean): String;
-          var
-            Attempt: Integer;
-          begin
-            Result := '';
-            for Attempt := 1 to 60 do
-            begin
-              if not CheckForMutexes('Local\ArcadiaPlus.Desktop') then
-                Exit;
-              Sleep(250);
-            end;
-            if CheckForMutexes('Local\ArcadiaPlus.Desktop') then
-              Result := 'Close ArcadiaPlus and run Setup again.';
-          end;
+          ; ShellExecute lets Windows process elevation requests from compatibility settings.
+          Filename: "{app}\arcadiaplus.exe"; Parameters: "--wait-for-previous-instance"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,ArcadiaPlus}"; Flags: nowait postinstall skipifsilent runasoriginaluser shellexec
           "@
           Set-Content -Path "$env:RUNNER_TEMP\arcadiaplus.iss" -Value $iss -Encoding utf8
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "$env:RUNNER_TEMP\arcadiaplus.iss"

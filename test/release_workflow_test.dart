@@ -161,10 +161,13 @@ void main() {
     final setup = windows.singleWhere(
       (step) => step['name'] == 'Build the installer',
     );
+    expect(setup['run'], contains('CloseApplications=yes'));
+    expect(setup['run'], isNot(contains('CheckForMutexes')));
     expect(
       setup['run'],
-      contains(r"CheckForMutexes('Local\ArcadiaPlus.Desktop')"),
+      contains('Parameters: "--wait-for-previous-instance"'),
     );
+    expect(setup['run'], contains('runasoriginaluser shellexec'));
   });
 
   test('Windows checks unzip in Git Bash before Flutter downloads the SDK', () {

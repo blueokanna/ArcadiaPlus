@@ -21,7 +21,6 @@ class ArcadiaPlusVpnService : VpnService() {
     // JNI methods for Rust bridge
     private external fun nativeInitRustBridge(): Boolean
     private external fun nativeClearRustBridge()
-    private external fun nativeStopProxy()
     private external fun nativeSaveSession(path: String): Boolean
     private external fun nativeRestoreSession(path: String): Boolean
     private external fun nativeResumePackets(fd: Int): Boolean
@@ -98,6 +97,7 @@ class ArcadiaPlusVpnService : VpnService() {
         @JvmStatic external fun nativeStartRootDns(): Int
         @JvmStatic external fun nativeStopRootDns(): Boolean
         @JvmStatic external fun nativeConfigFingerprint(): String?
+        @JvmStatic external fun nativeStopProxy()
         @JvmStatic external fun nativeResolveProbeHost(host: String, dns: String): String?
 
         private var _libraryLoadError: String? = null

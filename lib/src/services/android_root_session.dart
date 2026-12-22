@@ -2,8 +2,8 @@ import 'package:flutter/foundation.dart';
 
 typedef RootStatus = Map<Object?, Object?>;
 
-/// The platform owns the rules and listener. Dart owns the user's session-only
-/// preference and serializes capture changes with ordinary VPN operations.
+/// The platform owns the rules and listener. Dart owns the user's preference
+/// and serializes capture changes with ordinary VPN operations.
 final class AndroidRootSession {
   AndroidRootSession(this._invoke, this._changed);
 
@@ -32,7 +32,6 @@ final class AndroidRootSession {
         status['cleanupPending'] == true ||
         (!ready && status['active'] == true);
     reason = status['reason']?.toString();
-    if (!ready) requested = false;
     if (active) requested = true;
     _changed();
   }
@@ -63,7 +62,6 @@ final class AndroidRootSession {
       ebpf = false;
       fingerprint = null;
       ready = false;
-      requested = false;
       reason = error.toString();
       _changed();
       return false;
@@ -93,7 +91,6 @@ final class AndroidRootSession {
     if (active && protectedDns != protectDns) {
       reason = 'Root DNS protection was not confirmed';
     }
-    requested = false;
     if (hasResources) {
       final failure = reason;
       if (await stop()) reason = failure;
@@ -115,6 +112,7 @@ final class AndroidRootSession {
     required Future<bool> Function() stopVpn,
     required Future<bool> Function() restoreVpn,
   }) async {
+    final previouslyRequested = requested;
     switching = true;
     _changed();
     try {
@@ -136,10 +134,11 @@ final class AndroidRootSession {
       if (vpnEnabled && !await stopVpn()) return false;
       requested = true;
       if (await start(protectDns: protectDns)) return true;
+      requested = previouslyRequested;
       if (vpnEnabled && !hasResources) await restoreVpn();
       return false;
     } catch (error) {
-      requested = false;
+      requested = enabled && previouslyRequested;
       reason = error.toString();
       return false;
     } finally {

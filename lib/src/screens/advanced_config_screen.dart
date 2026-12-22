@@ -224,11 +224,12 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen>
                             ? null
                             : () => context
                                   .read<AppStateProvider>()
-                                  .setRootBackendEnabled(false),
+                                  .restoreAndroidRootCapture(),
                       ),
                     );
                   }
-                  if (!platform.rootCapabilityReady) {
+                  if (!platform.rootCapabilityReady &&
+                      !platform.rootBackendRequested) {
                     return const SizedBox.shrink();
                   }
                   return Column(

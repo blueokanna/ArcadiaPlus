@@ -108,6 +108,8 @@ python scripts/verify_android_device.py --serial $serial --dns-boundary --dns-gu
 
 Root 测试仅允许模拟器 shell UID 进入测试链。实际 Kotlin 防火墙事务和已安装 APK 中的 JNI 分类器完成了 eBPF 加载、IPv4 TCP 重定向、UDP/TCP DNS 回环源地址转换、规则复核与清理。该内核缺少 IPv6 NAT，严格模式依靠 IPv6 filter 拒绝外部 DNS。JVM 回归覆盖挂接失败后的 iptables 回退、授权撤销、Tailscale 豁免、清理失败和进程重建。尚未验证真机应用 UID 经 Root 管理器授权和真实 Tailscale 会话共存。
 
+Root 接管在主界面销毁时撤销转发规则。应用进程突然结束时，持有 Root 授权的辅助进程在读到连接结束后清理同一 UID 的规则和 eBPF pin。重新打开应用会恢复此前运行的 Root 接管。手动断开保留 Root 选项，下次手动连接时使用。API 35 模拟器连续两轮将新 TCP 连接重定向至已关闭的端口。辅助进程在连接结束后撤销 TCP、DNS 和 eBPF 规则，新 TCP 连接随即恢复。两轮均验证了下一次连接可以取得控制权。真机 Root 管理器的强制停止行为仍需验证。
+
 共存测试让独立 `VpnService` 接管 `192.0.2.54/32` 和 `100.100.100.100/32`。确认两个目标均经 `tun` 设备路由后，在上述 shell UID 范围内启用 eBPF 和严格 DNS。测试 VPN 从自身文件描述符读到发往 `192.0.2.54:40489` 的 TCP SYN 和发往 `100.100.100.100:53` 的固定 UDP 标记。两条路径均未进入本地接管监听器。与此同时，非隧道的 TCP 和 UDP/TCP 53 对照仍分别被本机监听器接收。更新维护请求的 DNS 路径后，两套 Release APK 复测时，对端网络编号分别保持为 135 和 140。另一次启动普通 VPN 时，ArcadiaPlus 提示冲突并保持停止，对端网络编号 141 未变。该测试验证了路由豁免，未运行 Tailscale 客户端或实际解析 MagicDNS 名称。
 
 ### 自定义规则与运行中重载
@@ -187,6 +189,12 @@ python scripts/benchmark_android_vpn.py --serial $serial --apk build/app/outputs
 同一架构的两套 Release 分架构包解压后，仅 `librust_lib_arcadiaplus.so` 的内容不同。0.4.7 含 `corduit-display-ip`，0.4.8 已移除该路径。Debug 包的 `kernel_blob.bin` 也有差异。两套 x86_64 Release 的 Rust 库均记录 `rustc 1.100.1 (20ddd0171 2026-11-25)`。CargoKit 使用 `stable`，Windows 独立内核基准使用项目固定的 1.97.0。
 
 10 个包均通过 `apksigner`、`zipalign -c -P 16 4` 和 [APK 检查脚本](../scripts/check_android_page_sizes.py) 的 64 位 ELF、ZIP 对齐验证。14 组架构均使用 NDK `llvm-nm` 核实了 14 个 VPN 服务 JNI 方法和 1 个分类器方法。所有包的 DEX 中均保留 `ClassifierLoader` 和 `resolveMaintenanceHost`。API 35 模拟器从两套 x86_64 Release APK 加载分类器并完成上述 shell UID 限定测试。`:app:lintRelease` 无错误，仍有 22 条警告，包括 `ClassifierLoader` 使用 `System.load` 直接映射已安装 APK 中的原生库。
+
+## Windows 安装与启动
+
+安装包和便携包随程序分发 x64 MSVC 运行库。覆盖安装交由 Restart Manager 关闭占用文件的旧进程，完成页通过 Windows Shell 以原用户启动程序。实测普通用户全新安装及覆盖正在运行的 1.1.3 后，新进程均从安装目录加载 MSVC DLL。
+
+旧安装器直接启动程序时，如果当前用户为该路径设置了 `RUNASADMIN`，Windows 会返回错误 740。该兼容性标记会覆盖程序清单中的 `asInvoker`。备份后仅移除这个路径的 `RUNASADMIN` 标记，再用相同的非提升启动方式验证，主窗口和原生核心都已正常启动。安装器通过 Windows Shell 启动时，由 Windows 根据该路径的兼容性设置处理 UAC 请求。
 
 ## 已修正
 
