@@ -282,13 +282,22 @@ jobs:
             echo 'no daemon log found'
 
       - name: Lint Android release
+        id: android-release-lint
         working-directory: android
         run: |
           set -euo pipefail
-          # Scope lint to this app module: a bare `lintRelease` also runs the
-          # lint task of every Flutter plugin checked out under the pub cache,
-          # and those third-party sources are not ours to fix.
+          # The unqualified task also runs lint on Flutter plugin modules.
           python3 ../scripts/retry_gradle_network.py ./gradlew :app:lintRelease
+
+      - name: Upload Android release lint report
+        if: failure() && steps.android-release-lint.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-lint
+          path: |
+            build/app/reports/lint-results-release.*
+            build/app/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
+          if-no-files-found: ignore
 
       - name: Stage the APKs
         shell: bash

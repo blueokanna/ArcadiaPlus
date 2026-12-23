@@ -102,7 +102,7 @@ internal object RootLeaseMain {
 
         // A rapid relaunch must wait until the previous process has removed its rules.
         val socket = acquire(uid) ?: return
-        socket.use {
+        try {
             var armed = true
             try {
                 reply("ready")
@@ -139,6 +139,13 @@ internal object RootLeaseMain {
                     }
                     Log.e("ArcadiaPlusRoot", "Root firewall cleanup is pending for UID $uid")
                 }
+            }
+        } finally {
+            // LocalServerSocket.close() predates its API 28 Closeable interface.
+            try {
+                socket.close()
+            } catch (error: IOException) {
+                Log.w("ArcadiaPlusRoot", "Cannot close the root firewall lock", error)
             }
         }
     }

@@ -139,16 +139,22 @@ jobs:
             echo 'no daemon log found'
 
       - name: Lint Android release
+        id: android-release-lint
         working-directory: android
         run: |
           set -euo pipefail
-          # `lintRelease` without a project prefix resolves in *every* Gradle
-          # project that has such a task, which includes each Flutter plugin
-          # checked out under the pub cache. Their lint tasks fail on their own
-          # sources (e.g. `shared_preferences_android` trips
-          # `MemberExtensionConflict` on AGP 8.14), and a third-party plugin is
-          # not ours to fix. Lint this app module only.
+          # The unqualified task also runs lint on Flutter plugin modules.
           python3 ../scripts/retry_gradle_network.py ./gradlew :app:lintRelease
+
+      - name: Upload Android release lint report
+        if: failure() && steps.android-release-lint.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-lint
+          path: |
+            build/app/reports/lint-results-release.*
+            build/app/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
+          if-no-files-found: ignore
 
   platform-builds:
     name: Flutter ${{ matrix.platform }} release build

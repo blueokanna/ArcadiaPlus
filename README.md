@@ -9,7 +9,7 @@
 <p align="center">跨平台代理客户端 · Flutter 界面 · Rust 路由与转发</p>
 <p align="center">
   <a href="README_EN.md">English</a> ·
-  <a href="https://github.com/blueokanna/ArcadiaPlus/releases">下载</a> ·
+  <a href="#安装">安装</a> ·
   <a href="#windows-代理设置">Windows 代理设置</a> ·
   <a href="#性能实测">性能实测</a> ·
   <a href="#界面预览">界面预览</a> ·
@@ -20,9 +20,18 @@
   <a href="https://github.com/blueokanna/ArcadiaPlus/actions/workflows/ci.yml"><img src="https://github.com/blueokanna/ArcadiaPlus/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-ArcadiaPlus 将订阅管理、出口选择、DNS 策略和连接诊断集成在同一客户端中。Flutter 界面采用 Material 3 Expressive，页面过渡与控件动效遵循系统的减少动画设置。Rust 内核 Corduit 负责匹配规则和转发连接，原生模块负责系统代理与 VPN 接入。
+ArcadiaPlus 是跨平台代理客户端，提供订阅管理、策略路由、加密 DNS 和连接诊断。Rust 内核 Corduit 负责规则匹配和流量转发，原生模块接入各平台的系统代理与 VPN。Flutter 界面采用 Material 3 Expressive，动效遵循系统的减少动画设置。
 
-代理节点、订阅和服务器由使用方提供。客户端将 Clash 格式的配置转换为 Corduit 配置。协议、规则和策略组的兼容范围取决于内核版本，导入后应检查转换警告。
+导入自有 Clash 格式订阅或本地配置即可使用。客户端将配置转换为 Corduit 格式。导入后可查看协议、规则和策略组的转换警告。
+
+## 安装
+
+从对应版本获取安装包，并核对发行页提供的 SHA-256 摘要。[下载发行包](https://github.com/blueokanna/ArcadiaPlus/releases)
+
+- **Windows x64**：运行 `*-windows-x64-setup.exe`，或解压 `*-windows-x64-portable.zip` 后运行 `arcadiaplus.exe`。两种包均随附 MSVC 运行库。覆盖安装时，Windows Restart Manager 负责关闭占用文件的旧实例，安装完成后通过 Windows Shell 启动应用。
+- **Android**：使用 Release APK，系统最低要求为 Android 7.0（API 24）。覆盖安装需要匹配的签名和更高的 `versionCode`。
+
+若旧版 Windows 安装器报错 `CreateProcess failed; code 740`，请打开 `arcadiaplus.exe` 的「属性 → 兼容性」。如果勾选了「以管理员身份运行此程序」，取消勾选后可按当前用户权限启动。[Windows 启动验证](docs/routing-and-android-validation.md#windows-安装与启动)
 
 ## Windows 代理设置
 
@@ -147,15 +156,15 @@ Android 用户可从快捷设置磁贴启停当前配置。VPN 通知折叠时�
 
 ### Android Root 与 Tailscale
 
-Root 接管不占用 Android VPN 槽位。应用前台启动时通过 `su` 验证 UID 0 并测试防火墙能力，通过后才在「高级配置」显示开关。启用时再次验证授权。支持 eBPF 的内核使用随 APK 安装的[固定分类器](android/app/src/main/rust/arcadia_bpf.rs)，挂接不可用时使用等效的 iptables 网段规则。开关选择仅在当前会话内有效。
+Root 接管不占用 Android VPN 槽位。在「高级配置」启用前，应用通过 `su` 验证 UID 0 并检查防火墙能力。支持 eBPF 的内核使用随 APK 安装的固定分类器，挂接不可用时使用等效的 iptables 网段规则。[eBPF 分类器源码](android/app/src/main/rust/arcadia_bpf.rs)
 
 TCP 重定向排除本机、局域网、`100.64.0.0/10`、ArcadiaPlus 和可识别的 Tailscale UID。`tun+`、`tailscale+`、`wg+` 接口及 Tailscale 自身的 DNS 路径保留给原隧道。使用 Tailscale 出口节点时，经该隧道的公网流量也会绕过 Root 代理。
 
 严格 DNS 将其余 IPv4 UDP/TCP 53 重定向到 Corduit 回环监听器，阻断未经接管的 IPv4 和 IPv6 53、853 流量，同时允许内核使用加密上游。缺少双栈过滤能力时启动失败。其他 IPv6 和 UDP 流量使用系统路由。修改 Root DNS 后需要重连。
 
-应用在安装规则前将防火墙程序的路径写入私有存储。停止或回滚时，先解除重定向，再关闭监听器，最后清除记录。如果无法移除规则，应用会保留监听器和重试入口，暂停 VPN 回退。快捷设置磁贴在读取记录期间、接管运行中及清理完成前均不可用。
+应用在安装规则前写入清理记录。结束应用任务时先解除重定向，再关闭监听器。进程意外结束时，Root 辅助进程在应用连接断开后清理防火墙规则和 eBPF pin。若清理未完成，重新打开应用会重试，期间暂停普通 VPN 接管。
 
-进程被强制终止后，系统规则可能继续指向已关闭的端口。重新打开应用，在高级设置中重试清理。API 35 模拟器已用独立的 shell UID 验证 eBPF 重定向、DNS 回环和清理。接管期间，独立测试 VPN 仍收到其路由内的 TCP 报文和发往 `100.100.100.100:53` 的 UDP 标记。[测试范围和方法](docs/routing-and-android-validation.md#root-与其他-vpn)不包含真机 Root 授权或实际 Tailscale 会话。
+重新打开应用且 Root 授权可用时，会恢复退出前正在运行的 Root 接管。手动断开会保留 Root 选项，供下次手动连接使用。API 35 模拟器已验证 eBPF 重定向、DNS 回环、断开后的 TCP 恢复和测试 VPN 的路由豁免。真机 Root 管理器和实际 Tailscale 会话仍需设备验证。[测试方法与证据](docs/routing-and-android-validation.md#root-与其他-vpn)
 
 ## 应用更新
 
@@ -379,7 +388,17 @@ cargo test --manifest-path rust/Cargo.toml --locked
 | iOS（未签名构建） | `flutter build ios --release --no-codesign` |
 | Linux | `flutter build linux --release` |
 
-Windows 构建需要 Visual Studio 的 C++ 桌面开发工具，以及创建 Flutter 插件符号链接的权限。CargoKit 在各构建模式中均使用 `--locked`。Android 打包时，Gradle 使用项目固定的 Rust 1.97.0 和 NDK 单独编译 `no_std` 分类器。CargoKit 通过 `rustup run stable` 构建应用内核。两套工具链均需安装 `armv7-linux-androideabi`、`aarch64-linux-android` 和 `x86_64-linux-android` 目标。上方两组 Android 联网测试包的内核使用 Rust 1.100.1。
+Windows 构建需要 Visual Studio 的「使用 C++ 的桌面开发」工作负载、MSVC 可再发行文件，以及创建 Flutter 插件符号链接的权限。Android 打包时，Gradle 使用 Rust 1.97.0 和固定版本的 NDK 编译 `no_std` 分类器。CargoKit 使用 `stable` 工具链和 `--locked` 构建引擎。两套工具链均需安装 `armv7-linux-androideabi`、`aarch64-linux-android` 和 `x86_64-linux-android` 目标。
+
+从仓库根目录运行以下命令，可复现 CI 的 Android JVM 测试和 Release Lint。Windows 将 `./gradlew` 替换为 `.\gradlew.bat`。
+
+```sh
+flutter build apk --debug --no-pub
+cd android
+./gradlew :app:testDebugUnitTest :app:lintRelease
+```
+
+Release Lint 检查应用模块的最低 API 兼容性。检查失败时，GitHub Actions 会上传可用的 `android-release-lint` 报告。[CI 工作流](.github/workflows/ci.yml)
 
 ### 引擎来源与本地联调
 
@@ -437,8 +456,7 @@ scripts/                     构建检查、图标生成与设备验证
 
 ## 参与贡献
 
-欢迎提交可复现的问题、范围明确的修复、设备验证结果与文档改进。当前重点包括分流与 DNS 边界回归、HLS 与长连接验证、平台隧道集成、辅助功能与本地化。如果有任何问题，请将 bug 和功能请求提交至
-[GitHub Issues](https://github.com/blueokanna/ArcadiaPlus/issues)。
+通过 GitHub Issues 报告问题或提出功能请求。错误报告请附应用版本、系统版本、复现步骤和相关日志。[提交 Issue](https://github.com/blueokanna/ArcadiaPlus/issues)
 
 界面改动应附更新后的预览。网络改动应说明命中规则、实际出口和验证环境。请勿在 Issue、日志或截图中提交订阅地址、密码、令牌与私有节点信息。
 

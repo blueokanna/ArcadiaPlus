@@ -9,7 +9,7 @@
 <p align="center">Cross-platform proxy client · Flutter interface · Rust routing and forwarding</p>
 <p align="center">
   <a href="README.md">中文</a> ·
-  <a href="https://github.com/blueokanna/ArcadiaPlus/releases">Downloads</a> ·
+  <a href="#installation">Installation</a> ·
   <a href="#windows-proxy-setup">Windows proxy setup</a> ·
   <a href="#performance-measurements">Performance</a> ·
   <a href="#interface-preview">Interface preview</a> ·
@@ -20,9 +20,18 @@
   <a href="https://github.com/blueokanna/ArcadiaPlus/actions/workflows/ci.yml"><img src="https://github.com/blueokanna/ArcadiaPlus/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-ArcadiaPlus combines subscription management, outbound selection, DNS policy and connection diagnostics in a single client. Its Flutter interface uses Material 3 Expressive and respects the system’s reduced-motion preference. Corduit, the Rust engine, evaluates routing rules and forwards connections. Native modules integrate with the system proxy and VPN APIs.
+ArcadiaPlus is a cross-platform proxy client with subscription management, policy routing, encrypted DNS and connection diagnostics. Corduit handles rule matching and traffic forwarding in Rust. Native modules integrate with each platform’s system proxy and VPN APIs. The Flutter interface uses Material 3 Expressive and follows the system’s reduced-motion setting.
 
-Users supply their own servers, nodes and subscriptions. ArcadiaPlus translates Clash-format profiles into Corduit configurations. Protocol, rule and policy group support varies by engine version. Review conversion warnings after importing a profile.
+Bring a Clash-format subscription or local profile. ArcadiaPlus translates it to Corduit’s configuration format and reports compatibility warnings for protocols, rules and policy groups during import.
+
+## Installation
+
+Download the package for your platform and verify its SHA-256 digest against the release manifest. [Releases](https://github.com/blueokanna/ArcadiaPlus/releases)
+
+- **Windows x64**. Run the `*-windows-x64-setup.exe` installer or extract the `*-windows-x64-portable.zip` archive and launch `arcadiaplus.exe`. Both include the MSVC runtime. During upgrades, Windows Restart Manager closes instances holding files open, and Setup launches the app through Windows Shell when installation finishes.
+- **Android**. Install the Release APK on Android 7.0 (API 24) or later. In-place updates require a matching signing key and a higher `versionCode`.
+
+If an older Windows installer reports `CreateProcess failed; code 740`, open **Properties → Compatibility** for `arcadiaplus.exe`. Clear **Run this program as an administrator** if it is selected to launch ArcadiaPlus with the current user’s permissions. [Windows launch validation](docs/routing-and-android-validation.md#windows-安装与启动)
 
 ## Windows proxy setup
 
@@ -147,15 +156,15 @@ The Android Quick Settings tile starts or stops the current profile. The collaps
 
 ### Android Root capture and Tailscale
 
-Root capture leaves the Android VPN slot free. At foreground startup, ArcadiaPlus checks for UID 0 through `su` and tests firewall support before showing the switch in Advanced Config. Activation rechecks authorization. Supported kernels use a [fixed eBPF classifier](android/app/src/main/rust/arcadia_bpf.rs) packaged in the APK. If attachment fails, equivalent iptables subnet rules take over. The selection lasts for the current session.
+Root capture leaves the Android VPN slot free. Before enabling capture in **Advanced Config**, ArcadiaPlus verifies UID 0 through `su` and checks firewall support. Compatible kernels use the fixed eBPF classifier packaged in the APK. Equivalent iptables subnet rules take over if attachment fails. [eBPF classifier source](android/app/src/main/rust/arcadia_bpf.rs)
 
 TCP redirection excludes local and LAN destinations, `100.64.0.0/10`, ArcadiaPlus and the Tailscale UID when available. Traffic on `tun+`, `tailscale+` and `wg+` interfaces and Tailscale’s own DNS remain under the original tunnel’s control. Public traffic routed through a Tailscale exit node also bypasses Root capture.
 
 Strict DNS redirects remaining IPv4 UDP/TCP 53 queries to Corduit on loopback. It blocks external IPv4 and IPv6 traffic on ports 53 and 853 outside the permitted paths and permits the engine’s encrypted upstreams. Startup fails if dual-stack filtering is unavailable. Other IPv6 and UDP traffic follows system routes. Reconnect after changing Root DNS settings.
 
-Before installing rules, the app records the firewall executable path in private storage. Shutdown and rollback remove the redirect, close the listener, then clear the record. If rule removal fails, the listener stays open and VPN fallback waits for cleanup. The Quick Settings tile stays unavailable while the app reads this record, while capture is active and while cleanup is pending.
+ArcadiaPlus records the firewall executable and enabled protections before applying rules. Closing the app task removes the redirects before stopping the listeners. If the app process exits unexpectedly, the root helper cleans up the rules and eBPF pin when its app connection closes. If cleanup remains pending, reopening the app retries it and defers standard VPN capture.
 
-A forced exit can leave rules pointing to a closed port. Reopen Advanced Config and retry cleanup. An API 35 emulator verified eBPF redirection, DNS loopback and cleanup with an isolated shell UID. A separate test VPN continued to receive TCP packets on its route and a UDP marker sent to `100.100.100.100:53` during capture. [Test scope and procedure](docs/routing-and-android-validation.md#root-与其他-vpn). Authorization on rooted hardware and coexistence with a live Tailscale tunnel still need device testing.
+If Root capture was active when you closed the app, it resumes on reopening when root access is available. Manually disconnecting keeps the Root preference for the next manual connection. An API 35 emulator verified eBPF redirection, DNS loopback, TCP recovery after disconnection and routing exemptions for a separate test VPN. Root managers on physical devices and coexistence with a live Tailscale tunnel still need device testing. [Test procedure and evidence](docs/routing-and-android-validation.md#root-与其他-vpn)
 
 ## Application updates
 
@@ -379,7 +388,17 @@ Each platform requires Flutter's native build tools on the corresponding host sy
 | iOS (unsigned build) | `flutter build ios --release --no-codesign` |
 | Linux | `flutter build linux --release` |
 
-Windows builds require Visual Studio's Desktop development with C++ workload and permission to create Flutter plugin symlinks. CargoKit uses `--locked` in every build mode. For Android, Gradle builds the `no_std` classifier separately with the pinned Rust 1.97.0 toolchain and the NDK. CargoKit builds the app engine with `rustup run stable`. Install the `armv7-linux-androideabi`, `aarch64-linux-android` and `x86_64-linux-android` targets for both toolchains. Both Android builds in the online measurements above used Rust 1.100.1 for the engine.
+Windows builds require Visual Studio’s **Desktop development with C++** workload, the MSVC redistributable files and permission to create Flutter plugin symlinks. On Android, Gradle builds the `no_std` classifier with Rust 1.97.0 and the pinned NDK. CargoKit builds the engine with the `stable` toolchain and `--locked`. Install the `armv7-linux-androideabi`, `aarch64-linux-android` and `x86_64-linux-android` targets for both toolchains.
+
+Run the following commands from the repository root to reproduce the Android JVM tests and release lint checks in CI. On Windows, use `.\gradlew.bat` in place of `./gradlew`.
+
+```sh
+flutter build apk --debug --no-pub
+cd android
+./gradlew :app:testDebugUnitTest :app:lintRelease
+```
+
+Release lint checks the app module against its minimum Android API level. On failure, GitHub Actions uploads available reports as `android-release-lint`. [CI workflow](.github/workflows/ci.yml)
 
 ### Engine sources and local development
 
@@ -437,7 +456,7 @@ scripts/                     Build checks, icon generation and device validation
 
 ## Contributing
 
-Submit reproducible issue reports, focused fixes, device validation results and documentation corrections through GitHub. [Issues](https://github.com/blueokanna/ArcadiaPlus/issues)
+Use GitHub Issues to report defects or propose features. Include the app and OS versions, reproduction steps and relevant logs for defects. [GitHub Issues](https://github.com/blueokanna/ArcadiaPlus/issues)
 
 Interface changes should include updated previews. Networking changes should identify the matched rule, actual outbound and test environment. Do not include subscription URLs, passwords, tokens or private node information in issues, logs or images.
 
