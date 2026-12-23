@@ -437,6 +437,8 @@ python scripts/check_android_page_sizes.py --llvm-nm llvm-nm --classifier-dir bu
 
 脚本检查 64 位原生库的 16 KiB 对齐、各架构的 JNI 导出和分类器加载类名，并确认未打包 Windows 驱动。它逐字节核对 APK 中的 `Country.mmdb`、三份字体及其许可证与当前源码目录中的文件。每个 ABI 的分类器必须与 Gradle 生成的 Rust 动态库或经同一 NDK `llvm-strip --strip-unneeded` 处理后的产物一致。依赖准备、签名和打包流程见[发行工作流](.github/workflows/release.yml)。公开分发前须核验签名。
 
+更新 `pubspec.yaml` 的版本时，在 `CHANGELOG.md` 中为同一版本补齐发布说明，标题包含构建号，例如 `## 1.1.3+3`。提交前运行 `python scripts/check_release_notes.py`，核对版本、标题唯一性和条目内容。[变更记录](CHANGELOG.md)
+
 版本标签触发的发布跳过 Apple 安装包。从默认分支手动运行 **Stable App Release** 时，`build_macos` 与 `build_ios` 可分别开启，默认均关闭。开启 macOS 构建会生成 PKG、DMG 和 ZIP。
 
 `build_ios` 生成供登记设备安装的 arm64 Ad Hoc IPA。工作流核验包签名、内嵌描述文件、Bundle ID、版本及架构。请在仓库 Actions Secrets 存入 `IOS_DISTRIBUTION_CERTIFICATE_BASE64`（含私钥的 Apple Distribution PKCS#12）、`IOS_DISTRIBUTION_CERTIFICATE_PASSWORD` 和 `IOS_AD_HOC_PROFILE_BASE64`（`com.blueokanna.arcadiaplus` 对应的 Ad Hoc 描述文件）。描述文件须包含该证书与目标设备。选择构建后，签名或导出失败会阻止发布。 [发行工作流](.github/workflows/release.yml)

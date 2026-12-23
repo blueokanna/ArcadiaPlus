@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.3+3
+
+- Remove Android Root TCP redirects, DNS rules and the eBPF pin when capture closes. A root helper handles cleanup if the app process exits unexpectedly.
+- Restore previously active Root capture when the app reopens with root access. A manual disconnect keeps the saved Root preference for the next connection.
+- Keep Root socket cleanup compatible with Android 7.0. Retain the Android release lint report when the check fails in CI or release packaging.
+- Bundle the MSVC runtime with the Windows installer and portable archive. Let Restart Manager close instances holding files open during upgrades, and launch the installed app through Windows Shell to handle elevation requests from compatibility settings.
+
 ## 1.1.3+2
 
 - Pin the crates.io release of Corduit 0.4.8. Import IKEv2, SSTP, Tailscale, EasyTier and ShadowTLS v3 profiles through Corduit's native profile API. Show their protocol names in Flutter and offer HTTP latency probes for the IP tunnels.
