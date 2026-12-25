@@ -20,7 +20,7 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: stable-release-${{ github.repository }}
@@ -31,10 +31,13 @@ jobs:
     name: Validate release identity and notes
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write
     outputs:
       tag: ${{ steps.release.outputs.tag }}
       version: ${{ steps.release.outputs.version }}
       build_number: ${{ steps.release.outputs.build_number }}
+      commit: ${{ steps.release.outputs.commit }}
     steps:
       - name: Checkout tagged source
         uses: actions/checkout@v5
@@ -79,13 +82,6 @@ jobs:
             exit 1
           fi
 
-          if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
-            test "$(git rev-list -n 1 "$tag")" = "$(git rev-parse HEAD)" || {
-              echo "Tag '$tag' already points to a different commit" >&2
-              exit 1
-            }
-          fi
-
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release '$tag' already exists and published assets are immutable" >&2
             exit 1
@@ -98,8 +94,16 @@ jobs:
             cat changelog-section.md
           } > release-notes.md
 
+          commit="$(git rev-parse HEAD)"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            bash scripts/release_tag.sh pin "$tag" "$commit" "$DEFAULT_BRANCH"
+          else
+            bash scripts/release_tag.sh verify "$tag" "$commit"
+          fi
+
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
           # Legacy tags have no revision in their update identity.
           if [[ "$tag" == *+* ]]; then
             echo "build_number=$build_number" >> "$GITHUB_OUTPUT"
@@ -1015,10 +1019,17 @@ jobs:
           (!inputs.require_signed_ios || needs.ios.outputs.signed_ipa == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     env:
       INCLUDE_MACOS: ${{ needs.macos.result == 'success' }}
       INCLUDE_IOS: ${{ needs.ios.outputs.signed_ipa == 'true' }}
     steps:
+      - name: Checkout release tooling
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+
       - name: Download every staged asset
         uses: actions/download-artifact@v4
         with:
@@ -1026,11 +1037,9 @@ jobs:
           merge-multiple: true
 
       - name: Verify the staged assets
-        id: release
         shell: bash
         env:
           TAG: ${{ needs.validate.outputs.tag }}
-          VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
           expected=(
@@ -1067,8 +1076,6 @@ jobs:
             echo "Expected one non-empty HarmonyOS package for $TAG" >&2
             exit 1
           fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Create the update manifest and checksums
         shell: bash
@@ -1118,14 +1125,13 @@ jobs:
           cat dist/update-manifest.json
 
       - name: Publish the stable GitHub release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.release.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          name: ArcadiaPlus ${{ steps.release.outputs.tag }}
-          body_path: dist/release-notes.md
-          draft: false
-          prerelease: false
-          make_latest: true
-          fail_on_unmatched_files: true
-          files: dist/*
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.validate.outputs.tag }}
+          COMMIT: ${{ needs.validate.outputs.commit }}
+        run: |
+          set -euo pipefail
+          bash scripts/release_tag.sh verify "$TAG" "$COMMIT"
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "ArcadiaPlus $TAG" --notes-file dist/release-notes.md --prerelease=false --latest

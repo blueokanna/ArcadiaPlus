@@ -483,6 +483,8 @@ python scripts/check_android_page_sizes.py --llvm-nm llvm-nm --classifier-dir bu
 
 更新 `pubspec.yaml` 的版本时，在 `CHANGELOG.md` 中为同一版本补齐发布说明，标题包含构建号，例如 `## 1.1.3+3`。提交前运行 `python scripts/check_release_notes.py`，核对版本、标题唯一性和条目内容。[变更记录](CHANGELOG.md)
 
+手动发布会在构建前为本次提交创建远端版本标签，发布时再次核对标签与提交。若构建失败，重跑该次工作流可继续使用同一标签。若要发布不同提交，请更新版本和发布说明。[发行工作流](.github/workflows/release.yml)
+
 版本标签触发的发布跳过 Apple 安装包。从默认分支手动运行 **Stable App Release** 时，`build_macos` 与 `build_ios` 可分别开启，默认均关闭。开启 macOS 构建会生成 PKG、DMG 和 ZIP。
 
 开启 `build_ios` 会编译并验证 arm64 iOS 设备版。签名材料齐全时，工作流导出、校验并发布供登记设备安装的 Ad Hoc IPA。缺少签名材料时，工作流验证未签名的 `.app`，其他平台可继续发布。发行必须包含 IPA 时，开启 `require_signed_ios`，它也会自动启用 iOS 构建。

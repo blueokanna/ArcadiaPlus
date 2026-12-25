@@ -483,6 +483,8 @@ This checks 16 KiB alignment for 64-bit libraries, JNI exports for each ABI, the
 
 When changing the version in `pubspec.yaml`, add release notes for the same version in `CHANGELOG.md`. Include the build number in the heading, as in `## 1.1.3+3`. Run `python scripts/check_release_notes.py` before committing to check the version, heading and entries. [Changelog](CHANGELOG.md)
 
+Manual releases create the remote version tag for the build commit before compilation and check it again before publishing. If a build fails, rerun it to reuse the same tag. To release a different commit, update the version and its release notes. [Release workflow](.github/workflows/release.yml)
+
 Tag-triggered releases skip Apple installers. When running **Stable App Release** manually from the default branch, `build_macos` and `build_ios` are independent and default to off. Enabling macOS produces a PKG, DMG and ZIP.
 
 Enable `build_ios` to build and verify the arm64 iOS device app. With all signing secrets present, the workflow exports, verifies and publishes an Ad Hoc IPA for registered devices. With missing secrets, it verifies the unsigned `.app` and the other platforms can still publish. Enable `require_signed_ios` when the release must include the IPA. This option also enables the iOS build.

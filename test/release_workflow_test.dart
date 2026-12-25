@@ -85,9 +85,54 @@ void main() {
     expect(source, isNot(contains('::error title=Mislabeled HAP')));
     expect(source, contains('./gradlew :app:lintRelease'));
     expect(source, isNot(contains('run: ./gradlew lintRelease')));
-    expect(source, contains(r'tag_name: ${{ steps.release.outputs.tag }}'));
-    expect(source, contains('prerelease: false'));
     expect(source.toLowerCase(), isNot(contains('nightly')));
+  });
+
+  test('a stable release pins its remote tag before building', () {
+    final workflow = loadYaml(
+      File('.github/workflows/release.yml').readAsStringSync(),
+    ) as YamlMap;
+    final jobs = workflow['jobs'] as YamlMap;
+    expect(workflow['permissions']['contents'], 'read');
+    final validate = jobs['validate'] as YamlMap;
+    expect(validate['permissions']['contents'], 'write');
+    expect(
+      validate['outputs']['commit'],
+      r'${{ steps.release.outputs.commit }}',
+    );
+    final identity = (validate['steps'] as YamlList)
+        .cast<YamlMap>()
+        .singleWhere((step) => step['id'] == 'release');
+    expect(
+      identity['run'],
+      contains(
+        r'bash scripts/release_tag.sh pin "$tag" "$commit" "$DEFAULT_BRANCH"',
+      ),
+    );
+    expect(
+      identity['run'],
+      contains(r'bash scripts/release_tag.sh verify "$tag" "$commit"'),
+    );
+
+    final publish = jobs['publish'] as YamlMap;
+    expect(publish['permissions']['contents'], 'write');
+    final steps = (publish['steps'] as YamlList).cast<YamlMap>();
+    final publisher = steps.singleWhere(
+      (step) => step['name'] == 'Publish the stable GitHub release',
+    );
+    expect(publisher['env']['COMMIT'], r'${{ needs.validate.outputs.commit }}');
+    final script = publisher['run'] as String;
+    final verification = script.indexOf(
+      r'bash scripts/release_tag.sh verify "$TAG" "$COMMIT"',
+    );
+    expect(verification, greaterThanOrEqualTo(0));
+    expect(
+      script.indexOf(r'gh release create "$TAG" dist/*'),
+      greaterThan(verification),
+    );
+    expect(script, contains('--verify-tag'));
+    expect(script, contains('--prerelease=false --latest'));
+    expect(script, isNot(contains('--target')));
   });
 
   test('only opted-in manual releases require Apple installers to succeed', () {
