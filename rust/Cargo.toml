@@ -2,7 +2,7 @@
 name = "lib-arcadiaplus"
 edition = "2024"
 license-file = "../LICENSE"
-version = "1.1.8"
+version = "1.1.9"
 rust-version = "1.95"
 authors = ["blueokanna"]
 description = "A cross-platform basic proxy client with rust core and flutter bindings for ArcadiaPlus"
@@ -12,8 +12,16 @@ homepage = "https://github.com/blueokanna/ArcadiaPlus"
 name = "rust_lib_arcadiaplus"
 crate-type = ["rlib", "cdylib", "staticlib"]
 
+[[bin]]
+name = "arcadia-core"
+path = "src/bin/arcadia-core.rs"
+required-features = ["standalone"]
+
+[features]
+standalone = ["tokio/macros", "tokio/signal"]
+
 [dependencies]
-corduit = { version = "=0.4.8", default-features = false, features = [
+corduit = { version = "=0.4.9", default-features = false, features = [
     "std",
     "tls",
     "tls13",
@@ -54,7 +62,7 @@ recurse-x = { version = "0.2.7", default-features = false, features = [
     "dnssec",
     "persist",
 ] }
-tokio = { version = "1.54.2", features = ["rt", "time"] }
+tokio = { version = "1.55.0", features = ["rt", "sync", "time"] }
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = [
     "env-filter",

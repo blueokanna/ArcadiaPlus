@@ -7,6 +7,7 @@ import 'package:arcadiaplus/src/services/encrypted_dns_policy.dart';
 import 'package:arcadiaplus/src/services/dns_transport_compatibility.dart';
 import 'package:arcadiaplus/src/services/rule_catalog.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
+import 'package:arcadiaplus/src/services/subscription_transports.dart';
 
 /// Parsed proxy information for UI display
 class ParsedProxy {
@@ -91,6 +92,19 @@ class ParsedProxy {
         return 'IKEv2';
       case 'sstp':
         return 'SSTP';
+      case 'openvpn':
+        return 'OpenVPN';
+      case 'anytls':
+        return 'AnyTLS';
+      case 'gost':
+      case 'gost-relay':
+        return 'GOST Relay';
+      case 'ssh':
+        return 'SSH';
+      case 'mieru':
+        return 'Mieru';
+      case 'shadowquic':
+        return 'ShadowQUIC';
       case 'tailscale':
       case 'ts':
         return 'Tailscale';
@@ -136,6 +150,8 @@ class ParsedProxyGroup {
         return '故障转移';
       case 'load-balance':
         return '负载均衡';
+      case 'smart':
+        return '智能选择';
       case 'relay':
         return '链式代理';
       default:
@@ -165,6 +181,7 @@ class ParsedClashConfig {
 class ConfigConverter {
   static const ipTunnelProtocols = {
     'wireguard',
+    'openvpn',
     'connect-ip',
     'ikev2',
     'sstp',
@@ -176,9 +193,13 @@ class ConfigConverter {
   /// routing fixes. The engine reports versions as `Corduit vX.Y.Z`, but the
   /// parser accepts a plain semantic version as well for tests and diagnostics.
   static bool supportsCorduit048(String version) {
+    return _supportsCorduit(version, 8);
+  }
+
+  static bool _supportsCorduit(String version, int patch) {
     final match = RegExp(r'(\d+)\.(\d+)\.(\d+)').firstMatch(version);
     if (match == null) return false;
-    const minimum = [0, 4, 8];
+    final minimum = [0, 4, patch];
     for (var i = 0; i < minimum.length; i++) {
       final part = int.tryParse(match.group(i + 1)!);
       if (part == null) return false;
@@ -191,7 +212,12 @@ class ConfigConverter {
   static ParsedClashConfig parseProxyConfig(String yamlContent) =>
       _parseClashConfig(yamlContent, nodesOnly: true);
 
-  static void validateSubscription(String yamlContent) {
+  static void validateSubscription(
+    String yamlContent, {
+    bool requireEveryNode = false,
+    void Function(String)? onRouteCheck,
+    void Function(String)? onTransportCheck,
+  }) {
     final document = loadYaml(yamlContent);
     if (document is! Map ||
         !['proxies', 'proxy-groups', 'rules'].any(
@@ -204,17 +230,112 @@ class ConfigConverter {
     // Imports can be offline. Check references against declared providers here,
     // then require their actual files when preparing a replacement or starting.
     final config = RuleCatalog.expand(_convertToMap(document) as Map);
-    final (_, outbounds) = _extractOutbounds(config, strict: true);
+    final (nodes, outbounds) = _extractOutbounds(
+      config,
+      strict: true,
+      portable: true,
+    );
+    final variants = SubscriptionTransports();
+    for (final node in nodes) {
+      final type = node['outbound_type'] as String;
+      final options = node['options'] as Map<String, dynamic>;
+      variants.add(type, options);
+    }
+    if (onTransportCheck != null && variants.isNotEmpty) {
+      // The linked library decides which protocol options it understands.
+      // A synthetic endpoint avoids sending subscription secrets to a probe.
+      final probe = convertClashYaml(
+        'rules: ["MATCH,REJECT"]',
+        androidVpn: false,
+      );
+      final endpoints = probe['outbounds'] as List;
+      endpoints.addAll(variants.probes());
+      onTransportCheck(jsonEncode(probe));
+    }
+    if (requireEveryNode &&
+        (config['proxies'] as List).any(
+          (node) => !outbounds.contains(node['name']),
+        )) {
+      throw const FormatException('Unsupported subscription node');
+    }
     final providers = (config['rule-providers'] as Map).keys
         .cast<String>()
         .toSet();
     RuleCatalog.requireAvailable(config, providers);
-    _extractRules(
+    final routing = _extractRouting(
       config,
       availableOutbounds: outbounds,
       availableRuleSets: providers,
       strict: true,
     );
+    if (onRouteCheck != null) {
+      // Ask the actual linked engine to compile version-dependent predicates.
+      // Keep providers, real destinations and credentials out of this check.
+      final predicates = <Map<String, dynamic>>[];
+      void collect(List entries) {
+        for (final entry in entries.cast<Map>()) {
+          final kind = entry['rule_type'] ?? entry['type'];
+          if (const {
+            'wasm',
+            'script',
+            'process_name_regex',
+            'process_path_regex',
+          }.contains(kind)) {
+            predicates.add({
+              'rule_type': kind,
+              'payload': entry['payload'],
+              'outbound': 'REJECT',
+            });
+          }
+          if (entry['rules'] case final List nested) collect(nested);
+        }
+      }
+
+      collect(routing.rules);
+      for (final rules in routing.subRules.values) {
+        collect(rules);
+      }
+      if (predicates.isNotEmpty || routing.scripts.isNotEmpty) {
+        final check = convertClashYaml(
+          'rules: ["MATCH,REJECT"]',
+          androidVpn: false,
+        );
+        check['rules'] = [...predicates, ...check['rules'] as List];
+        if (routing.scripts.isNotEmpty) check['wasm_scripts'] = routing.scripts;
+        onRouteCheck(jsonEncode(check));
+      }
+    }
+  }
+
+  static void _checkSubscriptionIdentity(
+    String type,
+    Map<String, dynamic> options,
+  ) {
+    if (!const {'ikev2', 'sstp', 'tailscale', 'openvpn'}.contains(type)) return;
+    if (type == 'tailscale' &&
+        const {
+          'state',
+          'state-file',
+          'stateFile',
+          'mesh-inbound',
+        }.any(options.containsKey)) {
+      throw const FormatException(
+        'Subscription cannot select local tailnet state or services',
+      );
+    }
+    for (final field in _certificateFields) {
+      if (!options.containsKey(field)) continue;
+      if (type == 'tailscale' &&
+          const {'private-key', 'privateKey'}.contains(field)) {
+        continue;
+      }
+      final value = options[field];
+      if (value is! String || !value.trimLeft().startsWith('-----BEGIN ')) {
+        throw const FormatException(
+          'Subscription certificates and keys require inline PEM',
+        );
+      }
+    }
   }
 
   static Map<String, dynamic> _nodeConfig(Map document) => {
@@ -289,9 +410,11 @@ class ConfigConverter {
           proxyGroups.add(
             ParsedProxyGroup(
               name: name,
-              type: _groupTypes.keys.firstWhere(
-                (key) => _groupTypes[key] == type,
-              ),
+              type: type == 'loadbalance' && options['strategy'] == 'smart'
+                  ? 'smart'
+                  : _groupTypes.keys.firstWhere(
+                      (key) => _groupTypes[key] == type,
+                    ),
               proxies: options['outbounds'] as List<String>,
               url: options['url']?.toString(),
               interval: options['interval'] as int?,
@@ -428,22 +551,42 @@ class ConfigConverter {
 
   /// Convert YamlMap to regular Map recursively
   static dynamic _convertToMap(dynamic value) {
-    if (value is Map) {
-      final result = <String, dynamic>{};
-      for (final entry in value.entries) {
-        final key = entry.key.toString();
-        if (result.containsKey(key)) {
-          throw const FormatException(
-            'Duplicate configuration key after YAML conversion',
-          );
-        }
-        result[key] = _convertToMap(entry.value);
+    // A small YAML document can expand into a huge tree via nested aliases.
+    var remaining = 1 << 21;
+    var remainingText = 32 << 20;
+    void countText(String text) {
+      remainingText -= text.length;
+      if (remainingText < 0) {
+        throw const FormatException('Expanded profile text exceeds 32 MiB');
       }
-      return result;
-    } else if (value is List) {
-      return value.map((e) => _convertToMap(e)).toList();
     }
-    return value;
+
+    dynamic convert(dynamic item, int depth) {
+      if (--remaining < 0 || depth > 64) {
+        throw const FormatException('Profile structure exceeds its limits');
+      }
+      if (item is Map) {
+        final result = <String, dynamic>{};
+        for (final entry in item.entries) {
+          final key = entry.key.toString();
+          countText(key);
+          if (result.containsKey(key)) {
+            throw const FormatException(
+              'Duplicate configuration key after YAML conversion',
+            );
+          }
+          result[key] = convert(entry.value, depth + 1);
+        }
+        return result;
+      }
+      if (item is List) {
+        return [for (final child in item) convert(child, depth + 1)];
+      }
+      if (item is String) countText(item);
+      return item;
+    }
+
+    return convert(value, 0);
   }
 
   /// Convert Clash config format to ArcadiaPlus config format
@@ -485,6 +628,13 @@ class ConfigConverter {
     );
     final protectAndroidDns =
         androidVpn && dnsSettings?.requireEncryptedDns == true;
+    final routing = _extractRouting(
+      clash,
+      availableOutbounds: availableOutbounds,
+      availableRuleSets: availableRuleSets,
+      strict: requireCompleteRules,
+      onWarning: onWarning,
+    );
     if (androidVpn) {
       final interception =
           dnsSettings?.effectiveTunDnsMode ?? TunDnsMode.hijack;
@@ -511,13 +661,9 @@ class ConfigConverter {
         generalSettings: generalSettings,
       ),
       'outbounds': outbounds,
-      'rules': _extractRules(
-        clash,
-        availableOutbounds: availableOutbounds,
-        availableRuleSets: availableRuleSets,
-        strict: requireCompleteRules,
-        onWarning: onWarning,
-      ),
+      'rules': routing.rules,
+      if (routing.subRules.isNotEmpty) 'sub_rules': routing.subRules,
+      if (routing.scripts.isNotEmpty) 'wasm_scripts': routing.scripts,
       'rule_providers': ruleProviders,
     };
     if (protectAndroidDns || domainFilter?.applies == true) {
@@ -1126,6 +1272,7 @@ class ConfigConverter {
     'url-test': 'urltest',
     'fallback': 'fallback',
     'load-balance': 'loadbalance',
+    'smart': 'loadbalance',
     // Older engines used only the first member of `relay`. The new wire
     // spelling makes those builds refuse the route before opening a socket.
     'relay': 'relay-chain',
@@ -1148,6 +1295,7 @@ class ConfigConverter {
   static (List<Map<String, dynamic>>, Set<String>) _extractOutbounds(
     Map<String, dynamic> clash, {
     bool strict = false,
+    bool portable = false,
     void Function(String message)? onWarning,
   }) {
     final outbounds = <Map<String, dynamic>>[];
@@ -1183,6 +1331,11 @@ class ConfigConverter {
           throw FormatException('Duplicate or reserved proxy name: "$name"');
         }
         final mappedType = _mapProxyType(proxyType);
+        // Check the original document before filtering unsupported nodes.
+        // Stored subscriptions can be reloaded by a newer engine.
+        if (portable) {
+          _checkSubscriptionIdentity(mappedType ?? proxyType, proxyMap);
+        }
 
         if (mappedType == null) {
           onWarning?.call(
@@ -1316,6 +1469,9 @@ class ConfigConverter {
         options.remove('type');
         options.remove('server');
         options.remove('port');
+        if (const {'vless', 'vmess', 'trojan'}.contains(mappedType)) {
+          _normaliseV2rayOptions(options, name);
+        }
         final server = proxyMap['server'];
         final port = proxyMap['port'] == null
             ? switch (mappedType) {
@@ -1494,6 +1650,8 @@ class ConfigConverter {
                 'socks4a',
               }.contains(options['version']),
               'shadowsocks' => _shadowsocksHop(options),
+              'snell' || 'shadowsocksr' || 'mieru' => true,
+              'gost-relay' => i == 0 || options['tls'] != true,
               'http' =>
                 (!options.containsKey('tls') || options['tls'] is bool) &&
                     (!options.containsKey('security') ||
@@ -1503,7 +1661,7 @@ class ConfigConverter {
                         (options['tls'] != true &&
                             options['security'] != 'tls')),
               'naive' => i == 0,
-              'connect-ip' =>
+              'connect-ip' || 'openvpn' || 'sstp' =>
                 i == 0 &&
                     _ipTunnelAcceptsHop(
                       leaves[members[1]]?['server'] as String?,
@@ -1537,7 +1695,7 @@ class ConfigConverter {
         }
         // corduit reads exactly these probe options, with the units the profile
         // already uses: `interval` in seconds, `timeout` and `tolerance` in
-        // milliseconds, `strategy` as one of the three names below. Dropping
+        // milliseconds, `strategy` as one of the supported names below. Dropping
         // them is not neutral — a `url-test` without its tolerance flaps between
         // two nodes a millisecond apart, and every switch costs the client a
         // fresh handshake.
@@ -1569,10 +1727,20 @@ class ConfigConverter {
           );
         }
         if (outboundType == 'loadbalance') {
-          final strategy = groupMap['strategy'];
+          if (groupType == 'smart' && groupMap.containsKey('strategy')) {
+            throw FormatException(
+              'Smart group "$name" already selects a strategy',
+            );
+          }
+          final strategy = groupType == 'smart'
+              ? 'smart'
+              : groupMap['strategy'];
           if (strategy is String &&
               _loadBalanceStrategies.contains(strategy.trim().toLowerCase())) {
-            optionsMap['strategy'] = strategy.trim();
+            optionsMap['strategy'] = strategy.trim().toLowerCase();
+            if (optionsMap['strategy'] == 'smart' && groupMap['urls'] != null) {
+              optionsMap['urls'] = groupMap['urls'];
+            }
           } else if (strategy != null) {
             onWarning?.call(
               'Proxy group "$name" asks for load-balance strategy "$strategy", '
@@ -1611,6 +1779,47 @@ class ConfigConverter {
 
   // Normalize aliases before serialization. Never forward an option that the
   // selected transport would ignore, especially TLS and UDP requests.
+  // The native wire format takes canonical options. Match Corduit's Clash
+  // importer when the app has already split nodes from their routing groups.
+  static void _normaliseV2rayOptions(
+    Map<String, dynamic> options,
+    String name,
+  ) {
+    const aliases = {
+      'client-fingerprint': 'fingerprint',
+      'grpcSettings': 'grpc-opts',
+      'wsSettings': 'ws-opts',
+      'xhttpSettings': 'xhttp-opts',
+    };
+    for (final MapEntry(key: alias, value: canonical) in aliases.entries) {
+      if (!options.containsKey(alias)) continue;
+      if (options.containsKey(canonical)) {
+        throw FormatException('Conflicting $canonical options for "$name"');
+      }
+      options[canonical] = options.remove(alias);
+    }
+
+    if (!options.containsKey('reality-opts')) return;
+    final reality = options.remove('reality-opts');
+    const keys = {'public-key', 'short-id'};
+    if (reality is! Map ||
+        options.containsKey('security') ||
+        keys.any(options.containsKey) ||
+        reality['public-key'] is! String ||
+        reality.entries.any(
+          (entry) => !keys.contains(entry.key) || entry.value is! String,
+        )) {
+      throw FormatException(
+        'Invalid or conflicting REALITY options for "$name"',
+      );
+    }
+    options.addAll({
+      'security': 'reality',
+      'public-key': reality['public-key'],
+      if (reality.containsKey('short-id')) 'short-id': reality['short-id'],
+    });
+  }
+
   static bool _validateExtendedOptions(
     String type,
     Map<String, dynamic> options,
@@ -1640,7 +1849,8 @@ class ConfigConverter {
       }
     }
 
-    if (options.containsKey('udp') &&
+    if (type != 'snell' &&
+        options.containsKey('udp') &&
         options.remove('udp') !=
             const {
               'masque',
@@ -2134,6 +2344,8 @@ class ConfigConverter {
         alias('reduce-rtt', ['zero-rtt-handshake']);
         checkKeys(
           {
+            'version',
+            'token',
             'uuid',
             'password',
             'sni',
@@ -2146,6 +2358,7 @@ class ConfigConverter {
             'heartbeat-interval',
           },
           nonText: {
+            'version',
             'alpn',
             'disable-sni',
             'skip-cert-verify',
@@ -2154,8 +2367,19 @@ class ConfigConverter {
           },
         );
         final interval = options['heartbeat-interval'];
-        if (!options.containsKey('password') ||
-            !options.containsKey('uuid') ||
+        final hasToken = options.containsKey('token');
+        final hasUuid = options.containsKey('uuid');
+        final hasPassword = options.containsKey('password');
+        final version = options.containsKey('version')
+            ? options['version']
+            : (hasToken ? 4 : 5);
+        final hasMatchingIdentity = switch (version) {
+          4 => hasToken && !hasUuid && !hasPassword,
+          5 => !hasToken && hasUuid && hasPassword,
+          _ => false,
+        };
+        if (version is! int ||
+            !hasMatchingIdentity ||
             (options.containsKey('disable-sni') &&
                 options['disable-sni'] is! bool) ||
             (options.containsKey('reduce-rtt') &&
@@ -2248,7 +2472,9 @@ class ConfigConverter {
         }
       case 'snell':
         alias('psk', ['password']);
-        alias('client-id', ['client_id', 'user-id']);
+        final userKey =
+            options.containsKey('user-key') || options.containsKey('userkey');
+        alias('client-id', ['client_id', 'user-id', 'user-key', 'userkey']);
         checkKeys(
           {
             'psk',
@@ -2258,12 +2484,26 @@ class ConfigConverter {
             'obfs-host',
             'obfs-uri',
             'reuse',
+            'mode',
+            'udp',
           },
-          nonText: {'version', 'reuse'},
+          nonText: {'version', 'reuse', 'udp'},
         );
         if (!options.containsKey('psk')) return false;
-        if ((options.containsKey('version') &&
-                !const {4, 5}.contains(options['version'])) ||
+        final version = options['version'] ?? 4;
+        if (version is! int ||
+            version < 3 ||
+            version > 6 ||
+            (options.containsKey('udp') && options['udp'] is! bool) ||
+            (options.containsKey('mode') &&
+                (version != 6 ||
+                    !const {
+                      'default',
+                      'unshaped',
+                    }.contains(options['mode']))) ||
+            (version == 6 && options.containsKey('obfs')) ||
+            (version == 3 && options.containsKey('client-id')) ||
+            (version != 6 && userKey) ||
             (options.containsKey('reuse') && options['reuse'] != false) ||
             !const {null, 'http', 'tls'}.contains(options['obfs']) ||
             (options.containsKey('obfs-host') && options['obfs'] == null) ||
@@ -2509,6 +2749,13 @@ class ConfigConverter {
     'ipsec': 'ikev2',
     'ipsec-ikev2': 'ikev2',
     'sstp': 'sstp',
+    'anytls': 'anytls',
+    'gost': 'gost-relay',
+    'gost-relay': 'gost-relay',
+    'ssh': 'ssh',
+    'mieru': 'mieru',
+    'openvpn': 'openvpn',
+    'shadowquic': 'shadowquic',
     'tailscale': 'tailscale',
     'ts': 'tailscale',
     'easytier': 'easytier',
@@ -2541,7 +2788,7 @@ class ConfigConverter {
       'NaiveProxy (h2)',
       'MASQUE (CONNECT-UDP)',
       'MASQUE (CONNECT-IP)',
-      'Snell 4/5 (TCP)',
+      if (!_supportsCorduit(version, 9)) 'Snell 4/5 (TCP)',
       'ShadowsocksR (TCP)',
       'Hysteria 1 (TCP)',
       'TCP relay',
@@ -2551,13 +2798,22 @@ class ConfigConverter {
       'EasyTier',
       'ShadowTLS v3 (TCP)',
     ],
+    if (_supportsCorduit(version, 9)) ...[
+      'VLESS Vision / XUDP',
+      'Snell 3–6',
+      'AnyTLS',
+      'GOST Relay',
+      'Mieru',
+      'SSH',
+      'OpenVPN',
+      'ShadowQUIC',
+    ],
   ];
 
   /// Maps a Clash proxy type onto a corduit outbound type.
   ///
-  /// `null` means corduit has no way to build this protocol (`ssh`,
-  /// `shadowquic`, ...); such a node is dropped from the outbound
-  /// list and every reference to it is rewritten.
+  /// An unknown spelling is excluded. Strict conversion checks references
+  /// before the resulting profile can be activated.
   static String? _mapProxyType(String clashType) => proxyTypeMapping[clashType];
 
   // CONNECT-IP learns its address from the proxy. WireGuard and IKEv2
@@ -2617,6 +2873,7 @@ class ConfigConverter {
     'round-robin',
     'consistent-hashing',
     'sticky-sessions',
+    'smart',
   };
 
   /// The modes a `PROXY-MODE` guard may name, in the engine's spelling.
@@ -2759,15 +3016,78 @@ class ConfigConverter {
   static bool _hasControlByte(String text) =>
       text.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f);
 
+  static ({
+    List<Map<String, dynamic>> rules,
+    Map<String, List<Map<String, dynamic>>> subRules,
+    Map<String, String> scripts,
+  })
+  _extractRouting(
+    Map<String, dynamic> clash, {
+    required Set<String> availableOutbounds,
+    required Set<String> availableRuleSets,
+    required bool strict,
+    void Function(String)? onWarning,
+  }) {
+    final wasm = _WasmBudget(clash);
+    final tables = RuleCatalog.subRules(clash);
+    final tableNames = tables.keys.toSet();
+    List<Map<String, dynamic>> compile({List? table}) => _extractRules(
+      clash,
+      wasm: wasm,
+      table: table,
+      tableNames: tableNames,
+      availableOutbounds: availableOutbounds,
+      availableRuleSets: availableRuleSets,
+      strict: strict || table != null,
+      onWarning: onWarning,
+    );
+    final subRules = {
+      for (final entry in tables.entries)
+        entry.key: compile(table: entry.value),
+    };
+    final heights = <String, int?>{};
+    int height(String name, int depth) {
+      if (depth > RuleCatalog.maxDepth) {
+        throw const FormatException('SUB-RULE nesting exceeds eight tables');
+      }
+      if (heights.containsKey(name)) {
+        final cached = heights[name];
+        if (cached == null) {
+          throw const FormatException('Cyclic SUB-RULE tables');
+        }
+        return cached;
+      }
+      heights[name] = null;
+      var longest = 1;
+      for (final rule in subRules[name]!) {
+        if (rule['rule_type'] != 'sub_rule') continue;
+        final candidate = 1 + height(rule['outbound'] as String, depth + 1);
+        if (candidate > longest) longest = candidate;
+      }
+      if (longest > RuleCatalog.maxDepth) {
+        throw const FormatException('SUB-RULE nesting exceeds eight tables');
+      }
+      return heights[name] = longest;
+    }
+
+    for (final name in subRules.keys) {
+      height(name, 1);
+    }
+    return (rules: compile(), subRules: subRules, scripts: wasm.scripts);
+  }
+
   static List<Map<String, dynamic>> _extractRules(
     Map<String, dynamic> clash, {
+    required _WasmBudget wasm,
+    required List? table,
+    required Set<String> tableNames,
     required Set<String> availableOutbounds,
     required Set<String> availableRuleSets,
     bool strict = false,
     void Function(String message)? onWarning,
   }) {
     final rules = <Map<String, dynamic>>[];
-    final clashRules = clash['rules'] as List? ?? [];
+    final clashRules = table ?? clash['rules'] as List? ?? const [];
     String resolveTarget(String target, String source) {
       if (availableOutbounds.contains(target)) {
         return target;
@@ -2784,9 +3104,13 @@ class ConfigConverter {
       return 'DIRECT';
     }
 
-    final proxy = _defaultRuleOutbound(clash, availableOutbounds);
+    final proxy = table == null
+        ? _defaultRuleOutbound(clash, availableOutbounds)
+        : '';
     final defaultSplit =
-        RuleCatalog.usesDefaultRouting(clash) && proxy != 'DIRECT';
+        table == null &&
+        RuleCatalog.usesDefaultRouting(clash) &&
+        proxy != 'DIRECT';
     final sets = clash['_defaultRuleSets'] as Map<String, String>;
     Iterable<String> learned(
       String name,
@@ -2847,7 +3171,7 @@ class ConfigConverter {
               ? parts[2].trim()
               : parts[1].trim();
           var mappedType = _mapRuleType(ruleType);
-          if (mappedType == 'wasm') _checkWasmEncoding(payload);
+          wasm.check(mappedType, payload);
 
           if (mappedType == null) {
             if (strict) {
@@ -2916,11 +3240,22 @@ class ConfigConverter {
 
           if (mappedType == 'and' ||
               mappedType == 'or' ||
-              mappedType == 'not') {
+              mappedType == 'not' ||
+              mappedType == 'sub_rule') {
+            final subRule = mappedType == 'sub_rule';
             final children = _parseLogicalRule(
-              payload,
+              subRule ? '($payload)' : payload,
               availableRuleSets: availableRuleSets,
+              wasm: wasm,
             );
+            if (subRule &&
+                (parts.length != 3 ||
+                    !tableNames.contains(outbound) ||
+                    children?.length != 1)) {
+              throw const FormatException(
+                'SUB-RULE requires a single guard and a declared table',
+              );
+            }
             if (children == null) {
               if (strict) {
                 throw FormatException('Invalid logical routing rule: $rule');
@@ -2943,7 +3278,7 @@ class ConfigConverter {
               );
               continue;
             }
-            final target = resolveTarget(outbound, rule);
+            final target = subRule ? outbound : resolveTarget(outbound, rule);
             rules.add({
               'rule_type': mappedType,
               'payload': '',
@@ -2980,7 +3315,8 @@ class ConfigConverter {
     }
 
     // Add final MATCH rule if not present
-    if (rules.isEmpty || rules.last['rule_type'] != 'match') {
+    if (table == null &&
+        (rules.isEmpty || rules.last['rule_type'] != 'match')) {
       rules.add({
         'rule_type': 'match',
         'payload': '',
@@ -3054,8 +3390,9 @@ class ConfigConverter {
   static List<Map<String, dynamic>>? _parseLogicalRule(
     String condition, {
     required Set<String> availableRuleSets,
+    required _WasmBudget wasm,
   }) {
-    final children = _parseConditionList(condition, availableRuleSets, 1);
+    final children = _parseConditionList(condition, availableRuleSets, 1, wasm);
     if (children == null || children.isEmpty) return null;
     return children;
   }
@@ -3085,6 +3422,7 @@ class ConfigConverter {
     String condition,
     Set<String> availableRuleSets,
     int depth,
+    _WasmBudget wasm,
   ) {
     if (depth > RuleCatalog.maxDepth) return null;
     final inner = RuleCatalog.stripOuterParens(condition.trim());
@@ -3099,7 +3437,11 @@ class ConfigConverter {
       final fields = RuleCatalog.splitFields(body);
       if (fields.length < 2) return null;
       var childType = _mapRuleType(fields[0].trim());
-      if (childType == null || childType == 'match') return null;
+      if (childType == null ||
+          childType == 'match' ||
+          childType == 'sub_rule') {
+        return null;
+      }
       final isPort = const {
         'dst_port',
         'src_port',
@@ -3125,6 +3467,7 @@ class ConfigConverter {
           childPayload,
           availableRuleSets,
           depth + 1,
+          wasm,
         );
         if (nested == null ||
             nested.isEmpty ||
@@ -3142,7 +3485,7 @@ class ConfigConverter {
       }
 
       if (childPayload.isEmpty) return null;
-      if (childType == 'wasm') _checkWasmEncoding(childPayload);
+      wasm.check(childType, childPayload);
       if ((childType == 'rule_set' || childType == 'geosite') &&
           !availableRuleSets.contains(childPayload)) {
         return null;
@@ -3164,23 +3507,9 @@ class ConfigConverter {
     return children;
   }
 
-  // Check the envelope offline. The native validator verifies the ABI,
-  // control flow and aggregate cost before installing a routing table.
-  static void _checkWasmEncoding(String hex) {
-    if (hex.length > 8192 ||
-        hex.length.isOdd ||
-        !RegExp(r'^0061736[dD]01000000[0-9a-fA-F]+$').hasMatch(hex)) {
-      throw const FormatException(
-        'WASM requires a hexadecimal WebAssembly v1 module of at most 4096 bytes',
-      );
-    }
-  }
-
   /// Maps a Clash rule type onto a corduit rule type.
   ///
-  /// `null` means corduit has no matching rule type (`SCRIPT` and similar);
-  /// the rule is skipped, because an unknown type would fail config
-  /// validation and take the whole profile down with it.
+  /// `null` identifies a predicate the converter cannot send to Corduit.
   static String? _mapRuleType(String clashRuleType) {
     switch (clashRuleType.toUpperCase()) {
       case 'DOMAIN':
@@ -3193,6 +3522,10 @@ class ConfigConverter {
         return 'domain_regex';
       case 'WASM':
         return 'wasm';
+      case 'SCRIPT':
+        return 'script';
+      case 'SUB-RULE':
+        return 'sub_rule';
       case 'GEOIP':
         return 'geoip';
       case 'IP-CIDR':
@@ -3204,6 +3537,10 @@ class ConfigConverter {
         return 'process_name';
       case 'PROCESS-PATH':
         return 'process_path';
+      case 'PROCESS-NAME-REGEX':
+        return 'process_name_regex';
+      case 'PROCESS-PATH-REGEX':
+        return 'process_path_regex';
       case 'NETWORK':
         return 'network';
       case 'MATCH':
@@ -3240,5 +3577,56 @@ class ConfigConverter {
       default:
         return null;
     }
+  }
+}
+
+// The engine validates instructions and the ABI. Count nested conditions
+// against the same limits as the top-level routing table.
+final class _WasmBudget {
+  static final _hex = RegExp(r'^0061736[dD]01000000[0-9a-fA-F]+$');
+  final scripts = <String, String>{};
+  int _remaining = 4 << 20;
+  int _count = 0;
+
+  _WasmBudget(Map<String, dynamic> profile) {
+    if (profile.containsKey('wasm-scripts') &&
+        profile.containsKey('wasm_scripts')) {
+      throw const FormatException('Duplicate WASM script declarations');
+    }
+    final source = profile['wasm-scripts'] ?? profile['wasm_scripts'];
+    if (source == null) return;
+    if (source is! Map) {
+      throw const FormatException('wasm-scripts must be a mapping');
+    }
+    for (final MapEntry(:key, :value) in source.entries) {
+      if (key is! String ||
+          key.isEmpty ||
+          key.trim() != key ||
+          RegExp(r'[,()\x00-\x1f\x7f]').hasMatch(key) ||
+          value is! String) {
+        throw const FormatException('Invalid named WASM predicate');
+      }
+      _add(value);
+      scripts[key] = value;
+    }
+  }
+
+  void check(String? type, String payload) {
+    if (type == 'wasm') _add(payload);
+    if (type == 'script' && !scripts.containsKey(payload)) {
+      throw const FormatException('Unknown named WASM predicate');
+    }
+  }
+
+  void _add(String hex) {
+    if (++_count > 64 ||
+        hex.length > _remaining * 2 ||
+        hex.length.isOdd ||
+        !_hex.hasMatch(hex)) {
+      throw const FormatException(
+        'Expected hexadecimal WebAssembly v1 modules within the 64 module, 4 MiB routing limit',
+      );
+    }
+    _remaining -= hex.length ~/ 2;
   }
 }

@@ -1,0 +1,63 @@
+{
+  "base_commit": "8fb1d648ae37c08b5e3411f1fba63b6854c1663e",
+  "working_tree": "Corduit and Tokio upgrade with local changes",
+  "platform": "Windows 11 x64 (build 26300), Release",
+  "renderer": "Impeller OpenGLESSDF",
+  "flutter": "3.50.4",
+  "rust": "1.100.1",
+  "corduit": "0.4.9",
+  "tokio": "1.55.0",
+  "command": "flutter build windows --release --no-pub --target scripts/verify_memory_budget.dart",
+  "workload": "Fresh process with isolated app storage, dashboard, bundled GeoIP, local domain provider and concurrent HTTP requests over the mixed port. Stage peaks are cumulative.",
+  "budgetBytes": 157286400,
+  "entries": 150001,
+  "requests": 16,
+  "ruleHitsPerRun": 16,
+  "beforeChunkedReads": {
+    "dashboardPeakBytes": [151154688, 133509120, 132575232],
+    "providerPeakBytes": [166686720, 155066368, 161984512],
+    "peakRssBytes": [174690304, 171343872, 174018560]
+  },
+  "source_sha256": {
+    "scripts/verify_memory_budget.dart": "ad6d8dc9bb25c648953802fb038dfd648f0c3c2a3b337c4bd0857b1637f856c4",
+    "lib/src/services/rule_provider_service.dart": "3836238f454cf318a4288423ae580f1f7287f966cb2a0440b538e6c7792a6f2b",
+    "lib/src/services/domain_ruleset_encoder.dart": "2a212d93cd04ea3f1e97d7e4268928674d1c2f1553d6de3d57b4fbd551e14801",
+    "rust/Cargo.lock": "33c9e0a50d9af278ec4f56adb60b9479df8db206de166317079d5e8cc5f32cc7"
+  },
+  "rust_dll_sha256": "66f810da45cc8bc6b9c0f8865d9aa9047e890b4ddeb5b0b70b4f3d801246fddb",
+  "samples": [
+    {
+      "captured": "2026-12-25T17:38:54+08:00",
+      "exit": 1,
+      "firstDashboardPeakBytes": 130510848,
+      "dashboardPeakBytes": 139612160,
+      "providerPeakBytes": 161779712,
+      "initializedPeakBytes": 161779712,
+      "startedPeakBytes": 161779712,
+      "coreHeapBytes": 2688757,
+      "peakRssBytes": 167665664
+    },
+    {
+      "captured": "2026-12-25T17:38:55+08:00",
+      "exit": 1,
+      "firstDashboardPeakBytes": 123965440,
+      "dashboardPeakBytes": 132050944,
+      "providerPeakBytes": 152686592,
+      "initializedPeakBytes": 152686592,
+      "startedPeakBytes": 152686592,
+      "coreHeapBytes": 2676945,
+      "peakRssBytes": 165548032
+    },
+    {
+      "captured": "2026-12-25T17:38:57+08:00",
+      "exit": 1,
+      "firstDashboardPeakBytes": 121790464,
+      "dashboardPeakBytes": 131338240,
+      "providerPeakBytes": 153227264,
+      "initializedPeakBytes": 157335552,
+      "startedPeakBytes": 157335552,
+      "coreHeapBytes": 2672521,
+      "peakRssBytes": 165818368
+    }
+  ]
+}

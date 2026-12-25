@@ -255,7 +255,7 @@ pub(crate) fn restore(path: &Path) -> Result<(), String> {
         return Ok(());
     }
     let state = read_snapshot(path)?;
-    crate::api::check_outbound_wire(&state.config).map_err(|e| e.to_string())?;
+    crate::engine_profile::check_outbound_wire(&state.config).map_err(|e| e.to_string())?;
     let result = (|| {
         if let Some(geoip) = &state.geoip
             && let Err(error) = crate::geo_database::install(Path::new(geoip))
@@ -265,7 +265,8 @@ pub(crate) fn restore(path: &Path) -> Result<(), String> {
         if let Some((listen, cache)) = &state.recursion {
             crate::recursive_dns::start(listen, cache.as_deref())?;
         }
-        crate::engine_profile::initialize(state.config.clone())?;
+        crate::engine_profile::change(|| crate::engine_profile::initialize(state.config.clone()))
+            .map_err(|error| error.to_string())?;
         for (group, member) in &state.selections {
             corduit::api::select_proxy(group.clone(), member.clone()).map_err(|e| e.to_string())?;
         }
@@ -273,7 +274,7 @@ pub(crate) fn restore(path: &Path) -> Result<(), String> {
         crate::engine_profile::start().map_err(|e| e.to_string())
     })();
     if result.is_err() {
-        let _ = crate::engine_profile::stop();
+        let _ = crate::engine_profile::change(corduit::api::stop_corduit);
         let _ = crate::recursive_dns::stop();
         return result;
     }

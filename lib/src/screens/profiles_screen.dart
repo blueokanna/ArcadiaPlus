@@ -7,12 +7,14 @@ import 'package:arcadiaplus/src/widgets/app_bottom_sheet.dart';
 
 import '../widgets/page_insets.dart';
 
-import 'dart:convert';
+import '../services/profile_document.dart';
+import '../services/native_core_service.dart';
+import '../widgets/profile_webdav_dialog.dart';
+import '../rust/api.dart' as native;
 
 import 'package:arcadia_expressive/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:arcadiaplus/src/providers/profiles_provider.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
@@ -286,6 +288,26 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                           visualDensity: VisualDensity.compact,
                         ),
                       ),
+                      PopupMenuItem(
+                        value: 'webdav',
+                        child: ListTile(
+                          leading: const Icon(Icons.cloud_upload_outlined),
+                          title: Text(_zh ? '备份到 WebDAV' : 'Back up to WebDAV'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                      if (NativeCoreService.instance.isReady &&
+                          native.profileScriptsAvailable())
+                        PopupMenuItem(
+                          value: 'wasm',
+                          child: ListTile(
+                            leading: const Icon(Icons.code),
+                            title: Text(
+                              _zh ? '用 WASM 生成副本' : 'Create copy with WASM',
+                            ),
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
                       const PopupMenuDivider(),
                       PopupMenuItem(
                         value: 'delete',
@@ -499,6 +521,20 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                     _handleClipboardImport();
                   },
                 ),
+                const SizedBox(height: 12),
+                _buildAddOption(
+                  context,
+                  index: 3,
+                  icon: Icons.cloud_download_outlined,
+                  title: _zh ? '从 WebDAV 导入' : 'Import from WebDAV',
+                  subtitle: _zh
+                      ? '下载配置文件并保存为本地副本'
+                      : 'Download a local copy of a profile',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _webDav();
+                  },
+                ),
                 const SizedBox(height: 16),
               ],
             ),
@@ -570,9 +606,13 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
               const SizedBox(height: 16),
               TextField(
                 controller: urlController,
+                autocorrect: false,
+                enableSuggestions: false,
                 decoration: InputDecoration(
-                  labelText: l10n?.subscriptionUrl ?? 'Subscription URL',
-                  hintText: 'https://',
+                  labelText: _zh
+                      ? '订阅地址或节点链接'
+                      : 'Subscription URL or node link',
+                  hintText: 'https://…   ss://…   vmess://…',
                   prefixIcon: const Icon(Icons.link),
                   border: const OutlineInputBorder(),
                 ),
@@ -598,13 +638,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                   final success = await provider.addProfileFromUrl(name, url);
                   if (!mounted) return;
 
-                  if (success) {
-                    _showSnackBar('Profile added successfully');
-                  } else {
-                    _showSnackBar(
-                      'Failed to import: ${provider.error ?? "Unknown error"}',
-                    );
-                  }
+                  _importResult(provider, success);
                 }
               },
               child: Text(l10n?.import_ ?? 'Import'),
@@ -615,67 +649,174 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     );
   }
 
+  bool get _zh => Localizations.localeOf(context).languageCode == 'zh';
+
+  Future<void> _webDav([ProfileConfig? profile]) async {
+    final provider = context.read<ProfilesProvider>();
+    final result = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ProfileWebDavDialog(upload: profile),
+    );
+    if (result == null || !mounted) return;
+    if (profile != null) {
+      _showSnackBar(_zh ? '配置已备份到 WebDAV' : 'Profile backed up to WebDAV');
+      return;
+    }
+    final saved = await provider.addProfileFromFile(
+      'WebDAV ${DateTime.now().millisecondsSinceEpoch}',
+      'webdav',
+      result,
+    );
+    if (mounted) _importResult(provider, saved);
+  }
+
+  Future<void> _applyModule(
+    ProfileConfig profile,
+    ProfilesProvider provider,
+  ) async {
+    final accepted = await AdaptiveDialog.show<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(_zh ? '用 WASM 生成副本' : 'Create copy with WASM'),
+        content: Text(
+          _zh ? '模块可以读取全部配置并更改节点、DNS 和规则。仅选择可信的本地 .wasm 文件。原配置保持不变。' : 'The module can read the entire profile and change proxies, DNS and rules. Choose a trusted local .wasm file. The original stays unchanged.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(_zh ? '取消' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(_zh ? '选择模块' : 'Choose module'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || accepted != true) return;
+    try {
+      final module = await ProfileDocument.pickModule();
+      if (module == null || !mounted) return;
+      final source = await StorageService.instance.getProfileConfig(profile.id);
+      if (source == null) throw const FormatException('Profile unavailable');
+      final text = await native.transformProfile(
+        module: module,
+        source: source,
+      );
+      if (!mounted) return;
+      final saved = await provider.addProfileFromFile(
+        '${profile.name} (WASM)',
+        'wasm',
+        text,
+      );
+      if (mounted) _importResult(provider, saved);
+    } catch (_) {
+      if (mounted) {
+        _showSnackBar(
+          _zh ? '转换失败，请检查模块大小、接口及输出配置。' : 'Conversion failed. Check the module size, ABI and output profile.',
+        );
+      }
+    }
+  }
+
+  void _importResult(ProfilesProvider provider, bool success) {
+    _showSnackBar(
+      success
+          ? (_zh ? '已导入配置' : 'Profile imported')
+          : _profileFailure(provider, _zh),
+    );
+  }
+
+  static String _profileFailure(ProfilesProvider provider, bool chinese) {
+    final status = provider.importStatus;
+    final (zh, en) = switch (provider.importIssue) {
+      ImportIssue.address => (
+        '请检查订阅地址或重定向链接',
+        'Check the subscription URL and redirects',
+      ),
+      ImportIssue.network when status != null => (
+        '订阅服务器返回 HTTP $status，请检查订阅是否有效',
+        'Subscription server returned HTTP $status',
+      ),
+      ImportIssue.network => (
+        '无法连接订阅服务器，请检查网络和 DNS',
+        'Cannot reach the subscription server. Check your network and DNS.',
+      ),
+      ImportIssue.tls => (
+        '订阅服务器 TLS 握手失败，请检查证书和系统时间',
+        'TLS handshake failed. Check the certificate and system clock.',
+      ),
+      ImportIssue.timeout => (
+        '订阅下载超时，请稍后重试',
+        'Subscription download timed out',
+      ),
+      ImportIssue.size => ('配置超过 16 MiB', 'Profile exceeds 16 MiB'),
+      ImportIssue.encoding => (
+        '订阅内容需要使用 UTF-8 编码',
+        'Subscription must use UTF-8',
+      ),
+      ImportIssue.routing => (
+        '当前内核无法编译进程正则或 WASM 路由，请检查规则和内核版本',
+        'The engine rejected a process regex or WASM predicate. Check the rules and engine version.',
+      ),
+      ImportIssue.engine => (
+        '内核未通过配置校验，请检查协议选项和规则集。已保留原配置。',
+        'Engine validation failed. Check protocol options and rule sets. The previous profile was kept.',
+      ),
+      ImportIssue.storage => (
+        '无法保存配置，请检查可用空间',
+        'Cannot save profile. Check available storage.',
+      ),
+      ImportIssue.changed => (
+        '下载期间配置已更改，请重新打开配置后再试',
+        'The profile changed during download. Reopen it and try again.',
+      ),
+      _ => (
+        '无法解析配置，请检查节点协议、策略组和规则引用',
+        'Invalid profile. Check node protocols, groups and rule targets.',
+      ),
+    };
+    return chinese ? zh : en;
+  }
+
+  static String _refreshMessage(
+    ProfilesProvider provider,
+    bool success,
+    bool zh,
+  ) {
+    if (!success) return _profileFailure(provider, zh);
+    if (provider.error != null) {
+      return zh
+          ? '配置已更新，部分规则集未能刷新，请查看规则诊断'
+          : 'Profile updated. Some rule sets could not refresh. Check rule diagnostics.';
+    }
+    return zh ? '配置已更新' : 'Profile updated.';
+  }
+
   void _handleFileImport() async {
-    final l10n = AppLocalizations.of(context);
     final provider = context.read<ProfilesProvider>();
 
     try {
-      // Use file_picker to select a file
-      final file = await FilePicker.pickFile(
-        type: FileType.custom,
-        allowedExtensions: ['yaml', 'yml', 'json', 'txt'],
-      );
-
-      if (file == null) {
-        return; // User cancelled
-      }
-
-      String? content;
-      final fileName = file.name;
-
-      // file_picker 12 exposes one cross-platform reader: `readAsBytes()`.
-      // The old `bytes` field only existed on web/mobile and `path` only on
-      // desktop, which is how the two branches here used to drift apart.
-      try {
-        final bytes = await file.readAsBytes();
-        if (bytes.isNotEmpty) {
-          content = utf8.decode(bytes);
-        }
-      } on FormatException {
-        content = null;
-      }
-
-      if (content == null || content.isEmpty) {
-        if (!mounted) return;
-        _showSnackBar(l10n?.importFileDesc ?? 'Failed to read file content');
-        return;
-      }
-
-      // Generate profile name from file name (remove extension)
-      final profileName = fileName.replaceAll(
-        RegExp(r'\.(yaml|yml|json|txt)$'),
-        '',
-      );
-
-      // Add profile
+      final file = await ProfileDocument.pick();
+      if (!mounted || file == null) return;
       final success = await provider.addProfileFromFile(
-        profileName,
-        file.path ?? 'file',
-        content,
+        file.name,
+        file.source,
+        file.content,
       );
-
-      if (!mounted) return;
-
-      if (success) {
-        _showSnackBar(l10n?.import_ ?? 'Profile imported successfully');
-      } else {
-        _showSnackBar(
-          '${l10n?.failed ?? "Failed"}: ${provider.error ?? "Unknown error"}',
-        );
-      }
+      if (mounted) _importResult(provider, success);
     } catch (e) {
       if (!mounted) return;
-      _showSnackBar('${l10n?.failed ?? "Failed"}: $e');
+      if (e is PlatformException && e.code == 'limit') {
+        _showSnackBar(_zh ? '配置超过 16 MiB' : 'Profile exceeds 16 MiB');
+      } else {
+        _showSnackBar(
+          _zh
+              ? '无法读取文件，请选择非空的 UTF-8 配置文件'
+              : 'Select a readable, non-empty UTF-8 profile',
+        );
+      }
     }
   }
 
@@ -695,62 +836,21 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         final timestamp = DateTime.now().millisecondsSinceEpoch;
         final name = 'Clipboard_$timestamp';
 
-        // Check if it's a URL or raw config
-        if (clipboardText.startsWith('http://') ||
-            clipboardText.startsWith('https://')) {
-          // It's a subscription URL
-          final success = await provider.addProfileFromUrl(name, clipboardText);
-          if (!mounted) return;
-
-          if (success) {
-            _showSnackBar(l10n?.import_ ?? 'Profile imported successfully');
-          } else {
-            _showSnackBar(
-              '${l10n?.failed ?? "Failed"}: ${provider.error ?? "Unknown error"}',
-            );
-          }
-        } else if (clipboardText.startsWith('vmess://') ||
-            clipboardText.startsWith('vless://') ||
-            clipboardText.startsWith('ss://') ||
-            clipboardText.startsWith('ssr://') ||
-            clipboardText.startsWith('trojan://') ||
-            clipboardText.startsWith('hysteria://') ||
-            clipboardText.startsWith('hysteria2://') ||
-            clipboardText.startsWith('tuic://')) {
-          // It's a proxy link - treat as URL for the provider to handle
-          final success = await provider.addProfileFromUrl(name, clipboardText);
-          if (!mounted) return;
-
-          if (success) {
-            _showSnackBar(l10n?.import_ ?? 'Profile imported successfully');
-          } else {
-            _showSnackBar(
-              '${l10n?.failed ?? "Failed"}: ${provider.error ?? "Unknown error"}',
-            );
-          }
-        } else {
-          // Treat as raw config content (YAML/JSON)
-          final success = await provider.addProfileFromFile(
-            name,
-            'clipboard',
-            clipboardText,
-          );
-          if (!mounted) return;
-
-          if (success) {
-            _showSnackBar(l10n?.import_ ?? 'Profile imported successfully');
-          } else {
-            _showSnackBar(
-              '${l10n?.failed ?? "Failed"}: ${provider.error ?? "Unknown error"}',
-            );
-          }
-        }
+        final success =
+            RegExp(r'^https?://', caseSensitive: false).hasMatch(clipboardText)
+            ? await provider.addProfileFromUrl(name, clipboardText)
+            : await provider.addProfileFromFile(
+                name,
+                'clipboard',
+                clipboardText,
+              );
+        if (mounted) _importResult(provider, success);
       } else {
         _showSnackBar(l10n?.noData ?? 'Clipboard is empty');
       }
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
-      _showSnackBar('${l10n?.failed ?? "Failed"}: $e');
+      _showSnackBar(_zh ? '无法读取剪贴板' : 'Cannot read clipboard');
     }
   }
 
@@ -762,23 +862,16 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     final l10n = AppLocalizations.of(context);
 
     switch (action) {
+      case 'webdav':
+        await _webDav(profile);
+        break;
+      case 'wasm':
+        await _applyModule(profile, provider);
+        break;
       case 'update':
         final success = await provider.updateProfile(profile.id);
         if (!mounted) return;
-        if (!success) {
-          _showSnackBar(
-            'Failed to update: ${provider.error ?? "Unknown error"}',
-          );
-        } else if (provider.error != null) {
-          // The subscription itself refreshed; the rule sets that go with it
-          // did not, so say so instead of claiming a clean update.
-          _showSnackBar(
-            'Profile updated, rule sets unavailable: '
-            '${provider.error}',
-          );
-        } else {
-          _showSnackBar('Profile updated successfully');
-        }
+        _showSnackBar(_refreshMessage(provider, success, _zh));
         break;
       case 'edit':
         _showEditProfileDialog(context, profile, provider);
@@ -1142,24 +1235,17 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     try {
       final success = await widget.provider.updateProfile(widget.profile.id);
       if (!mounted) return;
-
+      final message = _ProfilesScreenState._refreshMessage(
+        widget.provider,
+        success,
+        zh,
+      );
       if (success) {
         await _loadConfigSize();
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(zh ? '配置已更新' : 'Profile updated.')),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              zh
-                  ? '更新失败，请检查订阅和配置'
-                  : 'Update failed. Check the subscription and configuration.',
-            ),
-          ),
-        );
       }
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);

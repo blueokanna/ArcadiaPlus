@@ -118,7 +118,7 @@ pub unsafe extern "C" fn arcadia_ohos_start(
             }
         };
 
-        if let Err(error) = crate::api::check_outbound_wire(&config) {
+        if let Err(error) = crate::engine_profile::check_outbound_wire(&config) {
             error!("engine profile rejected: {error}");
             return -4;
         }
@@ -138,7 +138,9 @@ pub unsafe extern "C" fn arcadia_ohos_start(
         corduit::api::set_ohos_process_protected(protect_process != 0);
         corduit::api::set_ohos_vpn_fd(tun_fd);
         let fingerprint = corduit::crypto::hash::Sha256::digest(config.as_bytes());
-        if let Err(error) = crate::engine_profile::initialize(config) {
+        if let Err(error) =
+            crate::engine_profile::change(|| crate::engine_profile::initialize(config))
+        {
             error!("engine initialization failed: {error}");
             return -4;
         }

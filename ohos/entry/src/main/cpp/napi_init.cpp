@@ -23,6 +23,10 @@
 #include <napi/native_api.h>
 
 extern "C" {
+#ifdef ARCADIA_ENGINE_SHA256
+__attribute__((visibility("default"), used))
+extern const char arcadia_ohos_archive_id[] = "arcadia-rust-archive-sha256=" ARCADIA_ENGINE_SHA256;
+#endif
 int32_t arcadia_ohos_start(const char* config_path, const char* geoip_path,
                            const char* log_path, int32_t tun_fd,
                            int32_t protect_process, const char* mode);

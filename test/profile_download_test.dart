@@ -208,9 +208,11 @@ rules: ['RULE-SET,names,REJECT', 'MATCH,DIRECT']
       expect(previous.paths, contains('names'));
       await original.delete();
       var validations = 0;
+      var rejectCandidate = true;
       final provider = ProfilesProvider(
         validateConfig: (_) async {
           validations++;
+          if (rejectCandidate) throw StateError('private-subscription');
           return true;
         },
       );
@@ -220,9 +222,21 @@ rules: ['RULE-SET,names,REJECT', 'MATCH,DIRECT']
         () => provider.updateProfile(id),
         _LoopbackHttpOverrides(),
       );
+      expect(await update(), isFalse);
+      expect(provider.importIssue, ImportIssue.engine);
+      expect(provider.error, isNot(contains('private-subscription')));
+      expect(validations, 1);
+      expect(await storage.getProfileConfig(id), old);
+      expect((await storage.getProfiles()).single.usedTraffic, 10);
+      expect(
+        (await service.prepare(id, old, allowNetwork: false)).paths,
+        previous.paths,
+      );
+      rejectCandidate = false;
       preferences.rejectKey = 'flutter.profiles';
       expect(await update(), isFalse);
-      expect(validations, 1);
+      expect(provider.importIssue, ImportIssue.storage);
+      expect(validations, 2);
       expect(await storage.getProfileConfig(id), old);
       expect((await storage.getProfiles()).single.usedTraffic, 10);
       expect(provider.profiles.single.usedTraffic, 10);
@@ -231,6 +245,8 @@ rules: ['RULE-SET,names,REJECT', 'MATCH,DIRECT']
         previous.paths,
       );
       expect(await update(), isTrue);
+      expect(provider.importIssue, isNull);
+      expect(provider.error, isNull);
       expect(await storage.getProfileConfig(id), updated);
       expect((await storage.getProfiles()).single.usedTraffic, 42);
       // An editor opened before the download must not replace the new profile.

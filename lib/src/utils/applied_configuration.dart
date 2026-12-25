@@ -56,7 +56,10 @@ final class AppliedConfiguration {
     if (ConfigConverter.dnsNeedsGeoIp(config['dns'])) return true;
     final rules = config['rules'];
     // An empty top-level table enables automatic country bypass.
-    return rules is! List || rules.isEmpty || _usesGeo(rules, 0);
+    if (rules is! List || rules.isEmpty || _usesGeo(rules, 0)) return true;
+    final tables = config['sub_rules'] ?? config['sub-rules'];
+    return tables is Map &&
+        tables.values.any((table) => table is! List || _usesGeo(table, 0));
   }
 
   static bool _usesGeo(List rules, int depth) {

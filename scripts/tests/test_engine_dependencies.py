@@ -12,17 +12,19 @@ SPEC.loader.exec_module(engine)
 class DependencyChecks(unittest.TestCase):
     def setUp(self):
         self.expected = {
-            "corduit": "0.4.8",
-            "recurse-x": "0.2.6",
+            "corduit": "0.4.9",
+            "recurse-x": "0.2.7",
             "courierust": "1.1.3",
             "nextjson": "0.1.6",
             "nextjson-derive": "0.1.6",
+            "tokio": "1.55.0",
         }
         self.manifest = {
             "dependencies": {
                 "corduit": {"version": self.expected["corduit"]},
                 "recurse-x": self.expected["recurse-x"],
                 "nextjson": self.expected["nextjson"],
+                "tokio": self.expected["tokio"],
             }
         }
         self.lock = {
@@ -47,6 +49,8 @@ class DependencyChecks(unittest.TestCase):
                             {"name": "recurse_x", "pkg": "recurse-x"},
                             {"name": "jni", "pkg": "jni-0.22"},
                             {"name": "nextjson", "pkg": "nextjson"},
+                            {"name": "tokio", "pkg": "tokio"},
+                            {"name": "flutter_rust_bridge", "pkg": "flutter_rust_bridge"},
                         ],
                     },
                     {
@@ -65,6 +69,8 @@ class DependencyChecks(unittest.TestCase):
                     {"id": "courierust", "deps": []},
                     {"id": "nextjson", "deps": [{"name": "nextjson_derive", "pkg": "nextjson-derive"}]},
                     {"id": "nextjson-derive", "deps": []},
+                    {"id": "tokio", "deps": []},
+                    {"id": "flutter_rust_bridge", "deps": [{"name": "tokio", "pkg": "tokio"}]},
                 ],
             },
             "packages": [
@@ -155,6 +161,13 @@ class DependencyChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Android JNI"):
             engine.validate_graph(self.metadata, self.expected)
 
+    def test_flutter_bridge_tokio_version_split_is_rejected(self):
+        frb = next(node for node in self.metadata['resolve']['nodes']
+                   if node['id'] == 'flutter_rust_bridge')
+        frb['deps'][0]['pkg'] = 'other-tokio'
+        with self.assertRaisesRegex(ValueError, 'share Tokio'):
+            engine.validate_graph(self.metadata, self.expected)
+
     def test_missing_resolution_is_rejected(self):
         self.metadata["resolve"] = None
         with self.assertRaisesRegex(ValueError, "resolved bridge graph"):
@@ -173,6 +186,7 @@ class DependencyChecks(unittest.TestCase):
         locked = engine.validate_lock(engine.read_toml(rust / "Cargo.lock"))
         self.assertEqual(set(locked), set(engine.PACKAGES))
         self.assertEqual(locked['corduit'], self.expected['corduit'])
+        self.assertEqual(locked['tokio'], self.expected['tokio'])
 
 
 if __name__ == "__main__":

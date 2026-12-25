@@ -330,11 +330,16 @@ class UpdateService {
     );
   }
 
+  // The OHOS Flutter host runner can return a non-canonical Abi object.
+  // Compare its full OS and architecture name, keeping the x64 restriction.
+  static bool _isAbi(Abi expected) =>
+      Abi.current().toString() == expected.toString();
+
   Future<List<UpdatePackage>> _supportedPackages() async {
     switch (_platform) {
       case 'android':
         return [UpdatePackage.apk];
-      case 'windows' when Abi.current() == Abi.windowsX64:
+      case 'windows' when _isAbi(Abi.windowsX64):
         final installed = await _windowsUpdater.invokeMethod<bool>(
           'isInstallerManaged',
         );
@@ -349,7 +354,7 @@ class UpdateService {
             UpdatePackage.macosPkg,
           UpdatePackage.macosDmg,
         ];
-      case 'linux' when Abi.current() == Abi.linuxX64:
+      case 'linux' when _isAbi(Abi.linuxX64):
         return await _isDebianInstallation()
             ? [UpdatePackage.linuxDeb]
             : [UpdatePackage.linuxArchive];

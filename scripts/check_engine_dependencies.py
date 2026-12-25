@@ -1,4 +1,4 @@
-"""Verify locked crates.io engines and shared DNS, socket-factory and JNI identities."""
+"""Verify locked engines and shared DNS, socket, JNI and Tokio dependencies."""
 
 import argparse
 import json
@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tomllib
 
-PACKAGES = ('corduit', 'recurse-x', 'courierust', 'nextjson', 'nextjson-derive')
+PACKAGES = ('corduit', 'recurse-x', 'courierust', 'nextjson', 'nextjson-derive', 'tokio')
 REGISTRY = 'registry+https://github.com/rust-lang/crates.io-index'
 
 
@@ -21,7 +21,7 @@ def validate_manifest(manifest):
     if manifest.get('patch') or manifest.get('replace'):
         raise ValueError('Engine builds must not use patch or replace overrides')
     dependencies = manifest.get('dependencies', {})
-    for name in ('corduit', 'recurse-x', 'nextjson'):
+    for name in ('corduit', 'recurse-x', 'nextjson', 'tokio'):
         value = dependencies.get(name)
         if isinstance(value, str):
             value = {'version': value}
@@ -88,6 +88,9 @@ def validate_graph(metadata, expected, *, sibling=None):
     # Android FFI types even when CI runs on a desktop host.
     if edge(bridge, 'jni') != edge(core, 'jni'):
         raise ValueError('Bridge and Corduit must share the Android JNI crate')
+    frb = edge(bridge, 'flutter_rust_bridge')
+    if edge(bridge, 'tokio') != identities['tokio'] or edge(frb, 'tokio') != identities['tokio']:
+        raise ValueError('ArcadiaPlus and Flutter Rust Bridge must share Tokio')
 
 
 def main():
@@ -117,7 +120,7 @@ def main():
             print(f'{name} {version}: {sibling}')
         else:
             print(f'{name} {version}: one checksummed crates.io package')
-    print('Shared NextJson, RecurseX, Courierust and Android JNI identities verified')
+    print('Shared NextJson, RecurseX, Courierust, Android JNI and Tokio identities verified')
 
 
 if __name__ == '__main__':

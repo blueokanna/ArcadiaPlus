@@ -22,7 +22,7 @@
 
 ArcadiaPlus 是跨平台代理客户端，提供订阅管理、策略路由、加密 DNS 和连接诊断。Rust 内核 Corduit 负责规则匹配和流量转发，原生模块接入各平台的系统代理与 VPN。Flutter 界面采用 Material 3 Expressive，动效遵循系统的减少动画设置。
 
-导入自有 Clash 格式订阅或本地配置即可使用。客户端将配置转换为 Corduit 格式。导入后可查看协议、规则和策略组的转换警告。
+在「配置」中添加 Clash 订阅、导入本地文件或粘贴节点链接。客户端将配置转换为 Corduit 格式，导入后可查看协议、规则和策略组的转换警告。
 
 ## 安装
 
@@ -54,12 +54,24 @@ ArcadiaPlus 是跨平台代理客户端，提供订阅管理、策略路由、�
 
 | 模块 | 能力 |
 | --- | --- |
-| 配置管理 | 导入订阅与本地配置，更新配置，管理节点与策略组 |
+| 配置管理 | URL 订阅与自动更新、本地文件、剪贴板、节点链接、WebDAV 导入与备份 |
 | 策略路由 | 规则、全局与直连模式，支持域名、IP、端口、进程与逻辑规则。仅含节点的订阅可使用 Loyalsoldier 和 MetaCubeX 的默认分流数据 |
 | DNS | Fake-IP 与真实地址模式、加密上游、域名策略，以及可选的 RecurseX 本地递归解析 |
 | 连接诊断 | 连接详情、规则命中、DNS 活动、日志及直连／代理流量统计 |
 | 界面 | 中英文、明暗主题、动态配色、自定义背景，以及手机、平板和桌面的响应式布局 |
 | 系统集成 | Android VPN 与快捷设置磁贴、Windows 系统代理与 Wintun、Linux 与 macOS 系统代理 |
+
+### 配置导入与备份
+
+HTTP(S) 订阅可定期刷新。文件、剪贴板和订阅正文支持 UTF-8 编码的 Clash YAML、JSON、逐行节点链接和 Base64 列表，大小上限为 16 MiB。鸿蒙通过系统文档选择器读取授权文件，保存本地副本。取消选择不会修改配置。
+
+可在地址栏粘贴单个 `ss`、`vmess`、`vless`、`trojan`、`socks5`、`hy2` 或 `hysteria2` 链接。链接在本地解析。导入的节点进入手动选择组 `Proxy`，最终规则为 `MATCH,Proxy`。链接仅支持部分传输参数。遇到不支持的链接时，整份列表导入失败，刷新时保留原配置。
+
+「从 WebDAV 导入」接受 HTTPS 文件地址。用用户名和密码登录，使用 Bearer 令牌时留空用户名。凭据仅用于本次操作。「备份到 WebDAV」上传已保存的源配置，可能包含节点密码。覆盖已有文件需要服务器返回强 ETag，并由用户确认。远端版本变化时请先核对文件内容。
+
+VLESS 分享链接支持 `flow=xtls-rprx-vision`、`flow=xtls-rprx-vision-udp443` 和 `packetEncoding=xudp`。配置文件支持 AnyTLS、GOST Relay、Mieru、SSH、OpenVPN 和 ShadowQUIC。应用用合成节点检查内核支持情况，刷新失败时保留上次有效配置。订阅中的隧道证书和私钥须使用内联 PEM，Tailscale 状态文件由本地配置管理。SSH 须配置 `host-key`。对端连通性可在导入后单独验证。
+
+在配置菜单选择「用 WASM 生成副本」。选择经过审查的本地 `.wasm` 文件，大小上限为 4 MiB。模块可读取完整配置，输出经内核校验后另存。应用同时执行一个转换，由 Corduit 限制指令预算和线性内存。[策略构建与接口](https://github.com/blueokanna/Corduit/blob/main/wiki/Profile-Workflows.zh-CN.md)
 
 ### 域名过滤
 
@@ -125,6 +137,34 @@ Fake-IP 使用 IPv4 地址池。启用 IPv6 后，可通过真实地址模式或
 平板图采用 Android 目标布局。HarmonyOS NEXT 使用专用 Flutter SDK 与原生扩展。[HarmonyOS NEXT 构建与验证](ohos/README.md)
 
 </details>
+
+## 桌面裸核
+
+Windows、macOS 和 Linux 可在目标主机上构建 `arcadia-core`。它直接加载 Corduit 的本地 Clash 或原生配置，支持 YAML、JSON、TOML 和 RustBinary。`--check` 只校验配置。用 `--config` 启动后，可按 `Ctrl+C` 停止。macOS 和 Linux 也接受 `SIGTERM`。
+
+```sh
+cargo build --manifest-path rust/Cargo.toml --locked --release --features standalone --bin arcadia-core
+./rust/target/release/arcadia-core --check /path/to/profile.yaml
+./rust/target/release/arcadia-core --config /path/to/profile.yaml
+```
+
+Windows 的可执行文件为 `rust\target\release\arcadia-core.exe`，运行需要 MSVC 运行库。启用 TUN 时，将匹配架构的 `wintun.dll` 放在可执行文件旁。配置的相对资源路径以工作目录为基准，也可填写绝对路径。
+
+裸核也可离线执行 WASM 配置转换。`--transform` 使用与应用相同的预算并保留输出的配置格式。`--transform-trusted` 面向操作者审核过的本地模块，允许 16 MiB 模块、256 MiB 线性内存及 24 亿 fuel，输出 Corduit 原生 JSON，并在标准错误报告本次执行用量。两种方式都校验输出，不启动代理。生成的配置可能含凭据。[WASM 接口](https://github.com/blueokanna/Corduit/blob/main/wiki/Profile-Workflows.md#webassembly-interfaces)
+
+```sh
+./rust/target/release/arcadia-core --transform-trusted policy.wasm profile.yaml > generated.json
+./rust/target/release/arcadia-core --check generated.json
+```
+
+Windows x64 Release 对照加载 10,001 条 CIDR 规则，分别命中首条和末条。每个进程预热 20 次，计时 200 次 SOCKS5 建连与 256 字节回显。每组四轮，各内核轮换启动顺位。表中为使用 Winsock 阻塞 I/O 和系统收发超时的中位数。[两种 I/O 模式的样本和校验值](docs/benchmarks/2026-12-25-windows-socks5-p95.json)
+
+| 命中规则 | Arcadia 峰值 / P95 | Concord v0.1.1+3 峰值 / P95 | Mihomo v1.19.36 峰值 / P95 |
+| --- | ---: | ---: | ---: |
+| 1 | 13.79 MiB / 0.696 ms | 18.38 MiB / 0.803 ms | 31.05 MiB / 0.768 ms |
+| 10,001 | 13.83 MiB / 0.693 ms | 18.34 MiB / 0.738 ms | 31.20 MiB / 1.243 ms |
+
+同一阻塞 I/O 条件下，旧 Arcadia 的 P95 为 0.881 和 0.839 ms。沿用原先的 Python 超时套接字时，新 Arcadia 为 31.347 和 30.830 ms，两项均慢于对端。结果显示尾延迟受测试端 I/O 模式影响。这组数据覆盖本机直连路径。[此前三轮样本](docs/benchmarks/2026-12-25-windows-standalone.json)
 
 ## 平台支持
 
@@ -197,7 +237,7 @@ Android VPN 断开后，系统恢复正常路由。Corduit 0.4.8 在发往 HTTP 
 
 | 内核 | 节点与策略组 |
 | --- | --- |
-| Corduit 0.4.8 | 桥接可导入 Shadowsocks、VMess、VLESS、Trojan、Hysteria 1/2、TUIC、HTTP、HTTPS、SOCKS5、SOCKS4/4a、WireGuard、NaiveProxy、MASQUE、Snell、ShadowsocksR、IKEv2、SSTP、Tailscale、EasyTier 和 ShadowTLS v3。策略组支持 TCP relay，规则支持 WASM。 |
+| Corduit 0.4.9 | 支持 Shadowsocks、VMess、VLESS、Trojan、Hysteria 1/2、TUIC、HTTP(S)、SOCKS4/4a/5、WireGuard、NaiveProxy、MASQUE、Snell、ShadowsocksR、IKEv2、SSTP、Tailscale、EasyTier、ShadowTLS v3，以及 AnyTLS、GOST Relay、Mieru、SSH、OpenVPN、ShadowQUIC。 |
 
 NaiveProxy 强制校验 TLS 证书并协商 `h2`。客户端支持填充类型 1 和 0，也兼容仅返回 `Padding` 的旧版服务端。类型 1 在收发两个方向各处理前 8 条记录，随后传输原始字节。
 
@@ -212,11 +252,11 @@ Corduit 0.4.8 的 WireGuard、IKEv2、SSTP、Tailscale 和 EasyTier 节点可以
 
 独立 ShadowTLS v3 节点提供 TCP 转发。使用 Shadowsocks `shadow-tls` 插件的节点可进行 HTTP 测速。Android Root 模式可保留现有 Tailscale 隧道路由。
 
-Corduit 0.4.8 的 TUIC v5 仅支持 NewReno，显式选择 BBR 或 CUBIC 会使校验失败。Hysteria 2 的 `up` 限制同一连接中新发的 TCP 和 UDP 载荷总速率，`down` 向服务端通告接收速率，单位为 Mbps。
+TUIC v5 使用 NewReno，显式选择 BBR 或 CUBIC 会使校验失败。Hysteria 2 的 `up` 限制同一连接中新发的 TCP 和 UDP 载荷总速率，`down` 向服务端通告接收速率，单位为 Mbps。Snell v6 节点可选择 `default` 或 `unshaped`。
 
 订阅和自定义规则可混用字符串与结构化动作，例如 `{match: 'NETWORK,udp', action: route, outbound: datagrams}`。`route` 必须指定已有出口，`direct` 和 `reject` 不接受 `outbound`。`match` 支持逻辑组合及规则集引用，`no-resolve` 仅适用于目标地址段、`GEOIP` 和 `RULE-SET`。本地规则优先，首次匹配生效。
 
-Corduit 0.4.8 可在订阅和自定义规则中使用 `WASM,<模块十六进制>,<出口>`，也可嵌入结构化动作的条件。内核以 Rust 解释执行 WebAssembly v1 的整数指令子集，支持前向分支、`br_table` 索引跳转与提前返回。`matches` 读取 14 个 `i32` 参数，非零返回值表示命中。每个模块最多 4 KiB、1,024 条指令，每个跳转表目标额外占用一个指令名额。禁止导入、调用、循环、内存访问及网络请求。校验失败保留原路由表。
+订阅和自定义规则支持内联 `WASM,<模块十六进制>,<出口>`。配置可在 `wasm-scripts` 声明复用模块，再用 `SCRIPT,<名称>,<出口>` 引用。`SUB-RULE,(<条件>),<表名>` 跳转到 `sub-rules` 中的子表。子表未命中时，继续匹配当前表的下一条规则。内核将主表和子表中的 WebAssembly 模块合计限制为 64 个、4 MiB，并限制执行预算。[路由谓词接口](https://github.com/blueokanna/Corduit/blob/main/wiki/Profile-Workflows.zh-CN.md)
 
 外部 sing-box SRS v1–5 规则集可使用 `format: srs` 或 `format: binary`，省略格式时按 `.srs` 路径、URL 或文件签名识别。复合条件使用 `behavior: classical`。`domain` 和 `ipcidr` 仅接受相应的单一条件。单个文件上限 32 MiB，最多 2,097,152 个计数条目。校验失败保留最近一次有效版本。
 
@@ -244,9 +284,9 @@ Windows 和 Linux 可直接打开安装目录中的 GeoIP 文件。Android 7.0�
 
 2026-12-20 在 Windows x64、Rust 1.97.0 上对比两份逐条读取文本的 Corduit 0.4.8 构建。改为按层构建域名索引后，独立内核进程的峰值工作集中位数，30 万条后缀从 **129.43 降至 43.42 MiB**，100 万条从 **291.18 降至 119.59 MiB**。16 轮各查询 100,000 次，均命中 50,000 次。两组加载与匹配耗时范围重叠。原始记录见 Corduit 的 `benches/rule-index-windows-x64-2026-12-20.txt`，整应用内存另见 Android 实测。
 
-上述数据来自当时的 Corduit 0.4.8 源码构建。当前发行依赖为 crates.io 上的 Corduit 0.4.8，该版本也移除了 HTTP CONNECT 和 SOCKS5 为展示目标 IP 发起的额外 DNS 查询。
+上述数据来自历史 Corduit 0.4.8 源码构建。0.4.8 移除了 HTTP CONNECT 和 SOCKS5 为展示目标 IP 发起的额外 DNS 查询。
 
-使用 0.4.8 时，应用根据转换后的规则树和 DNS 策略决定是否准备 `Country.mmdb`。仅含 `MATCH,DIRECT`、`GEOIP,LAN` 或 `GEOIP,PRIVATE` 的非空规则表可跳过数据库安装与加载。嵌套国家规则、空规则表的 CN 自动直连和启用国家过滤的备用 DNS 仍需数据库。热重载首次引入这些条件时，应用会先准备数据库。0.4.7 仍在首次构建路由器前准备数据库。
+自 Corduit 0.4.8 起，应用根据转换后的规则树和 DNS 策略准备 `Country.mmdb`。仅含 `MATCH,DIRECT`、`GEOIP,LAN` 或 `GEOIP,PRIVATE` 的非空规则表可跳过数据库加载。嵌套国家规则、子表中的国家规则、空规则表的 CN 自动直连和启用国家过滤的备用 DNS 仍需数据库。热重载首次引入这些条件时，应用会先准备数据库。
 
 Android 严格模式下，停机和 Root 模式的首页查询与维护请求也会检查备用 DNS 的国家过滤。启用过滤时，若数据库未能注册，应用会终止这次解析。配置转换在同一后台任务中生成内核 JSON、指纹及回滚信息，避免为生成快照再次解析整份 JSON。
 
@@ -290,7 +330,11 @@ Windows x64 Release 使用隔离的测试目录和 Impeller OpenGL ES 后端。[
 
 [玻璃像素测试](scripts/verify_glass.dart)在 390 × 600 窗口内将背景滚动 160 像素。胶囊内固定位置的红减蓝通道差从 `-59` 变为 `46`。保持渐变和高光不变，仅切换折射滤镜，再反转背景色块的排列，镜片下缘有 **544 个像素**的差值随之反向。该机的模糊、折射和着色器能力检查均通过。
 
-历史三次独立启动各加载 150,001 条域名规则，每次 16 个回环请求全部命中。进程峰值 RSS 分别为 **183.0、187.4、195.3 MiB**，中位数 187.4 MiB。这些数据高于当前 150 MiB 验证预算，不能作为当前预算通过证据。当前缓存策略已收紧，新的 Release 基准必须重新采样并覆盖首页、GeoIP、规则加载、并发请求和 root/VPN 生命周期。
+2026 年 12 月 25 日，Corduit 0.4.9 和 Tokio 1.55.0 的 Windows x64 Release 三次加载首页、GeoIP 和 150,001 条域名规则。每轮 16 个并发回环请求全部命中。整进程峰值 RSS 为 **159.90、157.88、158.14 MiB**，三轮均超出 **150 MiB** 预算。规则读取优化前的三轮中位数为 165.96 MiB，本轮为 158.14 MiB。[原始样本和构建校验值](docs/benchmarks/2026-12-25-windows-corduit-0.4.9.json)
+
+同日四对交替复测中，现有分块读取的峰值 RSS 为 **158.16–162.28 MiB**，中位数 **159.84 MiB**。减少 YAML 扫描临时子串的版本波动更大，两个版本的中位数相差不到 1 MiB。保留现有分块实现，八次测量均超出 150 MiB 预算。[交替复测样本](docs/benchmarks/2026-12-25-windows-app-memory-ab.json)
+
+12 月 19 日的三轮同负载测试峰值为 183.0、187.4、195.3 MiB。[历史样本](docs/benchmarks/2026-12-19-windows-glass.json)
 
 ### 历史基准
 
@@ -402,9 +446,9 @@ Release Lint 检查应用模块的最低 API 兼容性。检查失败时，GitHu
 
 ### 引擎来源与本地联调
 
-标准构建从 crates.io 解析 Corduit `0.4.8`、RecurseX `0.2.7`、Courierust `1.1.3`、NextJson 与 nextjson-derive `0.1.6`。应用桥接层通过 Corduit 的原生配置接口加载 IKEv2、SSTP、Tailscale、EasyTier 和独立 ShadowTLS 节点，Flutter 配置和重启快照沿用原有格式。桥接层与内核共享同一份 JNI 和 DNS 依赖。Corduit 的协议核心支持 `no_std + alloc`，完整引擎及 Flutter 桥接层依赖 `std` 提供套接字、线程和系统接口。[依赖锁文件](rust/Cargo.lock)
+标准构建通过 `rust/Cargo.lock` 锁定 Corduit `0.4.9`、Tokio `1.55.0`、RecurseX `0.2.7`、Courierust `1.1.3`、NextJson 与 nextjson-derive `0.1.6`。配置验证、初始化和热重载走同一套 Corduit 配置解析。Tokio 将同步内核调用调度到阻塞工作线程，桥接和内核共享 JNI 与 DNS 依赖。[依赖锁文件](rust/Cargo.lock)
 
-如需联调 Corduit 源码，将 ArcadiaPlus 和版本为 `0.4.8` 的 Corduit 源码放在同一父目录。在 ArcadiaPlus 根目录使用独立配置可保留发行版的 NextJson 和 `rust/Cargo.lock`。首次执行时从发行锁复制依赖版本。[本地联调配置](.cargo/sibling-corduit.toml)
+如需联调内核源码，将 ArcadiaPlus 和版本为 `0.4.9` 的 Corduit 放在同一父目录。在 ArcadiaPlus 根目录使用独立配置，首次运行时从发行锁复制依赖版本。[本地联调配置](.cargo/sibling-corduit.toml)
 
 ```powershell
 $lock = '.build/sibling-corduit/Cargo.lock'
@@ -412,7 +456,7 @@ if (!(Test-Path $lock)) {
   New-Item -ItemType Directory -Force (Split-Path $lock) | Out-Null
   Copy-Item rust/Cargo.lock $lock
 }
-cargo +stable --config .cargo/sibling-corduit.toml update --manifest-path rust/Cargo.toml -p corduit --precise 0.4.8
+cargo +stable --config .cargo/sibling-corduit.toml update --manifest-path rust/Cargo.toml -p corduit --precise 0.4.9
 python scripts/check_engine_dependencies.py --sibling-corduit
 cargo +stable --config .cargo/sibling-corduit.toml test --manifest-path rust/Cargo.toml --locked
 ```

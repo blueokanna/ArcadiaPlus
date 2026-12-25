@@ -40,6 +40,11 @@ rules: ['AND,((NETWORK,tcp),(GEOIP,CN)),DIRECT', 'MATCH,REJECT']
       ("rules: ['AND,((NETWORK,tcp),(GEOIP,LAN)),DIRECT']", false),
       ("rules: ['GEOIP,CN,DIRECT,no-resolve']", true),
       (
+        "rules: ['SUB-RULE,(NETWORK,tcp),regional', 'MATCH,DIRECT']\n"
+            "sub-rules: {regional: ['GEOIP,CN,REJECT']}",
+        true,
+      ),
+      (
         "rules: [{match: 'NOT,((OR,((GEOIP,US),(GEOIP,LAN))))', action: reject}]",
         true,
       ),

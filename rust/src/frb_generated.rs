@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueNom,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1049794832;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -264310949;
 
 // Section: executor
 
@@ -1077,6 +1077,22 @@ fn wire__crate__api__list_uwp_loopback_impl(
         },
     )
 }
+fn wire__crate__api__profile_scripts_available_impl()
+-> flutter_rust_bridge::for_generated::WireSyncRust2DartDco {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::DcoCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "profile_scripts_available",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            transform_result_dco::<_, _, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::profile_scripts_available())?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__reload_config_from_file_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     config_path: impl CstDecode<String>,
@@ -2062,6 +2078,33 @@ fn wire__crate__api__test_tcp_connectivity_impl(
                         let output_ok =
                             crate::api::test_tcp_connectivity(api_server, api_port, api_timeout_ms)
                                 .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__transform_profile_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    module: impl CstDecode<Vec<u8>>,
+    source: impl CstDecode<String>,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::DcoCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "transform_profile",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_module = module.cst_decode();
+            let api_source = source.cst_decode();
+            move |context| async move {
+                transform_result_dco::<_, _, String>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::transform_profile(api_module, api_source).await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -5472,6 +5515,12 @@ mod io {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_arcadiaplus_wire__crate__api__profile_scripts_available()
+    -> flutter_rust_bridge::for_generated::WireSyncRust2DartDco {
+        wire__crate__api__profile_scripts_available_impl()
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_arcadiaplus_wire__crate__api__reload_config_from_file(
         port_: i64,
         config_path: *mut wire_cst_list_prim_u_8_strict,
@@ -5768,6 +5817,15 @@ mod io {
         timeout_ms: u32,
     ) {
         wire__crate__api__test_tcp_connectivity_impl(port_, server, port, timeout_ms)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_arcadiaplus_wire__crate__api__transform_profile(
+        port_: i64,
+        module: *mut wire_cst_list_prim_u_8_loose,
+        source: *mut wire_cst_list_prim_u_8_strict,
+    ) {
+        wire__crate__api__transform_profile_impl(port_, module, source)
     }
 
     #[unsafe(no_mangle)]
@@ -7631,6 +7689,12 @@ mod web {
     }
 
     #[wasm_bindgen]
+    pub fn wire__crate__api__profile_scripts_available()
+    -> flutter_rust_bridge::for_generated::WireSyncRust2DartDco {
+        wire__crate__api__profile_scripts_available_impl()
+    }
+
+    #[wasm_bindgen]
     pub fn wire__crate__api__reload_config_from_file(
         port_: flutter_rust_bridge::for_generated::MessagePort,
         config_path: String,
@@ -7946,6 +8010,15 @@ mod web {
         timeout_ms: u32,
     ) {
         wire__crate__api__test_tcp_connectivity_impl(port_, server, port, timeout_ms)
+    }
+
+    #[wasm_bindgen]
+    pub fn wire__crate__api__transform_profile(
+        port_: flutter_rust_bridge::for_generated::MessagePort,
+        module: Box<[u8]>,
+        source: String,
+    ) {
+        wire__crate__api__transform_profile_impl(port_, module, source)
     }
 
     #[wasm_bindgen]

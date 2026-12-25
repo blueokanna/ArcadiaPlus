@@ -303,6 +303,40 @@ rule-providers:
     expect(await File(next.paths['reject']!).readAsLines(), ['full:safe.test']);
   });
 
+  test(
+    'a complex scalar after the first read keeps all YAML rules in order',
+    () async {
+      const count = 1000;
+      final prefix = StringBuffer('payload:\n');
+      for (var i = 0; i < count; i++) {
+        prefix.writeln('  - node-$i.example');
+      }
+      const escaped = r'  - "final\u002Eexample"';
+      var body = '$prefix$escaped\n';
+      final service = serviceWith(
+        MockClient((_) async => http.Response(body, 200)),
+      );
+      addTearDown(service.dispose);
+      final profile = httpProfile();
+      final first = await service.prepare('large-yaml', profile);
+      expect(first.entryCount, count + 1);
+      final file = File(first.paths['reject']!);
+      expect(await file.readAsLines(), [
+        for (var i = 0; i < count; i++) 'full:node-$i.example',
+        'full:final.example',
+      ]);
+
+      body = '$prefix  - https://invalid.example\n';
+      final rejected = await service.prepare(
+        'large-yaml',
+        profile,
+        force: true,
+      );
+      expect(rejected.states.single.error, contains('incomplete rule set'));
+      expect(rejected.paths, first.paths);
+    },
+  );
+
   test('old classical caches cannot bypass updated validation', () async {
     var calls = 0;
     final service = serviceWith(

@@ -9,7 +9,9 @@ import ipaddress
 import json
 import math
 import multiprocessing
+import os
 from pathlib import Path
+import signal
 import socket
 import socketserver
 import statistics
@@ -40,8 +42,23 @@ class Echo(socketserver.BaseRequestHandler):
         self.request.sendall(read_exact(self.request, len(PAYLOAD)))
 
 
-def proxy_round_trip(port, destination):
-    with socket.create_connection((HOST, port), timeout=5) as client:
+def windows_io_timeout(stream):
+    # Keep recv/send in blocking mode with kernel deadlines. Python's timeout
+    # mode adds a userspace readiness wait before each socket operation.
+    stream.setsockopt(socket.SOL_SOCKET, socket.SO_RCVTIMEO, 5000)
+    stream.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, 5000)
+
+
+class WindowsBlockingEcho(socketserver.BaseRequestHandler):
+    def handle(self):
+        windows_io_timeout(self.request)
+        self.request.sendall(read_exact(self.request, len(PAYLOAD)))
+
+
+def proxy_round_trip(port, destination, *, blocking_windows_io=False):
+    with socket.create_connection((HOST, port), timeout=None if blocking_windows_io else 5) as client:
+        if blocking_windows_io:
+            windows_io_timeout(client)
         client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         client.sendall(b'\x05\x01\x00')
         if read_exact(client, 2) != b'\x05\x00':
@@ -98,24 +115,37 @@ def corduit(dll, port, networks):
         call('stop_corduit')
 
 
+def clash_config(port, networks):
+    return {
+        'mode': 'rule', 'mixed-port': port, 'allow-lan': False, 'bind-address': HOST, 'ipv6': False,
+        'log-level': 'silent', 'find-process-mode': 'off', 'dns': {'enable': False},
+        'tun': {'enable': False}, 'rules': [f'IP-CIDR,{cidr},DIRECT,no-resolve' for cidr in networks] + ['MATCH,REJECT'],
+    }
+
+
 @contextmanager
 def mihomo(executable, port, networks, directory):
     config = directory / 'config.json'
-    config.write_text(json.dumps({
-        'mode': 'rule', 'mixed-port': port, 'allow-lan': False, 'bind-address': HOST,
-        'log-level': 'silent', 'find-process-mode': 'off', 'dns': {'enable': False},
-        'tun': {'enable': False}, 'rules': [f'IP-CIDR,{cidr},DIRECT,no-resolve' for cidr in networks] + ['MATCH,REJECT'],
-    }), encoding='utf-8')
+    config.write_text(json.dumps(clash_config(port, networks)), encoding='utf-8')
     with listening_process([executable, '-d', directory, '-f', config], port, directory) as process:
         yield process
 
 
 @contextmanager
-def listening_process(command, port, directory, *, stop_on_eof=False):
-    name = Path(command[0]).stem
+def listening_process(command, port, directory, *, stop_on_eof=False, graceful=False, label=None):
+    name = label or Path(command[0]).stem
+    creationflags = 0
+    if graceful and os.name == 'nt':
+        # Ctrl+Break targets a process group in the current console. CI can
+        # start Python without a console even though its streams are redirected.
+        console = ctypes.windll.kernel32
+        if not console.GetConsoleCP() and not console.AllocConsole():
+            raise ctypes.WinError()
+        creationflags = subprocess.CREATE_NEW_PROCESS_GROUP
     with (directory / f'{name}.log').open('w+b') as log:
         with subprocess.Popen(command, cwd=directory, stdin=subprocess.PIPE,
-                              stdout=log, stderr=subprocess.STDOUT) as process:
+                               stdout=log, stderr=subprocess.STDOUT,
+                               creationflags=creationflags) as process:
             try:
                 deadline = time.monotonic() + 15
                 while time.monotonic() < deadline and process.poll() is None:
@@ -139,8 +169,11 @@ def listening_process(command, port, directory, *, stop_on_eof=False):
                     raise RuntimeError(f'{name} exited during the measurement')
                 if stop_on_eof:
                     process.stdin.close()
-                    if process.wait(timeout=10):
-                        raise RuntimeError(f'{name} could not stop cleanly')
+                if graceful:
+                    stop_signal = signal.CTRL_BREAK_EVENT if os.name == 'nt' else signal.SIGTERM
+                    process.send_signal(stop_signal)
+                if (stop_on_eof or graceful) and process.wait(timeout=10):
+                    raise RuntimeError(f'{name} could not stop cleanly')
             finally:
                 if process.poll() is None:
                     process.terminate()
@@ -169,11 +202,12 @@ def reserve_ports(names):
         return ports
 
 
-def measure(engines):
+def measure(engines, *, blocking_windows_io=False):
     # Keep the load generator in its own process. Rotate the first engine
     # every round so that the same server handles each client in every slot.
     results = {name: [] for name, _ in engines}
-    with socketserver.TCPServer((HOST, 0), Echo) as target:
+    handler = WindowsBlockingEcho if blocking_windows_io else Echo
+    with socketserver.TCPServer((HOST, 0), handler) as target:
         thread = threading.Thread(target=target.serve_forever, daemon=True)
         thread.start()
         try:
@@ -182,7 +216,8 @@ def measure(engines):
                 for name, port in engines[start:] + engines[:start]:
                     before = time.perf_counter_ns()
                     try:
-                        proxy_round_trip(port, target.server_address[1])
+                        proxy_round_trip(port, target.server_address[1],
+                                         blocking_windows_io=blocking_windows_io)
                     except Exception as error:
                         error.add_note(f'{name}, connection {index + 1} of 220, listener port {port}')
                         raise

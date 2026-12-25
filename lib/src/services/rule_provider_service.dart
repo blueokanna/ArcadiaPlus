@@ -241,6 +241,21 @@ class RuleProviderReport {
   }
 }
 
+class _RuleLineSink implements Sink<String> {
+  _RuleLineSink(this.visit);
+
+  final bool Function(String) visit;
+  bool stopped = false;
+
+  @override
+  void add(String line) {
+    if (!stopped) stopped = !visit(line);
+  }
+
+  @override
+  void close() {}
+}
+
 /// The engine can validate files by content key before publication. Keep old
 /// metadata recoverable until the profile itself has been saved as well.
 class _RuleCache {
@@ -1106,9 +1121,6 @@ class RuleProviderService {
     (String, String, String, bool, List?) input,
   ) async {
     final (sourcePath, outputPath, behavior, geosite, inline) = input;
-    final entries = inline == null
-        ? _fileEntries(File(sourcePath))
-        : Stream<Object?>.fromIterable(inline);
     final output = File(outputPath).openSync(mode: FileMode.write);
     final buffer = Uint8List(65536);
     var used = 0;
@@ -1117,7 +1129,7 @@ class RuleProviderService {
     var size = 0;
     var packDomains = behavior == 'domain';
     try {
-      await for (final item in entries) {
+      void addEntry(Object? item) {
         var entry = item is String ? item.trim() : '';
         if (item is! String || entry.isEmpty) {
           throw const FormatException(
@@ -1148,7 +1160,7 @@ class RuleProviderService {
         }
         if (!_isSupported(entry, behavior)) {
           skipped++;
-          continue;
+          return;
         }
         final line = behavior == 'domain' ? _domainPattern(entry) : entry;
         // Write the exact-match prefix directly into the shared output buffer.
@@ -1197,6 +1209,12 @@ class RuleProviderService {
           );
         }
       }
+
+      if (inline == null) {
+        _visitFileEntries(File(sourcePath), addEntry);
+      } else {
+        inline.forEach(addEntry);
+      }
       if (skipped > 0) {
         throw FormatException(
           'incomplete rule set: $skipped unsupported entries',
@@ -1227,21 +1245,17 @@ class RuleProviderService {
   /// Recognise plain lists and simple YAML block sequences used by community
   /// providers with bounded memory. A second pass reads the staged file, so a
   /// complex scalar late in the document can still select the full YAML parser.
-  static Stream<Object?> _fileEntries(File source) async* {
-    Stream<String> lines() => source
-        .openRead()
-        .transform(utf8.decoder)
-        .transform(const LineSplitter());
+  static void _visitFileEntries(File source, void Function(Object?) addEntry) {
     var first = true;
     var simpleYaml = false;
     var structured = false;
     try {
-      await for (final line in lines()) {
+      _visitLines(source, (line) {
         if (line.contains('\x00')) {
           throw const FormatException('binary payload');
         }
         final text = line.trim();
-        if (text.isEmpty || text.startsWith('#')) continue;
+        if (text.isEmpty || text.startsWith('#')) return true;
         if (first) {
           first = false;
           simpleYaml = line == 'payload:';
@@ -1250,46 +1264,65 @@ class RuleProviderService {
               text.startsWith('{') ||
               text.startsWith('[') ||
               text == '---';
-          if (simpleYaml) continue;
+          if (simpleYaml) return true;
         }
-        if (simpleYaml && _simpleYamlItem(line) != null) {
-          continue;
-        }
-        if (structured || text.startsWith('payload:')) {
-          structured = true;
-          simpleYaml = false;
-          break;
-        }
-      }
+        if (simpleYaml && _simpleYamlItem(line) != null) return true;
+        if (!structured && !text.startsWith('payload:')) return true;
+        structured = true;
+        simpleYaml = false;
+        return false;
+      });
     } on FormatException {
       throw const FormatException(
         'Unexpected binary or invalid UTF-8 rule payload',
       );
     }
     if (simpleYaml || !structured) {
-      await for (final line in lines()) {
+      _visitLines(source, (line) {
         final text = line.trim();
-        if (text.isEmpty || text.startsWith('#')) continue;
+        if (text.isEmpty || text.startsWith('#')) return true;
         if (simpleYaml) {
-          if (line != 'payload:') yield _simpleYamlItem(line)!;
+          if (line != 'payload:') addEntry(_simpleYamlItem(line)!);
         } else if (!text.startsWith('//')) {
-          yield text;
+          addEntry(text);
         }
-      }
+        return true;
+      });
       return;
     }
+    final Object? document;
     try {
-      final document = loadYaml(await source.readAsString());
-      if (document is Map && document['payload'] is List) {
-        for (final entry in document['payload'] as List) {
-          yield entry;
-        }
-        return;
-      }
+      document = loadYaml(source.readAsStringSync());
     } on YamlException catch (error) {
       throw FormatException('invalid rule payload: ${error.message}');
     }
+    if (document is Map && document['payload'] is List) {
+      (document['payload'] as List).forEach(addEntry);
+      return;
+    }
     throw const FormatException('rule document must contain a payload array');
+  }
+
+  // The decode isolate can process each line directly in the decoder callback
+  // without queuing stream events or retaining a batch of strings.
+  static void _visitLines(File source, bool Function(String) visit) {
+    final target = _RuleLineSink(visit);
+    final lines = const LineSplitter().startChunkedConversion(target);
+    final sink = utf8.decoder.startChunkedConversion(lines);
+    final buffer = Uint8List(16 * 1024);
+    final file = source.openSync();
+    try {
+      while (!target.stopped) {
+        final length = file.readIntoSync(buffer);
+        if (length == 0) {
+          sink.close();
+          break;
+        }
+        sink.addSlice(buffer, 0, length, false);
+      }
+    } finally {
+      file.closeSync();
+    }
   }
 
   // Keep escapes, aliases and implicitly typed scalars with the YAML parser.

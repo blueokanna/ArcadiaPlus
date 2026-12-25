@@ -247,7 +247,7 @@ Runtime conversion rejects unsupported modifiers and malformed fields. The `src`
 
 `bundled_geoip` 测试要求内核将随包数据库识别为 `Mmdb`，并验证样本中的国内地址命中 `DIRECT`、国外地址命中代理出口。
 
-在 ArcadiaPlus 根目录运行以下命令可检验 `rust/Cargo.lock` 锁定的 crates.io Corduit 0.4.8，也可联调相邻 Corduit 源码。相邻源码使用 `.build/sibling-corduit/Cargo.lock`，两组均从 crates.io 解析 NextJson。执行前确认 `.cargo/local-engines.toml` 没有启用其他本地覆盖。首次测试相邻源码时生成独立锁文件，复测时可继续使用。
+在 ArcadiaPlus 根目录运行以下命令可检验 `rust/Cargo.lock` 锁定的 crates.io Corduit 0.4.9，也可联调相邻 Corduit 源码。相邻源码使用 `.build/sibling-corduit/Cargo.lock`，两组均从 crates.io 解析 NextJson。首次测试相邻源码时拷贝发行锁，复测时可继续使用该独立锁文件。
 
 ```powershell
 python scripts/check_engine_dependencies.py

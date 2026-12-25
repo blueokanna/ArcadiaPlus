@@ -1450,6 +1450,10 @@ class RustLibWire implements BaseWire {
   void wire__crate__api__list_uwp_loopback(NativePortType port_) =>
       wasmModule.wire__crate__api__list_uwp_loopback(port_);
 
+  JSAny? /* flutter_rust_bridge::for_generated::WireSyncRust2DartDco */
+  wire__crate__api__profile_scripts_available() =>
+      wasmModule.wire__crate__api__profile_scripts_available();
+
   void wire__crate__api__reload_config_from_file(
     NativePortType port_,
     String config_path,
@@ -1695,6 +1699,12 @@ class RustLibWire implements BaseWire {
     timeout_ms,
   );
 
+  void wire__crate__api__transform_profile(
+    NativePortType port_,
+    JSAny module,
+    String source,
+  ) => wasmModule.wire__crate__api__transform_profile(port_, module, source);
+
   void wire__crate__api__validate_mrs(
     NativePortType port_,
     JSAny bytes,
@@ -1838,6 +1848,9 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
   external void wire__crate__api__is_wintun_available(NativePortType port_);
 
   external void wire__crate__api__list_uwp_loopback(NativePortType port_);
+
+  external JSAny? /* flutter_rust_bridge::for_generated::WireSyncRust2DartDco */
+  wire__crate__api__profile_scripts_available();
 
   external void wire__crate__api__reload_config_from_file(
     NativePortType port_,
@@ -2025,6 +2038,12 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     String server,
     int port,
     int timeout_ms,
+  );
+
+  external void wire__crate__api__transform_profile(
+    NativePortType port_,
+    JSAny module,
+    String source,
   );
 
   external void wire__crate__api__validate_mrs(

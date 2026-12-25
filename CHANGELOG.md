@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.4+1
+
+- Build and run `arcadia-core` on Windows, macOS and Linux for local profile validation and foreground proxy operation.
+- Run offline WASM profile transforms with the standalone core. Give reviewed local modules a larger execution budget and report their resource use. Honor the profile's configured console log level at startup.
+- Accept Clash REALITY options, VLESS PacketAddr and TUIC v4 tokens. Reject ambiguous transport aliases and keep Vision on XUDP.
+- Upgrade the locked native dependencies to Corduit 0.4.9 and Tokio 1.55.0. Use Corduit to validate, initialize and reload profiles through the same configuration path.
+- Import local documents, node links and subscription lists. Add conditional HTTPS WebDAV backups and enable bounded WebAssembly profile transformations in standard builds.
+- Carry named WebAssembly predicates, sub-rule tables and process regular expressions through profile conversion. Recognize VLESS Vision and XUDP, AnyTLS, GOST Relay, Mieru, SSH, OpenVPN, ShadowQUIC and Snell 3–6.
+- Bound expanded YAML aliases, serialize share-link subscriptions in one pass and run one WebAssembly profile transformation at a time.
+- Verify the HarmonyOS package contains the document picker, Flutter runtime and both native libraries from the staged build.
+
 ## 1.1.3+3
 
 - Remove Android Root TCP redirects, DNS rules and the eBPF pin when capture closes. A root helper handles cleanup if the app process exits unexpectedly.

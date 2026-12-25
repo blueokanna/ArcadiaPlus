@@ -21,6 +21,8 @@ VPN 扩展持有 `VpnExtensionContext`，负责创建系统 TUN、保护出站 s
 
 `AppDirectories.ets` 通过 `path_provider` 通道返回应用级目录。Dart 的 `OhosPreferences` 实现 `SharedPreferencesStorePlatform`，使用 `StandardMessageCodec` 保存值类型，串行写入临时文件再原子替换。两个进程通过应用沙箱中的配置和数据库文件交换数据。
 
+`ProfileDocuments.ets` 在 UI 进程注册 `com.arcadiaplus/profile_documents`。`pick` 读取最多 16 MiB 的配置，`pickModule` 读取最多 4 MiB 的 WASM 二进制。系统文档选择器返回临时授权后，插件读取字节并关闭文件，只把文件名和字节传给 Flutter。取消选择时不创建配置。
+
 ## 目录结构
 
 ```
@@ -85,7 +87,7 @@ bash ohos/scripts/build-rust-ohos.sh
 
 Windows（无 bash 环境）用产物路径完全一致的 PowerShell 版；DevEco Studio 的 NDK
 会被自动探测（也可 `-Ndk <…\sdk\default\openharmony\native>` 或设 `OHOS_NDK`），
-路径含空格时会自动用目录联接（junction，`%LOCALAPPDATA%\ohos-ndk-native`）
+路径含空格时会自动使用按进程隔离的目录联接（`%LOCALAPPDATA%\ohos-ndk-native-<PID>`）
 映射出无空格路径再喂给 clang/cc：
 
 ```powershell
@@ -100,8 +102,7 @@ powershell -ExecutionPolicy Bypass -File ohos/scripts/build-rust-ohos.ps1
   flutter_rust_bridge 在 `Platform.operatingSystem == 'ohos'` 时按
   `lib$stem.so` 裸名加载，不需要额外配置路径。
 
-脚本在编译前会删除旧产物并以 cargo 退出码判定成败，避免「文件存在即成功」的假绿；
-同时给 `dart-sys` 这类带 C shim 的依赖导出 NDK 的 CC/AR/CFLAGS 交叉编译环境。
+两份脚本均使用 `--locked`，按 `rust/Cargo.lock` 构建 Corduit 0.4.9 和 Tokio 1.55.0。发行包支持文档导入、WebDAV 和 WASM 配置转换。VPN 扩展使用同次构建的静态库，Flutter 使用动态库。[本地内核联调说明](../README.md)
 
 ### 2. 构建 HAP
 
@@ -109,6 +110,8 @@ powershell -ExecutionPolicy Bypass -File ohos/scripts/build-rust-ohos.ps1
 flutter build hap --release --no-codesign   # 未签名（CI 默认，产物 entry-default-unsigned.hap）
 flutter build hap --release                 # 已配置 signingConfigs 时输出签名 HAP
 ```
+
+在仓库根目录设置 `OHOS_NDK` 后执行 `python scripts/verify_ohos_hap.py build/ohos/hap/entry-default-unsigned.hap`。检查项包括压缩包校验和、VPN 扩展声明、文档通道标记、Flutter 资源、ARM64 库和动态导出。脚本比对 Flutter 桥接库与待打包 `.so` 的 `.text` 段，同时核对 VPN 扩展在链接时记录的静态库 SHA-256。可用 `--staged` 和 `--static` 指定同一构建的 `.so` 和 `.a`。检查已签名包时传入对应文件名，签名验证仍使用 `hap-sign-tool`。
 
 工程采用 **flutter-hvigor-plugin 模式**：根 `hvigorfile.ts` 注册
 `flutterHvigorPlugin`，由它在 hvigor 构建阶段注入 `flutter.har`、`libapp.so`、
@@ -163,6 +166,7 @@ HarmonyOS NEXT 真机。
 4. 在 Wi-Fi、蜂窝网络和断网恢复之间切换。切换模式、选择节点、分页搜索规则和关闭连接后，对照实际流量及转发结果。
 5. 分别重建 UI、回收扩展、撤销系统授权和主动停止。核对会话恢复、状态未知提示、旧连接操作拒绝及路由清理。系统销毁回调返回后能否完成异步清理需要单独记录。
 6. 记录设备型号、引擎后端、帧时间及两个进程的内存，滚动背景并拖动导航，检查可用时的折射和不支持着色器时的回退。
+7. 从文档选择器分别取消、导入 UTF-8 配置、选择超限文件。重启应用后检查本地副本。再用返回 403、429、无效 UTF-8 和错误规则的订阅刷新，核对提示、原配置、流量统计和离线规则，确认诊断中没有订阅地址或节点凭据。
 
 ## 已知边界（有意为之，不做静默降级）
 

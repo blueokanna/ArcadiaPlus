@@ -1,0 +1,172 @@
+{
+  "implementations": {
+    "existing": {
+      "app_aot_sha256": "6a64a8f50e9e130d06fb78cbe50527ec7a794ea39f9e40efed202ee7b69bed2f",
+      "rust_dll_sha256": "5a0e1cbf1a3eeb8c7b459fe374bd7f47f8c37bb24c07e84995a76571df9db843",
+      "rule_provider_source_sha256": "e4e19d8df8b74bde0c4c411b58c823e580ec3b8e416dc85f901d98e25117e2ab"
+    },
+    "string-scan-variant": {
+      "app_aot_sha256": "e3567568cb9898db4a74496c976f80beda99c7b760c1bce1c1eed8a191df0cd1",
+      "rust_dll_sha256": "5a0e1cbf1a3eeb8c7b459fe374bd7f47f8c37bb24c07e84995a76571df9db843",
+      "rule_provider_source_sha256": "e5775e5ef054d9238d8cb2ad153d71a10e693da3ab52859412ff80d8d23fd105"
+    }
+  },
+  "samples": [
+    {
+      "cycle": 1,
+      "implementation": "string-scan-variant",
+      "captured": "2026-12-25T18:22:30+08:00",
+      "exit": 1,
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "firstDashboardPeakBytes": 125825024,
+        "dashboardPeakBytes": 134029312,
+        "providerPeakBytes": 164093952,
+        "initializedPeakBytes": 166531072,
+        "startedPeakBytes": 166531072,
+        "coreHeapBytes": 2672346,
+        "peakRssBytes": 176140288,
+        "budgetBytes": 157286400
+      }
+    },
+    {
+      "cycle": 1,
+      "implementation": "existing",
+      "captured": "2026-12-25T18:22:32+08:00",
+      "exit": 1,
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "firstDashboardPeakBytes": 123727872,
+        "dashboardPeakBytes": 130834432,
+        "providerPeakBytes": 154460160,
+        "initializedPeakBytes": 154460160,
+        "startedPeakBytes": 154460160,
+        "coreHeapBytes": 2721525,
+        "peakRssBytes": 167305216,
+        "budgetBytes": 157286400
+      }
+    },
+    {
+      "cycle": 2,
+      "implementation": "existing",
+      "captured": "2026-12-25T18:22:34+08:00",
+      "exit": 1,
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "firstDashboardPeakBytes": 127500288,
+        "dashboardPeakBytes": 136298496,
+        "providerPeakBytes": 153333760,
+        "initializedPeakBytes": 153333760,
+        "startedPeakBytes": 153333760,
+        "coreHeapBytes": 2677693,
+        "peakRssBytes": 167895040,
+        "budgetBytes": 157286400
+      }
+    },
+    {
+      "cycle": 2,
+      "implementation": "string-scan-variant",
+      "captured": "2026-12-25T18:22:36+08:00",
+      "exit": 1,
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "firstDashboardPeakBytes": 132038656,
+        "dashboardPeakBytes": 139300864,
+        "providerPeakBytes": 162177024,
+        "initializedPeakBytes": 162177024,
+        "startedPeakBytes": 162177024,
+        "coreHeapBytes": 2689062,
+        "peakRssBytes": 162177024,
+        "budgetBytes": 157286400
+      }
+    },
+    {
+      "cycle": 3,
+      "implementation": "string-scan-variant",
+      "captured": "2026-12-25T18:22:38+08:00",
+      "exit": 1,
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "firstDashboardPeakBytes": 127369216,
+        "dashboardPeakBytes": 136785920,
+        "providerPeakBytes": 159842304,
+        "initializedPeakBytes": 159842304,
+        "startedPeakBytes": 160862208,
+        "coreHeapBytes": 2688582,
+        "peakRssBytes": 171212800,
+        "budgetBytes": 157286400
+      }
+    },
+    {
+      "cycle": 3,
+      "implementation": "existing",
+      "captured": "2026-12-25T18:22:40+08:00",
+      "exit": 1,
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "firstDashboardPeakBytes": 122335232,
+        "dashboardPeakBytes": 130416640,
+        "providerPeakBytes": 150843392,
+        "initializedPeakBytes": 150843392,
+        "startedPeakBytes": 150843392,
+        "coreHeapBytes": 2672605,
+        "peakRssBytes": 170164224,
+        "budgetBytes": 157286400
+      }
+    },
+    {
+      "cycle": 4,
+      "implementation": "existing",
+      "captured": "2026-12-25T18:22:42+08:00",
+      "exit": 1,
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "firstDashboardPeakBytes": 122458112,
+        "dashboardPeakBytes": 129187840,
+        "providerPeakBytes": 152391680,
+        "initializedPeakBytes": 152391680,
+        "startedPeakBytes": 152391680,
+        "coreHeapBytes": 2692885,
+        "peakRssBytes": 165838848,
+        "budgetBytes": 157286400
+      }
+    },
+    {
+      "cycle": 4,
+      "implementation": "string-scan-variant",
+      "captured": "2026-12-25T18:22:44+08:00",
+      "exit": 1,
+      "result": {
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "firstDashboardPeakBytes": 124125184,
+        "dashboardPeakBytes": 131928064,
+        "providerPeakBytes": 162578432,
+        "initializedPeakBytes": 162578432,
+        "startedPeakBytes": 162578432,
+        "coreHeapBytes": 2742194,
+        "peakRssBytes": 162578432,
+        "budgetBytes": 157286400
+      }
+    }
+  ],
+  "peak_rss_median_bytes": {
+    "existing": 167600128.0,
+    "string-scan-variant": 166895616.0
+  }
+}

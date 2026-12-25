@@ -22,7 +22,7 @@
 
 ArcadiaPlus is a cross-platform proxy client with subscription management, policy routing, encrypted DNS and connection diagnostics. Corduit handles rule matching and traffic forwarding in Rust. Native modules integrate with each platform’s system proxy and VPN APIs. The Flutter interface uses Material 3 Expressive and follows the system’s reduced-motion setting.
 
-Bring a Clash-format subscription or local profile. ArcadiaPlus translates it to Corduit’s configuration format and reports compatibility warnings for protocols, rules and policy groups during import.
+In **Profiles**, add a Clash subscription, import a file or paste a share link. ArcadiaPlus translates the profile to Corduit’s configuration format and reports compatibility warnings for protocols, rules and policy groups.
 
 ## Installation
 
@@ -54,12 +54,24 @@ If an older Windows installer reports `CreateProcess failed; code 740`, open **P
 
 | Area | Capabilities |
 | --- | --- |
-| Profiles | Subscription and local configuration import, updates, nodes and policy groups |
+| Profiles | Subscription URLs and scheduled updates, files, clipboard, share links, WebDAV import and backup |
 | Routing | Rule, global and direct modes with domain, IP, port, process and logical rules. Node-only profiles can use default routing data from Loyalsoldier and MetaCubeX |
 | DNS | Fake-IP and real-address modes, encrypted upstreams, domain policies and optional local recursion through RecurseX |
 | Diagnostics | Connection details, rule hits, DNS activity, logs and separate direct/proxy traffic counters |
 | Interface | English and Chinese, light and dark themes, dynamic colors, custom backgrounds and responsive layouts |
 | Native integration | Android VPN and Quick Settings tile, Windows system proxy and Wintun, Linux and macOS system proxy |
+
+### Import and back up a profile
+
+HTTP(S) subscriptions support scheduled refresh. Files, clipboard text and subscription responses can contain UTF-8 Clash YAML, JSON, newline-separated share links or a Base64 list. The size limit is 16 MiB. On HarmonyOS the app reads the authorized file using the system document picker and stores a local copy. Cancelling the picker leaves the profiles unchanged.
+
+The address field also accepts a single `ss`, `vmess`, `vless`, `trojan`, `socks5`, `hy2` or `hysteria2` link. The app parses the link locally. Imported lists use the manual `Proxy` selector and a final `MATCH,Proxy` rule. Share links support a subset of transport options. One unsupported link rejects the entire list and a failed refresh retains the previous profile.
+
+**Import from WebDAV** takes an HTTPS file URL. Enter a username and password or leave the username blank for a bearer token. Credentials apply to the current transfer only. **Back up to WebDAV** uploads the stored source profile, which can contain proxy passwords. Replacing a file requires a strong ETag and confirmation. Review the remote document again if it changes during the operation.
+
+VLESS links accept `flow=xtls-rprx-vision`, `flow=xtls-rprx-vision-udp443` and `packetEncoding=xudp`. Profiles can declare AnyTLS, GOST Relay, Mieru, SSH, OpenVPN and ShadowQUIC. The app checks engine support with synthetic endpoints and keeps the last valid profile if a refresh fails. Provide tunnel certificates and keys as inline PEM. Tailscale state files belong in local configuration. SSH requires a pinned `host-key`. Connectivity can be checked separately after import.
+
+Choose **Create copy with WASM** in the profile menu and select a reviewed local `.wasm` file of up to 4 MiB. The module can read the entire document. Corduit validates the result before saving a separate copy. The app runs one transform at a time within Corduit's execution and linear-memory limits. [Policy build and module ABI](https://github.com/blueokanna/Corduit/blob/main/wiki/Profile-Workflows.md)
 
 ### Domain filtering
 
@@ -125,6 +137,34 @@ Each image uses the Flutter layout for the indicated desktop platform.
 The tablet preview uses the Android target layout. HarmonyOS NEXT has a dedicated Flutter SDK and native extension. [HarmonyOS NEXT build and validation guide](ohos/README.md)
 
 </details>
+
+## Standalone desktop core
+
+Build `arcadia-core` on Windows, macOS or Linux. It loads local Clash or native Corduit profiles in YAML, JSON, TOML or RustBinary. Validate a profile with `--check`, or run it with `--config` and stop it with `Ctrl+C`. On macOS and Linux, `SIGTERM` also stops the core.
+
+```sh
+cargo build --manifest-path rust/Cargo.toml --locked --release --features standalone --bin arcadia-core
+./rust/target/release/arcadia-core --check /path/to/profile.yaml
+./rust/target/release/arcadia-core --config /path/to/profile.yaml
+```
+
+On Windows the executable is `rust\target\release\arcadia-core.exe` and requires the MSVC runtime. For TUN, place the matching architecture's `wintun.dll` next to the executable. Relative resource paths are resolved against the working directory.
+
+The standalone core can transform profiles offline with WASM. `--transform` uses the app's resource budget and preserves the output dialect. `--transform-trusted` accepts reviewed local modules up to 16 MiB with up to 256 MiB of linear memory and 2.4 billion fuel. It emits native Corduit JSON and reports usage on stderr. Both commands validate the output before returning and run without starting the proxy. The generated profile may contain credentials. [WASM ABI](https://github.com/blueokanna/Corduit/blob/main/wiki/Profile-Workflows.md#webassembly-interfaces)
+
+```sh
+./rust/target/release/arcadia-core --transform-trusted policy.wasm profile.yaml > generated.json
+./rust/target/release/arcadia-core --check generated.json
+```
+
+The Windows x64 Release comparison loaded 10,001 CIDR rules and tested a match at the first and last rule. Each process completed 20 warm-up and 200 timed SOCKS5 connections with a 256-byte loopback echo. Launch order rotated across four runs per case. The table gives the four-run medians with blocking Winsock I/O and kernel send and receive deadlines. [Samples and checksums for both I/O modes](docs/benchmarks/2026-12-25-windows-socks5-p95.json)
+
+| Matching rule | Arcadia peak / P95 | Concord v0.1.1+3 peak / P95 | Mihomo v1.19.36 peak / P95 |
+| --- | ---: | ---: | ---: |
+| 1 | 13.79 MiB / 0.696 ms | 18.38 MiB / 0.803 ms | 31.05 MiB / 0.768 ms |
+| 10,001 | 13.83 MiB / 0.693 ms | 18.34 MiB / 0.738 ms | 31.20 MiB / 1.243 ms |
+
+With the same blocking driver, the archived Arcadia build recorded P95 values of 0.881 and 0.839 ms. With Python's original timeout sockets, the new Arcadia build recorded 31.347 and 30.830 ms and trailed both peers. The I/O mode affects observed tail latency. These runs cover direct loopback traffic. [Earlier three-run comparison](docs/benchmarks/2026-12-25-windows-standalone.json)
 
 ## Platform support
 
@@ -197,7 +237,7 @@ On import, the application checks that routing rules reference declared outbound
 
 | Engine | Nodes and policy groups |
 | --- | --- |
-| Corduit 0.4.8 | The bridge imports Shadowsocks, VMess, VLESS, Trojan, Hysteria 1/2, TUIC, HTTP, HTTPS, SOCKS5, SOCKS4/4a, WireGuard, NaiveProxy, MASQUE, Snell, ShadowsocksR, IKEv2, SSTP, Tailscale, EasyTier and ShadowTLS v3. It also supports TCP relay groups and WASM routing. |
+| Corduit 0.4.9 | The bridge imports Shadowsocks, VMess, VLESS, Trojan, Hysteria 1/2, TUIC, HTTP(S), SOCKS4/4a/5, WireGuard, NaiveProxy, MASQUE, Snell, ShadowsocksR, IKEv2, SSTP, Tailscale, EasyTier, ShadowTLS v3, AnyTLS, GOST Relay, Mieru, SSH, OpenVPN and ShadowQUIC. |
 
 NaiveProxy requires a valid TLS certificate and `h2`. The client supports padding types 1 and 0 and legacy servers that return only `Padding`. Type 1 frames the first eight records independently in each direction, then passes through the remaining bytes.
 
@@ -212,11 +252,11 @@ Corduit 0.4.8 WireGuard, IKEv2, SSTP, Tailscale and EasyTier nodes can reach an 
 
 Standalone ShadowTLS v3 nodes forward TCP. HTTP latency probes are available for Shadowsocks nodes using the `shadow-tls` plugin. Android Root capture can preserve routes owned by an existing Tailscale tunnel.
 
-Corduit 0.4.8 TUIC v5 uses NewReno and rejects explicit requests for BBR or CUBIC. Hysteria 2 `up` caps new TCP and UDP payloads across one connection. `down` advertises the receive rate to the server. Both use Mbps.
+TUIC v5 uses NewReno and rejects explicit requests for BBR or CUBIC. Hysteria 2 `up` caps new TCP and UDP payloads across one connection. `down` advertises the receive rate to the server. Both use Mbps. Snell v6 nodes accept `default` and `unshaped` modes.
 
 Subscription and custom rules can mix strings and actions such as `{match: 'NETWORK,udp', action: route, outbound: datagrams}`. `route` requires an existing outbound. `direct` and `reject` take no outbound. `match` accepts logical conditions and rule-set references. `no-resolve` applies to destination CIDRs, `GEOIP` and `RULE-SET`. Local rules run first, and the first match wins.
 
-Corduit 0.4.8 accepts `WASM,<hex module>,<outbound>` in subscriptions, custom rules and nested action conditions. Its Rust interpreter runs an integer subset of WebAssembly v1 with forward branches, `br_table` dispatch and early returns. `matches` takes 14 `i32` arguments and returns a nonzero value on a match. Each module is limited to 4 KiB and 1,024 instructions. Each branch table target consumes one extra instruction slot. Imports, calls, loops, memory and network access are disabled. Failed validation preserves the active routing table.
+Subscriptions and custom rules accept inline `WASM,<hex module>,<outbound>`. Declare reusable modules under `wasm-scripts` and call them with `SCRIPT,<name>,<outbound>`. `SUB-RULE,(<condition>),<table>` dispatches to a table in `sub-rules`. If that table has no match, evaluation continues at the next rule in the current table. Corduit enforces a shared limit of 64 modules and 4 MiB across the main table and all sub-tables, plus an execution budget. [Routing predicate ABI](https://github.com/blueokanna/Corduit/blob/main/wiki/Profile-Workflows.md)
 
 For external sing-box SRS v1–5 files, specify `format: srs` or `format: binary`. Without an explicit format, the app checks the file path, URL and SRS signature. Use `behavior: classical` for compound conditions. `domain` and `ipcidr` require a single condition of the declared type. Each file is limited to 32 MiB and 2,097,152 entries. Failed validation preserves the last valid copy.
 
@@ -244,9 +284,9 @@ Windows and Linux open the packaged GeoIP database in place. On Android 7.0 (API
 
 On December 20, 2026, two Corduit 0.4.8 builds on Windows x64 with Rust 1.97.0 read text rules incrementally. Building the domain index one level at a time reduced median peak working set from **129.43 to 43.42 MiB** for 300,000 suffixes and from **291.18 to 119.59 MiB** for one million. All 16 runs recorded 50,000 hits in 100,000 lookups. Load and lookup times overlapped between builds. Corduit records the isolated process measurements in `benches/rule-index-windows-x64-2026-12-20.txt`. The Android measurements cover the whole app separately.
 
-These measurements used historical Corduit 0.4.8 source builds. The current crates.io release of Corduit 0.4.8 also removes display-only DNS lookups for HTTP CONNECT and SOCKS5.
+These measurements used historical Corduit 0.4.8 source builds. That release removed display-only DNS lookups for HTTP CONNECT and SOCKS5.
 
-With 0.4.8, the app checks the converted rules and DNS policy before preparing `Country.mmdb`. A nonempty table containing only `MATCH,DIRECT`, `GEOIP,LAN` or `GEOIP,PRIVATE` can skip installation and loading. Country rules at any nesting level, implicit CN bypass with an empty table and country filtering on fallback DNS still require the database. A live reload prepares the database before applying a policy that first needs it. With 0.4.7 the app still prepares it before building the first router.
+Since Corduit 0.4.8, the app checks the converted rules and DNS policy before preparing `Country.mmdb`. A nonempty table containing only `MATCH,DIRECT`, `GEOIP,LAN` or `GEOIP,PRIVATE` can skip loading the database. Country rules in nested conditions or sub-tables, implicit CN bypass with an empty table and country filtering on fallback DNS require it. A live reload prepares the database before applying a policy that first needs it.
 
 In Android strict mode, dashboard and maintenance lookups also check the fallback DNS country filter while stopped or using Root capture. A lookup that requires the filter fails if the database cannot be registered. Profile conversion produces the engine JSON, fingerprint and rollback metadata in one background task, avoiding a second JSON parse for the snapshot.
 
@@ -290,7 +330,11 @@ The Windows x64 Release [frame benchmark](scripts/verify_memory_budget.dart) use
 
 The [glass pixel test](scripts/verify_glass.dart) scrolled the backdrop by 160 pixels in a 390 × 600 window. The red-minus-blue value at a fixed point in the capsule changed from `-59` to `46`. The test toggled refraction alone, keeping the gradient and highlights constant. When the background colors swapped positions, the measured difference reversed at **544 pixels** along the lower rim. Blur, refraction and shader support checks passed on this machine.
 
-Historical runs each loaded 150,001 domain entries and matched all 16 loopback requests. Peak process RSS reached **183.0, 187.4 and 195.3 MiB**, with a median of 187.4 MiB. Those measurements exceed the current 150 MiB validation budget and cannot certify the current budget. The cache policy is now tighter. A new Release benchmark must cover the dashboard, GeoIP, rule loading, concurrent requests and root/VPN lifecycle before the budget can be claimed.
+On December 25, 2026, three Windows x64 Release runs with Corduit 0.4.9 and Tokio 1.55.0 loaded the dashboard, GeoIP and 150,001 domain entries. All 16 concurrent loopback requests matched in each run. Peak process RSS reached **159.90, 157.88 and 158.14 MiB**, exceeding the **150 MiB** budget each time. The three-run median was 165.96 MiB before chunked rule reads and 158.14 MiB afterward. [Raw samples and build checksums](docs/benchmarks/2026-12-25-windows-corduit-0.4.9.json)
+
+In four alternating pairs on the same day, the existing chunked reader peaked at **158.16–162.28 MiB**, with a **159.84 MiB** median. Avoiding temporary substrings in the YAML scan produced more variable results and moved the median by less than 1 MiB. The existing reader was retained. All eight runs exceeded 150 MiB. [Paired samples](docs/benchmarks/2026-12-25-windows-app-memory-ab.json)
+
+The December 19 runs with the same workload peaked at 183.0, 187.4 and 195.3 MiB. [Historical samples](docs/benchmarks/2026-12-19-windows-glass.json)
 
 ### Historical benchmarks
 
@@ -402,9 +446,9 @@ Release lint checks the app module against its minimum Android API level. On fai
 
 ### Engine sources and local development
 
-A standard build resolves Corduit `0.4.8`, RecurseX `0.2.7`, Courierust `1.1.3`, NextJson `0.1.6` and nextjson-derive `0.1.6` from crates.io. The bridge loads IKEv2, SSTP, Tailscale, EasyTier and standalone ShadowTLS nodes through the native Corduit profile API. Flutter configuration and restart snapshots use the existing wire format. The bridge and engine share the same JNI and DNS dependencies. The Corduit protocol core supports `no_std + alloc`. The full engine and Flutter bridge use `std` for sockets, threads and system interfaces. [Dependency lockfile](rust/Cargo.lock)
+A standard build locks Corduit `0.4.9`, Tokio `1.55.0`, RecurseX `0.2.7`, Courierust `1.1.3`, NextJson `0.1.6` and nextjson-derive `0.1.6`. Validation, initialization and reload use the same Corduit profile decoder. Tokio dispatches synchronous engine calls to blocking workers. The bridge and engine share their JNI and DNS dependencies. [Dependency lockfile](rust/Cargo.lock)
 
-For local development, place `ArcadiaPlus` and a Corduit checkout with package version `0.4.8` under the same parent directory. Run Cargo from the ArcadiaPlus root with the override to keep the published NextJson dependency and the standard `rust/Cargo.lock`. Seed the separate lockfile from the release lock on first use. [Local Cargo configuration](.cargo/sibling-corduit.toml)
+To test a local engine checkout, place ArcadiaPlus and Corduit `0.4.9` under the same parent directory. Run Cargo from the ArcadiaPlus root and seed the separate lockfile from the release lock on first use. [Local Cargo configuration](.cargo/sibling-corduit.toml)
 
 ```powershell
 $lock = '.build/sibling-corduit/Cargo.lock'
@@ -412,7 +456,7 @@ if (!(Test-Path $lock)) {
   New-Item -ItemType Directory -Force (Split-Path $lock) | Out-Null
   Copy-Item rust/Cargo.lock $lock
 }
-cargo +stable --config .cargo/sibling-corduit.toml update --manifest-path rust/Cargo.toml -p corduit --precise 0.4.8
+cargo +stable --config .cargo/sibling-corduit.toml update --manifest-path rust/Cargo.toml -p corduit --precise 0.4.9
 python scripts/check_engine_dependencies.py --sibling-corduit
 cargo +stable --config .cargo/sibling-corduit.toml test --manifest-path rust/Cargo.toml --locked
 ```

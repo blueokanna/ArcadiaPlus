@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'types.dart';
 
-// These functions are ignored because they are not marked as `pub`: `mode_operation`, `run`
+// These functions are ignored because they are not marked as `pub`: `check_outbound_wire`, `mode_operation`, `run`, `supports_corduit_048`
 
 /// Install the Geo database the engine's `GEOIP` and `GEOSITE` rules match
 /// against.
@@ -37,6 +37,20 @@ Future<int> validateMrs({required List<int> bytes, required String behavior}) =>
 Future<int> validateSrs({required List<int> bytes, required String behavior}) =>
     RustLib.instance.api.crateApiValidateSrs(bytes: bytes, behavior: behavior);
 
+/// The linked Corduit release includes bounded WebAssembly transforms.
+bool profileScriptsAvailable() =>
+    RustLib.instance.api.crateApiProfileScriptsAvailable();
+
+/// Run a separately selected local policy. Return validated JSON without
+/// changing the current profile, listener state or selector registry.
+Future<String> transformProfile({
+  required List<int> module,
+  required String source,
+}) => RustLib.instance.api.crateApiTransformProfile(
+  module: module,
+  source: source,
+);
+
 /// Validate a config without starting anything.
 Future<bool> testConfig({required String configJson}) =>
     RustLib.instance.api.crateApiTestConfig(configJson: configJson);
@@ -61,13 +75,11 @@ Future<ProxyStatus> getCorduitStatus() =>
 
 /// Start the engine straight from a config document.
 ///
-/// The name keeps corduit's spelling; the engine parses **JSON** in the
-/// `CorduitConfig` shape (`outbound_type`/`inbound_type`/`rule_type` plus a
-/// JSON `options` string), not YAML.
+/// Corduit accepts native and Clash-shaped JSON or YAML here.
 Future<void> startProxyFromYaml({required String yamlConfig}) =>
     RustLib.instance.api.crateApiStartProxyFromYaml(yamlConfig: yamlConfig);
 
-/// Start the engine from a config file holding the same JSON document.
+/// Start the engine from a Corduit profile file.
 Future<void> startProxyFromFile({required String configPath}) =>
     RustLib.instance.api.crateApiStartProxyFromFile(configPath: configPath);
 
@@ -75,12 +87,11 @@ Future<void> stopProxy() => RustLib.instance.api.crateApiStopProxy();
 
 Future<bool> isProxyRunning() => RustLib.instance.api.crateApiIsProxyRunning();
 
-/// Replace the running config from a config document (JSON, same shape as
-/// [`start_proxy_from_yaml`]).
+/// Replace the running config from a native or Clash-shaped profile.
 Future<void> reloadConfigFromYaml({required String yamlConfig}) =>
     RustLib.instance.api.crateApiReloadConfigFromYaml(yamlConfig: yamlConfig);
 
-/// Replace the running config from a JSON config file on disk.
+/// Replace the running config from a Corduit profile file.
 Future<void> reloadConfigFromFile({required String configPath}) =>
     RustLib.instance.api.crateApiReloadConfigFromFile(configPath: configPath);
 

@@ -97,7 +97,7 @@ abstract final class RuleCatalog {
   ];
 
   static final _regexField = RegExp(
-    r'(?:^|\()\s*DOMAIN-REGEX\s*,',
+    r'(?:^|\()\s*(?:DOMAIN|PROCESS-NAME|PROCESS-PATH)-REGEX\s*,',
     caseSensitive: false,
   );
   static final _repeat = RegExp(r'\{[0-9]+,[0-9]*\}');
@@ -205,10 +205,16 @@ abstract final class RuleCatalog {
       final replacement = visit(kind, rule.substring(comma + 1, end).trim());
       return replacement == null ? rule : '$replacement${rule.substring(end)}';
     }
-    if (kind != 'AND' && kind != 'OR' && kind != 'NOT') return rule;
+    if (kind != 'AND' && kind != 'OR' && kind != 'NOT' && kind != 'SUB-RULE') {
+      return rule;
+    }
     final fields = splitFields(rule);
     final inner = stripOuterParens(fields[1].trim());
     if (inner == null) return rule;
+    if (kind == 'SUB-RULE') {
+      fields[1] = '(${_visit(inner, visit, depth + 1)})';
+      return fields.join(',');
+    }
     final children = splitFields(inner);
     for (var i = 0; i < children.length; i++) {
       final body = stripOuterParens(children[i].trim());
@@ -219,7 +225,9 @@ abstract final class RuleCatalog {
   }
 
   static Iterable<({String kind, String name})> references(Map document) sync* {
-    for (final source in (document['rules'] as List? ?? const [])) {
+    final tables = subRules(document);
+    final sources = [document['rules'] as List? ?? const [], ...tables.values];
+    for (final source in sources.expand((table) => table)) {
       final rule = routingLine(source);
       final refs = <({String kind, String name})>[];
       _visit(rule, (kind, name) {
@@ -228,6 +236,31 @@ abstract final class RuleCatalog {
       });
       yield* refs;
     }
+  }
+
+  static Map<String, List> subRules(Map document) {
+    if (document.containsKey('sub-rules') &&
+        document.containsKey('sub_rules')) {
+      throw const FormatException('Duplicate sub-rule declarations');
+    }
+    final source = document['sub-rules'] ?? document['sub_rules'];
+    if (source == null) return const {};
+    if (source is! Map) {
+      throw const FormatException('sub-rules must be a mapping');
+    }
+    final result = <String, List>{};
+    for (final MapEntry(:key, :value) in source.entries) {
+      if (key is! String ||
+          key.isEmpty ||
+          key.trim() != key ||
+          RegExp(r'[,()\x00-\x1f\x7f]').hasMatch(key) ||
+          value is! List ||
+          value.isEmpty) {
+        throw const FormatException('Invalid sub-rule table');
+      }
+      result[key] = value;
+    }
+    return result;
   }
 
   static const inheritDefaultRoutingKey = '_arcadia_inherit_default_routing';
@@ -279,6 +312,7 @@ abstract final class RuleCatalog {
     }
 
     final useDefaults = usesDefaultProviders(document);
+    final subTables = subRules(document);
     final defaultSets = <String, String>{};
     if (useDefaults) {
       for (final entry in _loyalSets.entries) {
@@ -303,8 +337,16 @@ abstract final class RuleCatalog {
       '_defaultCnProvider': useDefaults ? supply('cn') : null,
       if (document['rules'] case final List rules)
         'rules': [for (final rule in rules) _visit(routingLine(rule), rewrite)],
+      if (subTables.isNotEmpty)
+        'sub-rules': {
+          for (final entry in subTables.entries)
+            entry.key: [
+              for (final rule in entry.value)
+                _visit(routingLine(rule), rewrite),
+            ],
+        },
       'rule-providers': providers,
-    };
+    }..remove('sub_rules');
   }
 
   static void requireAvailable(Map document, Set<String> available) {

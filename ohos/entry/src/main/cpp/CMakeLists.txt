@@ -19,6 +19,12 @@ endif()
 
 add_library(arcadia_core SHARED napi_init.cpp)
 
+# The extension and the Flutter bridge are built separately. Keep an identifier
+# for the static input even after Hvigor strips the extension's symbol table.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${RUST_STATIC_LIB}")
+file(SHA256 "${RUST_STATIC_LIB}" ARCADIA_ENGINE_SHA256)
+target_compile_definitions(arcadia_core PRIVATE ARCADIA_ENGINE_SHA256="${ARCADIA_ENGINE_SHA256}")
+
 target_link_libraries(arcadia_core PUBLIC
     ${RUST_STATIC_LIB}
     libace_napi.z.so

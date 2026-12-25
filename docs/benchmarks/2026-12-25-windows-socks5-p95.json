@@ -1,0 +1,645 @@
+{
+  "host": "Windows-11-10.0.26300-SP0",
+  "workload": "Mixed port, 10,001 IP-CIDR rules, 20 warm-up and 200 timed 256-byte SOCKS5 echoes per process",
+  "order": "Each engine occupied each launch slot once per rule position and I/O mode. Request order rotated within each run.",
+  "binaries": {
+    "arcadia": {
+      "version": "arcadia-core 1.1.9 (Corduit v0.4.9)",
+      "sha256": "ad423c3096b6814ae955fe33a33baf6a41a953a447dbfc010bef4a45db59f3da"
+    },
+    "concord": {
+      "version": "0.1.1",
+      "sha256": "f1f4bdc92fa0b06cf4cd639998fe8493a400c2288c431529c981d642d58d674b"
+    },
+    "mihomo": {
+      "version": "Mihomo Meta v1.19.36 windows amd64 with go1.26.12 Thu Dec 24 13:34:34 UTC 2026\nUse tags: with_gvisor",
+      "sha256": "f57bb7a7989c0a47aa48d397d0a7bd389e04780a1d2021afb34ad84da851d9aa"
+    },
+    "baseline": {
+      "version": "arcadia-core 1.1.9 (Corduit v0.4.9)",
+      "sha256": "e083de40b4f4cf5109fe1c4576db7ee286583b04bd2b26ffcf68ee85db57efb1"
+    }
+  },
+  "source_sha256": {
+    "rust/src/bin/arcadia-core.rs": "0fe92b21ad61a42840103f1f23876be41e46d9ebfaa7a4b0ba60c0dfe686cb29",
+    "rust/Cargo.lock": "de5ee83e9e982fc1c3c3e41b557ab23f008606ed877a4d3f57c90c9105f9c552",
+    "scripts/benchmark_standalone_windows.py": "4d133da30bcd148b75292aa280fea487d6895c242466ac8597796e767661be39",
+    "scripts/benchmark_proxy_latency.py": "ce3d0e8887137f6012db9036f540d3a679980ec9dd55b4c8dc77f112d33b9f66"
+  },
+  "modes": [
+    {
+      "socket_io": "Python timeout sockets",
+      "cases": [
+        {
+          "matched_rule": 1,
+          "medians": {
+            "arcadia": {
+              "median_us": 15904.125,
+              "p95_us": 31346.9,
+              "idle_bytes": 14499840.0,
+              "peak_bytes": 14499840.0
+            },
+            "concord": {
+              "median_us": 15615.5,
+              "p95_us": 16626.800000000003,
+              "idle_bytes": 19191808.0,
+              "peak_bytes": 19251200.0
+            },
+            "mihomo": {
+              "median_us": 15492.325,
+              "p95_us": 16308.5,
+              "idle_bytes": 32567296.0,
+              "peak_bytes": 32878592.0
+            },
+            "baseline": {
+              "median_us": 15583.775,
+              "p95_us": 31000.449999999997,
+              "idle_bytes": 14770176.0,
+              "peak_bytes": 14770176.0
+            }
+          },
+          "samples": [
+            {
+              "arcadia": {
+                "n": 200,
+                "median_us": 16275.400000000001,
+                "p95_us": 31377.9,
+                "idle_bytes": 13967360,
+                "peak_bytes": 13967360
+              },
+              "concord": {
+                "n": 200,
+                "median_us": 15607.75,
+                "p95_us": 16939.2,
+                "idle_bytes": 19234816,
+                "peak_bytes": 19292160
+              },
+              "mihomo": {
+                "n": 200,
+                "median_us": 15429.150000000001,
+                "p95_us": 16515.9,
+                "idle_bytes": 32112640,
+                "peak_bytes": 32915456
+              },
+              "baseline": {
+                "n": 200,
+                "median_us": 15681.2,
+                "p95_us": 31034.3,
+                "idle_bytes": 14671872,
+                "peak_bytes": 14671872
+              }
+            },
+            {
+              "concord": {
+                "n": 200,
+                "median_us": 15711.75,
+                "p95_us": 16597.9,
+                "idle_bytes": 19255296,
+                "peak_bytes": 19316736
+              },
+              "mihomo": {
+                "n": 200,
+                "median_us": 15496.45,
+                "p95_us": 16279.3,
+                "idle_bytes": 32956416,
+                "peak_bytes": 32956416
+              },
+              "baseline": {
+                "n": 200,
+                "median_us": 15480.150000000001,
+                "p95_us": 30962.0,
+                "idle_bytes": 14893056,
+                "peak_bytes": 14893056
+              },
+              "arcadia": {
+                "n": 200,
+                "median_us": 15871.8,
+                "p95_us": 31420.5,
+                "idle_bytes": 14512128,
+                "peak_bytes": 14512128
+              }
+            },
+            {
+              "mihomo": {
+                "n": 200,
+                "median_us": 15488.2,
+                "p95_us": 16337.7,
+                "idle_bytes": 32841728,
+                "peak_bytes": 32841728
+              },
+              "baseline": {
+                "n": 200,
+                "median_us": 15560.05,
+                "p95_us": 31009.1,
+                "idle_bytes": 14856192,
+                "peak_bytes": 14856192
+              },
+              "arcadia": {
+                "n": 200,
+                "median_us": 15533.3,
+                "p95_us": 31123.3,
+                "idle_bytes": 14495744,
+                "peak_bytes": 14495744
+              },
+              "concord": {
+                "n": 200,
+                "median_us": 15613.849999999999,
+                "p95_us": 16484.9,
+                "idle_bytes": 19144704,
+                "peak_bytes": 19197952
+              }
+            },
+            {
+              "baseline": {
+                "n": 200,
+                "median_us": 15607.5,
+                "p95_us": 30991.8,
+                "idle_bytes": 14684160,
+                "peak_bytes": 14684160
+              },
+              "arcadia": {
+                "n": 200,
+                "median_us": 15936.45,
+                "p95_us": 31315.9,
+                "idle_bytes": 14503936,
+                "peak_bytes": 14503936
+              },
+              "concord": {
+                "n": 200,
+                "median_us": 15617.15,
+                "p95_us": 16655.7,
+                "idle_bytes": 19148800,
+                "peak_bytes": 19210240
+              },
+              "mihomo": {
+                "n": 200,
+                "median_us": 15554.75,
+                "p95_us": 16276.4,
+                "idle_bytes": 32292864,
+                "peak_bytes": 32632832
+              }
+            }
+          ]
+        },
+        {
+          "matched_rule": 10001,
+          "medians": {
+            "arcadia": {
+              "median_us": 15089.224999999999,
+              "p95_us": 30830.449999999997,
+              "idle_bytes": 14499840.0,
+              "peak_bytes": 14499840.0
+            },
+            "concord": {
+              "median_us": 15281.6,
+              "p95_us": 16376.6,
+              "idle_bytes": 19109888.0,
+              "peak_bytes": 19169280.0
+            },
+            "mihomo": {
+              "median_us": 15592.425,
+              "p95_us": 16666.6,
+              "idle_bytes": 32364544.0,
+              "peak_bytes": 32612352.0
+            },
+            "baseline": {
+              "median_us": 14791.7,
+              "p95_us": 30247.05,
+              "idle_bytes": 14882816.0,
+              "peak_bytes": 14882816.0
+            }
+          },
+          "samples": [
+            {
+              "arcadia": {
+                "n": 200,
+                "median_us": 15874.55,
+                "p95_us": 31154.8,
+                "idle_bytes": 14516224,
+                "peak_bytes": 14516224
+              },
+              "concord": {
+                "n": 200,
+                "median_us": 15632.7,
+                "p95_us": 16534.1,
+                "idle_bytes": 19091456,
+                "peak_bytes": 19148800
+              },
+              "mihomo": {
+                "n": 200,
+                "median_us": 15998.2,
+                "p95_us": 16696.7,
+                "idle_bytes": 32587776,
+                "peak_bytes": 33087488
+              },
+              "baseline": {
+                "n": 200,
+                "median_us": 15391.25,
+                "p95_us": 30680.5,
+                "idle_bytes": 14901248,
+                "peak_bytes": 14901248
+              }
+            },
+            {
+              "concord": {
+                "n": 200,
+                "median_us": 15547.900000000001,
+                "p95_us": 16524.9,
+                "idle_bytes": 19128320,
+                "peak_bytes": 19189760
+              },
+              "mihomo": {
+                "n": 200,
+                "median_us": 15813.2,
+                "p95_us": 16660.3,
+                "idle_bytes": 32415744,
+                "peak_bytes": 32415744
+              },
+              "baseline": {
+                "n": 200,
+                "median_us": 15128.2,
+                "p95_us": 30650.3,
+                "idle_bytes": 14897152,
+                "peak_bytes": 14897152
+              },
+              "arcadia": {
+                "n": 200,
+                "median_us": 15413.8,
+                "p95_us": 31224.3,
+                "idle_bytes": 13975552,
+                "peak_bytes": 13975552
+              }
+            },
+            {
+              "mihomo": {
+                "n": 200,
+                "median_us": 15236.45,
+                "p95_us": 16672.9,
+                "idle_bytes": 32251904,
+                "peak_bytes": 32251904
+              },
+              "baseline": {
+                "n": 200,
+                "median_us": 14205.5,
+                "p95_us": 29681.7,
+                "idle_bytes": 14393344,
+                "peak_bytes": 14393344
+              },
+              "arcadia": {
+                "n": 200,
+                "median_us": 14418.65,
+                "p95_us": 30201.3,
+                "idle_bytes": 14483456,
+                "peak_bytes": 14483456
+              },
+              "concord": {
+                "n": 200,
+                "median_us": 14502.95,
+                "p95_us": 16228.3,
+                "idle_bytes": 19128320,
+                "peak_bytes": 19189760
+              }
+            },
+            {
+              "baseline": {
+                "n": 200,
+                "median_us": 14455.2,
+                "p95_us": 29843.8,
+                "idle_bytes": 14868480,
+                "peak_bytes": 14868480
+              },
+              "arcadia": {
+                "n": 200,
+                "median_us": 14764.65,
+                "p95_us": 30506.1,
+                "idle_bytes": 14516224,
+                "peak_bytes": 14516224
+              },
+              "concord": {
+                "n": 200,
+                "median_us": 15015.3,
+                "p95_us": 16150.8,
+                "idle_bytes": 19046400,
+                "peak_bytes": 19103744
+              },
+              "mihomo": {
+                "n": 200,
+                "median_us": 15371.65,
+                "p95_us": 16468.2,
+                "idle_bytes": 32313344,
+                "peak_bytes": 32808960
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "socket_io": "Winsock blocking with I/O deadlines",
+      "cases": [
+        {
+          "matched_rule": 1,
+          "medians": {
+            "arcadia": {
+              "median_us": 588.3249999999999,
+              "p95_us": 696.3,
+              "idle_bytes": 14454784.0,
+              "peak_bytes": 14454784.0
+            },
+            "concord": {
+              "median_us": 608.075,
+              "p95_us": 803.45,
+              "idle_bytes": 19271680.0,
+              "peak_bytes": 19271680.0
+            },
+            "mihomo": {
+              "median_us": 639.9749999999999,
+              "p95_us": 768.15,
+              "idle_bytes": 32557056.0,
+              "peak_bytes": 32559104.0
+            },
+            "baseline": {
+              "median_us": 653.0749999999999,
+              "p95_us": 880.95,
+              "idle_bytes": 14854144.0,
+              "peak_bytes": 14854144.0
+            }
+          },
+          "samples": [
+            {
+              "arcadia": {
+                "n": 200,
+                "median_us": 600.3499999999999,
+                "p95_us": 749.6,
+                "idle_bytes": 14000128,
+                "peak_bytes": 14000128
+              },
+              "concord": {
+                "n": 200,
+                "median_us": 615.7,
+                "p95_us": 797.2,
+                "idle_bytes": 19292160,
+                "peak_bytes": 19292160
+              },
+              "mihomo": {
+                "n": 200,
+                "median_us": 644.0999999999999,
+                "p95_us": 774.3,
+                "idle_bytes": 32292864,
+                "peak_bytes": 32292864
+              },
+              "baseline": {
+                "n": 200,
+                "median_us": 663.25,
+                "p95_us": 897.1,
+                "idle_bytes": 14848000,
+                "peak_bytes": 14848000
+              }
+            },
+            {
+              "concord": {
+                "n": 200,
+                "median_us": 600.45,
+                "p95_us": 870.4,
+                "idle_bytes": 19275776,
+                "peak_bytes": 19275776
+              },
+              "mihomo": {
+                "n": 200,
+                "median_us": 635.8499999999999,
+                "p95_us": 762.0,
+                "idle_bytes": 32694272,
+                "peak_bytes": 32694272
+              },
+              "baseline": {
+                "n": 200,
+                "median_us": 653.05,
+                "p95_us": 864.8,
+                "idle_bytes": 14626816,
+                "peak_bytes": 14626816
+              },
+              "arcadia": {
+                "n": 200,
+                "median_us": 581.3,
+                "p95_us": 699.7,
+                "idle_bytes": 14454784,
+                "peak_bytes": 14454784
+              }
+            },
+            {
+              "mihomo": {
+                "n": 200,
+                "median_us": 621.65,
+                "p95_us": 798.8,
+                "idle_bytes": 32501760,
+                "peak_bytes": 32505856
+              },
+              "baseline": {
+                "n": 200,
+                "median_us": 635.1500000000001,
+                "p95_us": 849.0,
+                "idle_bytes": 14860288,
+                "peak_bytes": 14860288
+              },
+              "arcadia": {
+                "n": 200,
+                "median_us": 570.45,
+                "p95_us": 692.9,
+                "idle_bytes": 14454784,
+                "peak_bytes": 14454784
+              },
+              "concord": {
+                "n": 200,
+                "median_us": 599.5,
+                "p95_us": 803.1,
+                "idle_bytes": 19267584,
+                "peak_bytes": 19267584
+              }
+            },
+            {
+              "baseline": {
+                "n": 200,
+                "median_us": 653.0999999999999,
+                "p95_us": 897.1,
+                "idle_bytes": 14864384,
+                "peak_bytes": 14864384
+              },
+              "arcadia": {
+                "n": 200,
+                "median_us": 595.3499999999999,
+                "p95_us": 676.5,
+                "idle_bytes": 14520320,
+                "peak_bytes": 14520320
+              },
+              "concord": {
+                "n": 200,
+                "median_us": 625.15,
+                "p95_us": 803.8,
+                "idle_bytes": 19263488,
+                "peak_bytes": 19263488
+              },
+              "mihomo": {
+                "n": 200,
+                "median_us": 651.1,
+                "p95_us": 748.2,
+                "idle_bytes": 32612352,
+                "peak_bytes": 32612352
+              }
+            }
+          ]
+        },
+        {
+          "matched_rule": 10001,
+          "medians": {
+            "arcadia": {
+              "median_us": 593.9,
+              "p95_us": 693.0,
+              "idle_bytes": 14499840.0,
+              "peak_bytes": 14499840.0
+            },
+            "concord": {
+              "median_us": 608.925,
+              "p95_us": 737.95,
+              "idle_bytes": 19228672.0,
+              "peak_bytes": 19228672.0
+            },
+            "mihomo": {
+              "median_us": 900.6500000000001,
+              "p95_us": 1242.5,
+              "idle_bytes": 32387072.0,
+              "peak_bytes": 32714752.0
+            },
+            "baseline": {
+              "median_us": 661.45,
+              "p95_us": 839.1,
+              "idle_bytes": 14790656.0,
+              "peak_bytes": 14790656.0
+            }
+          },
+          "samples": [
+            {
+              "arcadia": {
+                "n": 200,
+                "median_us": 574.05,
+                "p95_us": 664.7,
+                "idle_bytes": 14544896,
+                "peak_bytes": 14544896
+              },
+              "concord": {
+                "n": 200,
+                "median_us": 597.85,
+                "p95_us": 749.6,
+                "idle_bytes": 19283968,
+                "peak_bytes": 19283968
+              },
+              "mihomo": {
+                "n": 200,
+                "median_us": 882.95,
+                "p95_us": 1263.8,
+                "idle_bytes": 32628736,
+                "peak_bytes": 32882688
+              },
+              "baseline": {
+                "n": 200,
+                "median_us": 638.8499999999999,
+                "p95_us": 816.1,
+                "idle_bytes": 14356480,
+                "peak_bytes": 14356480
+              }
+            },
+            {
+              "concord": {
+                "n": 200,
+                "median_us": 610.25,
+                "p95_us": 726.5,
+                "idle_bytes": 19238912,
+                "peak_bytes": 19238912
+              },
+              "mihomo": {
+                "n": 200,
+                "median_us": 894.45,
+                "p95_us": 1238.8,
+                "idle_bytes": 32145408,
+                "peak_bytes": 32571392
+              },
+              "baseline": {
+                "n": 200,
+                "median_us": 664.2,
+                "p95_us": 839.0,
+                "idle_bytes": 14884864,
+                "peak_bytes": 14884864
+              },
+              "arcadia": {
+                "n": 200,
+                "median_us": 597.2,
+                "p95_us": 672.4,
+                "idle_bytes": 14524416,
+                "peak_bytes": 14524416
+              }
+            },
+            {
+              "mihomo": {
+                "n": 200,
+                "median_us": 906.85,
+                "p95_us": 1214.8,
+                "idle_bytes": 32010240,
+                "peak_bytes": 32522240
+              },
+              "baseline": {
+                "n": 200,
+                "median_us": 665.55,
+                "p95_us": 890.7,
+                "idle_bytes": 14712832,
+                "peak_bytes": 14712832
+              },
+              "arcadia": {
+                "n": 200,
+                "median_us": 592.0,
+                "p95_us": 717.3,
+                "idle_bytes": 13987840,
+                "peak_bytes": 13987840
+              },
+              "concord": {
+                "n": 200,
+                "median_us": 607.6,
+                "p95_us": 712.1,
+                "idle_bytes": 19193856,
+                "peak_bytes": 19193856
+              }
+            },
+            {
+              "baseline": {
+                "n": 200,
+                "median_us": 658.7,
+                "p95_us": 839.2,
+                "idle_bytes": 14868480,
+                "peak_bytes": 14868480
+              },
+              "arcadia": {
+                "n": 200,
+                "median_us": 595.8,
+                "p95_us": 713.6,
+                "idle_bytes": 14475264,
+                "peak_bytes": 14475264
+              },
+              "concord": {
+                "n": 200,
+                "median_us": 627.05,
+                "p95_us": 749.4,
+                "idle_bytes": 19218432,
+                "peak_bytes": 19218432
+              },
+              "mihomo": {
+                "n": 200,
+                "median_us": 932.5999999999999,
+                "p95_us": 1246.2,
+                "idle_bytes": 32858112,
+                "peak_bytes": 32858112
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

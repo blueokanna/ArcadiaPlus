@@ -34,6 +34,7 @@ Future<void> main(List<String> arguments) async {
   if (!isolated) {
     throw StateError('Build the workload with isolated app storage');
   }
+  late final int firstDashboardPeak;
   try {
     if (Platform.isWindows &&
         (arguments.contains('--write-global') ||
@@ -64,6 +65,7 @@ Future<void> main(List<String> arguments) async {
       debugPrint('ARCADIA_FRAMES ${jsonEncode(timings)}');
       exit(0);
     }
+    firstDashboardPeak = ProcessInfo.maxRss;
     await NativeCoreService.instance.prepareGeoIp();
     if (NativeCoreService.instance.geoIpDatabasePath == null) {
       throw StateError('GeoIP database unavailable');
@@ -121,7 +123,9 @@ Future<void> main(List<String> arguments) async {
     );
     await core.initializeCorduit(configJson: config);
     initialized = true;
+    final initializedPeak = ProcessInfo.maxRss;
     await core.startCorduit();
+    final startedPeak = ProcessInfo.maxRss;
     client.findProxy = (_) => 'PROXY 127.0.0.1:$port';
     final url = Uri.parse('http://localhost:${server.port}/');
     await Future.wait(
@@ -146,8 +150,11 @@ Future<void> main(List<String> arguments) async {
       'entries': report.entryCount,
       'requests': 16,
       'ruleHits': rules.rules.first.matchedCount.toInt(),
+      'firstDashboardPeakBytes': firstDashboardPeak,
       'dashboardPeakBytes': startupPeak,
       'providerPeakBytes': providerPeak,
+      'initializedPeakBytes': initializedPeak,
+      'startedPeakBytes': startedPeak,
       'coreHeapBytes': live.coreHeapBytes.toInt(),
     };
   } catch (error, stack) {

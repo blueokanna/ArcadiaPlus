@@ -776,8 +776,10 @@ rules: ['MATCH,REJECT']
     expect(parsed.proxies.every((proxy) => !proxy.supportsHttpProbe), isTrue);
   });
 
-  test('IKEv2 certificate profiles preserve inline PEM', () {
-    const yaml = '''
+  test(
+    'IKEv2 keeps local key paths and requires inline PEM in subscriptions',
+    () {
+      const yaml = '''
 proxies:
   - name: ike
     type: ikev2
@@ -791,14 +793,31 @@ proxies:
     ca-cert: *cert
 rules: ["MATCH,ike"]
 ''';
-    ConfigConverter.validateSubscription(yaml);
-    final outbounds = convert(yaml)['outbounds'] as List;
-    final ike = outbounds.firstWhere((item) => item['tag'] == 'ike');
-    expect(
-      optionsOf(ike['options'])['client-cert'],
-      contains('\ntest-fixture\n'),
-    );
-  });
+      expect(
+        () => ConfigConverter.validateSubscription(yaml),
+        throwsFormatException,
+      );
+      final portable = yaml.replaceFirst('/configured/client.key', '''|
+      -----BEGIN PRIVATE KEY-----
+      key-fixture
+      -----END PRIVATE KEY-----''');
+      ConfigConverter.validateSubscription(portable);
+      final remote = (convert(portable)['outbounds'] as List).firstWhere(
+        (item) => item['tag'] == 'ike',
+      );
+      expect(
+        optionsOf(remote['options'])['client-key'],
+        contains('\nkey-fixture\n'),
+      );
+      final outbounds = convert(yaml)['outbounds'] as List;
+      final ike = outbounds.firstWhere((item) => item['tag'] == 'ike');
+      expect(optionsOf(ike['options'])['client-key'], '/configured/client.key');
+      expect(
+        optionsOf(ike['options'])['client-cert'],
+        contains('\ntest-fixture\n'),
+      );
+    },
+  );
 
   test('Corduit version capabilities accept later compatible releases', () {
     expect(ConfigConverter.supportsCorduit048('Corduit v0.4.7'), isFalse);
@@ -1497,7 +1516,7 @@ proxy-groups:
     type: select
     proxies: [DIRECT]
 rules:
-  - AND,((DOMAIN-SUFFIX,google.com),(SCRIPT,whatever)),PROXY
+  - AND,((DOMAIN-SUFFIX,google.com),(UNSUPPORTED,whatever)),PROXY
   - AND,((DOMAIN-SUFFIX,google.com),(NETWORK,tcp),PROXY
   - NOT,((DOMAIN-SUFFIX,a.com),(DOMAIN-SUFFIX,b.com)),PROXY
   - MATCH,DIRECT

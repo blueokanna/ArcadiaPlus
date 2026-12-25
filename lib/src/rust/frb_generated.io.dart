@@ -2509,6 +2509,18 @@ class RustLibWire implements BaseWire {
   late final _wire__crate__api__list_uwp_loopback =
       _wire__crate__api__list_uwp_loopbackPtr.asFunction<void Function(int)>();
 
+  WireSyncRust2DartDco wire__crate__api__profile_scripts_available() {
+    return _wire__crate__api__profile_scripts_available();
+  }
+
+  late final _wire__crate__api__profile_scripts_availablePtr =
+      _lookup<ffi.NativeFunction<WireSyncRust2DartDco Function()>>(
+        'frbgen_arcadiaplus_wire__crate__api__profile_scripts_available',
+      );
+  late final _wire__crate__api__profile_scripts_available =
+      _wire__crate__api__profile_scripts_availablePtr
+          .asFunction<WireSyncRust2DartDco Function()>();
+
   void wire__crate__api__reload_config_from_file(
     int port_,
     ffi.Pointer<wire_cst_list_prim_u_8_strict> config_path,
@@ -3354,6 +3366,34 @@ class RustLibWire implements BaseWire {
               ffi.Pointer<wire_cst_list_prim_u_8_strict>,
               int,
               int,
+            )
+          >();
+
+  void wire__crate__api__transform_profile(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_loose> module,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> source,
+  ) {
+    return _wire__crate__api__transform_profile(port_, module, source);
+  }
+
+  late final _wire__crate__api__transform_profilePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_loose>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >('frbgen_arcadiaplus_wire__crate__api__transform_profile');
+  late final _wire__crate__api__transform_profile =
+      _wire__crate__api__transform_profilePtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_loose>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
             )
           >();
 

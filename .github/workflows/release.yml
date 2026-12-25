@@ -908,21 +908,7 @@ jobs:
           fi
           echo "HAP: $hap ($(du -h "$hap" | cut -f1))"
 
-          # The HAP is only useful if it actually carries the Flutter runtime and
-          # the Rust engine; an empty shell would otherwise sail through the
-          # upload unnoticed.
-          listing="$(unzip -l "$hap")"
-          for required in \
-            libs/arm64-v8a/libapp.so \
-            libs/arm64-v8a/librust_lib_arcadiaplus.so \
-            libs/arm64-v8a/libarcadia_core.so; do
-            if ! grep -qF "$required" <<< "$listing"; then
-              echo "::error title=Incomplete HAP::$required is not packaged in $hap"
-              printf '%s\n' "$listing" | head -n 60
-              exit 1
-            fi
-            echo "packaged: $required"
-          done
+          python3 scripts/verify_ohos_hap.py "$hap"
 
           # The file name says which flavor this is, and a device answers a
           # mismatch with nothing but a parse error, so the package is asked

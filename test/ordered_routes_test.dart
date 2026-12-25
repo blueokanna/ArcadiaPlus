@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:arcadiaplus/src/rust/api.dart' as core;
 import 'package:arcadiaplus/src/rust/frb_generated.dart';
@@ -8,6 +9,7 @@ import 'package:arcadiaplus/src/services/domain_ruleset_encoder.dart';
 import 'package:arcadiaplus/src/services/profile_rule_overrides.dart';
 import 'package:arcadiaplus/src/services/rule_catalog.dart';
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
+import 'package:arcadiaplus/src/services/subscription_content.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
@@ -41,6 +43,21 @@ final shadowsocksChain = profile
       'type: shadowsocks, password: two, method: chacha20-ietf-poly1305',
     );
 
+const clashReality = '''
+proxies:
+  - name: reality-node
+    type: vless
+    server: edge.example
+    port: 443
+    uuid: 186d9288-78d7-48a7-9415-49aca63c5cc6
+    tls: true
+    client-fingerprint: chrome
+    reality-opts:
+      public-key: '09c0c222c6bad1f39d638b25d3c81d69624241e5331101cf59c8baf5f24ee153'
+      short-id: '0011'
+rules: ['MATCH,reality-node']
+''';
+
 const extended = '''
 mixed-port: 17890
 proxies:
@@ -55,6 +72,84 @@ rules:
 
 String wire(String yaml) =>
     ConfigConverter.convertClashYamlToJson(yaml, requireCompleteRules: true);
+
+Future<void> checkMixedCiphers() async {
+  const source = '''
+proxies:
+  - {name: unavailable, type: ss, cipher: 2022-blake3-aes-128-gcm, server: a.invalid, port: 443, password: hidden}
+  - {name: retained, type: ss, cipher: aes-128-gcm, server: b.invalid, port: 443, password: valid}
+proxy-groups:
+  - {name: chosen, type: select, proxies: [unavailable, retained]}
+rules: ['DOMAIN,blocked.invalid,REJECT', 'MATCH,chosen']
+''';
+  final config = wire(SubscriptionContent.prepare(source));
+  final document = jsonDecode(config) as Map;
+  final nodes = document['outbounds'] as List;
+  expect(nodes.where((node) => node['tag'] == 'unavailable'), isEmpty);
+  expect(nodes.where((node) => node['tag'] == 'retained'), hasLength(1));
+  final group = nodes.singleWhere((node) => node['tag'] == 'chosen');
+  expect(jsonDecode(group['options'])['outbounds'], ['retained']);
+  expect((document['rules'] as List).map((r) => r['outbound']), [
+    'REJECT',
+    'chosen',
+  ]);
+  expect(await core.testConfig(configJson: config), isTrue);
+  for (final invalid in [
+    source.replaceFirst('[unavailable, retained]', '[unavailable]'),
+    source.replaceFirst('[unavailable, retained]', '[unavailable, DIRECT]'),
+    source.replaceFirst('MATCH,chosen', 'MATCH,unavailable'),
+    source.replaceFirst('type: select', 'type: relay'),
+  ]) {
+    expect(() => SubscriptionContent.prepare(invalid), throwsFormatException);
+  }
+}
+
+Future<void> checkShareLinks() async {
+  const uuid = '186d9288-78d7-48a7-9415-49aca63c5cc6';
+  final vmess = base64Encode(
+    utf8.encode(
+      jsonEncode({
+        'add': 'vm.example',
+        'port': '443',
+        'id': uuid,
+        'net': 'ws',
+        'path': '/socket',
+        'tls': 'tls',
+        'ps': 'vm',
+      }),
+    ),
+  );
+  final links = {
+    'ss': 'ss://YWVzLTI1Ni1nY206cGFzcw@ss.example:443#ss',
+    'vm': 'vmess://$vmess',
+    'vl':
+        'vless://$uuid@vl.example:443?security=tls&type=grpc&serviceName=sync&alpn=h2#vl',
+    'tr': 'trojan://secret@tr.example:443?type=ws&path=%2Fsocket&host=tr.example#tr',
+    's5': 'socks5://user:p%40ss@[::1]:1080#s5',
+    'hy': 'hy2://secret@hy.example:443?sni=hy.example#hy',
+  };
+  final list = links.values.join('\r\n');
+  final encoded = base64Url.encode(utf8.encode(list)).replaceAll('=', '');
+  for (final source in [...links.values, list, encoded]) {
+    final expected = source == list || source == encoded
+        ? links.keys.toList()
+        : [links.keys.firstWhere((key) => links[key] == source)];
+    final config = wire(SubscriptionContent.prepare(source));
+    final document = jsonDecode(config) as Map;
+    final nodes = document['outbounds'] as List;
+    final group = nodes.singleWhere((node) => node['tag'] == 'Proxy');
+    expect(jsonDecode(group['options'])['outbounds'], expected);
+    for (final name in expected) {
+      expect(nodes.where((node) => node['tag'] == name), hasLength(1));
+    }
+    expect(document['rules'].last['outbound'], 'Proxy');
+    expect(
+      await core.testConfig(configJson: config),
+      isTrue,
+      reason: expected.join(','),
+    );
+  }
+}
 
 // matches(..., destination_port, ...) returns destination_port == 443.
 const port443 =
@@ -78,6 +173,18 @@ rules:
   - {match: 'AND,((WASM,$port443),(NETWORK,tcp))', action: reject}
   - WASM,$port443,DIRECT
   - MATCH,REJECT
+''';
+
+const namedScriptProfile =
+    '''
+mixed-port: 17890
+wasm-scripts: {web: '$port443'}
+sub-rules:
+  web-traffic:
+    - 'DOMAIN,example.test,REJECT'
+rules:
+  - 'SUB-RULE,(SCRIPT,web),web-traffic'
+  - 'MATCH,DIRECT'
 ''';
 
 const wireGuardProfile = '''
@@ -496,6 +603,34 @@ void main() {
       );
     }
   });
+  test(
+    'routing budgets include nested modules and preserve regex punctuation',
+    () {
+      final large = '${port443}00812000${'00' * 4096}';
+      final rules =
+          jsonDecode(
+                wire('''
+mixed-port: 17890
+rules:
+  - 'PROCESS-NAME-REGEX,app[0-9]{1,3},REJECT'
+  - 'AND,((PROCESS-PATH-REGEX,/bin/[a,b]{2,4}),(WASM,$large)),DIRECT'
+  - MATCH,REJECT
+'''),
+              )['rules']
+              as List;
+      expect(rules[0]['rule_type'], 'process_name_regex');
+      expect(rules[0]['payload'], 'app[0-9]{1,3}');
+      expect(rules[1]['rules'][0]['type'], 'process_path_regex');
+      expect(rules[1]['rules'][1]['payload'], large);
+      final extra = '  - WASM,$port443,DIRECT\n' * 63;
+      expect(
+        () => ConfigConverter.validateSubscription(
+          scriptProfile.replaceFirst('  - MATCH', '$extra  - MATCH'),
+        ),
+        throwsFormatException,
+      );
+    },
+  );
   test('WASM predicates preserve exact bytes and action precedence', () {
     final rules = jsonDecode(wire(scriptProfile))['rules'] as List;
     expect(rules.first['rules'][0]['type'], 'wasm');
@@ -512,6 +647,42 @@ void main() {
       );
     }
   });
+  test(
+    'named predicates and sub-rules share validation and provider discovery',
+    () {
+      final document = namedScriptProfile.replaceFirst(
+        'DOMAIN,example.test,REJECT',
+        'GEOSITE,example,REJECT',
+      );
+      final report = SubscriptionContent.prepareForImport(document);
+      expect(jsonDecode(report.routeCheck!)['wasm_scripts'], {'web': port443});
+      final paths = {'example': 'provider.txt'};
+      final converted = jsonDecode(
+        ConfigConverter.convertClashYamlToJson(
+          document,
+          ruleProviderPaths: paths,
+          requireCompleteRules: true,
+        ),
+      );
+      expect(
+        converted['sub_rules']['web-traffic'].single['rule_type'],
+        'rule_set',
+      );
+      for (final invalid in [
+        namedScriptProfile.replaceFirst('SCRIPT,web', 'SCRIPT,missing'),
+        namedScriptProfile.replaceFirst('),web-traffic', '),missing'),
+        namedScriptProfile.replaceFirst(
+          'DOMAIN,example.test,REJECT',
+          'SUB-RULE,(NETWORK,tcp),web-traffic',
+        ),
+      ]) {
+        expect(
+          () => ConfigConverter.validateSubscription(invalid),
+          throwsFormatException,
+        );
+      }
+    },
+  );
   test(
     'QUIC option aliases are unambiguous and enforce protocol capabilities',
     () {
@@ -583,7 +754,8 @@ void main() {
         ('udp: true', 'udp: false'),
         ('udp: true', 'username: reader'),
         ('udp: true', 'skip-cert-verify: true'),
-        ('version: 5', 'version: 6'),
+        ('version: 5', 'version: 7'),
+        ('version: 5', 'version: 6, mode: unsafe-raw'),
         ('protocol: origin', 'protocol: unsupported'),
         ('alpn: [hysteria]', 'alpn: [h3, hysteria]'),
         ('alpn: [hysteria]', 'udp: true'),
@@ -726,6 +898,157 @@ rules:
     );
     addTearDown(RustLib.dispose);
     final version = await core.getVersion();
+    await checkShareLinks();
+    await checkMixedCiphers();
+    final reality = SubscriptionContent.prepare(clashReality);
+    expect(await core.testConfig(configJson: wire(reality)), isTrue);
+    for (final setting in [
+      'fingerprint: none',
+      'security: tls',
+      'short-id: ff',
+    ]) {
+      final ambiguous = clashReality.replaceFirst(
+        '    tls: true',
+        '    tls: true\n    $setting',
+      );
+      expect(
+        () => SubscriptionContent.prepare(ambiguous),
+        throwsFormatException,
+      );
+    }
+    Future<bool> accepts(String json) async {
+      try {
+        return await core.testConfig(configJson: json);
+      } catch (_) {
+        return false;
+      }
+    }
+
+    for (final options in [
+      'flow=xtls-rprx-vision',
+      'flow=xtls-rprx-vision-udp443',
+      'packetEncoding=xudp',
+      'packetEncoding=packetaddr',
+      'type: anytls, password: private, min-idle-session: 1, udp-over-tcp-version: 2',
+      'type: gost, username: user, password: private, tls: true',
+      'type: ssh, username: user, password: private, host-key: "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"',
+      'type: mieru, username: user, password: private, protocol: tcp',
+      'type: openvpn, username: user, password: private, proto: udp',
+      'type: shadowquic, username: user, password: private, sni: peer.example',
+      'type: tuic, token: private, alpn: [h3], udp-relay-mode: quic',
+    ]) {
+      final prepared = SubscriptionContent.prepareForImport(
+        options.startsWith('type:')
+            ? 'proxies: [{name: private, server: private.example, port: 443, $options}]\nrules: ["MATCH,private"]'
+            : 'vless://186d9288-78d7-48a7-9415-49aca63c5cc6@vl.example:443?security=tls&$options',
+      );
+      expect(prepared.transportCheck, isNot(contains('private')));
+      final supported = await accepts(prepared.transportCheck!);
+      expect(await accepts(wire(prepared.content)), supported, reason: options);
+      if (version.contains('0.4.8')) {
+        expect(supported, isFalse, reason: options);
+      }
+      if (version.contains('0.4.9')) {
+        expect(supported, isTrue, reason: options);
+      }
+    }
+    String? check;
+    ConfigConverter.validateSubscription(
+      r'''rules: ['NOT,((PROCESS-NAME-REGEX,^editor[0-9]{1,2})),REJECT', 'MATCH,DIRECT']''',
+      onRouteCheck: (value) => check = value,
+    );
+    final supportsScripts = core.profileScriptsAvailable();
+    final regexCheck = core.testConfig(configJson: check!);
+    if (supportsScripts) {
+      expect(await regexCheck, isTrue);
+    } else {
+      await expectLater(regexCheck, throwsA(contains('process-name-regex')));
+    }
+    ConfigConverter.validateSubscription(
+      scriptProfile,
+      onRouteCheck: (value) => check = value,
+    );
+    expect(await core.testConfig(configJson: check!), isTrue);
+    final withMemory = port443.replaceFirst('03020100', '030201000503010001');
+    ConfigConverter.validateSubscription(
+      scriptProfile.replaceAll(port443, withMemory),
+      onRouteCheck: (value) => check = value,
+    );
+    expect(await core.testConfig(configJson: check!), supportsScripts);
+    expect(supportsScripts, isTrue);
+    expect(await core.testConfig(configJson: wire(namedScriptProfile)), isTrue);
+    // An identity transform writes no second copy into guest memory.
+    const identity =
+        '0061736d01000000010c0260017f017f60027f7f017e'
+        '03030200010503010001071e03066d656d6f7279020005616c6c6f630000'
+        '097472616e73666f726d00010a0c02040041000b05002001ad0b';
+    final transformed = await core.transformProfile(
+      module: Uint8List.fromList([
+        for (var i = 0; i < identity.length; i += 2)
+          int.parse(identity.substring(i, i + 2), radix: 16),
+      ]),
+      source: namedScriptProfile,
+    );
+    expect(await core.testConfig(configJson: wire(transformed)), isTrue);
+    const policyPath = String.fromEnvironment('PROFILE_POLICY_WASM');
+    if (policyPath.isNotEmpty) {
+      expect(core.profileScriptsAvailable(), isTrue);
+      final module = await File(policyPath).readAsBytes();
+      final transformed = await core.transformProfile(
+        module: module,
+        source: profile,
+      );
+      ConfigConverter.validateSubscription(transformed);
+      final document = jsonDecode(transformed) as Map;
+      expect(document['allow-lan'], isFalse);
+      expect(document['rule-providers'].length, greaterThan(30));
+      expect(document['rules'].last, 'MATCH,漏网之鱼');
+      const snapshot = String.fromEnvironment('PROFILE_POLICY_MRS_DIR');
+      if (snapshot.isNotEmpty) {
+        final cache = await Directory.systemTemp.createTemp('arcadia-mrs-');
+        addTearDown(() => cache.delete(recursive: true));
+        final providers = RuleProviderService(
+          storageRoot: () async => cache,
+          client: MockClient((request) async {
+            final path = request.url.pathSegments;
+            final folder = path[path.length - 2];
+            expect(folder, anyOf('geosite', 'geoip'));
+            expect(path.last, matches(r'^[A-Za-z0-9_!@-]+\.mrs$'));
+            final file = File('$snapshot/$folder/${path.last}');
+            return http.Response.bytes(await file.readAsBytes(), 200);
+          }),
+        );
+        addTearDown(providers.dispose);
+        final report = await providers.prepare(
+          'policy',
+          transformed,
+          budget: null,
+        );
+        expect(
+          report.paths.keys,
+          unorderedEquals((document['rule-providers'] as Map).keys),
+        );
+        final full = ConfigConverter.convertClashYamlToJson(
+          transformed,
+          ruleProviderPaths: report.paths,
+          requireCompleteRules: true,
+        );
+        expect(await core.testConfig(configJson: full), isTrue);
+      }
+      final local = Map.of(document)
+        ..remove('rule-providers')
+        ..['rules'] = ['MATCH,默认代理'];
+      final converted = wire(jsonEncode(local));
+      final smart = (jsonDecode(converted)['outbounds'] as List).singleWhere(
+        (node) => node['tag'] == '智能选择',
+      );
+      expect(jsonDecode(smart['options'])['strategy'], 'smart');
+      expect(await core.testConfig(configJson: converted), isTrue);
+      await expectLater(
+        core.transformProfile(module: module, source: 'proxies: []'),
+        throwsA(anything),
+      );
+    }
     final config = wire(profile);
     expect(
       ConfigConverter.protocolsFor(version).contains('TCP relay'),
@@ -736,6 +1059,10 @@ rules:
       shadowsocksChain,
       connectIpChain,
       extended,
+      extended.replaceFirst(
+        'version: 5',
+        'version: 6, mode: default, udp: false',
+      ),
       extended.replaceFirst('connect-udp', 'connect-ip'),
       extended.replaceFirst('udp: true', 'alpn: [h3]'),
       corduit048Tunnels,

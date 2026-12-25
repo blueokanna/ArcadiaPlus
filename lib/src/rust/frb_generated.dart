@@ -71,7 +71,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1049794832;
+  int get rustContentHash => -264310949;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -181,6 +181,8 @@ abstract class RustLibApi extends BaseApi {
   Future<bool> crateApiIsWintunAvailable();
 
   Future<List<UwpLoopbackEntry>> crateApiListUwpLoopback();
+
+  bool crateApiProfileScriptsAvailable();
 
   Future<void> crateApiReloadConfigFromFile({required String configPath});
 
@@ -307,6 +309,11 @@ abstract class RustLibApi extends BaseApi {
     required String server,
     required int port,
     required int timeoutMs,
+  });
+
+  Future<String> crateApiTransformProfile({
+    required List<int> module,
+    required String source,
   });
 
   Future<int> crateApiValidateMrs({
@@ -1363,6 +1370,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "list_uwp_loopback", argNames: []);
 
   @override
+  bool crateApiProfileScriptsAvailable() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          return wire.wire__crate__api__profile_scripts_available();
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiProfileScriptsAvailableConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProfileScriptsAvailableConstMeta =>
+      const TaskConstMeta(debugName: "profile_scripts_available", argNames: []);
+
+  @override
   Future<void> crateApiReloadConfigFromFile({required String configPath}) {
     return handler.executeNormal(
       NormalTask(
@@ -2388,6 +2416,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         debugName: "test_tcp_connectivity",
         argNames: ["server", "port", "timeoutMs"],
       );
+
+  @override
+  Future<String> crateApiTransformProfile({
+    required List<int> module,
+    required String source,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_list_prim_u_8_loose(module);
+          var arg1 = cst_encode_String(source);
+          return wire.wire__crate__api__transform_profile(port_, arg0, arg1);
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_String,
+          decodeErrorData: dco_decode_String,
+        ),
+        constMeta: kCrateApiTransformProfileConstMeta,
+        argValues: [module, source],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTransformProfileConstMeta => const TaskConstMeta(
+    debugName: "transform_profile",
+    argNames: ["module", "source"],
+  );
 
   @override
   Future<int> crateApiValidateMrs({

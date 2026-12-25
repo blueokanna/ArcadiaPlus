@@ -49,13 +49,12 @@ if ($ndk -match ' ') {
     # the NDK path (D:\DevEco Studio\...) breaks --sysroot. A directory
     # junction under %LOCALAPPDATA% gives every tool a space-free path without
     # needing elevation or a free drive letter.
-    $link = Join-Path $env:LOCALAPPDATA 'ohos-ndk-native'
-    if (Test-Path $link) { cmd /c rmdir "$link" | Out-Null }
+    $link = Join-Path $env:LOCALAPPDATA "ohos-ndk-native-$PID"
     New-Item -ItemType Junction -Path $link -Target $ndk | Out-Null
+    $mapped = $link
     if (-not (Test-Path (Join-Path $link 'llvm\bin\clang.exe'))) {
         throw "could not create a space-free junction for the HarmonyOS NDK at $link"
     }
-    $mapped = $link
     $ndk = $link
 }
 
@@ -82,6 +81,9 @@ try {
     # other target this machine builds (Android, desktop).
     $env:CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER = $clang
     $env:CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_RUSTFLAGS = "-Clink-arg=--target=aarch64-linux-ohos -Clink-arg=--sysroot=$sysroot"
+    if ($env:USERPROFILE -and $env:USERPROFILE -notmatch '\s') {
+        $env:CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_RUSTFLAGS += " --remap-path-prefix=$env:USERPROFILE=/build"
+    }
     $env:CC_aarch64_unknown_linux_ohos = $clang
     $env:AR_aarch64_unknown_linux_ohos = $llvmAr
     $env:CFLAGS_aarch64_unknown_linux_ohos = "--target=aarch64-linux-ohos --sysroot=$sysroot"
@@ -94,8 +96,13 @@ try {
     Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $release 'librust_lib_arcadiaplus.a')
     Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $release 'librust_lib_arcadiaplus.so')
 
-    & cargo build --manifest-path (Join-Path $root 'rust\Cargo.toml') --target $target --release --locked
-    if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
+    Push-Location -LiteralPath $root
+    try {
+        & cargo build --manifest-path (Join-Path $root 'rust\Cargo.toml') --target-dir (Join-Path $root 'rust\target') --target $target --release --locked
+        if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
+    } finally {
+        Pop-Location
+    }
 
     $static = Join-Path $release 'librust_lib_arcadiaplus.a'
     $shared = Join-Path $release 'librust_lib_arcadiaplus.so'

@@ -3,7 +3,7 @@ name: Continuous Integration
 on:
   push:
     branches:
-      - '**'
+      - main
   pull_request:
   workflow_dispatch:
 
@@ -209,6 +209,18 @@ jobs:
           toolchain: '1.97.0'
           targets: ${{ matrix.rust-targets }}
 
+      - uses: actions/setup-python@v5
+        if: matrix.platform != 'ios'
+        with:
+          python-version: '3.12'
+
+      - name: Verify the standalone core
+        if: matrix.platform != 'ios'
+        shell: bash
+        run: |
+          cargo build --manifest-path rust/Cargo.toml --locked --release --features standalone --bin arcadia-core
+          python scripts/check_standalone.py rust/target/release/arcadia-core
+
       - name: Resolve locked Flutter dependencies and build the target
         shell: bash
         run: |
@@ -219,6 +231,14 @@ jobs:
           fi
           flutter pub get --enforce-lockfile
           flutter build ${{ matrix.build-args }} --no-pub
+
+      - name: Verify profile conversion against the packaged Windows bridge
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: >-
+          flutter test --no-pub
+          --dart-define=RULESET_NATIVE_LIBRARY=build/windows/x64/runner/Release/rust_lib_arcadiaplus.dll
+          test/ordered_routes_test.dart
 
   rust:
     name: Rust format, lint, and test
@@ -418,18 +438,7 @@ jobs:
             exit 1
           fi
           echo "HAP: $hap ($(du -h "$hap" | cut -f1))"
-          listing="$(unzip -l "$hap")"
-          for required in \
-            libs/arm64-v8a/libapp.so \
-            libs/arm64-v8a/librust_lib_arcadiaplus.so \
-            libs/arm64-v8a/libarcadia_core.so; do
-            if ! grep -qF "$required" <<< "$listing"; then
-              echo "::error title=Incomplete HAP::$required is not packaged in $hap"
-              printf '%s\n' "$listing" | head -n 60
-              exit 1
-            fi
-            echo "packaged: $required"
-          done
+          python3 scripts/verify_ohos_hap.py "$hap"
 
       - name: Stage the HAP
         shell: bash

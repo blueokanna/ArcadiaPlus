@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HandshakeException;
 
 import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/profile_download.dart';
+import 'package:arcadiaplus/src/services/subscription_content.dart';
 import 'package:arcadiaplus/src/services/profile_rule_overrides.dart';
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:arcadiaplus/src/services/service_diagnostics.dart';
@@ -12,6 +14,45 @@ import 'package:arcadiaplus/src/utils/platform_utils.dart';
 import 'package:arcadiaplus/src/utils/serial_task_queue.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:arcadia_expressive/material.dart';
+
+enum ImportIssue {
+  address,
+  network,
+  tls,
+  timeout,
+  size,
+  encoding,
+  profile,
+  routing,
+  engine,
+  changed,
+  storage,
+}
+
+// Keep parser input, credentials and response bodies out of diagnostics, even
+// when a manual refresh joins a download started by the maintenance timer.
+final class _ImportFailure implements Exception {
+  final ImportIssue issue;
+  final int? status;
+  const _ImportFailure(this.issue, [this.status]);
+
+  static _ImportFailure classify(Object error, ImportIssue stage) =>
+      switch (error) {
+        _ImportFailure() => error,
+        _UnsupportedRouting() => const _ImportFailure(ImportIssue.routing),
+        _StaleProfileEdit() => const _ImportFailure(ImportIssue.changed),
+        SubscriptionTooLarge() => const _ImportFailure(ImportIssue.size),
+        SubscriptionStatus() => _ImportFailure(
+          ImportIssue.network,
+          error.status,
+        ),
+        TimeoutException() => const _ImportFailure(ImportIssue.timeout),
+        HandshakeException() => const _ImportFailure(ImportIssue.tls),
+        FormatException() when stage == ImportIssue.network =>
+          const _ImportFailure(ImportIssue.address),
+        _ => _ImportFailure(stage),
+      };
+}
 
 class ProfilesProvider extends ChangeNotifier {
   List<ProfileConfig> _profiles = [];
@@ -23,6 +64,9 @@ class ProfilesProvider extends ChangeNotifier {
   String? get activeProfileId => _activeProfileId;
   bool get isLoading => _isLoading;
   String? get error => _error;
+  _ImportFailure? _failure;
+  ImportIssue? get importIssue => _failure?.issue;
+  int? get importStatus => _failure?.status;
 
   ProfileConfig? get activeProfile {
     if (_activeProfileId == null) return null;
@@ -47,7 +91,7 @@ class ProfilesProvider extends ChangeNotifier {
   onPrepared;
   final Future<bool> Function(String)? validateConfig;
   final _changes = SerialTaskQueue();
-  final _downloads = <String, Future<bool>>{};
+  final _downloads = <String, Future<RuleProviderReport>>{};
   final _retryAfter = <String, DateTime>{};
   Timer? _maintenanceTimer;
   DateTime? _lastRuleCheck;
@@ -163,31 +207,81 @@ class ProfilesProvider extends ChangeNotifier {
     await _loadProfiles();
   }
 
+  Future<String> _prepareImport(String source) async {
+    final prepared = await compute(
+      SubscriptionContent.prepareForImport,
+      source,
+    );
+    final check = prepared.routeCheck;
+    final validate = validateConfig;
+    final transport = prepared.transportCheck;
+    if (transport != null) {
+      var supported = false;
+      try {
+        supported = validate != null && await validate(transport);
+      } catch (_) {
+        // Some engine versions throw on an unrecognized transport option.
+      }
+      if (!supported) throw const _ImportFailure(ImportIssue.engine);
+    }
+    if (check != null && validate != null) {
+      try {
+        if (await validate(check)) return prepared.content;
+      } catch (_) {
+        // Native validation errors may quote the rule payload.
+      }
+      throw const _UnsupportedRouting();
+    }
+    return prepared.content;
+  }
+
+  Future<({Uri address, String content, String? usage})> _fetchSubscription(
+    String source,
+  ) async {
+    var stage = ImportIssue.address;
+    try {
+      final address = ProfileDownload.parseAddress(source);
+      stage = ImportIssue.network;
+      final response = await ProfileDownload.get(address);
+      stage = ImportIssue.encoding;
+      final content = utf8.decode(response.bodyBytes);
+      stage = ImportIssue.profile;
+      return (
+        address: address,
+        content: await _prepareImport(content),
+        usage: response.headers['subscription-userinfo'],
+      );
+    } catch (error) {
+      throw _ImportFailure.classify(error, stage);
+    }
+  }
+
+  void _recordFailure(Object error, ImportIssue stage) {
+    final failure = _ImportFailure.classify(error, stage);
+    _failure = failure;
+    _error =
+        'Profile operation failed (${failure.status ?? failure.issue.name})';
+  }
+
   Future<bool> addProfileFromUrl(String name, String url) async {
+    url = url.trim();
+    if (SubscriptionContent.isNode(url)) {
+      return addProfileFromFile(name, 'link', url);
+    }
     _isLoading = true;
     _error = null;
+    _failure = null;
     notifyListeners();
-
     try {
-      // Fetch config from URL
-      final response = await ProfileDownload.get(Uri.parse(url));
-      if (response.statusCode != 200) {
-        throw Exception('Failed to fetch config: ${response.statusCode}');
-      }
-
-      final configContent = utf8.decode(response.bodyBytes);
-      await compute(ConfigConverter.validateSubscription, configContent);
+      final document = await _fetchSubscription(url);
       final id = DateTime.now().microsecondsSinceEpoch.toString();
-
-      final usage = _subscriptionUsage(
-        response.headers['subscription-userinfo'],
-      );
+      final usage = _subscriptionUsage(document.usage);
 
       final profile = ProfileConfig(
         id: id,
         name: name,
         type: 'url',
-        source: url,
+        source: document.address.toString(),
         autoUpdate: true,
         lastUpdated: DateTime.now(),
         expiresAt: usage.expiresAt,
@@ -195,15 +289,10 @@ class ProfilesProvider extends ChangeNotifier {
         totalTraffic: usage.total,
       );
 
-      await _addProfile(profile, configContent);
-
-      notifyListeners();
+      await _addProfile(profile, document.content);
       return true;
-    } catch (_) {
-      // A parser exception can contain the subscription URL or node secrets.
-      _error =
-          'Subscription import failed. Check the source and configuration.';
-      notifyListeners();
+    } catch (error) {
+      _recordFailure(error, ImportIssue.storage);
       return false;
     } finally {
       _isLoading = false;
@@ -224,10 +313,12 @@ class ProfilesProvider extends ChangeNotifier {
   ) async {
     _isLoading = true;
     _error = null;
+    _failure = null;
     notifyListeners();
 
+    var stage = ImportIssue.profile;
     try {
-      await compute(ConfigConverter.validateSubscription, content);
+      final prepared = await _prepareImport(content);
       final id = DateTime.now().microsecondsSinceEpoch.toString();
 
       final profile = ProfileConfig(
@@ -238,13 +329,11 @@ class ProfilesProvider extends ChangeNotifier {
         lastUpdated: DateTime.now(),
       );
 
-      await _addProfile(profile, content);
-
-      notifyListeners();
+      stage = ImportIssue.storage;
+      await _addProfile(profile, prepared);
       return true;
-    } catch (_) {
-      _error = 'Profile import failed. Check the configuration and storage.';
-      notifyListeners();
+    } catch (error) {
+      _recordFailure(error, stage);
       return false;
     } finally {
       _isLoading = false;
@@ -259,105 +348,95 @@ class ProfilesProvider extends ChangeNotifier {
     String id, {
     required bool automatic,
     required bool forceRules,
-  }) {
-    return _downloads.putIfAbsent(
-      id,
-      () => _downloadProfile(id, automatic: automatic, forceRules: forceRules)
-          .whenComplete(() {
-            _downloads.remove(id);
-          }),
-    );
-  }
-
-  Future<bool> _downloadProfile(
-    String id, {
-    required bool automatic,
-    required bool forceRules,
   }) async {
-    final profile = _profiles.where((profile) => profile.id == id).firstOrNull;
-    if (profile == null || profile.type != 'url') {
-      if (!automatic) {
-        _error = 'Only URL profiles can be updated';
-        notifyListeners();
-      }
-      return false;
-    }
-
     if (!automatic) {
       _isLoading = true;
       _error = null;
+      _failure = null;
       notifyListeners();
     }
-
     try {
-      final response = await ProfileDownload.get(Uri.parse(profile.source));
-      if (response.statusCode != 200) {
-        throw Exception('Failed to fetch config: ${response.statusCode}');
-      }
-
-      final configContent = utf8.decode(response.bodyBytes);
-      if (_disposed) return false;
-      final changed =
-          configContent != await StorageService.instance.getProfileConfig(id);
-      if (changed) {
-        await compute(ConfigConverter.validateSubscription, configContent);
-      }
-      bool stillCurrent(ProfileConfig current) =>
-          !_disposed &&
-          current.source == profile.source &&
-          current.lastUpdated == profile.lastUpdated &&
-          current.ruleOverrides == profile.ruleOverrides &&
-          (!automatic || current.autoUpdate);
-
-      final usage = _subscriptionUsage(
-        response.headers['subscription-userinfo'],
-      );
-      final report = await _prepareAndSave(
+      final report = await _downloads.putIfAbsent(
         id,
-        await _effectiveConfig(configContent, profile.ruleOverrides),
-        changed: changed,
-        forceRules: forceRules,
-        persist: () async {
-          final index = _profiles.indexWhere((p) => p.id == id);
-          if (index == -1 || !stillCurrent(_profiles[index])) {
-            throw StateError('Profile changed during the subscription update');
-          }
-          final updated = _profiles[index].copyWith(
-            lastUpdated: DateTime.now(),
-            expiresAt: usage.expiresAt,
-            usedTraffic: usage.used,
-            totalTraffic: usage.total,
-          );
-          await StorageService.instance.updateProfile(
-            updated,
-            content: changed ? configContent : null,
-          );
-          _profiles[index] = updated;
-        },
+        () => _downloadProfile(id, automatic: automatic, forceRules: forceRules)
+            .whenComplete(() {
+              _downloads.remove(id);
+            }),
       );
-      if (!automatic) {
-        final failures = report.states.where((state) => state.error != null);
-        if (failures.isNotEmpty) {
-          _error = failures
-              .map((state) => '${state.name}: ${state.error}')
-              .join('\n');
-        }
+      if (!automatic && report.states.any((state) => state.error != null)) {
+        _error = 'Some rule sets could not be updated.';
       }
       return true;
-    } catch (e) {
-      // YAML and engine errors may quote private subscription material.
-      const message =
-          'Subscription update failed. Check the source and configuration.';
+    } catch (error) {
       if (automatic) {
-        ServiceDiagnostics.maintenance('$message Profile $id.');
+        final failure = _ImportFailure.classify(error, ImportIssue.profile);
+        ServiceDiagnostics.maintenance(
+          'Subscription update failed (${failure.status ?? failure.issue.name}). Profile $id.',
+        );
       } else {
-        _error = message;
+        _recordFailure(error, ImportIssue.profile);
       }
       return false;
     } finally {
       if (!automatic) _isLoading = false;
       notifyListeners();
     }
+  }
+
+  Future<RuleProviderReport> _downloadProfile(
+    String id, {
+    required bool automatic,
+    required bool forceRules,
+  }) async {
+    final profile = _profiles.where((profile) => profile.id == id).firstOrNull;
+    if (profile == null || profile.type != 'url') {
+      throw const _ImportFailure(ImportIssue.address);
+    }
+    final document = await _fetchSubscription(profile.source);
+    final configContent = document.content;
+    if (_disposed) throw const _StaleProfileEdit();
+    final bool changed;
+    try {
+      changed =
+          configContent != await StorageService.instance.getProfileConfig(id);
+    } catch (_) {
+      throw const _ImportFailure(ImportIssue.storage);
+    }
+    bool stillCurrent(ProfileConfig current) =>
+        !_disposed &&
+        current.source == profile.source &&
+        current.lastUpdated == profile.lastUpdated &&
+        current.ruleOverrides == profile.ruleOverrides &&
+        (!automatic || current.autoUpdate);
+
+    final usage = _subscriptionUsage(document.usage);
+    return _prepareAndSave(
+      id,
+      await _effectiveConfig(configContent, profile.ruleOverrides),
+      changed: changed,
+      forceRules: forceRules,
+      persist: () async {
+        final index = _profiles.indexWhere((p) => p.id == id);
+        if (index == -1 || !stillCurrent(_profiles[index])) {
+          throw const _StaleProfileEdit();
+        }
+        final updated = _profiles[index].copyWith(
+          lastUpdated: DateTime.now(),
+          expiresAt: usage.expiresAt,
+          usedTraffic: usage.used,
+          totalTraffic: usage.total,
+        );
+        try {
+          await StorageService.instance.updateProfile(
+            updated,
+            content: changed ? configContent : null,
+          );
+        } catch (_) {
+          throw const _ImportFailure(ImportIssue.storage);
+        }
+        _profiles[index] = updated;
+      },
+    );
   }
 
   Future<RuleProviderReport> _prepareAndSave(
@@ -385,8 +464,13 @@ class ProfilesProvider extends ChangeNotifier {
         report.paths,
       ));
       final validate = validateConfig;
-      if (validate != null && !await validate(candidate)) {
-        throw const FormatException('The engine rejected the configuration');
+      if (validate != null) {
+        try {
+          if (await validate(candidate)) return;
+        } catch (_) {
+          // Do not forward native diagnostics containing the candidate.
+        }
+        throw const _ImportFailure(ImportIssue.engine);
       }
     }
 
@@ -650,6 +734,10 @@ class ProfilesProvider extends ChangeNotifier {
       notifyListeners();
     }
   });
+}
+
+class _UnsupportedRouting implements Exception {
+  const _UnsupportedRouting();
 }
 
 class _StaleProfileEdit implements Exception {

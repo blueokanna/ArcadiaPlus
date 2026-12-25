@@ -23,6 +23,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT"
 TARGET=aarch64-unknown-linux-ohos
 ABI=arm64-v8a
 
@@ -61,6 +62,9 @@ fi
 # every other target the workspace builds (Android, desktop) in the same job.
 export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER="$NDK/llvm/bin/clang"
 export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_RUSTFLAGS="-Clink-arg=--target=aarch64-linux-ohos -Clink-arg=--sysroot=$NDK/sysroot"
+if [[ "$HOME" != *[[:space:]]* && "$HOME" != / && -n "$HOME" ]]; then
+  export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_RUSTFLAGS+=" --remap-path-prefix=$HOME=/build"
+fi
 
 # Dependencies that compile a C shim (flutter_rust_bridge's dart-sys among
 # them) go through cc-rs; pointed at the NDK's clang they cross-compile the
@@ -79,7 +83,7 @@ echo "Rust toolchain: $(rustc --version)"
 rm -f "$ROOT/rust/target/$TARGET/release/librust_lib_arcadiaplus.a" \
       "$ROOT/rust/target/$TARGET/release/librust_lib_arcadiaplus.so"
 
-cargo build --manifest-path "$ROOT/rust/Cargo.toml" --target "$TARGET" --release
+cargo build --manifest-path "$ROOT/rust/Cargo.toml" --target-dir "$ROOT/rust/target" --target "$TARGET" --release --locked
 
 STATIC="$ROOT/rust/target/$TARGET/release/librust_lib_arcadiaplus.a"
 SHARED="$ROOT/rust/target/$TARGET/release/librust_lib_arcadiaplus.so"

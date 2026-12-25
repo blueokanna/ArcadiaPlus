@@ -5,11 +5,35 @@ import 'package:http/http.dart' as http;
 
 import 'maintenance_http.dart';
 
+final class SubscriptionStatus extends http.ClientException {
+  final int status;
+  SubscriptionStatus(this.status)
+    : super('Subscription request failed ($status)');
+}
+
+final class SubscriptionTooLarge extends FormatException {
+  const SubscriptionTooLarge() : super('Subscription exceeds the size limit');
+}
+
 /// Bounds decoded response bytes, including chunked/compressed subscriptions.
 /// Closing the owned client also cancels a timed-out request or response stream.
 abstract final class ProfileDownload {
   static const maxBytes = 16 * 1024 * 1024;
   static const timeout = Duration(seconds: 30);
+
+  static Uri parseAddress(String input) {
+    // A pasted second line may be a share link with its own credentials.
+    // Uri.parse would escape the newline and send both lines to the first host.
+    final text = input.trim();
+    if (RegExp(r'[\x00-\x1f\x7f]').hasMatch(text)) {
+      throw const FormatException('Expected one subscription URL');
+    }
+    final address = Uri.tryParse(text);
+    if (address == null || !_validUrl(address)) {
+      throw const FormatException('Invalid subscription URL');
+    }
+    return address;
+  }
 
   static Future<http.Response> get(
     Uri uri, {
@@ -28,22 +52,10 @@ abstract final class ProfileDownload {
       return await (() async {
         final response = await _getFollowingRedirects(client, uri);
         if (response.statusCode != 200) {
-          throw http.ClientException(
-            'Subscription request failed (${response.statusCode})',
-          );
-        }
-        if ((response.contentLength ?? 0) > byteLimit) {
-          throw const FormatException('Subscription exceeds the size limit');
-        }
-        final bytes = BytesBuilder(copy: false);
-        await for (final chunk in response.stream) {
-          if (chunk.length > byteLimit - bytes.length) {
-            throw const FormatException('Subscription exceeds the size limit');
-          }
-          bytes.add(chunk);
+          throw SubscriptionStatus(response.statusCode);
         }
         return http.Response.bytes(
-          bytes.takeBytes(),
+          await readBody(response, byteLimit),
           response.statusCode,
           headers: response.headers,
         );
@@ -53,9 +65,28 @@ abstract final class ProfileDownload {
     }
   }
 
+  static Future<Uint8List> readBody(
+    http.StreamedResponse response,
+    int limit,
+  ) async {
+    if ((response.contentLength ?? 0) > limit) {
+      throw const SubscriptionTooLarge();
+    }
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in response.stream) {
+      if (chunk.length > limit - bytes.length) {
+        throw const SubscriptionTooLarge();
+      }
+      bytes.add(chunk);
+    }
+    return bytes.takeBytes();
+  }
+
   static bool _validUrl(Uri uri) =>
       (uri.scheme == 'https' || uri.scheme == 'http') &&
       uri.host.isNotEmpty &&
+      uri.port > 0 &&
+      uri.port <= 65535 &&
       uri.userInfo.isEmpty &&
       !uri.authority.contains('@');
 
@@ -64,7 +95,12 @@ abstract final class ProfileDownload {
     Uri uri,
   ) async {
     for (var redirects = 0; redirects <= 5; redirects++) {
-      final request = http.Request('GET', uri)..followRedirects = false;
+      final request = http.Request('GET', uri)
+        ..followRedirects = false
+        ..headers.addAll({
+          'User-Agent': 'ArcadiaPlus/1.1 (Clash compatible)',
+          'Accept': 'application/yaml, text/yaml, application/json, text/plain, */*;q=0.5',
+        });
       final response = await client.send(request);
       if (!const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
         return response;
