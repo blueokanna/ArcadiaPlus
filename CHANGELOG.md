@@ -2,6 +2,7 @@
 
 ## 1.1.4+1
 
+- Verify the iOS device build without signing material. Publish an Ad Hoc IPA after successful signing and verification, or require it explicitly when dispatching a release.
 - Build and run `arcadia-core` on Windows, macOS and Linux for local profile validation and foreground proxy operation.
 - Run offline WASM profile transforms with the standalone core. Give reviewed local modules a larger execution budget and report their resource use. Honor the profile's configured console log level at startup.
 - Accept Clash REALITY options, VLESS PacketAddr and TUIC v4 tokens. Reject ambiguous transport aliases and keep Vision on XUDP.

@@ -2,14 +2,18 @@ import contextlib
 from datetime import datetime, timedelta, timezone
 import hashlib
 import io
+from itertools import product
+import os
 from pathlib import Path
 import plistlib
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ios_release_signing import BUNDLE_ID, prepare, profile_identity, verify
+from ios_release_signing import BUNDLE_ID, prepare, profile_identity, verify, verify_build
 
 
 class IosReleaseSigningTest(unittest.TestCase):
@@ -84,3 +88,51 @@ class IosReleaseSigningTest(unittest.TestCase):
         ):
             with self.subTest(mutation=mutation), self.assertRaises(ValueError):
                 profile_identity({**profile, **mutation})
+
+    def test_compile_only_checks_the_device_bundle_identity(self):
+        info = {
+            "CFBundleIdentifier": BUNDLE_ID,
+            "CFBundleShortVersionString": "1.2.3",
+            "CFBundleVersion": "4",
+            "CFBundleSupportedPlatforms": ["iPhoneOS"],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            app = Path(directory)
+            (app / "Info.plist").write_bytes(plistlib.dumps(info))
+            verify_build(app, "1.2.3", "4")
+            for change in (
+                {"CFBundleIdentifier": "com.example.other"},
+                {"CFBundleShortVersionString": "1.2.4"},
+                {"CFBundleVersion": "5"},
+                {"CFBundleSupportedPlatforms": ["iPhoneSimulator"]},
+            ):
+                (app / "Info.plist").write_bytes(plistlib.dumps({**info, **change}))
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, "wrong release"):
+                    verify_build(app, "1.2.3", "4")
+
+    @unittest.skipUnless(shutil.which("bash"), "Bash is required for the signing mode check")
+    def test_signing_mode_handles_each_combination_without_exposing_values(self):
+        script = Path(__file__).resolve().parents[1] / "build_ios_release.sh"
+        names = (
+            "IOS_DISTRIBUTION_CERTIFICATE_BASE64",
+            "IOS_DISTRIBUTION_CERTIFICATE_PASSWORD",
+            "IOS_AD_HOC_PROFILE_BASE64",
+        )
+        for available in product((False, True), repeat=len(names)):
+            for required in (False, True):
+                with self.subTest(available=available, required=required):
+                    env = os.environ.copy()
+                    env["REQUIRE_SIGNED_IOS"] = "true" if required else "false"
+                    for name, present in zip(names, available):
+                        env[name] = "private-fixture-value" if present else ""
+                    result = subprocess.run(
+                        ["bash", "./build_ios_release.sh", "--signing-mode"],
+                        cwd=script.parent, env=env, capture_output=True, text=True, timeout=10,
+                    )
+                    fails = required and not all(available)
+                    self.assertEqual(result.returncode, int(fails))
+                    mode = "signed" if all(available) else "compile-only"
+                    self.assertEqual(result.stdout.strip(), "" if fails else mode)
+                    self.assertNotIn("private-fixture-value", result.stdout + result.stderr)
+                    for name, present in zip(names, available):
+                        self.assertEqual(name in result.stderr, not present)

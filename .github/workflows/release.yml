@@ -11,7 +11,11 @@ on:
         type: boolean
         default: false
       build_ios:
-        description: Build and publish the signed iOS Ad Hoc IPA
+        description: Build iOS and publish an Ad Hoc IPA if signing secrets are configured
+        type: boolean
+        default: false
+      require_signed_ios:
+        description: Require a signed iOS Ad Hoc IPA for this release
         type: boolean
         default: false
 
@@ -514,17 +518,36 @@ jobs:
           if-no-files-found: error
 
   ios:
-    name: Signed iOS Ad Hoc IPA
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ios }}
+    name: iOS Release build and optional Ad Hoc signing
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.build_ios || inputs.require_signed_ios) }}
     needs: [validate, quality]
     runs-on: macos-latest
     timeout-minutes: 90
     permissions:
       contents: read
+    outputs:
+      signed_ipa: ${{ steps.ipa.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+
+      - name: Check whether iOS signing is configured
+        id: signing
+        shell: bash
+        env:
+          REQUIRE_SIGNED_IOS: ${{ inputs.require_signed_ios }}
+          IOS_DISTRIBUTION_CERTIFICATE_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_BASE64 }}
+          IOS_DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
+          IOS_AD_HOC_PROFILE_BASE64: ${{ secrets.IOS_AD_HOC_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          mode="$(bash scripts/build_ios_release.sh --signing-mode)"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          if [[ "$mode" == compile-only ]]; then
+            echo '::notice title=iOS build without signing::The iOS Release build will be verified. This run will have no iOS installable asset.'
+            printf '### iOS\n\nSigning secrets are incomplete. This job checks the device build without producing an IPA.\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - uses: subosito/flutter-action@v2
         with:
@@ -547,7 +570,16 @@ jobs:
           fi
           flutter pub get --enforce-lockfile
 
+      - name: Build and verify the unsigned iOS device app
+        if: steps.signing.outputs.mode == 'compile-only'
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          RELEASE_BUILD_NUMBER: ${{ needs.validate.outputs.build_number }}
+        run: bash scripts/build_ios_release.sh --unsigned
+
       - name: Archive, sign and verify the device IPA
+        if: steps.signing.outputs.mode == 'signed'
         shell: bash
         env:
           IOS_DISTRIBUTION_CERTIFICATE_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_BASE64 }}
@@ -558,7 +590,10 @@ jobs:
           RELEASE_BUILD_NUMBER: ${{ needs.validate.outputs.build_number }}
         run: bash scripts/build_ios_release.sh
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload the verified iOS Ad Hoc IPA
+        id: ipa
+        if: steps.signing.outputs.mode == 'signed'
+        uses: actions/upload-artifact@v4
         with:
           name: ios
           path: dist/ArcadiaPlus-*-ios-arm64-ad-hoc.ipa
@@ -976,12 +1011,13 @@ jobs:
           needs.linux.result == 'success' &&
           needs.ohos.result == 'success' &&
           needs.macos.result == (inputs.build_macos && 'success' || 'skipped') &&
-          needs.ios.result == (inputs.build_ios && 'success' || 'skipped') }}
+          needs.ios.result == ((inputs.build_ios || inputs.require_signed_ios) && 'success' || 'skipped') &&
+          (!inputs.require_signed_ios || needs.ios.outputs.signed_ipa == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       INCLUDE_MACOS: ${{ needs.macos.result == 'success' }}
-      INCLUDE_IOS: ${{ needs.ios.result == 'success' }}
+      INCLUDE_IOS: ${{ needs.ios.outputs.signed_ipa == 'true' }}
     steps:
       - name: Download every staged asset
         uses: actions/download-artifact@v4

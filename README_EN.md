@@ -485,7 +485,9 @@ When changing the version in `pubspec.yaml`, add release notes for the same vers
 
 Tag-triggered releases skip Apple installers. When running **Stable App Release** manually from the default branch, `build_macos` and `build_ios` are independent and default to off. Enabling macOS produces a PKG, DMG and ZIP.
 
-Enabling `build_ios` exports an arm64 Ad Hoc IPA for registered devices. The workflow verifies its signature, embedded profile, bundle identifier, version and architecture. Configure the repository Actions secrets `IOS_DISTRIBUTION_CERTIFICATE_BASE64` with the Apple Distribution PKCS#12 and its private key, `IOS_DISTRIBUTION_CERTIFICATE_PASSWORD` with the PKCS#12 password, and `IOS_AD_HOC_PROFILE_BASE64` with the profile for `com.blueokanna.arcadiaplus`. The profile must include the certificate and destination devices. Signing or export failure blocks an opted-in release. [Release workflow](.github/workflows/release.yml)
+Enable `build_ios` to build and verify the arm64 iOS device app. With all signing secrets present, the workflow exports, verifies and publishes an Ad Hoc IPA for registered devices. With missing secrets, it verifies the unsigned `.app` and the other platforms can still publish. Enable `require_signed_ios` when the release must include the IPA. This option also enables the iOS build.
+
+Set the repository Actions secrets `IOS_DISTRIBUTION_CERTIFICATE_BASE64` to the Apple Distribution PKCS#12 with its private key, `IOS_DISTRIBUTION_CERTIFICATE_PASSWORD` to its password, and `IOS_AD_HOC_PROFILE_BASE64` to the profile for `com.blueokanna.arcadiaplus`. The profile must include the certificate and target devices. Once the secrets are present, signing, export and verification errors block publication. [Release workflow](.github/workflows/release.yml)
 
 ### Repository map
 

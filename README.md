@@ -485,7 +485,9 @@ python scripts/check_android_page_sizes.py --llvm-nm llvm-nm --classifier-dir bu
 
 版本标签触发的发布跳过 Apple 安装包。从默认分支手动运行 **Stable App Release** 时，`build_macos` 与 `build_ios` 可分别开启，默认均关闭。开启 macOS 构建会生成 PKG、DMG 和 ZIP。
 
-`build_ios` 生成供登记设备安装的 arm64 Ad Hoc IPA。工作流核验包签名、内嵌描述文件、Bundle ID、版本及架构。请在仓库 Actions Secrets 存入 `IOS_DISTRIBUTION_CERTIFICATE_BASE64`（含私钥的 Apple Distribution PKCS#12）、`IOS_DISTRIBUTION_CERTIFICATE_PASSWORD` 和 `IOS_AD_HOC_PROFILE_BASE64`（`com.blueokanna.arcadiaplus` 对应的 Ad Hoc 描述文件）。描述文件须包含该证书与目标设备。选择构建后，签名或导出失败会阻止发布。 [发行工作流](.github/workflows/release.yml)
+开启 `build_ios` 会编译并验证 arm64 iOS 设备版。签名材料齐全时，工作流导出、校验并发布供登记设备安装的 Ad Hoc IPA。缺少签名材料时，工作流验证未签名的 `.app`，其他平台可继续发布。发行必须包含 IPA 时，开启 `require_signed_ios`，它也会自动启用 iOS 构建。
+
+在仓库 Actions Secrets 设置 `IOS_DISTRIBUTION_CERTIFICATE_BASE64`（含私钥的 Apple Distribution PKCS#12）、`IOS_DISTRIBUTION_CERTIFICATE_PASSWORD` 和 `IOS_AD_HOC_PROFILE_BASE64`（`com.blueokanna.arcadiaplus` 对应的 Ad Hoc 描述文件）。描述文件须包含该证书与目标设备。材料齐全后的签名、导出和校验错误会阻止发布。[发行工作流](.github/workflows/release.yml)
 
 ### 代码导航
 

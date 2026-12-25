@@ -107,21 +107,83 @@ void main() {
     for (final job in requiredJobs) {
       expect(condition, contains("needs.$job.result == 'success'"));
     }
-    for (final platform in ['macos', 'ios']) {
-      final input = 'build_$platform';
+    for (final input in ['build_macos', 'build_ios', 'require_signed_ios']) {
       expect(inputs[input]['type'], 'boolean');
       expect(inputs[input]['default'], isFalse);
-      expect(
-        jobs[platform]['if'],
-        contains("github.event_name == 'workflow_dispatch' && inputs.$input"),
-      );
-      expect(
-        condition,
-        contains(
-          "needs.$platform.result == (inputs.$input && 'success' || 'skipped')",
-        ),
-      );
     }
+    expect(
+      jobs['macos']['if'],
+      contains(
+        "github.event_name == 'workflow_dispatch' && inputs.build_macos",
+      ),
+    );
+    const iosRequested = '(inputs.build_ios || inputs.require_signed_ios)';
+    expect(
+      jobs['ios']['if'],
+      contains("github.event_name == 'workflow_dispatch' && $iosRequested"),
+    );
+    expect(
+      condition,
+      contains(
+        "needs.macos.result == (inputs.build_macos && 'success' || 'skipped')",
+      ),
+    );
+    expect(
+      condition,
+      contains("needs.ios.result == ($iosRequested && 'success' || 'skipped')"),
+    );
+    expect(
+      condition,
+      contains(
+        "!inputs.require_signed_ios || needs.ios.outputs.signed_ipa == 'true'",
+      ),
+    );
+  });
+
+  test('a compile-only iOS release never adds an IPA to the manifest', () {
+    final workflow = loadYaml(
+      File('.github/workflows/release.yml').readAsStringSync(),
+    ) as YamlMap;
+    final jobs = workflow['jobs'] as YamlMap;
+    final ios = jobs['ios'] as YamlMap;
+    final steps = (ios['steps'] as YamlList).cast<YamlMap>();
+    final signing = steps.singleWhere((step) => step['id'] == 'signing');
+    final sdk = steps.indexWhere(
+      (step) => '${step['uses']}'.startsWith('subosito/flutter-action@'),
+    );
+    expect(steps.indexOf(signing), lessThan(sdk));
+    expect(
+      signing['run'],
+      contains('bash scripts/build_ios_release.sh --signing-mode'),
+    );
+    expect(
+      signing['env']['REQUIRE_SIGNED_IOS'],
+      r'${{ inputs.require_signed_ios }}',
+    );
+    final unsigned = steps.singleWhere(
+      (step) => step['run'] == 'bash scripts/build_ios_release.sh --unsigned',
+    );
+    expect(unsigned['if'], "steps.signing.outputs.mode == 'compile-only'");
+    expect(
+      unsigned['env'].keys.where((key) => '$key'.startsWith('IOS_')),
+      isEmpty,
+    );
+    final signed = steps.singleWhere(
+      (step) => step['run'] == 'bash scripts/build_ios_release.sh',
+    );
+    final artifact = steps.singleWhere((step) => step['id'] == 'ipa');
+    for (final step in [signed, artifact]) {
+      expect(step['if'], "steps.signing.outputs.mode == 'signed'");
+    }
+    expect(artifact['with']['if-no-files-found'], 'error');
+    expect(
+      ios['outputs']['signed_ipa'],
+      r"${{ steps.ipa.outcome == 'success' }}",
+    );
+    expect(
+      jobs['publish']['env']['INCLUDE_IOS'],
+      r"${{ needs.ios.outputs.signed_ipa == 'true' }}",
+    );
   });
 
   test('release manifests keep primary assets compatible and add local alternatives', () {
@@ -137,12 +199,6 @@ void main() {
     expect(
       script,
       contains(r'asset ios "ArcadiaPlus-${TAG}-ios-arm64-ad-hoc.ipa" ad-hoc'),
-    );
-    expect(
-      (jobs['ios']['steps'] as YamlList).any(
-        (step) => step['run'] == 'bash scripts/build_ios_release.sh',
-      ),
-      isTrue,
     );
     for (final (primary, alternative) in [
       ('windows-x64-setup.exe', 'windows-x64-portable.zip'),

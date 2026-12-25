@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate an Ad Hoc signing profile and the IPA produced from it."""
+"""Validate iOS device builds, Ad Hoc signing profiles and exported IPAs."""
 
 import argparse
 from datetime import datetime, timezone
@@ -108,6 +108,11 @@ def verify(work, app, version, build_number):
         or entitlements.get("get-task-allow", False) is not False
     ):
         raise ValueError("The IPA signing entitlements do not match the selected profile")
+    verify_build(app, version, build_number)
+    print("Verified the signed iOS release and embedded Ad Hoc provisioning profile")
+
+
+def verify_build(app, version, build_number):
     info = plist(app / "Info.plist")
     if (
         info.get("CFBundleIdentifier") != BUNDLE_ID
@@ -115,8 +120,7 @@ def verify(work, app, version, build_number):
         or info.get("CFBundleVersion") != build_number
         or info.get("CFBundleSupportedPlatforms") != ["iPhoneOS"]
     ):
-        raise ValueError("The exported application has the wrong release identity or platform")
-    print("Verified the signed iOS release and embedded Ad Hoc provisioning profile")
+        raise ValueError("The application has the wrong release identity or platform")
 
 
 def main():
@@ -130,12 +134,19 @@ def main():
     verification.add_argument("app", type=Path)
     verification.add_argument("version")
     verification.add_argument("build_number")
+    device_build = commands.add_parser("verify-build")
+    device_build.add_argument("app", type=Path)
+    device_build.add_argument("version")
+    device_build.add_argument("build_number")
     arguments = parser.parse_args()
     try:
         if arguments.command == "prepare":
             prepare(arguments.work, arguments.signing_config)
-        else:
+        elif arguments.command == "verify":
             verify(arguments.work, arguments.app, arguments.version, arguments.build_number)
+        else:
+            verify_build(arguments.app, arguments.version, arguments.build_number)
+            print("Verified the iOS device app release identity")
     except (ValueError, OSError) as error:
         parser.exit(1, f"iOS release signing: {error}\n")
 

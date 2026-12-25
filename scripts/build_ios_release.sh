@@ -2,12 +2,54 @@
 set -euo pipefail
 umask 077
 
+missing=()
 for name in IOS_DISTRIBUTION_CERTIFICATE_BASE64 IOS_DISTRIBUTION_CERTIFICATE_PASSWORD IOS_AD_HOC_PROFILE_BASE64; do
   if [[ -z "${!name:-}" ]]; then
-    echo "Missing required iOS release secret: $name" >&2
-    exit 1
+    missing+=("$name")
   fi
 done
+
+if [[ $# -eq 1 && "$1" == --signing-mode ]]; then
+  if [[ -z "${missing[0]:-}" ]]; then
+    echo signed
+  else
+    printf 'Missing iOS signing secret: %s\n' "${missing[@]}" >&2
+    if [[ "${REQUIRE_SIGNED_IOS:-false}" == true ]]; then
+      exit 1
+    fi
+    echo compile-only
+  fi
+  exit 0
+fi
+
+verify_device_architecture() {
+  local app="$1" executable
+  executable="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")"
+  if [[ -z "$executable" || "$executable" == */* || ! -s "$app/$executable" ]] ||
+    [[ "$(lipo -archs "$app/$executable")" != arm64 ]]; then
+    echo 'Expected an arm64 iOS device executable' >&2
+    return 1
+  fi
+}
+
+if [[ $# -eq 1 && "$1" == --unsigned ]]; then
+  : "${RELEASE_VERSION:?}" "${RELEASE_BUILD_NUMBER:?}"
+  flutter build ios --release --no-codesign --no-pub --build-name "$RELEASE_VERSION" \
+    --build-number "$RELEASE_BUILD_NUMBER"
+  app='build/ios/iphoneos/Runner.app'
+  python3 scripts/ios_release_signing.py verify-build "$app" "$RELEASE_VERSION" "$RELEASE_BUILD_NUMBER"
+  verify_device_architecture "$app"
+  exit 0
+fi
+
+if [[ $# -ne 0 ]]; then
+  echo 'Usage: build_ios_release.sh [--signing-mode | --unsigned]' >&2
+  exit 2
+fi
+if [[ -n "${missing[0]:-}" ]]; then
+  printf 'Missing required iOS release secret: %s\n' "${missing[@]}" >&2
+  exit 1
+fi
 
 : "${RUNNER_TEMP:?}" "${RELEASE_TAG:?}" "${RELEASE_VERSION:?}" "${RELEASE_BUILD_NUMBER:?}"
 signing_config='ios/Flutter/ReleaseSigning.xcconfig'
@@ -79,11 +121,7 @@ if [[ ${#apps[@]} -ne 1 ]]; then
   exit 1
 fi
 codesign --verify --deep --strict "${apps[0]}"
-executable="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "${apps[0]}/Info.plist")"
-if [[ "$(lipo -archs "${apps[0]}/$executable")" != arm64 ]]; then
-  echo 'Expected an arm64 iOS device executable' >&2
-  exit 1
-fi
+verify_device_architecture "${apps[0]}"
 codesign -d --extract-certificates="$work/signer" "${apps[0]}"
 codesign -d --entitlements - "${apps[0]}" > "$work/entitlements.plist"
 security cms -D -i "${apps[0]}/embedded.mobileprovision" > "$work/embedded.plist"
