@@ -12,12 +12,13 @@ SPEC.loader.exec_module(engine)
 class DependencyChecks(unittest.TestCase):
     def setUp(self):
         self.expected = {
-            "corduit": "0.4.9",
+            "corduit": "0.5.1",
             "recurse-x": "0.2.7",
             "courierust": "1.1.3",
             "nextjson": "0.1.6",
             "nextjson-derive": "0.1.6",
-            "tokio": "1.55.0",
+            "tokio": "1.55.1",
+            "fastun": "0.2.0",
         }
         self.manifest = {
             "dependencies": {
@@ -60,6 +61,7 @@ class DependencyChecks(unittest.TestCase):
                             {"name": "courierust", "pkg": "courierust"},
                             {"name": "jni", "pkg": "jni-0.22"},
                             {"name": "nextjson", "pkg": "nextjson"},
+                            {"name": "fastun", "pkg": "fastun"},
                         ],
                     },
                     {
@@ -70,6 +72,7 @@ class DependencyChecks(unittest.TestCase):
                     {"id": "nextjson", "deps": [{"name": "nextjson_derive", "pkg": "nextjson-derive"}]},
                     {"id": "nextjson-derive", "deps": []},
                     {"id": "tokio", "deps": []},
+                    {"id": "fastun", "deps": []},
                     {"id": "flutter_rust_bridge", "deps": [{"name": "tokio", "pkg": "tokio"}]},
                 ],
             },
@@ -125,6 +128,13 @@ class DependencyChecks(unittest.TestCase):
     def test_wrong_courierust_edge_is_rejected(self):
         self.metadata["resolve"]["nodes"][2]["deps"][0]["pkg"] = "another-courierust"
         with self.assertRaisesRegex(ValueError, "socket factory"):
+            engine.validate_graph(self.metadata, self.expected)
+
+    def test_wrong_fastun_edge_is_rejected(self):
+        corduit = next(node for node in self.metadata['resolve']['nodes'] if node['id'] == 'corduit')
+        fastun = next(dep for dep in corduit['deps'] if dep['name'] == 'fastun')
+        fastun['pkg'] = 'other-fastun'
+        with self.assertRaisesRegex(ValueError, 'Fastun tunnel backend'):
             engine.validate_graph(self.metadata, self.expected)
 
     def test_sibling_mode_checks_exact_manifest_and_preserves_registry_checks(self):
@@ -187,6 +197,7 @@ class DependencyChecks(unittest.TestCase):
         self.assertEqual(set(locked), set(engine.PACKAGES))
         self.assertEqual(locked['corduit'], self.expected['corduit'])
         self.assertEqual(locked['tokio'], self.expected['tokio'])
+        self.assertEqual(locked['fastun'], self.expected['fastun'])
 
 
 if __name__ == "__main__":

@@ -6,13 +6,16 @@ import 'package:arcadiaplus/src/utils/serial_task_queue.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:yaml/yaml.dart';
 
-import '../rust/api.dart' show validateMrs, validateSrs;
+import '../rust/api.dart' show validateBinaryRulesFile;
 import 'domain_ruleset_encoder.dart';
 import 'maintenance_http.dart';
+import 'qx_filter.dart';
 import 'rule_catalog.dart';
+import 'windows_system_proxy.dart';
 
 /// A `rule-providers` entry exactly as the profile declares it.
 @immutable
@@ -27,6 +30,8 @@ class RuleProviderSpec {
     this.format = '',
     this.payload,
     this.geosite = false,
+    this.qxTarget,
+    this.qxForcePolicy,
   });
 
   final String name;
@@ -43,6 +48,8 @@ class RuleProviderSpec {
   final String format;
   final List? payload;
   final bool geosite;
+  final String? qxTarget;
+  final String? qxForcePolicy;
 
   static const supportedBehaviors = {'domain', 'ipcidr', 'classical'};
 
@@ -81,6 +88,7 @@ class RuleProviderSpec {
       final url = value['url']?.toString();
       final path = value['path']?.toString();
       final format = (value['format']?.toString() ?? '').trim().toLowerCase();
+      final qx = QxFilter.providerTarget(value) != null;
 
       final payload = value['payload'];
       if (type == 'inline' && (payload is! List || payload.isEmpty)) {
@@ -130,6 +138,7 @@ class RuleProviderSpec {
         'mrs',
         'srs',
         'binary',
+        QxFilter.format,
       }.contains(format)) {
         onWarning?.call(
           'Rule provider "$name" declares format "$format", which is not '
@@ -161,6 +170,8 @@ class RuleProviderSpec {
               : format,
           payload: type == 'inline' ? payload as List : null,
           geosite: value['_geosite'] == true,
+          qxTarget: qx ? value['qx-target'] as String? : null,
+          qxForcePolicy: qx ? value['qx-force-policy'] as String? : null,
         ),
       );
     }
@@ -266,11 +277,13 @@ class _RuleCache {
   final _metadata = <String, String>{};
   final _cleanup = <Future<void> Function()>[];
   final _created = <File>[];
+  bool needsValidation = false;
 
   Future<void> install(File output, File target) async {
-    final created = defer && !await target.exists();
+    // Verified files are reused without entering install. Any bytes written
+    // here, including replacement of a corrupt orphan, belong to the candidate.
     await output.rename(target.path);
-    if (created) _created.add(target);
+    if (defer) _created.add(target);
   }
 
   Future<void> writeMetadata(String path, String contents) async {
@@ -378,10 +391,14 @@ class RuleProviderService {
   RuleProviderService({
     http.Client? client,
     Future<Directory> Function()? storageRoot,
-    BinaryRuleValidator mrsValidator = validateMrs,
-    BinaryRuleValidator srsValidator = validateSrs,
+    BinaryRuleValidator? mrsValidator,
+    BinaryRuleValidator? srsValidator,
   }) : _validateMrs = mrsValidator,
        _validateSrs = srsValidator,
+       _useWindowsProxy =
+           client == null &&
+           Platform.isWindows &&
+           !Platform.environment.containsKey('HTTPS_PROXY'),
        _client = client ?? MaintenanceHttp.client(),
        _storageRoot = storageRoot ?? defaultStorageRoot;
 
@@ -397,16 +414,22 @@ class RuleProviderService {
       getApplicationSupportDirectory();
 
   final http.Client _client;
+  final bool _useWindowsProxy;
+  String? Function(Uri)? _ruleProxy;
+  http.Client? _viaProxy;
   final Future<Directory> Function() _storageRoot;
   Directory? _root;
   final _updates = SerialTaskQueue();
   final _decodes = SerialTaskQueue();
-  final BinaryRuleValidator _validateMrs, _validateSrs;
+  final BinaryRuleValidator? _validateMrs, _validateSrs;
   final _binaryCounts = <(String, String, String), int>{};
   // Odd revisions mark a commit. Readers that crossed one retry in the queue.
   int _cacheRevision = 0;
 
-  void dispose() => _client.close();
+  void dispose() {
+    _viaProxy?.close();
+    _client.close();
+  }
 
   Future<Directory> _rootDirectory() async {
     final existing = _root;
@@ -430,6 +453,10 @@ class RuleProviderService {
   /// had one is reported as not ready.
   /// [validate] inspects candidate files. [persist] saves the profile after
   /// validation. Failure of either step preserves the previous cache.
+  /// With [validateUpdatesOnly], a refresh of an unchanged profile can skip
+  /// engine construction for cache hits, 304s and byte-identical downloads.
+  /// A cache-first startup can recover a rejected local file update only if
+  /// every prior source still matches and the full cached profile validates.
   Future<RuleProviderReport> prepare(
     String profileId,
     String yamlContent, {
@@ -439,36 +466,30 @@ class RuleProviderService {
     Duration? budget = const Duration(seconds: 30),
     void Function(String message)? onWarning,
     Future<void> Function(RuleProviderReport report)? validate,
+    bool validateUpdatesOnly = false,
     Future<void> Function()? persist,
   }) async {
     List<RuleProviderSpec>? specs;
     final revision = _cacheRevision;
     final defer = validate != null || persist != null;
-    if (preferCache && !force && !defer && revision.isEven) {
+    if (preferCache &&
+        !force &&
+        persist == null &&
+        (validate == null || validateUpdatesOnly) &&
+        revision.isEven) {
       specs = await _readSpecs(yamlContent, onWarning);
       if (specs.isEmpty) return const RuleProviderReport.empty();
       final cache = _RuleCache(
         _profileDirectory(await _rootDirectory(), profileId),
       );
-      final states = <RuleProviderState>[];
-      for (final spec in specs) {
-        if (spec.type != 'http' && spec.type != 'inline') break;
-        final state = await _cachedState(spec, cache, migrate: false);
-        if (state == null) break;
-        states.add(state);
-      }
-      if (states.length == specs.length && revision == _cacheRevision) {
-        return RuleProviderReport(
-          paths: {for (final state in states) state.name: state.path!},
-          states: states,
-        );
-      }
+      final hit = await _cachedReport(specs, cache, includeFiles: false);
+      if (hit != null && revision == _cacheRevision) return hit;
     }
     return _updates.run(() async {
       final sources = specs ?? await _readSpecs(yamlContent, onWarning);
       if (sources.isEmpty) {
         const report = RuleProviderReport.empty();
-        await validate?.call(report);
+        if (!validateUpdatesOnly) await validate?.call(report);
         await persist?.call();
         return report;
       }
@@ -486,7 +507,32 @@ class RuleProviderService {
           budget: budget,
           onWarning: onWarning,
         );
-        await validate?.call(report);
+        if (validate != null &&
+            (!validateUpdatesOnly || cache.needsValidation)) {
+          try {
+            await validate(report);
+          } catch (_) {
+            if (!preferCache ||
+                force ||
+                persist != null ||
+                !validateUpdatesOnly ||
+                !sources.any((spec) => spec.type == 'file')) {
+              rethrow;
+            }
+            final saved = await _cachedReport(
+              sources,
+              cache,
+              includeFiles: true,
+            );
+            if (saved == null || mapEquals(saved.paths, report.paths)) rethrow;
+            await validate(saved);
+            await cache.discard();
+            onWarning?.call(
+              'Rule update rejected. Using the last verified rule sets.',
+            );
+            return saved;
+          }
+        }
         _cacheRevision++;
         try {
           await cache.commit(persist);
@@ -499,6 +545,24 @@ class RuleProviderService {
       }
       return report;
     });
+  }
+
+  Future<RuleProviderReport?> _cachedReport(
+    List<RuleProviderSpec> specs,
+    _RuleCache cache, {
+    required bool includeFiles,
+  }) async {
+    if (!includeFiles && specs.any((spec) => spec.type == 'file')) return null;
+    final states = <RuleProviderState>[];
+    for (final spec in specs) {
+      final state = await _cachedState(spec, cache, migrate: false);
+      if (state == null) return null;
+      states.add(state);
+    }
+    return RuleProviderReport(
+      paths: {for (final state in states) state.name: state.path!},
+      states: states,
+    );
   }
 
   static Future<List<RuleProviderSpec>> _readSpecs(
@@ -519,6 +583,16 @@ class RuleProviderService {
     void Function(String message)? onWarning,
   }) async {
     final deadline = budget == null ? null : DateTime.now().add(budget);
+    if (_useWindowsProxy &&
+        allowNetwork &&
+        specs.any((spec) => spec.type == 'http')) {
+      try {
+        _ruleProxy = await WindowsSystemProxy().ruleProxy();
+      } catch (_) {
+        // The native channel is unavailable in a headless test or background isolate.
+        _ruleProxy = null;
+      }
+    }
     final states = <RuleProviderState>[];
     Future<RuleProviderState> prepareOne(RuleProviderSpec spec) => _materialise(
       spec,
@@ -532,10 +606,16 @@ class RuleProviderService {
 
     // Bound network concurrency and preserve declaration order. A slow first
     // provider must not consume the entire refresh budget for every other set.
-    for (var offset = 0; offset < specs.length; offset += 3) {
-      states.addAll(
-        await Future.wait(specs.skip(offset).take(3).map(prepareOne)),
-      );
+    try {
+      for (var offset = 0; offset < specs.length; offset += 3) {
+        states.addAll(
+          await Future.wait(specs.skip(offset).take(3).map(prepareOne)),
+        );
+      }
+    } finally {
+      _ruleProxy = null;
+      _viaProxy?.close();
+      _viaProxy = null;
     }
 
     final paths = <String, String>{
@@ -616,7 +696,10 @@ class RuleProviderService {
     final cachedPath = meta?['path'] as String?;
     final updatedAt = DateTime.tryParse(meta?['updatedAt'] as String? ?? '');
     final seconds = spec.intervalSeconds;
-    final interval = seconds > 0 && seconds < _defaultInterval.inSeconds
+    final interval =
+        seconds > 0 &&
+            (spec.format == QxFilter.format ||
+                seconds < _defaultInterval.inSeconds)
         ? Duration(seconds: seconds)
         : _defaultInterval;
     final now = DateTime.now();
@@ -759,7 +842,12 @@ class RuleProviderService {
     final abort = Completer<void>();
     final timer = Timer(timeout, () => abort.complete());
     try {
-      final streamed = await _sendSecure(uri, headers, abort.future);
+      final streamed = await _sendSecure(
+        uri,
+        headers,
+        abort.future,
+        allowRedirects: spec.format != QxFilter.format,
+      );
 
       if (streamed.statusCode == 304) {
         await streamed.stream.listen((_) {}).cancel();
@@ -836,6 +924,9 @@ class RuleProviderService {
         );
       }
 
+      // An obsolete validation version or a changed policy invalidates the
+      // previous approval even if the normalized file has the same digest.
+      if (cachedPath == null) cache.needsValidation = true;
       await _writeMeta(cache, spec, {
         'path': state.path,
         'url': spec.url,
@@ -866,18 +957,28 @@ class RuleProviderService {
   Future<http.StreamedResponse> _sendSecure(
     Uri uri,
     Map<String, String> headers,
-    Future<void> abort,
-  ) async {
+    Future<void> abort, {
+    required bool allowRedirects,
+  }) async {
     var current = uri;
     for (var redirects = 0; redirects <= 5; redirects++) {
       final request = http.AbortableRequest('GET', current, abortTrigger: abort)
         ..followRedirects = false
         ..headers.addAll(headers);
-      final response = await _client.send(request);
+      final proxy = _ruleProxy?.call(current);
+      final client = proxy == null
+          ? _client
+          : (_viaProxy ??= IOClient(
+              HttpClient()..findProxy = (_) => 'PROXY $proxy',
+            ));
+      final response = await client.send(request);
       if (!const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
         return response;
       }
       await response.stream.listen((_) {}).cancel();
+      if (!allowRedirects) {
+        throw const FormatException('Unexpected filter redirect');
+      }
       final location = response.headers['location'];
       if (location == null) {
         throw const FormatException('redirect has no location');
@@ -991,6 +1092,8 @@ class RuleProviderService {
           spec.behavior,
           spec.geosite && cachedEntries == null,
           spec.payload?.toList(growable: false),
+          spec.format == QxFilter.format && cachedEntries == null,
+          spec.qxTarget,
         ));
       });
       if (cachedEntries != null && entries != cachedEntries) {
@@ -1016,7 +1119,16 @@ class RuleProviderService {
     final cached = _binaryCounts.remove(key);
     final count =
         cached ??
-        await validate(bytes: await raw.readAsBytes(), behavior: behavior);
+        (validate == null
+            ? await validateBinaryRulesFile(
+                path: raw.path,
+                behavior: behavior,
+                srs: srs,
+              )
+            : await validate(
+                bytes: await raw.readAsBytes(),
+                behavior: behavior,
+              ));
     if (count <= 0 || count > _maxEntries) {
       throw FormatException('invalid $format rule count');
     }
@@ -1068,17 +1180,38 @@ class RuleProviderService {
     String digest,
   ) async {
     final directory = cache.directory;
-    final key = digest.substring(0, 16);
-    final file = File(
-      '${directory.path}${Platform.pathSeparator}${_safeSegment(spec.name)}.$key.rules',
-    );
-
-    // A successful re-download can have the same key as a damaged file.
+    final meta = await _readMeta(directory, spec.name);
+    final previous = meta?['path'];
+    final prefix =
+        '${directory.path}${Platform.pathSeparator}${_safeSegment(spec.name)}.';
+    final short = File('$prefix${digest.substring(0, 16)}.rules');
+    final full = File('$prefix$digest.rules');
+    var file = previous == full.path ? full : short;
     if (!await _matchesContent(file, digest)) {
-      await cache.install(output, file);
+      // Repairing a missing or corrupt file in place would make the old
+      // metadata immediately readable, even if validation or saving failed.
+      // Keep two deterministic names and switch only at metadata commit.
+      if (cache.defer && previous == file.path) {
+        file = identical(file, short) ? full : short;
+        if (!await _matchesContent(file, digest)) {
+          await cache.install(output, file);
+        }
+      } else {
+        await cache.install(output, file);
+      }
+      cache.needsValidation = true;
     }
-
-    final previous = (await _readMeta(directory, spec.name))?['path'];
+    // A previous revision may still be present for live rollback. Reusing
+    // those bytes is a content change even when no file needed installing.
+    if (previous != file.path ||
+        meta?['entryValidationVersion'] != 1 ||
+        meta?['sourcePath'] != spec.path ||
+        meta?['behavior'] != spec.behavior ||
+        (spec.behavior == 'classical' &&
+            meta?['classicalValidationVersion'] != 1) ||
+        (spec.behavior == 'domain' && meta?['domainPatternVersion'] != 2)) {
+      cache.needsValidation = true;
+    }
     cache.afterCommit(() => _prune(cache, spec, file, previous));
     return RuleProviderState(
       name: spec.name,
@@ -1097,14 +1230,12 @@ class RuleProviderService {
     Object? previous,
   ) async {
     final keep = file.uri.pathSegments.last;
+    final prefix = '${_safeSegment(spec.name)}.';
     await for (final entity in cache.directory.list(followLinks: false)) {
       if (entity is! File) continue;
       final name = entity.uri.pathSegments.last;
-      if (name.length ==
-              _safeSegment(spec.name).length +
-                  '.0123456789abcdef.rules'.length &&
-          name.startsWith('${_safeSegment(spec.name)}.') &&
-          name.endsWith('.rules') &&
+      if (name.startsWith(prefix) &&
+          _cacheFileSuffix.hasMatch(name.substring(prefix.length)) &&
           name != keep &&
           entity.path != previous &&
           !cache._created.any((file) => entity.path == file.path)) {
@@ -1118,9 +1249,10 @@ class RuleProviderService {
   }
 
   static Future<(int, String)> _normaliseFile(
-    (String, String, String, bool, List?) input,
+    (String, String, String, bool, List?, bool, String?) input,
   ) async {
-    final (sourcePath, outputPath, behavior, geosite, inline) = input;
+    final (sourcePath, outputPath, behavior, geosite, inline, qx, qxTarget) =
+        input;
     final output = File(outputPath).openSync(mode: FileMode.write);
     final buffer = Uint8List(65536);
     var used = 0;
@@ -1210,8 +1342,24 @@ class RuleProviderService {
         }
       }
 
-      if (inline == null) {
-        _visitFileEntries(File(sourcePath), addEntry);
+      if (qx) {
+        final filter = QxFilter();
+        _visitLines(File(sourcePath), (line) {
+          final condition = filter.condition(line, qxTarget);
+          if (condition != null) addEntry(condition);
+          if (count > 100000) {
+            throw const FormatException('Too many filter rules');
+          }
+          return true;
+        });
+      } else if (inline == null) {
+        _visitFileEntries(File(sourcePath), addEntry, () {
+          // Staged output may contain a prefix from the streaming parser.
+          output.truncateSync(0);
+          output.setPositionSync(0);
+          used = count = skipped = size = 0;
+          packDomains = behavior == 'domain';
+        });
       } else {
         inline.forEach(addEntry);
       }
@@ -1242,54 +1390,52 @@ class RuleProviderService {
     return (count, await _contentDigest(outputPath));
   }
 
-  /// Recognise plain lists and simple YAML block sequences used by community
-  /// providers with bounded memory. A second pass reads the staged file, so a
-  /// complex scalar late in the document can still select the full YAML parser.
-  static void _visitFileEntries(File source, void Function(Object?) addEntry) {
-    var first = true;
-    var simpleYaml = false;
-    var structured = false;
-    try {
-      _visitLines(source, (line) {
-        if (line.contains('\x00')) {
-          throw const FormatException('binary payload');
+  /// Plain lists and simple YAML are normalized in one pass. Complex YAML
+  /// restarts from the source after discarding the staged prefix.
+  static void _visitFileEntries(
+    File source,
+    void Function(Object?) addEntry,
+    void Function() reset,
+  ) {
+    bool? simpleYaml;
+    var fallback = false;
+    _visitLines(source, (line) {
+      if (line.contains('\x00')) {
+        throw const FormatException('Unexpected binary rule payload');
+      }
+      // Read canonical YAML rows before trimming their indentation. Large
+      // providers need only one substring for each scalar.
+      if (simpleYaml == true) {
+        final item = _simpleYamlItem(line);
+        if (item != null) {
+          addEntry(item);
+          return true;
         }
-        final text = line.trim();
-        if (text.isEmpty || text.startsWith('#')) return true;
-        if (first) {
-          first = false;
-          simpleYaml = line == 'payload:';
-          structured =
-              simpleYaml ||
-              text.startsWith('{') ||
-              text.startsWith('[') ||
-              text == '---';
-          if (simpleYaml) return true;
+      }
+      final text = line.trim();
+      if (text.isEmpty || text.startsWith('#')) return true;
+      if (simpleYaml == null) {
+        simpleYaml = line == 'payload:';
+        if (simpleYaml == true) return true;
+        if (text.startsWith('{') || text.startsWith('[') || text == '---') {
+          fallback = true;
+          return false;
         }
-        if (simpleYaml && _simpleYamlItem(line) != null) return true;
-        if (!structured && !text.startsWith('payload:')) return true;
-        structured = true;
-        simpleYaml = false;
+      }
+      if (simpleYaml == true) {
+        fallback = true;
         return false;
-      });
-    } on FormatException {
-      throw const FormatException(
-        'Unexpected binary or invalid UTF-8 rule payload',
-      );
-    }
-    if (simpleYaml || !structured) {
-      _visitLines(source, (line) {
-        final text = line.trim();
-        if (text.isEmpty || text.startsWith('#')) return true;
-        if (simpleYaml) {
-          if (line != 'payload:') addEntry(_simpleYamlItem(line)!);
-        } else if (!text.startsWith('//')) {
-          addEntry(text);
-        }
-        return true;
-      });
-      return;
-    }
+      }
+      if (text.startsWith('payload:')) {
+        fallback = true;
+        return false;
+      }
+      if (!text.startsWith('//')) addEntry(text);
+      return true;
+    });
+    if (!fallback) return;
+
+    reset();
     final Object? document;
     try {
       document = loadYaml(source.readAsStringSync());
@@ -1320,6 +1466,11 @@ class RuleProviderService {
         }
         sink.addSlice(buffer, 0, length, false);
       }
+    } on FormatException catch (error) {
+      if (error.source is! List<int>) rethrow;
+      throw const FormatException(
+        'Unexpected binary or invalid UTF-8 rule payload',
+      );
     } finally {
       file.closeSync();
     }
@@ -1378,11 +1529,20 @@ class RuleProviderService {
         return _isCidr(entry);
       case 'classical':
         final parts = entry.split(',');
-        // Corduit's classical reader consumes only type and payload. An
-        // entry-level modifier would be discarded, changing the rule's meaning.
-        // Put no-resolve on the referencing RULE-SET, or use SRC-IP-CIDR.
-        if (parts.length != 2 || parts[1].trim().isEmpty) return false;
+        if (parts.length < 2 || parts[1].trim().isEmpty) return false;
         final type = parts.first.trim().toUpperCase();
+        if (parts.length != 2 &&
+            !(parts.length == 3 &&
+                const {'IP-CIDR', 'IP-CIDR6', 'IP-ASN'}.contains(type) &&
+                parts.last.trim().toLowerCase() == 'no-resolve')) {
+          return false;
+        }
+        if (type == 'IP-ASN') {
+          final token = parts[1].trim();
+          if (!RegExp(r'^\d{1,10}$').hasMatch(token)) return false;
+          final number = int.parse(token);
+          return number > 0 && number <= 0xffffffff;
+        }
         if (!_classicalTypes.contains(type)) return false;
         return !const {'IP-CIDR', 'IP-CIDR6', 'SRC-IP-CIDR'}.contains(type) ||
             _isCidr(parts[1].trim());
@@ -1401,6 +1561,7 @@ class RuleProviderService {
     'DOMAIN',
     'DOMAIN-SUFFIX',
     'DOMAIN-KEYWORD',
+    'DOMAIN-WILDCARD',
     'DOMAIN-REGEX',
     'IP-CIDR',
     'IP-CIDR6',
@@ -1514,6 +1675,10 @@ class RuleProviderService {
       return null;
     }
     if (meta['url'] != spec.url ||
+        (spec.format == QxFilter.format &&
+            meta['qxValidationVersion'] != QxFilter.validationVersion) ||
+        meta['qxTarget'] != spec.qxTarget ||
+        meta['qxForcePolicy'] != spec.qxForcePolicy ||
         meta['inlineFingerprint'] != inlineFingerprint ||
         meta['behavior'] != spec.behavior ||
         meta['sourcePath'] != spec.path ||
@@ -1521,7 +1686,9 @@ class RuleProviderService {
         (meta['skipped'] ?? 0) != 0 ||
         (meta['format'] != null
             ? meta['format'] != spec.format
-            : spec.format == 'mrs' || spec.format == 'srs') ||
+            : spec.format == 'mrs' ||
+                  spec.format == 'srs' ||
+                  spec.format == QxFilter.format) ||
         (spec.behavior == 'classical' &&
             meta['classicalValidationVersion'] != 1)) {
       return null;
@@ -1531,7 +1698,9 @@ class RuleProviderService {
       // Only a verified local copy can satisfy an offline start or a 304.
       return await _verifiedCacheFile(spec, path) ? meta : null;
     }
-    if (!migrate) return null;
+    // Normalized QX conditions no longer contain the original actions. They
+    // cannot be revalidated against a different or missing policy version.
+    if (!migrate || spec.format == QxFilter.format) return null;
     // Revalidate old normalized files offline. Their recorded source entry
     // count detects a scalar which an older writer split across two rules.
     try {
@@ -1547,6 +1716,7 @@ class RuleProviderService {
         cachedEntries: entries,
       );
       if (!migrated.ready) return null;
+      cache.needsValidation = true;
       final updated = {
         ...meta,
         'path': migrated.path,
@@ -1566,7 +1736,9 @@ class RuleProviderService {
     return sha256.convert(JsonUtf8Encoder().convert(payload)).toString();
   }
 
-  static final _cacheFileSuffix = RegExp(r'^([0-9a-f]{16})\.rules$');
+  static final _cacheFileSuffix = RegExp(
+    r'^([0-9a-f]{16}|[0-9a-f]{64})\.rules$',
+  );
 
   Future<Map<String, dynamic>?> _readMeta(
     Directory directory,
@@ -1600,6 +1772,10 @@ class RuleProviderService {
         ...values,
         'geosite': spec.geosite,
         'format': spec.format,
+        if (spec.format == QxFilter.format)
+          'qxValidationVersion': QxFilter.validationVersion,
+        if (spec.qxTarget != null) 'qxTarget': spec.qxTarget,
+        if (spec.qxForcePolicy != null) 'qxForcePolicy': spec.qxForcePolicy,
         'entryValidationVersion': 1,
         'domainPatternVersion': 2,
         'classicalValidationVersion': 1,

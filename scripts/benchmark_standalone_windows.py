@@ -16,6 +16,19 @@ from benchmark_proxy_latency import (
 from benchmark_windows_memory import working_sets
 
 
+def sing_box_config(port, networks):
+    # Use a separate rule for every CIDR. Combining them into one list changes
+    # the workload and removes the first-match versus last-match distinction.
+    return {
+        'log': {'disabled': True},
+        'inbounds': [{'type': 'mixed', 'listen': '127.0.0.1', 'listen_port': port}],
+        'outbounds': [{'type': 'direct', 'tag': 'direct'}],
+        'route': {'rules': [
+            {'ip_cidr': [cidr], 'action': 'route', 'outbound': 'direct'} for cidr in networks
+        ] + [{'action': 'reject'}]},
+    }
+
+
 def measure_case(executables, directory, networks, *, blocking_windows_io=False):
     ports = reserve_ports(executables)
     with ExitStack() as stack:
@@ -24,6 +37,10 @@ def measure_case(executables, directory, networks, *, blocking_windows_io=False)
             port = ports[name]
             if name == 'mihomo':
                 process = mihomo(executable, port, networks, directory)
+            elif name == 'sing-box':
+                config = directory / 'sing-box.json'
+                config.write_text(json.dumps(sing_box_config(port, networks)), encoding='utf-8')
+                process = listening_process([executable, 'run', '-c', config], port, directory)
             else:
                 profile = clash_config(port, networks)
                 config = directory / f'{name}.json'
@@ -45,8 +62,12 @@ def measure_case(executables, directory, networks, *, blocking_windows_io=False)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('arcadia', 'concord', 'mihomo'):
-        parser.add_argument(name, type=Path)
+    parser.add_argument('arcadia', type=Path)
+    parser.add_argument('concord', type=Path, nargs='?')
+    parser.add_argument('mihomo', type=Path, nargs='?')
+    parser.add_argument('--mihomo', type=Path, dest='mihomo_path',
+                        help='Include Mihomo when the positional Concord path is omitted')
+    parser.add_argument('--sing-box', type=Path, help='Include a local sing-box executable')
     parser.add_argument('--baseline', type=Path, help='Archived Arcadia executable for paired comparison')
     parser.add_argument('--blocking-io', action='store_true',
                         help='Use Winsock I/O deadlines on blocking client and origin sockets')
@@ -54,17 +75,24 @@ def main():
     args = parser.parse_args()
     if platform.system() != 'Windows':
         parser.error('Windows working-set measurements require Windows')
-    executables = {name: getattr(args, name).resolve(strict=True)
-                   for name in ('arcadia', 'concord', 'mihomo')}
+    if args.mihomo and args.mihomo_path:
+        parser.error('Provide only one Mihomo path')
+    executables = {name: path.resolve(strict=True) for name, path in (
+        ('arcadia', args.arcadia), ('concord', args.concord), ('mihomo', args.mihomo or args.mihomo_path),
+        ('sing-box', args.sing_box),
+    ) if path is not None}
     if args.baseline:
         executables['baseline'] = args.baseline.resolve(strict=True)
+    if len(set(executables.values())) != len(executables) or len(executables) < 2:
+        parser.error('Provide at least two distinct core executables')
+    version_flags = {'mihomo': '-v', 'sing-box': 'version'}
     report = {
         'host': platform.platform(),
         'socket_io': 'Winsock blocking with I/O deadlines' if args.blocking_io else 'Python timeout sockets',
         'workload': 'Mixed port, 10,001 IP-CIDR rules, 20 warm-up and 200 timed 256-byte SOCKS5 echoes per process',
         'binaries': {
             name: {'version': subprocess.check_output(
-                [binary, '-v' if name == 'mihomo' else '--version'], text=True, timeout=15,
+                [binary, version_flags.get(name, '--version')], text=True, timeout=15,
             ).strip(), 'sha256': file_digest(binary)}
             for name, binary in executables.items()
         },
@@ -75,10 +103,11 @@ def main():
         for match_last in (False, True):
             networks, index = rule_networks(match_last)
             samples = []
-            for run in range(len(order)):
+            for run in range(len(order) * (2 if len(order) == 2 else 1)):
                 directory = Path(root) / f'{index}-{run}'
                 directory.mkdir()
-                start_order = order[run:] + order[:run] if args.baseline else order
+                offset = run % len(order)
+                start_order = order[offset:] + order[:offset]
                 samples.append(measure_case({name: executables[name] for name in start_order},
                                             directory, networks,
                                             blocking_windows_io=args.blocking_io))

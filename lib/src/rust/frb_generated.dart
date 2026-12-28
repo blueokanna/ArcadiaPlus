@@ -71,7 +71,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -264310949;
+  int get rustContentHash => 1813708459;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -108,6 +108,8 @@ abstract class RustLibApi extends BaseApi {
   Future<TunStatus> crateApiEnableTunModeWithMode({required String mode});
 
   Future<String> crateApiEnsureWintunDll();
+
+  Future<Uint8List> crateApiGenerateAgeKey({required String algorithm});
 
   Future<List<ActiveConnection>> crateApiGetActiveConnections();
 
@@ -181,6 +183,8 @@ abstract class RustLibApi extends BaseApi {
   Future<bool> crateApiIsWintunAvailable();
 
   Future<List<UwpLoopbackEntry>> crateApiListUwpLoopback();
+
+  Future<String> crateApiPreviewQxResources({required String source});
 
   bool crateApiProfileScriptsAvailable();
 
@@ -314,6 +318,12 @@ abstract class RustLibApi extends BaseApi {
   Future<String> crateApiTransformProfile({
     required List<int> module,
     required String source,
+  });
+
+  Future<int> crateApiValidateBinaryRulesFile({
+    required String path,
+    required String behavior,
+    required bool srs,
   });
 
   Future<int> crateApiValidateMrs({
@@ -622,6 +632,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiEnsureWintunDllConstMeta =>
       const TaskConstMeta(debugName: "ensure_wintun_dll", argNames: []);
+
+  @override
+  Future<Uint8List> crateApiGenerateAgeKey({required String algorithm}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(algorithm);
+          return wire.wire__crate__api__generate_age_key(port_, arg0);
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_list_prim_u_8_strict,
+          decodeErrorData: dco_decode_String,
+        ),
+        constMeta: kCrateApiGenerateAgeKeyConstMeta,
+        argValues: [algorithm],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGenerateAgeKeyConstMeta => const TaskConstMeta(
+    debugName: "generate_age_key",
+    argNames: ["algorithm"],
+  );
 
   @override
   Future<List<ActiveConnection>> crateApiGetActiveConnections() {
@@ -1368,6 +1402,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiListUwpLoopbackConstMeta =>
       const TaskConstMeta(debugName: "list_uwp_loopback", argNames: []);
+
+  @override
+  Future<String> crateApiPreviewQxResources({required String source}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(source);
+          return wire.wire__crate__api__preview_qx_resources(port_, arg0);
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_String,
+          decodeErrorData: dco_decode_String,
+        ),
+        constMeta: kCrateApiPreviewQxResourcesConstMeta,
+        argValues: [source],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPreviewQxResourcesConstMeta => const TaskConstMeta(
+    debugName: "preview_qx_resources",
+    argNames: ["source"],
+  );
 
   @override
   bool crateApiProfileScriptsAvailable() {
@@ -2444,6 +2502,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     debugName: "transform_profile",
     argNames: ["module", "source"],
   );
+
+  @override
+  Future<int> crateApiValidateBinaryRulesFile({
+    required String path,
+    required String behavior,
+    required bool srs,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(path);
+          var arg1 = cst_encode_String(behavior);
+          var arg2 = cst_encode_bool(srs);
+          return wire.wire__crate__api__validate_binary_rules_file(
+            port_,
+            arg0,
+            arg1,
+            arg2,
+          );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_u_32,
+          decodeErrorData: dco_decode_String,
+        ),
+        constMeta: kCrateApiValidateBinaryRulesFileConstMeta,
+        argValues: [path, behavior, srs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiValidateBinaryRulesFileConstMeta =>
+      const TaskConstMeta(
+        debugName: "validate_binary_rules_file",
+        argNames: ["path", "behavior", "srs"],
+      );
 
   @override
   Future<int> crateApiValidateMrs({

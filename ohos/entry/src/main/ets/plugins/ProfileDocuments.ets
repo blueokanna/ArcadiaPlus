@@ -2,6 +2,8 @@ import { FlutterPlugin, FlutterPluginBinding, MethodCall, MethodCallHandler, Met
   MethodResult } from '@ohos/flutter_ohos';
 import { common } from '@kit.AbilityKit';
 import { fileIo as fs, picker } from '@kit.CoreFileKit';
+import { photoAccessHelper } from '@kit.MediaLibraryKit';
+import { scanBarcode, scanCore } from '@kit.ScanKit';
 
 const LIMIT = 16 * 1024 * 1024;
 
@@ -30,21 +32,51 @@ export class ProfileDocuments implements FlutterPlugin, MethodCallHandler {
   }
 
   onMethodCall(call: MethodCall, result: MethodResult): void {
-    if (call.method !== 'pick' && call.method !== 'pickModule') {
+    const method = call.method;
+    if (method !== 'pick' && method !== 'pickModule' && method !== 'pickRules' &&
+      method !== 'scanRules' && method !== 'pickFont' && method !== 'pickQrPhoto') {
       result.notImplemented();
     } else if (this.pending !== null) {
       result.error('busy', 'Document picker already open', null);
     } else {
       this.pending = result;
-      this.pick(result, call.method === 'pickModule' ? 4 * 1024 * 1024 : LIMIT);
+      if (method === 'scanRules') {
+        this.scan(result);
+      } else {
+        this.pick(result, method);
+      }
     }
   }
 
-  private async pick(result: MethodResult, limit: number): Promise<void> {
+  private async scan(result: MethodResult): Promise<void> {
     try {
-      const options = new picker.DocumentSelectOptions();
-      options.maxSelectNumber = 1;
-      const uris = await new picker.DocumentViewPicker(this.context).select(options);
+      const options: scanBarcode.ScanOptions = {
+        scanTypes: [scanCore.ScanType.QR_CODE], enableMultiMode: false, enableAlbum: true
+      };
+      const code = await scanBarcode.startScanForResult(this.context, options);
+      if (this.pending === result) result.success(code.originalValue);
+    } catch (error) {
+      if (this.pending === result) result.error('scan', 'QR scan cancelled or unavailable', null);
+    } finally {
+      if (this.pending === result) this.pending = null;
+    }
+  }
+
+  private async pick(result: MethodResult, method: string): Promise<void> {
+    const limit = method === 'pickModule' ? 4 * 1024 * 1024 : method === 'pickRules' ? 2 * 1024 * 1024 : LIMIT;
+    try {
+      let uris: string[];
+      if (method === 'pickQrPhoto') {
+        const options = new photoAccessHelper.PhotoSelectOptions();
+        options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
+        options.maxSelectNumber = 1;
+        options.isEditSupported = false;
+        uris = (await new photoAccessHelper.PhotoViewPicker().select(options)).photoUris;
+      } else {
+        const options = new picker.DocumentSelectOptions();
+        options.maxSelectNumber = 1;
+        uris = await new picker.DocumentViewPicker(this.context).select(options);
+      }
       if (this.pending !== result) return;
       if (!uris.length) {
         result.success(null);
@@ -81,7 +113,9 @@ export class ProfileDocuments implements FlutterPlugin, MethodCallHandler {
       }
     } catch (error) {
       if (this.pending === result) {
-        result.error((error as Error).message === 'limit' ? 'limit' : 'read', 'Cannot read profile', null);
+        const message = method === 'pickQrPhoto' ? 'Cannot read photo' :
+          method === 'pickFont' ? 'Cannot read font' : 'Cannot read profile';
+        result.error((error as Error).message === 'limit' ? 'limit' : 'read', message, null);
       }
     } finally {
       if (this.pending === result) this.pending = null;

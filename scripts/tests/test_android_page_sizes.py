@@ -14,6 +14,17 @@ spec = importlib.util.spec_from_file_location(
 page_sizes = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(page_sizes)
 
+HARMONY_FONTS = (
+    'assets/fonts/HarmonyOS_Sans_Regular.ttf',
+    'assets/fonts/HarmonyOS_Sans_Medium.ttf',
+    'assets/fonts/HarmonyOS_Sans_Bold.ttf',
+    'assets/fonts/HarmonyOS_Sans_SC_Regular.ttf',
+    'assets/fonts/HarmonyOS_Sans_SC_Bold.ttf',
+    'assets/fonts/HarmonyOS_Sans_TC_Regular.ttf',
+    'assets/fonts/HarmonyOS_Sans_TC_Bold.ttf',
+    'assets/fonts/LICENSE-HarmonyOSSans.txt',
+)
+
 
 def elf(alignment=16384, relro_end=None, offset=0):
     header = bytearray(64)
@@ -38,6 +49,11 @@ class PageSizesTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "LICENSE"):
                         page_sizes.check_app_assets(archive)
                     archive.writestr(prefix + f"assets/fonts/LICENSE-{font}.txt", b"license")
+                for asset in HARMONY_FONTS[:-1]:
+                    archive.writestr(prefix + asset, b"font")
+                with self.assertRaisesRegex(ValueError, "LICENSE-HarmonyOSSans"):
+                    page_sizes.check_app_assets(archive)
+                archive.writestr(prefix + HARMONY_FONTS[-1], b"license")
                 page_sizes.check_app_assets(archive)
                 archive.writestr(prefix + extra, b"unused")
                 with self.assertRaisesRegex(ValueError, "Unexpected Android asset"):
@@ -57,7 +73,7 @@ class PageSizesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, zipfile.ZipFile(io.BytesIO(), 'w') as archive:
             root = Path(directory)
             (root / 'assets/fonts').mkdir(parents=True)
-            assets = ['assets/Country.mmdb']
+            assets = ['assets/Country.mmdb', *HARMONY_FONTS]
             for name in ('GoogleSansCode', 'GoogleSansFlex', 'NotoSansSC'):
                 assets.extend([f'assets/fonts/{name}.ttf', f'assets/fonts/LICENSE-{name}.txt'])
             for asset in assets:
@@ -83,7 +99,15 @@ class PageSizesTest(unittest.TestCase):
         methods = re.findall(r"\bexternal\s+fun\s+(\w+)\s*\(", source)
         self.assertTrue(methods)
         self.assertEqual({page_sizes.JNI + "ArcadiaPlusVpnService_" + name for name in methods},
-                         page_sizes.REQUIRED_EXPORTS["librust_lib_arcadiaplus.so"])
+                         page_sizes.REQUIRED_EXPORTS["librust_lib_arcadiaplus.so"] - page_sizes.PROFILE_EXPORTS)
+
+    def test_rejects_missing_profile_entry_points_even_with_complete_jni(self):
+        for symbol in (b'profile_scripts_available', b'transform_profile', b'generate_age_key', b'preview_qx_resources'):
+            with self.subTest(symbol=symbol), patch.object(page_sizes.subprocess, 'run') as nm:
+                nm.side_effect = lambda args, **kw: page_sizes.subprocess.CompletedProcess(
+                    args, 0, kw['input'][20:].replace(symbol, b'absent'))
+                with self.assertRaisesRegex(ValueError, symbol.decode()):
+                    page_sizes.check_bridge(self.bridge_archive(), 'llvm-nm')
 
     def bridge_archive(self, *, loader=True, missing=None, compressed=None, wrong_abi=None):
         archive = self.enterContext(zipfile.ZipFile(io.BytesIO(), "w"))

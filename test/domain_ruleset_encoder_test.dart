@@ -23,6 +23,24 @@ void main() {
     },
   );
 
+  test('a short final block only sorts its own keys', () async {
+    final dir = await Directory.systemTemp.createTemp('arcadia-srs-');
+    addTearDown(() => dir.delete(recursive: true));
+    final source = File('${dir.path}/domains');
+    final packed = File('${dir.path}/domains.srs');
+    const rows = (1 << 20) ~/ 7;
+    await source.writeAsString('${'full:a\n' * rows}full:b\n');
+    await encodeDomainRules(source, packed, rows + 1);
+    final body = zlib.decode((await packed.readAsBytes()).sublist(4));
+    await source.writeAsString('full:a\n');
+    await encodeDomainRules(source, packed, 1);
+    final single = zlib
+        .decode((await packed.readAsBytes()).sublist(4))
+        .sublist(1);
+    final second = List<int>.of(single)..[single.length - 3] = 98;
+    expect(body, [2, ...single, ...second]);
+  });
+
   test('SRS v1 serializes duplicate exact keys and a suffix marker', () async {
     final dir = await Directory.systemTemp.createTemp('arcadia-srs-');
     addTearDown(() => dir.delete(recursive: true));

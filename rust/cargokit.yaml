@@ -1,7 +1,6 @@
 cargo:
-  debug:
+  debug: &native
+    toolchain: "1.97.0"
     extra_flags: [--locked]
-  profile:
-    extra_flags: [--locked]
-  release:
-    extra_flags: [--locked]
+  profile: *native
+  release: *native

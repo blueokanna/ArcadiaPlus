@@ -9,31 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:arcadia_expressive/material.dart';
 
 class AppTheme {
-  static const String _fontFamily = AppTypography.family;
-
   /// Alpha of the interface's background layers while a wallpaper is showing.
-  ///
-  /// Translucent enough that the picture reads through, dense enough that text
-  /// keeps its contrast against whatever the picture happens to be there. A
-  /// surface that stayed opaque would hide the wallpaper completely, which is
-  /// the whole reason this exists.
   static const double wallpaperSurfaceAlpha = 0.78;
-
-  static TextStyle _textStyle({
-    double? fontSize,
-    FontWeight? fontWeight,
-    double? letterSpacing,
-    Color? color,
-  }) {
-    return TextStyle(
-      fontFamily: _fontFamily,
-      fontFamilyFallback: AppTypography.fallback,
-      fontSize: fontSize,
-      fontWeight: fontWeight,
-      letterSpacing: letterSpacing,
-      color: color,
-    );
-  }
 
   // Theme names
   static const String defaultTheme = 'default';
@@ -123,16 +100,19 @@ class AppTheme {
   /// a colour scheme and twenty-odd sub-themes, and the app asks for both
   /// brightnesses every time the locale or the theme mode changes. [ThemeData]
   /// is immutable, so handing out the same instance is safe.
-  static ThemeData createTheme(String themeName, Brightness brightness) {
+  static ThemeData createTheme(
+    String themeName,
+    Brightness brightness, {
+    AppTypography typography = AppTypography.bundled,
+  }) {
     themeName = allThemes.contains(themeName) ? themeName : defaultTheme;
     final key = '$themeName:${brightness.name}';
-    return _themes[key] ??= _buildThemeData(
-      _generateColorScheme(themeName, brightness),
-      brightness,
-    );
+    final themes = _themes[typography] ??= {};
+    return themes[key] ??= _AppThemeBuilder(typography)
+        .build(_generateColorScheme(themeName, brightness), brightness);
   }
 
-  static final Map<String, ThemeData> _themes = {};
+  static final _themes = Expando<Map<String, ThemeData>>('named themes');
 
   // Create theme data for a specific theme
   //
@@ -148,20 +128,18 @@ class AppTheme {
   // below always sees the same instance and hits.
   static ThemeData createDynamicTheme(
     ColorScheme? dynamicColorScheme,
-    Brightness brightness,
-  ) {
-    if (dynamicColorScheme != null) {
-      return _dynamicThemes[dynamicColorScheme] ??= _buildThemeData(
-        dynamicColorScheme,
-        brightness,
-      );
+    Brightness brightness, {
+    AppTypography typography = AppTypography.bundled,
+  }) {
+    if (dynamicColorScheme == null) {
+      return createTheme(defaultTheme, brightness, typography: typography);
     }
-    return createTheme(defaultTheme, brightness);
+    final themes = _dynamicThemes[typography] ??= Expando<ThemeData>();
+    return themes[dynamicColorScheme] ??= _AppThemeBuilder(typography)
+        .build(dynamicColorScheme, brightness);
   }
 
-  static final Expando<ThemeData> _dynamicThemes = Expando<ThemeData>(
-    'dynamic themes',
-  );
+  static final _dynamicThemes = Expando<Expando<ThemeData>>('dynamic themes');
 
   /// The platform palette, adjusted so its colours sit well next to each
   /// other instead of only next to the wallpaper they were sampled from.
@@ -234,11 +212,38 @@ class AppTheme {
     );
   }
 
-  // Build complete ThemeData from ColorScheme
-  static ThemeData _buildThemeData(
-    ColorScheme colorScheme,
-    Brightness brightness,
-  ) {
+  static ThemeData get lightTheme =>
+      createTheme(defaultTheme, Brightness.light);
+  static ThemeData get darkTheme => createTheme(defaultTheme, Brightness.dark);
+
+  static const Color successColor = Color(0xFF146C2E);
+  static const Color warningColor = Color(0xFF7D5800);
+  static const Color infoColor = Color(0xFF005AC1);
+  static const Color connectedColor = Color(0xFF146C2E);
+  static const Color disconnectedColor = Color(0xFFBA1A1A);
+  static const Color connectingColor = Color(0xFF7D5800);
+}
+
+class _AppThemeBuilder {
+  const _AppThemeBuilder(this.typography);
+
+  final AppTypography typography;
+
+  TextStyle _textStyle({
+    double? fontSize,
+    FontWeight? fontWeight,
+    double? letterSpacing,
+    Color? color,
+  }) => TextStyle(
+    fontFamily: typography.family,
+    fontFamilyFallback: typography.fallback,
+    fontSize: fontSize,
+    fontWeight: fontWeight,
+    letterSpacing: letterSpacing,
+    color: color,
+  );
+
+  ThemeData build(ColorScheme colorScheme, Brightness brightness) {
     // A quiet canvas separates the expressive controls from their surfaces.
     // Dynamic colors retain their hue and accessible on-colors.
     colorScheme = colorScheme.copyWith(
@@ -253,8 +258,8 @@ class AppTheme {
       ThemeData(
         useMaterial3: true,
         colorScheme: colorScheme,
-        fontFamily: _fontFamily,
-        fontFamilyFallback: AppTypography.fallback,
+        fontFamily: typography.family,
+        fontFamilyFallback: typography.fallback,
         textTheme: _createTextTheme(colorScheme),
         pageTransitionsTheme: _createPageTransitionsTheme(),
         splashFactory: _splashFactory(),
@@ -325,7 +330,7 @@ class AppTheme {
     return InkRipple.splashFactory;
   }
 
-  static TextTheme _createTextTheme(ColorScheme colorScheme) {
+  TextTheme _createTextTheme(ColorScheme colorScheme) {
     return const TextTheme().copyWith(
       displayLarge: _textStyle(
         fontSize: 57,
@@ -413,7 +418,7 @@ class AppTheme {
     );
   }
 
-  static AppBarTheme _createAppBarTheme(ColorScheme colorScheme) {
+  AppBarTheme _createAppBarTheme(ColorScheme colorScheme) {
     return AppBarTheme(
       centerTitle: false,
       elevation: 0,
@@ -467,9 +472,7 @@ class AppTheme {
     return const SwitchThemeData();
   }
 
-  static DropdownMenuThemeData _createDropdownMenuTheme(
-    ColorScheme colorScheme,
-  ) {
+  DropdownMenuThemeData _createDropdownMenuTheme(ColorScheme colorScheme) {
     return DropdownMenuThemeData(
       textStyle: _textStyle(fontSize: 14, color: colorScheme.onSurface),
       menuStyle: MenuStyle(
@@ -498,7 +501,7 @@ class AppTheme {
     );
   }
 
-  static PopupMenuThemeData _createPopupMenuTheme(ColorScheme colorScheme) {
+  PopupMenuThemeData _createPopupMenuTheme(ColorScheme colorScheme) {
     return PopupMenuThemeData(
       color: colorScheme.surfaceContainerHigh,
       surfaceTintColor: Colors.transparent,
@@ -568,9 +571,7 @@ class AppTheme {
         : AppShapes.pill,
   );
 
-  static ElevatedButtonThemeData _createElevatedButtonTheme(
-    ColorScheme colorScheme,
-  ) {
+  ElevatedButtonThemeData _createElevatedButtonTheme(ColorScheme colorScheme) {
     return ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
         elevation: 0,
@@ -583,7 +584,7 @@ class AppTheme {
     );
   }
 
-  static FilledButtonThemeData _createFilledButtonTheme() {
+  FilledButtonThemeData _createFilledButtonTheme() {
     return FilledButtonThemeData(
       style: FilledButton.styleFrom(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
@@ -593,9 +594,7 @@ class AppTheme {
     );
   }
 
-  static OutlinedButtonThemeData _createOutlinedButtonTheme(
-    ColorScheme colorScheme,
-  ) {
+  OutlinedButtonThemeData _createOutlinedButtonTheme(ColorScheme colorScheme) {
     return OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: colorScheme.primary,
@@ -607,7 +606,7 @@ class AppTheme {
     );
   }
 
-  static TextButtonThemeData _createTextButtonTheme(ColorScheme colorScheme) {
+  TextButtonThemeData _createTextButtonTheme(ColorScheme colorScheme) {
     return TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: colorScheme.primary,
@@ -632,9 +631,7 @@ class AppTheme {
     );
   }
 
-  static NavigationBarThemeData _createNavigationBarTheme(
-    ColorScheme colorScheme,
-  ) {
+  NavigationBarThemeData _createNavigationBarTheme(ColorScheme colorScheme) {
     return NavigationBarThemeData(
       backgroundColor: colorScheme.surfaceContainer,
       elevation: 0,
@@ -668,9 +665,7 @@ class AppTheme {
     );
   }
 
-  static NavigationRailThemeData _createNavigationRailTheme(
-    ColorScheme colorScheme,
-  ) {
+  NavigationRailThemeData _createNavigationRailTheme(ColorScheme colorScheme) {
     return NavigationRailThemeData(
       backgroundColor: colorScheme.surface,
       elevation: 0,
@@ -710,7 +705,7 @@ class AppTheme {
     );
   }
 
-  static DialogThemeData _createDialogTheme(ColorScheme colorScheme) {
+  DialogThemeData _createDialogTheme(ColorScheme colorScheme) {
     return DialogThemeData(
       backgroundColor: colorScheme.surfaceContainerHigh,
       surfaceTintColor: Colors.transparent,
@@ -729,7 +724,7 @@ class AppTheme {
     );
   }
 
-  static SnackBarThemeData _createSnackBarTheme(ColorScheme colorScheme) {
+  SnackBarThemeData _createSnackBarTheme(ColorScheme colorScheme) {
     return SnackBarThemeData(
       backgroundColor: colorScheme.inverseSurface,
       contentTextStyle: _textStyle(
@@ -744,7 +739,7 @@ class AppTheme {
     );
   }
 
-  static ChipThemeData _createChipTheme(ColorScheme colorScheme) {
+  ChipThemeData _createChipTheme(ColorScheme colorScheme) {
     return ChipThemeData(
       backgroundColor: colorScheme.surfaceContainerHigh,
       selectedColor: colorScheme.secondaryContainer,
@@ -765,9 +760,7 @@ class AppTheme {
     );
   }
 
-  static InputDecorationTheme _createInputDecorationTheme(
-    ColorScheme colorScheme,
-  ) {
+  InputDecorationTheme _createInputDecorationTheme(ColorScheme colorScheme) {
     return InputDecorationTheme(
       filled: true,
       fillColor: colorScheme.surfaceContainerHighest,
@@ -792,19 +785,6 @@ class AppTheme {
       labelStyle: _textStyle(fontSize: 14, color: colorScheme.onSurfaceVariant),
     );
   }
-
-  // Default themes for backward compatibility
-  static ThemeData get lightTheme =>
-      createTheme(defaultTheme, Brightness.light);
-  static ThemeData get darkTheme => createTheme(defaultTheme, Brightness.dark);
-
-  // Custom colors for specific use cases
-  static const Color successColor = Color(0xFF146C2E);
-  static const Color warningColor = Color(0xFF7D5800);
-  static const Color infoColor = Color(0xFF005AC1);
-  static const Color connectedColor = Color(0xFF146C2E);
-  static const Color disconnectedColor = Color(0xFFBA1A1A);
-  static const Color connectingColor = Color(0xFF7D5800);
 }
 
 /// Tells widgets that paint their own background how far their surface should

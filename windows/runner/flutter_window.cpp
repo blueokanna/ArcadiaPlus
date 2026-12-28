@@ -2,8 +2,36 @@
 
 #include <optional>
 
+#ifdef ARCADIA_MEMORY_BENCHMARK
+#include <dxgi1_2.h>
+#include <wrl/client.h>
+
+#include <iostream>
+
+#include "utils.h"
+#endif
+
 #include "flutter/generated_plugin_registrant.h"
 #include "update_installer.h"
+
+#ifdef ARCADIA_MEMORY_BENCHMARK
+namespace {
+void ReportGraphicsAdapter(flutter::FlutterEngine* engine) {
+  Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
+  Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter1;
+  DXGI_ADAPTER_DESC1 desc{};
+  if (!engine->GetGraphicsAdapter(adapter.GetAddressOf()) || !adapter ||
+      FAILED(adapter.As(&adapter1)) || FAILED(adapter1->GetDesc1(&desc))) {
+    std::cout << "ARCADIA_GPU type=unknown" << std::endl;
+    return;
+  }
+  const bool software = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
+  std::cout << "ARCADIA_GPU type=" << (software ? "software" : "hardware")
+            << " vendor=" << desc.VendorId << " device=" << desc.DeviceId
+            << " adapter=" << Utf8FromUtf16(desc.Description) << std::endl;
+}
+}  // namespace
+#endif
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -25,6 +53,9 @@ bool FlutterWindow::OnCreate() {
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
     return false;
   }
+#ifdef ARCADIA_MEMORY_BENCHMARK
+  ReportGraphicsAdapter(flutter_controller_->engine());
+#endif
   RegisterPlugins(flutter_controller_->engine());
   proxy_channel_ = CreateSystemProxyChannel(
       flutter_controller_->engine()->messenger(), GetHandle());

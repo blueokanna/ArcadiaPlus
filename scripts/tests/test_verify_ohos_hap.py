@@ -23,12 +23,17 @@ class HapVerificationTest(unittest.TestCase):
         elf[:7] = b'\x7fELF\x02\x01\x01'
         elf[16:20] = b'\x03\0\xb7\0'
         self.entries = {
-            'ets/modules.abc': hap.CHANNEL + b' DocumentViewPicker pickModule',
+            'ets/modules.abc': (hap.CHANNEL + b' DocumentViewPicker pickModule pickRules scanRules'
+                                b' networkChanged netConnectionPropertiesChange getDefaultNet'
+                                b' Previous VPN cleanup failed VPN worker stop failed'),
             'resources/rawfile/flutter_assets/AssetManifest.bin': b'assets',
-            hap.ABI + 'libapp.so': elf + hap.CHANNEL + b' pickModule WebDAV',
+            'resources/rawfile/flutter_assets/assets/profile-js.wasm': b'\x00asm\x01\x00\x00\x00',
+            'resources/rawfile/flutter_assets/assets/QuickJS-LICENSE.txt': b'MIT',
+            hap.ABI + 'libapp.so': (elf + hap.CHANNEL + b' pickModule WebDAV pickRules scanRules'
+                                    b' /age-key /sniffer-settings qx-filter'),
             hap.ABI + 'libflutter.so': elf,
             hap.ABI + hap.BRIDGE: elf,
-            hap.ABI + 'libarcadia_core.so': elf,
+            hap.ABI + 'libarcadia_core.so': elf + b'networkChanged',
         }
 
     def package(self):
@@ -49,6 +54,27 @@ class HapVerificationTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'profile_documents'):
                     hap.verify(self.package(), 'unused')
 
+    def test_old_observer_or_app_with_current_rust_exports_is_rejected(self):
+        for name, marker in [('ets/modules.abc', b'networkChanged'),
+                             ('ets/modules.abc', b'getDefaultNet'),
+                             ('ets/modules.abc', b'Previous VPN cleanup failed'),
+                             ('ets/modules.abc', b'VPN worker stop failed'),
+                             (hap.ABI + 'libarcadia_core.so', b'networkChanged'),
+                             (hap.ABI + 'libapp.so', b'/sniffer-settings'),
+                             (hap.ABI + 'libapp.so', b'/age-key'),
+                             (hap.ABI + 'libapp.so', b'qx-filter')]:
+            with self.subTest(name=name, marker=marker), patch.dict(self.entries, {
+                name: self.entries[name].replace(marker, b'old')
+            }), patch.object(hap, 'text_digest', return_value=1), patch.object(hap, 'check_exports'):
+                with self.assertRaisesRegex(ValueError, marker.decode()):
+                    hap.verify(self.package(), 'staged')
+
+    def test_wasm_policy_must_be_packaged(self):
+        path = 'resources/rawfile/flutter_assets/assets/profile-js.wasm'
+        self.entries[path] = b'not a wasm guest'
+        with self.assertRaisesRegex(ValueError, 'WASM'):
+            hap.verify(self.package(), 'unused')
+
     def test_rejects_wrong_architecture_and_public_extension(self):
         self.extension['exported'] = True
         with self.assertRaisesRegex(ValueError, 'private VPN'):
@@ -65,7 +91,7 @@ class HapVerificationTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'differs'):
                 hap.verify(self.package(), 'staged')
             exports.reset_mock()
-            self.assertEqual(hap.verify(self.package(), 'staged'), ({}, 1))
+            self.assertEqual(hap.verify(self.package(), 'staged'), ({}, 3))
             self.assertEqual([call.args[1] for call in exports.call_args_list], [hap.FRB, hap.VPN])
             archive.assert_called_once_with(self.entries[hap.ABI + 'libarcadia_core.so'], hap.STATIC)
 

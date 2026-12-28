@@ -1,3 +1,5 @@
+import 'qx_filter.dart';
+
 /// Materialises the individual GEOSITE categories a Clash profile references.
 /// Classical lists retain exact, suffix, keyword and regular-expression rules.
 abstract final class RuleCatalog {
@@ -97,7 +99,7 @@ abstract final class RuleCatalog {
   ];
 
   static final _regexField = RegExp(
-    r'(?:^|\()\s*(?:DOMAIN|PROCESS-NAME|PROCESS-PATH)-REGEX\s*,',
+    r'(?:^|\()\s*((?:DOMAIN|PROCESS-NAME|PROCESS-PATH|URL)-REGEX|USER-AGENT)\s*,\s*',
     caseSensitive: false,
   );
   static final _repeat = RegExp(r'\{[0-9]+,[0-9]*\}');
@@ -113,6 +115,26 @@ abstract final class RuleCatalog {
       if (match.start < scanned) continue;
       var groups = 0;
       var i = match.end;
+      final kind = match[1]!.toUpperCase();
+      if ((kind == 'URL-REGEX' || kind == 'USER-AGENT') &&
+          i < text.length &&
+          text.codeUnitAt(i) == 34) {
+        final start = i++;
+        while (i < text.length && text.codeUnitAt(i) != 34) {
+          if (text.codeUnitAt(i) == 92) i++;
+          i++;
+        }
+        if (i >= text.length) {
+          throw const FormatException('Unclosed HTTP pattern');
+        }
+        i++;
+        (result ??= StringBuffer())
+          ..write(text.substring(copied, start))
+          ..write(' ' * (i - start));
+        copied = scanned = i;
+        continue;
+      }
+      if (kind == 'USER-AGENT') continue;
       while (i < text.length) {
         final ch = text.codeUnitAt(i);
         var end = i;
@@ -226,15 +248,54 @@ abstract final class RuleCatalog {
 
   static Iterable<({String kind, String name})> references(Map document) sync* {
     final tables = subRules(document);
-    final sources = [document['rules'] as List? ?? const [], ...tables.values];
-    for (final source in sources.expand((table) => table)) {
+    final rules = document['rules'] as List? ?? const [];
+    final sources = [rules, ...tables.values];
+    final providers = document['rule-providers'] ?? document['rule_providers'];
+    final pinned = <String, String>{};
+    if (providers is Map) {
+      for (final entry in providers.entries) {
+        final spec = entry.value;
+        if (spec is! Map) continue;
+        final policy = QxFilter.providerTarget(spec);
+        if (policy != null) {
+          final name = entry.key;
+          if (name is! String ||
+              name.isEmpty ||
+              name.trim() != name ||
+              RegExp(r'[,()\x00-\x1f\x7f]').hasMatch(name)) {
+            throw const FormatException('Invalid Quantumult X provider name');
+          }
+          pinned[name] = policy;
+        }
+      }
+    }
+    final referenced = <String>{};
+    for (final (index, source) in sources.expand((table) => table).indexed) {
       final rule = routingLine(source);
       final refs = <({String kind, String name})>[];
       _visit(rule, (kind, name) {
+        // A remote filter is reviewed as a single flat RULE-SET. A second
+        // reference in a logical predicate could assign a different action.
+        if (kind == 'RULE-SET' && pinned.containsKey(name)) {
+          final fields = rule.split(',').map((s) => s.trim()).toList();
+          if (index >= rules.length ||
+              fields.length != 3 ||
+              fields.first.toUpperCase() != kind ||
+              fields[1] != name ||
+              fields.last != pinned[name] ||
+              !referenced.add(name)) {
+            throw const FormatException('Conflicting Quantumult X rule policy');
+          }
+        }
         refs.add((kind: kind, name: name));
         return null;
       });
       yield* refs;
+    }
+    if (referenced.length != pinned.length) {
+      throw const FormatException(
+        'Quantumult X provider needs a matching RULE-SET',
+      );
     }
   }
 
@@ -274,6 +335,10 @@ abstract final class RuleCatalog {
       (document['proxies'] as List? ?? const []).isNotEmpty;
 
   static Map<String, dynamic> expand(Map document) {
+    if (document.containsKey('rule-providers') &&
+        document.containsKey('rule_providers')) {
+      throw const FormatException('Duplicate rule provider declarations');
+    }
     final raw = document['rule-providers'] ?? document['rule_providers'];
     if (raw != null && raw is! Map) {
       throw const FormatException('rule-providers must be a mapping');
@@ -332,21 +397,25 @@ abstract final class RuleCatalog {
       }
     }
     return {
-      ...Map<String, dynamic>.from(document),
-      '_defaultRuleSets': defaultSets,
-      '_defaultCnProvider': useDefaults ? supply('cn') : null,
-      if (document['rules'] case final List rules)
-        'rules': [for (final rule in rules) _visit(routingLine(rule), rewrite)],
-      if (subTables.isNotEmpty)
-        'sub-rules': {
-          for (final entry in subTables.entries)
-            entry.key: [
-              for (final rule in entry.value)
-                _visit(routingLine(rule), rewrite),
-            ],
-        },
-      'rule-providers': providers,
-    }..remove('sub_rules');
+        ...Map<String, dynamic>.from(document),
+        '_defaultRuleSets': defaultSets,
+        '_defaultCnProvider': useDefaults ? supply('cn') : null,
+        if (document['rules'] case final List rules)
+          'rules': [
+            for (final rule in rules) _visit(routingLine(rule), rewrite),
+          ],
+        if (subTables.isNotEmpty)
+          'sub-rules': {
+            for (final entry in subTables.entries)
+              entry.key: [
+                for (final rule in entry.value)
+                  _visit(routingLine(rule), rewrite),
+              ],
+          },
+        'rule-providers': providers,
+      }
+      ..remove('sub_rules')
+      ..remove('rule_providers');
   }
 
   static void requireAvailable(Map document, Set<String> available) {

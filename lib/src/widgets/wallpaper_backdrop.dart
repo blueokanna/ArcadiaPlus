@@ -6,6 +6,9 @@ import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/providers/wallpaper_provider.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 
+import '../utils/app_lifecycle.dart';
+import '../utils/app_memory_policy.dart';
+
 /// Draws the wallpaper behind [child], blurred and dimmed.
 ///
 /// The blur is an [ui.ImageFilter] on the picture itself rather than a
@@ -40,8 +43,20 @@ class WallpaperBackdrop extends StatelessWidget {
     final wallpaper = context.select(
       (WallpaperProvider value) => value.settings,
     );
-    if (!wallpaper.isVisible) return child;
+    return ValueListenableBuilder<bool>(
+      valueListenable: AppLifecycle.instance.visible,
+      child: child,
+      builder: (context, visible, child) => Stack(
+        fit: StackFit.expand,
+        children: [
+          if (visible && wallpaper.isVisible) _background(context, wallpaper),
+          child!,
+        ],
+      ),
+    );
+  }
 
+  static Widget _background(BuildContext context, WallpaperSettings wallpaper) {
     final scheme = Theme.of(context).colorScheme;
     final scrim =
         (Theme.of(context).brightness == Brightness.dark
@@ -49,20 +64,14 @@ class WallpaperBackdrop extends StatelessWidget {
                 : scheme.surface)
             .withValues(alpha: wallpaper.dim);
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        RepaintBoundary(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              picture(context, wallpaper),
-              DecoratedBox(decoration: BoxDecoration(color: scrim)),
-            ],
-          ),
-        ),
-        child,
-      ],
+    return RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          picture(context, wallpaper),
+          ColoredBox(color: scrim),
+        ],
+      ),
     );
   }
 
@@ -72,21 +81,25 @@ class WallpaperBackdrop extends StatelessWidget {
     Color errorColor = Colors.transparent,
   }) {
     final alignment = Alignment(wallpaper.alignmentX, wallpaper.alignmentY);
-    Widget picture = Image(
-      image: imageProvider(
-        context,
-        wallpaper.imagePath!,
-        zoom: wallpaper.zoom,
-        blur: wallpaper.blur,
+    Widget picture = ValueListenableBuilder<bool>(
+      valueListenable: AppMemoryPolicy.constrained,
+      builder: (context, constrained, _) => Image(
+        image: imageProvider(
+          context,
+          wallpaper.imagePath!,
+          zoom: wallpaper.zoom,
+          blur: wallpaper.blur,
+          constrained: constrained,
+        ),
+        fit: BoxFit.cover,
+        alignment: alignment,
+        filterQuality: FilterQuality.low,
+        gaplessPlayback: !constrained,
+        errorBuilder: (context, error, stackTrace) {
+          debugPrint('Failed to draw the wallpaper: $error');
+          return ColoredBox(color: errorColor);
+        },
       ),
-      fit: BoxFit.cover,
-      alignment: alignment,
-      filterQuality: FilterQuality.low,
-      gaplessPlayback: true,
-      errorBuilder: (context, error, stackTrace) {
-        debugPrint('Failed to draw the wallpaper: $error');
-        return ColoredBox(color: errorColor);
-      },
     );
 
     final zoom = wallpaper.zoom;
@@ -125,12 +138,15 @@ class WallpaperBackdrop extends StatelessWidget {
     String path, {
     double zoom = 1,
     double blur = 0,
+    bool constrained = false,
   }) {
     final mediaQuery = MediaQuery.maybeOf(context);
     // A visible blur suppresses the detail that zoomed decoding would add.
     // Keep one decode target while framing that image in the editor.
     final blurred = blur >= 8;
-    final limit = blurred ? maxBlurredDecodeExtent : maxDecodeWidth;
+    final limit = constrained
+        ? (blurred ? 768 : 1024)
+        : (blurred ? maxBlurredDecodeExtent : maxDecodeWidth);
     final physical =
         (mediaQuery?.size.longestSide ?? 0) *
         (mediaQuery?.devicePixelRatio ?? 1) *

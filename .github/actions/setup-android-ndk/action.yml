@@ -41,7 +41,8 @@ runs:
         # Only standalone Cargo jobs need these environment overrides.
         if [[ -z "$RUST_ANDROID_TARGET" ]]; then
           "$toolchain/llvm-nm" --version
-          echo "ANDROID_NDK_NM=$toolchain/llvm-nm" >> "$GITHUB_ENV"
+          # Dart native asset hooks resolve their NDK independently of Gradle.
+          printf 'ANDROID_NDK_HOME=%s\nANDROID_NDK_NM=%s\n' "$sdk/ndk/$ndk" "$toolchain/llvm-nm" >> "$GITHUB_ENV"
           exit 0
         fi
         case "$RUST_ANDROID_TARGET" in
@@ -64,6 +65,7 @@ runs:
         # cc-rs checks the hyphenated name BEFORE the underscore alias.
         # Export both so a Cargo [env] default cannot select another host's NDK.
         target_key="${RUST_ANDROID_TARGET//-/_}"
+        echo "ANDROID_NDK_HOME=$sdk/ndk/$ndk" >> "$GITHUB_ENV"
         for key in "$RUST_ANDROID_TARGET" "$target_key"; do
           printf 'CC_%s=%s\nCXX_%s=%s\nAR_%s=%s\n' "$key" "$cc" "$key" "$cxx" "$key" "$ar" >> "$GITHUB_ENV"
         done

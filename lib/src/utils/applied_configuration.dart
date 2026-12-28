@@ -15,7 +15,7 @@ final class AppliedConfiguration {
        _needsGeoIp = true;
 
   AppliedConfiguration(String source, {bool keepRollback = false})
-    : this._(jsonDecode(source), utf8.encode(source), keepRollback);
+    : this._(jsonDecode(source), _snapshot(source, keepRollback));
 
   /// Serialize once in the conversion isolate. Only the exact wire string and
   /// the small snapshot cross back to the UI, never the full configuration tree.
@@ -26,13 +26,13 @@ final class AppliedConfiguration {
     final source = jsonEncode(config);
     return (
       source,
-      AppliedConfiguration._(config, utf8.encode(source), keepRollback),
+      AppliedConfiguration._(config, _snapshot(source, keepRollback)),
     );
   }
 
-  AppliedConfiguration._(Map config, List<int> bytes, bool keepRollback)
-    : _fingerprint = sha256.convert(bytes).toString(),
-      _rollback = keepRollback ? GZipCodec(level: 1).encode(bytes) : null,
+  AppliedConfiguration._(Map config, (String, List<int>?) snapshot)
+    : _fingerprint = snapshot.$1,
+      _rollback = snapshot.$2,
       _needsGeoIp = _requiresDatabase(config),
       probeListener = _listener(config);
 
@@ -141,6 +141,57 @@ final class AppliedConfiguration {
 
   bool matches(String candidate) => matchesFingerprint(fingerprint(candidate));
 
-  static String fingerprint(String source) =>
-      sha256.convert(utf8.encode(source)).toString();
+  static String fingerprint(String source) => _snapshot(source, false).$1;
+
+  /// Hash and optionally compress the wire text in one UTF-8 pass. The encoder
+  /// reuses its buffer, including for documents containing multi-byte text.
+  static (String, List<int>?) _snapshot(String source, bool keepRollback) {
+    final digest = _DigestResult();
+    final hash = sha256.startChunkedConversion(digest);
+    List<int>? compressed;
+    final sink = keepRollback
+        ? _SnapshotBytes(
+            hash,
+            GZipCodec(level: 1).encoder.startChunkedConversion(
+              ByteConversionSink.withCallback((bytes) => compressed = bytes),
+            ),
+          )
+        : hash;
+    utf8.encoder.startChunkedConversion(sink)
+      ..add(source)
+      ..close();
+    return (digest.value.toString(), compressed);
+  }
+}
+
+class _DigestResult implements Sink<Digest> {
+  late Digest value;
+
+  @override
+  void add(Digest digest) => value = digest;
+
+  @override
+  void close() {}
+}
+
+class _SnapshotBytes extends ByteConversionSink {
+  _SnapshotBytes(this.hash, this.gzip);
+
+  final ByteConversionSink hash;
+  final ByteConversionSink gzip;
+
+  @override
+  void add(List<int> bytes) => addSlice(bytes, 0, bytes.length, false);
+
+  @override
+  void addSlice(List<int> bytes, int start, int end, bool isLast) {
+    hash.addSlice(bytes, start, end, false);
+    gzip.addSlice(bytes, start, end, false);
+  }
+
+  @override
+  void close() {
+    hash.close();
+    gzip.close();
+  }
 }

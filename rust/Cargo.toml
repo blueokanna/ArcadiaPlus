@@ -2,9 +2,9 @@
 name = "lib-arcadiaplus"
 edition = "2024"
 license-file = "../LICENSE"
-version = "1.1.9"
+version = "1.2.0"
 rust-version = "1.95"
-authors = ["blueokanna"]
+authors = ["blueokanna <blueokanna@gmail.com>"]
 description = "A cross-platform basic proxy client with rust core and flutter bindings for ArcadiaPlus"
 homepage = "https://github.com/blueokanna/ArcadiaPlus"
 
@@ -18,10 +18,10 @@ path = "src/bin/arcadia-core.rs"
 required-features = ["standalone"]
 
 [features]
-standalone = ["tokio/macros", "tokio/signal"]
+standalone = ["dep:getrandom", "tokio/macros", "tokio/signal"]
 
 [dependencies]
-corduit = { version = "=0.4.9", default-features = false, features = [
+corduit = { version = "0.5.1", default-features = false, features = [
     "std",
     "tls",
     "tls13",
@@ -31,6 +31,7 @@ corduit = { version = "=0.4.9", default-features = false, features = [
     "reality",
     "shadowtls",
     "tuic",
+    "ip-tunnel",
     "wireguard",
     "ikev2",
     "sstp",
@@ -39,15 +40,8 @@ corduit = { version = "=0.4.9", default-features = false, features = [
     "tls-mitm",
 ] }
 
-flutter_rust_bridge = { version = "2.13.0", default-features = false, features = [
-    "anyhow",
-    "dart-opaque",
-    "log",
-    "portable-atomic",
-    "rust-async",
-    "thread-pool",
-    "wasm-start",
-] }
+getrandom = { version = "0.4.4", optional = true }
+flutter_rust_bridge = { version = "=2.13.0", default-features = false, features = ["anyhow", "dart-opaque", "log", "portable-atomic", "rust-async", "thread-pool", "wasm-start"] }
 nextjson = { version = "0.1.6", default-features = false, features = [
     "derive",
 ] }
@@ -62,7 +56,7 @@ recurse-x = { version = "0.2.7", default-features = false, features = [
     "dnssec",
     "persist",
 ] }
-tokio = { version = "1.55.0", features = ["rt", "sync", "time"] }
+tokio = { version = "1.55.1", features = ["rt", "sync", "time"] }
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = [
     "env-filter",

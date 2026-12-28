@@ -55,6 +55,8 @@ abstract final class DnsTransportCompatibility {
       ...config,
       for (final key in const ['nameservers', 'fallback', 'default_nameserver'])
         key: convert(config[key]),
+      for (final key in const ['proxy_server_nameserver', 'direct_nameserver'])
+        if (config.containsKey(key)) key: convert(config[key]),
       'nameserver_policy': {
         for (final entry in (config['nameserver_policy'] as Map).entries)
           entry.key: convert(entry.value, policy: true),

@@ -1,4 +1,4 @@
-"""Verify locked engines and shared DNS, socket, JNI and Tokio dependencies."""
+"""Verify the locked engines, tunnel backend and shared runtime dependencies."""
 
 import argparse
 import json
@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tomllib
 
-PACKAGES = ('corduit', 'recurse-x', 'courierust', 'nextjson', 'nextjson-derive', 'tokio')
+PACKAGES = ('corduit', 'fastun', 'recurse-x', 'courierust', 'nextjson', 'nextjson-derive', 'tokio')
 REGISTRY = 'registry+https://github.com/rust-lang/crates.io-index'
 
 
@@ -75,6 +75,8 @@ def validate_graph(metadata, expected, *, sibling=None):
     resolver = identities['recurse-x']
     if edge(bridge, 'corduit') != core:
         raise ValueError('Bridge is not using the selected Corduit package')
+    if edge(core, 'fastun') != identities['fastun']:
+        raise ValueError('Corduit must use the locked Fastun tunnel backend')
     if edge(bridge, 'nextjson') != identities['nextjson'] or edge(core, 'nextjson') != identities['nextjson']:
         raise ValueError('Bridge and Corduit must share NextJson')
     if edge(identities['nextjson'], 'nextjson_derive') != identities['nextjson-derive']:
@@ -120,7 +122,7 @@ def main():
             print(f'{name} {version}: {sibling}')
         else:
             print(f'{name} {version}: one checksummed crates.io package')
-    print('Shared NextJson, RecurseX, Courierust, Android JNI and Tokio identities verified')
+    print('Corduit tunnel backend, shared NextJson, RecurseX, Courierust, Android JNI and Tokio verified')
 
 
 if __name__ == '__main__':

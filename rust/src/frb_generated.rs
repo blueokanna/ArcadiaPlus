@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueNom,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -264310949;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1813708459;
 
 // Section: executor
 
@@ -330,6 +330,30 @@ fn wire__crate__api__ensure_wintun_dll_impl(
                 transform_result_dco::<_, _, String>(
                     (move || async move {
                         let output_ok = crate::api::ensure_wintun_dll().await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__generate_age_key_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    algorithm: impl CstDecode<String>,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::DcoCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "generate_age_key",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_algorithm = algorithm.cst_decode();
+            move |context| async move {
+                transform_result_dco::<_, _, String>(
+                    (move || async move {
+                        let output_ok = crate::api::generate_age_key(api_algorithm).await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -1069,6 +1093,30 @@ fn wire__crate__api__list_uwp_loopback_impl(
                 transform_result_dco::<_, _, String>(
                     (move || async move {
                         let output_ok = crate::api::list_uwp_loopback().await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__preview_qx_resources_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    source: impl CstDecode<String>,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::DcoCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "preview_qx_resources",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_source = source.cst_decode();
+            move |context| async move {
+                transform_result_dco::<_, _, String>(
+                    (move || async move {
+                        let output_ok = crate::api::preview_qx_resources(api_source).await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -2105,6 +2153,36 @@ fn wire__crate__api__transform_profile_impl(
                     (move || async move {
                         let output_ok =
                             crate::api::transform_profile(api_module, api_source).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__validate_binary_rules_file_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    path: impl CstDecode<String>,
+    behavior: impl CstDecode<String>,
+    srs: impl CstDecode<bool>,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::DcoCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "validate_binary_rules_file",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_path = path.cst_decode();
+            let api_behavior = behavior.cst_decode();
+            let api_srs = srs.cst_decode();
+            move |context| async move {
+                transform_result_dco::<_, _, String>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::validate_binary_rules_file(api_path, api_behavior, api_srs)
+                                .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -5332,6 +5410,14 @@ mod io {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_arcadiaplus_wire__crate__api__generate_age_key(
+        port_: i64,
+        algorithm: *mut wire_cst_list_prim_u_8_strict,
+    ) {
+        wire__crate__api__generate_age_key_impl(port_, algorithm)
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_arcadiaplus_wire__crate__api__get_active_connections(port_: i64) {
         wire__crate__api__get_active_connections_impl(port_)
     }
@@ -5512,6 +5598,14 @@ mod io {
     #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_arcadiaplus_wire__crate__api__list_uwp_loopback(port_: i64) {
         wire__crate__api__list_uwp_loopback_impl(port_)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_arcadiaplus_wire__crate__api__preview_qx_resources(
+        port_: i64,
+        source: *mut wire_cst_list_prim_u_8_strict,
+    ) {
+        wire__crate__api__preview_qx_resources_impl(port_, source)
     }
 
     #[unsafe(no_mangle)]
@@ -5826,6 +5920,16 @@ mod io {
         source: *mut wire_cst_list_prim_u_8_strict,
     ) {
         wire__crate__api__transform_profile_impl(port_, module, source)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_arcadiaplus_wire__crate__api__validate_binary_rules_file(
+        port_: i64,
+        path: *mut wire_cst_list_prim_u_8_strict,
+        behavior: *mut wire_cst_list_prim_u_8_strict,
+        srs: bool,
+    ) {
+        wire__crate__api__validate_binary_rules_file_impl(port_, path, behavior, srs)
     }
 
     #[unsafe(no_mangle)]
@@ -7453,6 +7557,14 @@ mod web {
     }
 
     #[wasm_bindgen]
+    pub fn wire__crate__api__generate_age_key(
+        port_: flutter_rust_bridge::for_generated::MessagePort,
+        algorithm: String,
+    ) {
+        wire__crate__api__generate_age_key_impl(port_, algorithm)
+    }
+
+    #[wasm_bindgen]
     pub fn wire__crate__api__get_active_connections(
         port_: flutter_rust_bridge::for_generated::MessagePort,
     ) {
@@ -7686,6 +7798,14 @@ mod web {
         port_: flutter_rust_bridge::for_generated::MessagePort,
     ) {
         wire__crate__api__list_uwp_loopback_impl(port_)
+    }
+
+    #[wasm_bindgen]
+    pub fn wire__crate__api__preview_qx_resources(
+        port_: flutter_rust_bridge::for_generated::MessagePort,
+        source: String,
+    ) {
+        wire__crate__api__preview_qx_resources_impl(port_, source)
     }
 
     #[wasm_bindgen]
@@ -8019,6 +8139,16 @@ mod web {
         source: String,
     ) {
         wire__crate__api__transform_profile_impl(port_, module, source)
+    }
+
+    #[wasm_bindgen]
+    pub fn wire__crate__api__validate_binary_rules_file(
+        port_: flutter_rust_bridge::for_generated::MessagePort,
+        path: String,
+        behavior: String,
+        srs: bool,
+    ) {
+        wire__crate__api__validate_binary_rules_file_impl(port_, path, behavior, srs)
     }
 
     #[wasm_bindgen]

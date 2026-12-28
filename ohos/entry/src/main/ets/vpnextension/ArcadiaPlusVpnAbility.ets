@@ -4,6 +4,7 @@ import { vpnExtension, VpnExtensionAbility } from '@kit.NetworkKit';
 import { commonEventManager, systemDateTime } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import arcadiaCore from 'libarcadia_core.so';
+import { PhysicalNetwork } from './PhysicalNetwork';
 
 const TAG = 'ArcadiaPlusVpnAbility';
 const DOMAIN = 0x0000;
@@ -40,9 +41,16 @@ interface ProtectProcessNetHost {
  * common events, because that is the IPC both processes can see.
  */
 export default class ArcadiaPlusVpnAbility extends VpnExtensionAbility {
+  // The native packet loop and protection callback are process-wide. A
+  // replacement must wait for both, even if the old ability is still opening.
+  private static owner: ArcadiaPlusVpnAbility | null = null;
+  private static pendingCleanup: ArcadiaPlusVpnAbility | null = null;
   private vpnConnection: vpnExtension.VpnConnection | null = null;
+  private readonly physicalNetwork = new PhysicalNetwork();
   private subscriber: commonEventManager.CommonEventSubscriber | null = null;
   private running = false;
+  private stopPending = false;
+  private clearPending = false;
   private tunnelCreated = false;
   private closing = false;
   private session = '';
@@ -52,6 +60,7 @@ export default class ArcadiaPlusVpnAbility extends VpnExtensionAbility {
   private ruleReads = 0;
   private startup: Promise<void> | null = null;
   private shutdown: Promise<void> | null = null;
+  private cleanupFailed = false;
 
   onCreate(want: Want): void {
     const parameters = want.parameters as Record<string, Object> | undefined;
@@ -84,28 +93,9 @@ export default class ArcadiaPlusVpnAbility extends VpnExtensionAbility {
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'VPN startup failed: %{public}s', JSON.stringify(error));
     }
-    let stopped = true;
-    try {
-      if (this.running) stopped = await arcadiaCore.stopVpn() === 0;
-    } catch (error) {
-      stopped = false;
-    }
+    await this.physicalNetwork.stop();
     this.running = false;
-    try {
-      if (arcadiaCore.setProtectCallback() !== 0) stopped = false;
-    } catch (error) {
-      stopped = false;
-    }
-    if (this.vpnConnection !== null && this.tunnelCreated) {
-      try {
-        await this.vpnConnection.destroy();
-        this.tunnelCreated = false;
-      } catch (error) {
-        stopped = false;
-        hilog.error(DOMAIN, TAG, 'VPN destroy failed: %{public}s', JSON.stringify(error));
-      }
-    }
-    this.vpnConnection = null;
+    await this.releaseNative();
     if (this.subscriber !== null) {
       try {
         await commonEventManager.unsubscribe(this.subscriber);
@@ -114,10 +104,45 @@ export default class ArcadiaPlusVpnAbility extends VpnExtensionAbility {
       }
       this.subscriber = null;
     }
-    if (!stopped) {
+    this.cleanupFailed = ArcadiaPlusVpnAbility.pendingCleanup !== null;
+    if (ArcadiaPlusVpnAbility.owner === this) ArcadiaPlusVpnAbility.owner = null;
+    if (this.cleanupFailed) {
       this.publishStatus('stop-failed', failure || 'VPN cleanup failed');
     } else {
       this.publishStatus(failure.length > 0 ? 'failed' : 'stopped', failure);
+    }
+  }
+
+  // Retain only unfinished work. A new start can recover a transient failure
+  // after onDestroy without destroying a replacement's tunnel or callback.
+  private async releaseNative(): Promise<void> {
+    if (this.stopPending) {
+      try {
+        this.stopPending = await arcadiaCore.stopVpn() !== 0;
+      } catch (error) {
+        hilog.warn(DOMAIN, TAG, 'VPN worker stop failed');
+      }
+    }
+    if (this.clearPending) {
+      try {
+        this.clearPending = arcadiaCore.setProtectCallback() !== 0;
+      } catch (error) {
+        hilog.warn(DOMAIN, TAG, 'VPN protection cleanup failed');
+      }
+    }
+    if (this.vpnConnection !== null && this.tunnelCreated) {
+      try {
+        await this.vpnConnection.destroy();
+        this.tunnelCreated = false;
+      } catch (error) {
+        hilog.error(DOMAIN, TAG, 'VPN destroy failed: %{public}s', JSON.stringify(error));
+      }
+    }
+    if (!this.tunnelCreated) this.vpnConnection = null;
+    if (this.stopPending || this.clearPending || this.tunnelCreated) {
+      ArcadiaPlusVpnAbility.pendingCleanup = this;
+    } else if (ArcadiaPlusVpnAbility.pendingCleanup === this) {
+      ArcadiaPlusVpnAbility.pendingCleanup = null;
     }
   }
 
@@ -157,6 +182,22 @@ export default class ArcadiaPlusVpnAbility extends VpnExtensionAbility {
       throw new Error('Invalid VPN sandbox paths');
     }
 
+    const previous = ArcadiaPlusVpnAbility.owner;
+    ArcadiaPlusVpnAbility.owner = this;
+    if (previous !== null && previous !== this) {
+      previous.closeTunnel('');
+      await previous.shutdown;
+      if (previous.cleanupFailed) throw new Error('Previous VPN cleanup failed');
+      if (this.closing) return;
+      this.checkDeadline(deadline);
+    }
+    const pending = ArcadiaPlusVpnAbility.pendingCleanup;
+    if (pending !== null) {
+      await pending.releaseNative();
+      if (ArcadiaPlusVpnAbility.pendingCleanup !== null) throw new Error('Previous VPN cleanup failed');
+      if (this.closing) return;
+      this.checkDeadline(deadline);
+    }
     this.subscribeCommands();
     const connection = vpnExtension.createVpnConnection(this.context);
     this.vpnConnection = connection;
@@ -176,12 +217,16 @@ export default class ArcadiaPlusVpnAbility extends VpnExtensionAbility {
     if (this.closing) return;
     this.checkDeadline(deadline);
     if (!processProtected) {
+      this.clearPending = true;
       const registered = arcadiaCore.setProtectCallback((fd: number, ticket: number) => {
         this.protectSocket(connection, fd, ticket);
       });
       if (registered !== 0) throw new Error('cannot register VPN socket protection');
     }
 
+    await this.physicalNetwork.start();
+    if (this.closing) return;
+    this.checkDeadline(deadline);
     const vpnConfig: vpnExtension.VpnConfig = {
       addresses: [
         {
@@ -233,6 +278,8 @@ export default class ArcadiaPlusVpnAbility extends VpnExtensionAbility {
 
     if (this.closing) return;
     this.checkDeadline(deadline);
+    // A rejected promise can leave the result of the native call unknown.
+    this.stopPending = true;
     const started = await arcadiaCore.startVpn(configPath, geoipPath, logPath, tunFd, processProtected, mode);
     if (started !== 0) throw new Error(`engine refused to start (code ${started})`);
     this.running = true;

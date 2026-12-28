@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:arcadiaplus/src/providers/profiles_provider.dart';
+import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/profile_document.dart';
 import 'package:arcadiaplus/src/services/profile_download.dart';
+import 'package:arcadiaplus/src/services/profile_rule_overrides.dart';
 import 'package:arcadiaplus/src/services/profile_webdav.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:arcadiaplus/src/services/subscription_content.dart';
@@ -27,6 +29,150 @@ void main() {
   const yaml = 'rules: ["MATCH,REJECT"]\n';
   const vision =
       'vless://186d9288-78d7-48a7-9415-49aca63c5cc6@private.example:443?security=tls&flow=xtls-rprx-vision';
+  const key =
+      '09c0c222c6bad1f39d638b25d3c81d69624241e5331101cf59c8baf5f24ee153';
+  const reality =
+      'vless://186d9288-78d7-48a7-9415-49aca63c5cc6@[2001:db8::7]:443?'
+      'type=raw&security=reality&encryption=none&flow=xtls-rprx-vision'
+      '&sni=cover.example&fp=chrome&pbk=$key&sid=0012&spx=%2F&allowInsecure=0';
+
+  test('REALITY Vision survives link lists, aliases and private preflight', () {
+    final encoded = base64Url
+        .encode(utf8.encode('# region\r\n$reality#%E9%9B%AA\r\n$reality#雪'))
+        .replaceAll('=', '');
+    final result = SubscriptionContent.prepareForImport(
+      '${encoded.substring(0, 40)}\n${encoded.substring(40)}',
+    );
+    final config = ConfigConverter.parseClashConfig(result.content);
+    expect(config.proxies.map((p) => p.name), ['雪', '雪 (2)']);
+    expect(config.proxyGroups.first.proxies, ['雪', '雪 (2)']);
+    expect(config.rules, ['MATCH,Proxy']);
+    final options = config.proxies.first.options;
+    expect(options['flow'], 'xtls-rprx-vision');
+    expect(options['security'], 'reality');
+    expect(options['short-id'], '0012');
+    expect(options['public-key'], key);
+    expect(options['sni'], 'cover.example');
+    expect(options['fingerprint'], 'chrome');
+    expect(options, isNot(contains('spider-x')));
+    expect(jsonDecode(result.content)['proxies'].first['spider-x'], '/');
+    final check = result.transportCheck!;
+    expect(check, contains('reality'));
+    for (final secret in [key, '2001:db8', 'cover.example', '186d9288', '雪']) {
+      expect(check, isNot(contains(secret)));
+    }
+    for (final invalid in [
+      '$reality&shortId=11',
+      '$reality&pbk=$key',
+      '$reality&pqv=required',
+      reality.replaceFirst('allowInsecure=0', 'allowInsecure=1'),
+      reality.replaceFirst('0012', '012'),
+      reality.replaceFirst('raw', 'ws'),
+      reality.replaceFirst('reality', 'tls'),
+      reality.replaceFirst('%2F', '%0A'),
+    ]) {
+      expect(
+        () => SubscriptionContent.prepare('$link\n$invalid'),
+        throwsFormatException,
+      );
+    }
+  });
+
+  test('Clash REALITY IDs retain their YAML spelling and group references', () {
+    const source =
+        '''
+proxies:
+  - name: 香港 01
+    type: vless
+    server: private.example
+    port: 443
+    uuid: 186d9288-78d7-48a7-9415-49aca63c5cc6
+    network: raw
+    flow: xtls-rprx-vision
+    servername: cover.example
+    client-fingerprint: chrome
+    reality-opts: {public-key: '$key', short-id: 0012, support-x25519mlkem768: true}
+proxy-groups: [{name: 出口, type: select, proxies: [香港 01, DIRECT]}]
+rules: ['MATCH,出口']
+''';
+    final stored = SubscriptionContent.prepare(source);
+    expect(stored, source);
+    expect(
+      SubscriptionContent.prepare(
+        source.replaceFirst('mlkem768: true', 'mlkem768: false'),
+      ),
+      contains('mlkem768: false'),
+    );
+    final config = ConfigConverter.parseClashConfig(stored);
+    expect(config.proxies.single.options['short-id'], '0012');
+    expect(
+      config.proxies.single.options,
+      isNot(contains('support-x25519mlkem768')),
+    );
+    expect(config.proxyGroups.first.proxies, ['香港 01', 'DIRECT']);
+    expect(config.rules, ['MATCH,出口']);
+    final edited = ProfileRuleOverrides.compose((
+      stored,
+      'rules: ["DOMAIN,local.test,DIRECT"]',
+    ));
+    final withLocalRules = ConfigConverter.parseClashConfig(edited);
+    expect(withLocalRules.proxies.single.options['short-id'], '0012');
+    expect(withLocalRules.rules, ['DOMAIN,local.test,DIRECT', 'MATCH,出口']);
+    for (final invalid in [
+      source.replaceFirst('0012', '00xz'),
+      source.replaceFirst('mlkem768: true', "mlkem768: 'true'"),
+      source.replaceFirst('support-x25519mlkem768', 'require-x25519mlkem768'),
+      source.replaceFirst(key, 'invalid'),
+      source.replaceFirst('186d9288', 'invalid'),
+      source.replaceFirst('cover.example', 'bad..example'),
+      source.replaceFirst('network: raw', 'network: raw\n    alpn: [h2, 2]'),
+      source.replaceFirst(
+        'servername:',
+        'sni: conflict.example\n    servername:',
+      ),
+      source.replaceFirst('network: raw', 'network: ws'),
+      source.replaceFirst('[香港 01, DIRECT]', '[香港 01, missing]'),
+      source.replaceFirst('[香港 01, DIRECT]', '[香港 01, 出口]'),
+      source.replaceFirst('MATCH,出口', 'MATCH,missing'),
+    ]) {
+      expect(() => SubscriptionContent.prepare(invalid), throwsFormatException);
+    }
+  });
+
+  test('a large list checks a single REALITY variant and keeps node order', () {
+    final lines = List.generate(256, (i) => '$reality#HK%20$i').join('\n');
+    final prepared = SubscriptionContent.prepareForImport(
+      base64Encode(utf8.encode(lines)),
+    );
+    final group = jsonDecode(prepared.content)['proxy-groups'].single;
+    expect(group['proxies'], List.generate(256, (i) => 'HK $i'));
+    final checks = jsonDecode(prepared.transportCheck!)['outbounds'] as List;
+    expect(
+      checks.where((node) => node['outbound_type'] == 'vless'),
+      hasLength(1),
+    );
+  });
+
+  test('VLESS passes the same key bytes to released and local engines', () {
+    const standard = '3+Dh4uPk5ebn6Onq6+zt7u/w8fLz9PX29/j5+vv8/f4=';
+    const urlSafe = '3-Dh4uPk5ebn6Onq6-zt7u_w8fLz9PX29_j5-vv8_f4';
+    for (final value in [standard, Uri.encodeComponent(standard), urlSafe]) {
+      final source = reality
+          .replaceFirst('pbk=$key', 'publicKey=$value')
+          .replaceFirst('sid=0012', 'shortId=')
+          .replaceFirst('spx=', 'spiderX=');
+      final stored = SubscriptionContent.prepare(
+        '$source&path=%2F&alpn=h2%2Chttp%2F1.1',
+      );
+      final options = ConfigConverter.parseClashConfig(stored)
+          .proxies
+          .single
+          .options;
+      expect(options['public-key'], standard);
+      expect(options['short-id'], '');
+      expect(options['alpn'], ['h2', 'http/1.1']);
+    }
+  });
 
   test('preflight checks each VLESS variant once without subscription secrets', () {
     final packetAddr = vision.replaceFirst(
@@ -366,7 +512,7 @@ rules: ['MATCH,allowed']
     var requests = 0;
     server.listen((request) async {
       requests++;
-      expect(request.headers.value('user-agent'), contains('Clash'));
+      expect(request.headers.value('user-agent'), contains('Clash.Meta'));
       if (request.uri.path == '/redirect') {
         request.response.statusCode = 302;
         request.response.headers.set('location', '/sub');
@@ -417,7 +563,7 @@ rules: ['MATCH,allowed']
       expect(original, contains('节点'));
       body = '<html>private-token</html>';
       expect(await provider.updateProfile(id), isFalse);
-      expect(provider.importIssue, ImportIssue.profile);
+      expect(provider.importIssue, ImportIssue.webPage);
       expect(provider.error, isNot(contains('private-token')));
       status = 429;
       final before = requests;
@@ -458,6 +604,44 @@ rules: ['MATCH,allowed']
       expect(provider.error, isNot(contains('secret')));
       expect(await provider.addProfileFromUrl('local', link), isTrue);
       expect(provider.profiles.last.source, 'link');
+      body = base64Encode(utf8.encode('$reality#HK\n$reality#JP'));
+      var realCandidates = 0;
+      final supported = ProfilesProvider(
+        validateConfig: (probe) async {
+          expect(probe, contains('reality'));
+          if (probe.contains('probe.invalid')) {
+            expect(probe, isNot(contains('cover.example')));
+          } else {
+            expect(probe, contains('cover.example'));
+            realCandidates++;
+          }
+          return true;
+        },
+      );
+      addTearDown(supported.dispose);
+      expect(await supported.addProfileFromUrl('vision', '$root/sub'), isTrue);
+      final imported = supported.profiles.last;
+      final saved = await storage.getProfileConfig(imported.id);
+      expect(jsonDecode(saved!)['proxy-groups'].single['proxies'], [
+        'HK',
+        'JP',
+      ]);
+      body = '$link\n${reality.replaceFirst('sid=0012', 'sid=bad')}';
+      expect(await supported.updateProfile(imported.id), isFalse);
+      expect(supported.importIssue, ImportIssue.vless);
+      expect(supported.importNodeNumber, 2);
+      expect(supported.error, isNot(contains(key)));
+      expect(await storage.getProfileConfig(imported.id), saved);
+      expect(realCandidates, 0);
+      body = '$reality#JP\n$reality#SG';
+      expect(await supported.updateProfile(imported.id), isTrue);
+      expect(realCandidates, 1);
+      expect(supported.importIssue, isNull);
+      final refreshed = await storage.getProfileConfig(imported.id);
+      expect(jsonDecode(refreshed!)['proxy-groups'].single['proxies'], [
+        'JP',
+        'SG',
+      ]);
     }, _Direct());
   });
 }

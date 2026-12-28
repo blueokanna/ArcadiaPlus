@@ -5,6 +5,7 @@ import 'package:arcadiaplus/src/widgets/app_bottom_sheet.dart';
 import '../widgets/page_insets.dart';
 import '../utils/settings_feedback.dart';
 import '../widgets/adaptive_dialog.dart';
+import '../widgets/font_settings_tile.dart';
 import '../widgets/region_flag.dart';
 
 import 'package:arcadiaplus/src/widgets/theme_picker.dart';
@@ -57,6 +58,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final l10n = AppLocalizations.of(context);
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
 
     final appState = context.read<AppStateProvider>();
     final (themeMode, running, autoSystemProxy, version, buildInfo) = context
@@ -187,6 +189,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             : () => showThemePicker(context, themeProvider),
                         enabled: !themeProvider.useDynamicColors,
                       ),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      const FontSettingsTile(),
                       const Divider(height: 1, indent: 16, endIndent: 16),
                       if (WallpaperProvider.isSupported) ...[
                         Consumer<WallpaperProvider>(
@@ -348,6 +352,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => context.push('/dns-settings'),
+                      ),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      AdaptiveListTile(
+                        title: Text(zh ? '嗅探设置' : 'Sniffer Settings'),
+                        subtitle: const Text('HTTP · TLS · QUIC'),
+                        leading: Icon(
+                          Icons.manage_search_outlined,
+                          color: colorScheme.primary,
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => context.push('/sniffer-settings'),
+                      ),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      AdaptiveListTile(
+                        title: Text(zh ? '生成 age 密钥' : 'Generate age key'),
+                        subtitle: const Text(
+                          'X25519 · MLKEM768-X25519 · Ed25519',
+                        ),
+                        leading: Icon(
+                          Icons.key_outlined,
+                          color: colorScheme.primary,
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => context.push('/age-key'),
                       ),
                     ],
                   ),
@@ -575,7 +603,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       AdaptiveListTile(
                         title: Text(l10n?.license ?? 'License'),
                         subtitle: Text(
-                          l10n?.licenseName ?? 'PolyForm Perimeter 1.0.1',
+                          l10n?.licenseName ?? 'PolyForm Noncommercial 1.0.0',
                         ),
                         leading: Icon(
                           Icons.article_outlined,

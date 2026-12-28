@@ -1,0 +1,707 @@
+{
+  "date": "2026-12-28",
+  "host": "Windows-11-10.0.26300-SP0",
+  "flutter": "3.50.4",
+  "dart": "3.14.4",
+  "rust": "1.97.0",
+  "corduit": {
+    "source": "crates.io",
+    "version": "0.5.1",
+    "commit": "6a6464fc7d6f2bbe58316390e46103cf1616bf79"
+  },
+  "fastun": "0.2.0",
+  "workload": "Release dashboard, GeoIP, 150001 domain entries and 16 concurrent loopback HTTP rule hits. Peak resident bytes record the process lifetime high-water mark.",
+  "windows": {
+    "command": "flutter build windows --release --no-pub --target scripts/verify_memory_budget.dart",
+    "graphics": "NVIDIA RTX A4000 Laptop GPU, shader filters available",
+    "builds": {
+      "baseline": {
+        "arcadiaplus.exe": "7aa7b298dd2b428bd6fb45f5337e7d566ff6404e3b11ff69e473249e85c67a4f",
+        "data/app.so": "cc42d83e467a7752d1dc601c783e45d8663184d521593884a9e7ee630ec7d90a",
+        "rust_lib_arcadiaplus.dll": "2e5ead2f6883b212455e0c669fe5b728d38fb47c07ebf1e436ad0102dbe3fdd7"
+      },
+      "final": {
+        "arcadiaplus.exe": "7aa7b298dd2b428bd6fb45f5337e7d566ff6404e3b11ff69e473249e85c67a4f",
+        "data/app.so": "32eaf5305836a396ef34e5b6d5ca409b0c7639cb6f6a8a97f82d86fdbb191e7a",
+        "rust_lib_arcadiaplus.dll": "06475ef15db2cfbb6cc3d34e2d59d6f003ac04f96a03bfe83d5a5a646f04b9b7"
+      }
+    },
+    "samples": [
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 107302912,
+        "firstDashboardPeakBytes": 125972480,
+        "dashboardPeakBytes": 134356992,
+        "providerPeakBytes": 155017216,
+        "initializedPeakBytes": 157712384,
+        "startedPeakBytes": 157712384,
+        "coreHeapBytes": 2692034,
+        "peakRssBytes": 165715968,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "baseline",
+        "pair": 1,
+        "capturedUtc": "2026-12-28T13:17:05+00:00"
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111206400,
+        "firstDashboardPeakBytes": 142245888,
+        "dashboardPeakBytes": 152895488,
+        "providerPeakBytes": 170299392,
+        "initializedPeakBytes": 170299392,
+        "startedPeakBytes": 170299392,
+        "coreHeapBytes": 2675013,
+        "peakRssBytes": 170299392,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "final",
+        "pair": 1,
+        "capturedUtc": "2026-12-28T13:17:08+00:00"
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 107163648,
+        "firstDashboardPeakBytes": 129974272,
+        "dashboardPeakBytes": 133226496,
+        "providerPeakBytes": 153636864,
+        "initializedPeakBytes": 153636864,
+        "startedPeakBytes": 153636864,
+        "coreHeapBytes": 2609433,
+        "peakRssBytes": 155430912,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "final",
+        "pair": 2,
+        "capturedUtc": "2026-12-28T13:17:09+00:00"
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 108437504,
+        "firstDashboardPeakBytes": 124776448,
+        "dashboardPeakBytes": 130629632,
+        "providerPeakBytes": 153305088,
+        "initializedPeakBytes": 153305088,
+        "startedPeakBytes": 153305088,
+        "coreHeapBytes": 2679545,
+        "peakRssBytes": 155369472,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "baseline",
+        "pair": 2,
+        "capturedUtc": "2026-12-28T13:17:10+00:00"
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 108634112,
+        "firstDashboardPeakBytes": 131108864,
+        "dashboardPeakBytes": 137641984,
+        "providerPeakBytes": 156917760,
+        "initializedPeakBytes": 156917760,
+        "startedPeakBytes": 156917760,
+        "coreHeapBytes": 2679694,
+        "peakRssBytes": 160108544,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "baseline",
+        "pair": 3,
+        "capturedUtc": "2026-12-28T13:17:11+00:00"
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 107065344,
+        "firstDashboardPeakBytes": 125104128,
+        "dashboardPeakBytes": 130875392,
+        "providerPeakBytes": 152502272,
+        "initializedPeakBytes": 152502272,
+        "startedPeakBytes": 152502272,
+        "coreHeapBytes": 2659173,
+        "peakRssBytes": 152932352,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "final",
+        "pair": 3,
+        "capturedUtc": "2026-12-28T13:17:12+00:00"
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 108855296,
+        "firstDashboardPeakBytes": 127606784,
+        "dashboardPeakBytes": 132923392,
+        "providerPeakBytes": 154038272,
+        "initializedPeakBytes": 154038272,
+        "startedPeakBytes": 154038272,
+        "coreHeapBytes": 2663301,
+        "peakRssBytes": 154558464,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "final",
+        "pair": 4,
+        "capturedUtc": "2026-12-28T13:17:14+00:00"
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 105918464,
+        "firstDashboardPeakBytes": 140333056,
+        "dashboardPeakBytes": 146661376,
+        "providerPeakBytes": 166584320,
+        "initializedPeakBytes": 166584320,
+        "startedPeakBytes": 166584320,
+        "coreHeapBytes": 2663126,
+        "peakRssBytes": 169324544,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "baseline",
+        "pair": 4,
+        "capturedUtc": "2026-12-28T13:17:15+00:00"
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 108007424,
+        "firstDashboardPeakBytes": 124841984,
+        "dashboardPeakBytes": 130994176,
+        "providerPeakBytes": 154767360,
+        "initializedPeakBytes": 154767360,
+        "startedPeakBytes": 154767360,
+        "coreHeapBytes": 2663014,
+        "peakRssBytes": 159248384,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "baseline",
+        "pair": 5,
+        "capturedUtc": "2026-12-28T13:17:16+00:00"
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 107528192,
+        "firstDashboardPeakBytes": 125067264,
+        "dashboardPeakBytes": 131170304,
+        "providerPeakBytes": 153190400,
+        "initializedPeakBytes": 153190400,
+        "startedPeakBytes": 153190400,
+        "coreHeapBytes": 2675345,
+        "peakRssBytes": 154636288,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "final",
+        "pair": 5,
+        "capturedUtc": "2026-12-28T13:17:17+00:00"
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 107405312,
+        "firstDashboardPeakBytes": 124985344,
+        "dashboardPeakBytes": 131051520,
+        "providerPeakBytes": 153341952,
+        "initializedPeakBytes": 153341952,
+        "startedPeakBytes": 153341952,
+        "coreHeapBytes": 2679388,
+        "peakRssBytes": 158175232,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "final",
+        "pair": 6,
+        "capturedUtc": "2026-12-28T13:17:19+00:00"
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 107294720,
+        "firstDashboardPeakBytes": 125296640,
+        "dashboardPeakBytes": 131366912,
+        "providerPeakBytes": 154468352,
+        "initializedPeakBytes": 154468352,
+        "startedPeakBytes": 154468352,
+        "coreHeapBytes": 2659034,
+        "peakRssBytes": 154607616,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "baseline",
+        "pair": 6,
+        "capturedUtc": "2026-12-28T13:17:20+00:00"
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 108552192,
+        "firstDashboardPeakBytes": 125526016,
+        "dashboardPeakBytes": 133877760,
+        "providerPeakBytes": 154611712,
+        "initializedPeakBytes": 154611712,
+        "startedPeakBytes": 154611712,
+        "coreHeapBytes": 2659330,
+        "peakRssBytes": 155291648,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "baseline",
+        "pair": 7,
+        "capturedUtc": "2026-12-28T13:17:21+00:00"
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 105873408,
+        "firstDashboardPeakBytes": 128331776,
+        "dashboardPeakBytes": 130228224,
+        "providerPeakBytes": 151707648,
+        "initializedPeakBytes": 151707648,
+        "startedPeakBytes": 151707648,
+        "coreHeapBytes": 2696557,
+        "peakRssBytes": 153047040,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "final",
+        "pair": 7,
+        "capturedUtc": "2026-12-28T13:17:22+00:00"
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 105832448,
+        "firstDashboardPeakBytes": 127795200,
+        "dashboardPeakBytes": 132993024,
+        "providerPeakBytes": 158834688,
+        "initializedPeakBytes": 158834688,
+        "startedPeakBytes": 158834688,
+        "coreHeapBytes": 2679537,
+        "peakRssBytes": 158834688,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "final",
+        "pair": 8,
+        "capturedUtc": "2026-12-28T13:17:23+00:00"
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 107442176,
+        "firstDashboardPeakBytes": 124678144,
+        "dashboardPeakBytes": 130625536,
+        "providerPeakBytes": 152416256,
+        "initializedPeakBytes": 152416256,
+        "startedPeakBytes": 152416256,
+        "coreHeapBytes": 2663310,
+        "peakRssBytes": 158646272,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "baseline",
+        "pair": 8,
+        "capturedUtc": "2026-12-28T13:17:24+00:00"
+      }
+    ]
+  },
+  "android": {
+    "command": "flutter build apk --release --no-pub --target-platform android-x64 --split-per-abi --target scripts/verify_memory_budget.dart",
+    "device": "API 35 x86_64 Pixel 6 AVD, 2 cores, 4096 MiB, swiftshader_indirect, Wi-Fi off and airplane mode on",
+    "completedPairs": 3,
+    "additionalAttempt": "The fourth pair was discarded after ADB logcat timed out.",
+    "builds": {
+      "baseline": {
+        "sha256": "84553f80d74cf72929686fa9ddee06f9630e94a7b262694c3c03b1044dd32df1",
+        "bytes": 113382404
+      },
+      "optimized": {
+        "sha256": "e736bc41512869ac4dfa46f844d99de94701d237e1c8900b285a75adbcbb9fc9",
+        "bytes": 113398788
+      }
+    },
+    "samples": [
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 198426624,
+        "firstDashboardPeakBytes": 253480960,
+        "dashboardPeakBytes": 264564736,
+        "providerPeakBytes": 264564736,
+        "initializedPeakBytes": 271253504,
+        "startedPeakBytes": 271253504,
+        "coreHeapBytes": 5614286,
+        "peakRssBytes": 272130048,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "baseline",
+        "pair": 1,
+        "renderer": {
+          "shaderFilters": true,
+          "windowAccelerated": true
+        },
+        "activityLaunchMs": 1858
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 214941696,
+        "firstDashboardPeakBytes": 249827328,
+        "dashboardPeakBytes": 260661248,
+        "providerPeakBytes": 273059840,
+        "initializedPeakBytes": 279875584,
+        "startedPeakBytes": 279875584,
+        "coreHeapBytes": 8136425,
+        "peakRssBytes": 282357760,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "optimized",
+        "pair": 1,
+        "renderer": {
+          "shaderFilters": true,
+          "windowAccelerated": true
+        },
+        "activityLaunchMs": 2887
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 197509120,
+        "firstDashboardPeakBytes": 244658176,
+        "dashboardPeakBytes": 257945600,
+        "providerPeakBytes": 268963840,
+        "initializedPeakBytes": 275517440,
+        "startedPeakBytes": 275517440,
+        "coreHeapBytes": 6148650,
+        "peakRssBytes": 281710592,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "optimized",
+        "pair": 2,
+        "renderer": {
+          "shaderFilters": true,
+          "windowAccelerated": true
+        },
+        "activityLaunchMs": 3307
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 197767168,
+        "firstDashboardPeakBytes": 245194752,
+        "dashboardPeakBytes": 260194304,
+        "providerPeakBytes": 269574144,
+        "initializedPeakBytes": 275996672,
+        "startedPeakBytes": 275996672,
+        "coreHeapBytes": 6025981,
+        "peakRssBytes": 281751552,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "baseline",
+        "pair": 2,
+        "renderer": {
+          "shaderFilters": true,
+          "windowAccelerated": true
+        },
+        "activityLaunchMs": 2616
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 207077376,
+        "firstDashboardPeakBytes": 258404352,
+        "dashboardPeakBytes": 267128832,
+        "providerPeakBytes": 277192704,
+        "initializedPeakBytes": 284139520,
+        "startedPeakBytes": 284139520,
+        "coreHeapBytes": 5614440,
+        "peakRssBytes": 284139520,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "baseline",
+        "pair": 3,
+        "renderer": {
+          "shaderFilters": true,
+          "windowAccelerated": true
+        },
+        "activityLaunchMs": 1533
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 207077376,
+        "firstDashboardPeakBytes": 251543552,
+        "dashboardPeakBytes": 261238784,
+        "providerPeakBytes": 274464768,
+        "initializedPeakBytes": 281280512,
+        "startedPeakBytes": 281280512,
+        "coreHeapBytes": 7415766,
+        "peakRssBytes": 283488256,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "build": "optimized",
+        "pair": 3,
+        "renderer": {
+          "shaderFilters": true,
+          "windowAccelerated": true
+        },
+        "activityLaunchMs": 1169
+      }
+    ]
+  },
+  "binaryValidation": {
+    "librarySha256": "06475ef15db2cfbb6cc3d34e2d59d6f003ac04f96a03bfe83d5a5a646f04b9b7",
+    "command": "flutter test --no-pub --reporter expanded scripts/benchmark_binary_rule_validation.dart",
+    "mrsGenerator": "Mihomo Meta v1.19.35 windows amd64 with go1.26.12 Sat Dec 12 09:37:51 UTC 2026",
+    "srs": {
+      "fixtureSha256": "fdb552aee632966e42254d27f39c90f615c8d1725152d32878b9553ae08969b4",
+      "samples": [
+        {
+          "mode": "bytes",
+          "entries": 480000,
+          "sizeBytes": 9513045,
+          "beforeBytes": 132632576,
+          "peakBytes": 203845632,
+          "pair": 1
+        },
+        {
+          "mode": "file",
+          "entries": 480000,
+          "sizeBytes": 9513045,
+          "beforeBytes": 132558848,
+          "peakBytes": 185798656,
+          "pair": 1
+        },
+        {
+          "mode": "file",
+          "entries": 480000,
+          "sizeBytes": 9513045,
+          "beforeBytes": 132239360,
+          "peakBytes": 185376768,
+          "pair": 2
+        },
+        {
+          "mode": "bytes",
+          "entries": 480000,
+          "sizeBytes": 9513045,
+          "beforeBytes": 132005888,
+          "peakBytes": 203509760,
+          "pair": 2
+        },
+        {
+          "mode": "bytes",
+          "entries": 480000,
+          "sizeBytes": 9513045,
+          "beforeBytes": 132485120,
+          "peakBytes": 203681792,
+          "pair": 3
+        },
+        {
+          "mode": "file",
+          "entries": 480000,
+          "sizeBytes": 9513045,
+          "beforeBytes": 132440064,
+          "peakBytes": 185950208,
+          "pair": 3
+        },
+        {
+          "mode": "file",
+          "entries": 480000,
+          "sizeBytes": 9513045,
+          "beforeBytes": 131158016,
+          "peakBytes": 184242176,
+          "pair": 4
+        },
+        {
+          "mode": "bytes",
+          "entries": 480000,
+          "sizeBytes": 9513045,
+          "beforeBytes": 132173824,
+          "peakBytes": 203632640,
+          "pair": 4
+        }
+      ]
+    },
+    "mrs": {
+      "fixtureSha256": "d3b1982d6f4a800fbf42837e3e4031b6df305a404a12afdbbcd8c622adbc9b22",
+      "samples": [
+        {
+          "mode": "bytes",
+          "entries": 480000,
+          "sizeBytes": 13735155,
+          "beforeBytes": 132186112,
+          "peakBytes": 214564864,
+          "pair": 1
+        },
+        {
+          "mode": "file",
+          "entries": 480000,
+          "sizeBytes": 13735155,
+          "beforeBytes": 132689920,
+          "peakBytes": 189411328,
+          "pair": 1
+        },
+        {
+          "mode": "file",
+          "entries": 480000,
+          "sizeBytes": 13735155,
+          "beforeBytes": 132468736,
+          "peakBytes": 189353984,
+          "pair": 2
+        },
+        {
+          "mode": "bytes",
+          "entries": 480000,
+          "sizeBytes": 13735155,
+          "beforeBytes": 132497408,
+          "peakBytes": 215683072,
+          "pair": 2
+        },
+        {
+          "mode": "bytes",
+          "entries": 480000,
+          "sizeBytes": 13735155,
+          "beforeBytes": 132104192,
+          "peakBytes": 215826432,
+          "pair": 3
+        },
+        {
+          "mode": "file",
+          "entries": 480000,
+          "sizeBytes": 13735155,
+          "beforeBytes": 132390912,
+          "peakBytes": 189288448,
+          "pair": 3
+        },
+        {
+          "mode": "file",
+          "entries": 480000,
+          "sizeBytes": 13735155,
+          "beforeBytes": 132542464,
+          "peakBytes": 189018112,
+          "pair": 4
+        },
+        {
+          "mode": "bytes",
+          "entries": 480000,
+          "sizeBytes": 13735155,
+          "beforeBytes": 131174400,
+          "peakBytes": 214261760,
+          "pair": 4
+        }
+      ]
+    },
+    "measurement": "Four alternating pairs per format in fresh Windows Flutter test processes. Every validation counted all 480000 entries. Increment is peakBytes minus beforeBytes."
+  },
+  "rollbackSnapshot": {
+    "baselineCommit": "b399c33e98525d855606ea25a7ffe0c38d933267",
+    "source": "120000 rules in a JSON rules list with rule_type domain, payload rule-{i}.{hex(i * 2654435761)}.profile.test (hex without 0x), and proxy ????. Index i starts at zero.",
+    "measurement": "Four alternating pairs in fresh Windows Flutter test processes. AppliedConfiguration.encode retained rollback, writeRollback restored it, and each restored UTF-8 document matched the serialized input checksum.",
+    "samples": [
+      {
+        "mode": "baseline",
+        "sourceBytes": 11415783,
+        "sha256": "a6ab2c73582434e6036986d352a503022d4449fd0fe25918713b7fd116371e36",
+        "beforeBytes": 229122048,
+        "peakBytes": 310427648,
+        "pair": 1
+      },
+      {
+        "mode": "streamed",
+        "sourceBytes": 11415783,
+        "sha256": "a6ab2c73582434e6036986d352a503022d4449fd0fe25918713b7fd116371e36",
+        "beforeBytes": 228995072,
+        "peakBytes": 291975168,
+        "pair": 1
+      },
+      {
+        "mode": "streamed",
+        "sourceBytes": 11415783,
+        "sha256": "a6ab2c73582434e6036986d352a503022d4449fd0fe25918713b7fd116371e36",
+        "beforeBytes": 228839424,
+        "peakBytes": 291495936,
+        "pair": 2
+      },
+      {
+        "mode": "baseline",
+        "sourceBytes": 11415783,
+        "sha256": "a6ab2c73582434e6036986d352a503022d4449fd0fe25918713b7fd116371e36",
+        "beforeBytes": 228704256,
+        "peakBytes": 311234560,
+        "pair": 2
+      },
+      {
+        "mode": "baseline",
+        "sourceBytes": 11415783,
+        "sha256": "a6ab2c73582434e6036986d352a503022d4449fd0fe25918713b7fd116371e36",
+        "beforeBytes": 228528128,
+        "peakBytes": 312365056,
+        "pair": 3
+      },
+      {
+        "mode": "streamed",
+        "sourceBytes": 11415783,
+        "sha256": "a6ab2c73582434e6036986d352a503022d4449fd0fe25918713b7fd116371e36",
+        "beforeBytes": 228569088,
+        "peakBytes": 291008512,
+        "pair": 3
+      },
+      {
+        "mode": "streamed",
+        "sourceBytes": 11415783,
+        "sha256": "a6ab2c73582434e6036986d352a503022d4449fd0fe25918713b7fd116371e36",
+        "beforeBytes": 228777984,
+        "peakBytes": 291340288,
+        "pair": 4
+      },
+      {
+        "mode": "baseline",
+        "sourceBytes": 11415783,
+        "sha256": "a6ab2c73582434e6036986d352a503022d4449fd0fe25918713b7fd116371e36",
+        "beforeBytes": 228724736,
+        "peakBytes": 311115776,
+        "pair": 4
+      }
+    ]
+  }
+}

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.5+1
+
+- Lock release builds to Corduit 0.5.1 and Fastun 0.2.0. Use the pinned Rust toolchain for Flutter native builds and a separate Cargo lockfile for local Corduit development.
+- Import AnyConnect CSTP, GlobalProtect GPST and Shadowsocks 2022. Preserve rematch rules, protocol-specific UDP settings and compatible relay hops.
+- Accept explicit Corduit listeners through the local file picker. Check listener bindings, LAN authentication and platform requirements before starting the service.
+- Validate staged MRS and SRS files in the native core. Reuse the domain matcher buffer and stream rollback fingerprints and compression from the wire configuration.
+- Preserve desktop TUN route exclusions, interface selection, MTU and DNS interception parameters during profile conversion.
+- Package QuickJS WASM and a desktop worker for explicitly reviewed scripts. Closing the preview terminates unbounded execution.
+- Save dashboard section order, visibility and spacing. Build offscreen sections on demand and respect reduced motion.
+
 ## 1.1.4+1
 
 - Verify the iOS device build without signing material. Publish an Ad Hoc IPA after successful signing and verification, or require it explicitly when dispatching a release.

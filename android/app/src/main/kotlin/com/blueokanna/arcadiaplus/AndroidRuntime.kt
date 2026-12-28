@@ -32,6 +32,8 @@ internal object AndroidRuntime {
     @Volatile private var activity: MainActivity? = null
     private var rootClose: Job? = null
     private var ready = false
+    var usageAcknowledged = false
+        private set
     private var jobs = 0
     private val queued = mutableListOf<() -> Unit>()
     private var connectivity: ConnectivityManager? = null
@@ -77,7 +79,9 @@ internal object AndroidRuntime {
                             session.stop()
                             if (session.hasResources()) session.stop()
                             if (!session.hasResources() && ArcadiaPlusVpnService.isLibraryLoaded) {
-                                ArcadiaPlusVpnService.nativeStopProxy()
+                                if (!ArcadiaPlusVpnService.nativeStopProxy()) {
+                                    Log.w("ArcadiaRuntime", "Root proxy shutdown failed")
+                                }
                             }
                             publishRootChange(context)
                         }
@@ -124,11 +128,21 @@ internal object AndroidRuntime {
         }
         commands = MethodChannel(messenger, "com.arcadiaplus/runtime").also { channel ->
             channel.setMethodCallHandler { call, result ->
-                if (call.method == "ready") {
-                    ready = true
-                    result.success(activity != null)
-                    queued.toList().also { queued.clear() }.forEach { it() }
-                } else result.notImplemented()
+                when (call.method) {
+                    "ready" -> {
+                        ready = true
+                        result.success(activity != null)
+                        queued.toList().also { queued.clear() }.forEach { it() }
+                    }
+                    "acknowledgeUsage" -> {
+                        if (!usageAcknowledged) {
+                            usageAcknowledged = true
+                            activity?.onUsageAcknowledged()
+                        }
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
             }
         }
         val entry = if (background) DartEntrypoint(
@@ -149,6 +163,7 @@ internal object AndroidRuntime {
                 platform = null
                 commands = null
                 ready = false
+                usageAcknowledged = false
                 engine?.destroy()
                 engine = null
             }
@@ -157,11 +172,7 @@ internal object AndroidRuntime {
 
     fun publishVpnState() {
         main.post {
-            if (ready) platform?.invokeMethod("vpnStatusChanged", mapOf(
-                "isRunning" to ArcadiaPlusVpnService.connected,
-                "protectDns" to ArcadiaPlusVpnService.protectDns,
-                "fd" to ArcadiaPlusVpnService.vpnFd,
-            ))
+            if (ready) platform?.invokeMethod("vpnStatusChanged", ArcadiaPlusVpnService.snapshot(false))
         }
     }
 
@@ -227,8 +238,9 @@ internal object AndroidRuntime {
                 val protectDns = call.argument<Boolean>("protectDns") == true
                 val interceptDns = protectDns || call.argument<Boolean>("interceptDns") != false
                 fun establish() = worker {
-                    val fd = ArcadiaPlusVpnService.startVpnAndGetFd(context, mode, lan, protectDns, interceptDns)
-                    mapOf("success" to (fd >= 0), "fd" to fd, "mode" to mode)
+                    val start = ArcadiaPlusVpnService.startVpnAndGetFd(context, mode, lan, protectDns, interceptDns)
+                    mapOf("success" to (start != null), "fd" to (start?.fd ?: -1),
+                        "session" to start?.session, "mode" to mode)
                 }
                 if (RootBackend.hasResources() == true) {
                     result.error("ROOT_BUSY", "Stop root capture before starting the VPN", null)
@@ -248,7 +260,11 @@ internal object AndroidRuntime {
                     result.error("VPN_CONSENT", error.message, null)
                 }
             }
-            "stopVpn" -> worker { ArcadiaPlusVpnService.stopVpnFromOutside(context) }
+            "stopVpn" -> {
+                val session = call.argument<Number>("session")?.toLong() ?: -1L
+                val stopProxy = call.argument<Boolean>("stopProxy") == true
+                worker { ArcadiaPlusVpnService.stopVpnFromOutside(context, session, stopProxy) }
+            }
             "vpnStatus" -> {
                 val resume = call.argument<Boolean>("resume") == true
                 worker {
@@ -260,7 +276,8 @@ internal object AndroidRuntime {
             }
             "confirmVpnStarted" -> {
                 val fd = call.argument<Int>("fd") ?: -1
-                worker { ArcadiaPlusVpnService.confirmStarted(fd) }
+                val session = call.argument<Number>("session")?.toLong() ?: -1L
+                worker { ArcadiaPlusVpnService.confirmStarted(fd, session) }
             }
             "setProxyMode" -> {
                 val mode = when (call.argument<String>("mode")) {

@@ -161,8 +161,7 @@ public final class NetworkProbe extends Instrumentation {
         }
     }
 
-    private boolean checkDnsBoundary(String server, boolean tcp, boolean unavailable) {
-        String host = unavailable ? "failed-vpn-check.test" : "vpn-dns-check.test";
+    private InetAddress queryAddress(String server, boolean tcp, String host, boolean unavailable) {
         String label = "DNS " + (tcp ? "TCP" : "UDP") + " server=" + server + " host=" + host;
         try {
             InetSocketAddress destination = new InetSocketAddress(InetAddress.getByName(server), 53);
@@ -209,19 +208,52 @@ public final class NetworkProbe extends Instrumentation {
             int questions = reply.readUnsignedShort();
             int answers = reply.readUnsignedShort();
             int rcode = flags & 15;
-            if ((flags & 0x8000) == 0 || questions != 1 || rcode != (unavailable ? 2 : 0)
+            if ((flags & 0xfa00) != 0x8000 || questions != 1 || rcode != (unavailable ? 2 : 0)
                     || answers != (unavailable ? 0 : 1)) {
                 throw new Exception("Unexpected DNS response code=" + rcode + " answers=" + answers);
             }
-            if (!unavailable && (response.length < query.length + 4
-                    || !Arrays.equals(Arrays.copyOfRange(response, response.length - 4, response.length),
-                    InetAddress.getByName("192.0.2.53").getAddress()))) {
+            if (reply.readInt() != 0 || response.length < query.length ||
+                    !Arrays.equals(Arrays.copyOfRange(query, 12, query.length),
+                            Arrays.copyOfRange(response, 12, query.length))) {
+                throw new Exception("Unexpected DNS question or extra sections");
+            }
+            reply.skipBytes(query.length - 12);
+            InetAddress address = null;
+            if (!unavailable) {
+                if (reply.available() == 16) {
+                    if (reply.readUnsignedShort() != 0xc00c) throw new Exception("Wrong owner pointer");
+                } else {
+                    byte[] owner = new byte[query.length - 16];
+                    reply.readFully(owner);
+                    if (!Arrays.equals(owner, Arrays.copyOfRange(query, 12, query.length - 4))) {
+                        throw new Exception("Wrong answer owner");
+                    }
+                }
+                if (reply.readInt() != 0x00010001) throw new Exception("Expected an IN A answer");
+                reply.readInt(); // TTL
+                if (reply.readUnsignedShort() != 4) throw new Exception("Invalid A record length");
+                byte[] ip = new byte[4];
+                reply.readFully(ip);
+                address = InetAddress.getByAddress(ip);
+            }
+            if (reply.available() != 0) throw new Exception("Trailing DNS bytes");
+            if (!unavailable && host.equals("vpn-dns-check.test") &&
+                    !address.equals(InetAddress.getByName("192.0.2.53"))) {
                 throw new Exception("The configured hosts answer was not returned");
             }
             emit(label + " rcode=" + rcode + " OK");
-            return true;
+            return address;
         } catch (Exception error) {
-            emit(label + " FAIL " + error);
+            throw new IllegalStateException(label + " FAIL " + error, error);
+        }
+    }
+
+    private boolean checkDnsBoundary(String server, boolean tcp, boolean unavailable) {
+        try {
+            queryAddress(server, tcp, unavailable ? "failed-vpn-check.test" : "vpn-dns-check.test", unavailable);
+            return true;
+        } catch (IllegalStateException error) {
+            emit(error.getMessage());
             return false;
         }
     }
@@ -235,8 +267,8 @@ public final class NetworkProbe extends Instrumentation {
         return "Connection reset".equals(error.getMessage());
     }
 
-    /** The fixture accepts only documentation addresses and echoes a fresh challenge. */
-    private boolean checkLocalRoute(String host, String route) {
+    /** The fixture accepts only named test destinations and echoes a fresh challenge. */
+    private boolean checkLocalRoute(String host, String route, boolean fake) {
         boolean reject = route.equals("rule") && host.equals("198.51.100.77");
         String peer = route.equals("global") ? "ViaGlobal" : "ViaRule";
         String challenge = "arcadia-" + UUID.randomUUID() + "\n";
@@ -257,7 +289,8 @@ public final class NetworkProbe extends Instrumentation {
                     result = "RST";
                 }
             } else {
-                byte[] expected = (peer + ":" + challenge).getBytes(StandardCharsets.US_ASCII);
+                String prefix = fake ? "handover.example.org:8443:" : "";
+                byte[] expected = (peer + ":" + prefix + challenge).getBytes(StandardCharsets.US_ASCII);
                 for (byte value : expected) {
                     if (input.read() != value) throw new Exception("Unexpected peer response");
                 }
@@ -268,6 +301,35 @@ public final class NetworkProbe extends Instrumentation {
             emit("TCP host=" + host + " FAIL " + error);
             return false;
         }
+    }
+
+    private static String fixtureAddress(InetAddress address) {
+        byte[] ip = address.getAddress();
+        if (ip.length != 4 || (ip[0] & 255) != 198 || ip[1] != 18 ||
+                (ip[2] == 0 && ((ip[3] & 255) <= 2 || (ip[3] & 255) == 244))) {
+            throw new IllegalArgumentException("Expected a lease in the fixture's Fake-IP pool");
+        }
+        return address.getHostAddress();
+    }
+
+    private String checkFakeIp(String previous) {
+        // Dial the old address *before* sending DNS. A fresh allocation must
+        // never conceal loss of a live mapping during a network change.
+        if (!previous.equals("new")) {
+            InetAddress old = Os.inet_pton(OsConstants.AF_INET, previous);
+            if (old == null || !checkLocalRoute(fixtureAddress(old), "rule", true)) {
+                throw new IllegalStateException("Previous lease no longer routes to its original domain");
+            }
+            emit("RETAINED address=" + previous + " OK");
+        }
+        String current = fixtureAddress(queryAddress("198.18.0.2", false, "handover.example.org", false));
+        String tcp = fixtureAddress(queryAddress("198.18.0.2", true, "handover.example.org", false));
+        if (!current.equals(tcp) || (!previous.equals("new") && !previous.equals(current)) ||
+                !checkLocalRoute(current, "rule", true)) {
+            throw new IllegalStateException("Fake-IP lease or peer changed");
+        }
+        emit("FAKE-IP address=" + current + " domain=handover.example.org OK");
+        return current;
     }
 
     private static HttpsURLConnection connect(String target) throws Exception {
@@ -327,6 +389,7 @@ public final class NetworkProbe extends Instrumentation {
         Activity foreground = null;
         try {
             String localRoute = options.getString("localRoute");
+            String fakeIp = options.getString("fakeIp");
             boolean dnsBoundary = Boolean.parseBoolean(options.getString("dnsBoundary"));
             if (localRoute == null && !dnsBoundary) {
                 foreground = startActivitySync(new Intent(getTargetContext(), ProbeActivity.class)
@@ -358,8 +421,9 @@ public final class NetworkProbe extends Instrumentation {
                     continue;
                 }
                 if (localRoute != null) {
+                    if (fakeIp != null) fakeIp = checkFakeIp(fakeIp);
                     for (String host : new String[] {"192.0.2.7", "2001:db8::7", "198.51.100.77"}) {
-                        if (!checkLocalRoute(host, localRoute)) failed++;
+                        if (!checkLocalRoute(host, localRoute, false)) failed++;
                     }
                     requireVpn();
                     continue;

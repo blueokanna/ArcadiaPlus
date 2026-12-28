@@ -592,7 +592,7 @@ void main() {
       ('ip: 10.1.0.2/32', 'ipv6: 10.1.0.2'),
       ('ip: 10.1.0.2/32, mtu: 1420', 'ipv6: "2001:db8::2/128", mtu: 1279'),
       ('udp: true', 'udp: false'),
-      ('udp: true', 'reserved: [1, 2, 3]'),
+      ('udp: true', 'reserved: [1, 2]'),
     ]) {
       expect(
         () => ConfigConverter.validateSubscription(
@@ -692,13 +692,18 @@ rules:
         jsonDecode(rows[3]['options'])['congestion-controller'],
         'new-reno',
       );
+      final tcpOnly =
+          jsonDecode(
+                wire(quicProfile.replaceFirst('udp: true', 'udp: false')),
+              )['outbounds']
+              as List;
+      expect(jsonDecode(tcpOnly[2]['options'])['udp'], isFalse);
       for (final (from, to) in [
         ('auth: secret', 'auth: secret, password: other'),
         ('up: 1', 'up: 4294967296'),
         ('up: 1', 'up: -1'),
         ('up: 1', 'ports: 443-449'),
         ('up: 1', 'obfs: salamander, obfs-password: abc'),
-        ('udp: true', 'udp: false'),
         ('alpn: [h3]', 'alpn: [h2]'),
         ('new-reno', 'newreno, congestion-controller: newreno'),
         ('new-reno', 'bbr'),
@@ -755,10 +760,10 @@ rules:
         ('udp: true', 'username: reader'),
         ('udp: true', 'skip-cert-verify: true'),
         ('version: 5', 'version: 7'),
-        ('version: 5', 'version: 6, mode: unsafe-raw'),
+        ('version: 5', 'version: 6, mode: unknown'),
         ('protocol: origin', 'protocol: unsupported'),
         ('alpn: [hysteria]', 'alpn: [h3, hysteria]'),
-        ('alpn: [hysteria]', 'udp: true'),
+        ('alpn: [hysteria]', 'udp: "true"'),
         ('alpn: [hysteria]', 'up: 0'),
       ]) {
         expect(
@@ -898,10 +903,37 @@ rules:
     );
     addTearDown(RustLib.dispose);
     final version = await core.getVersion();
+    if (version == 'Corduit v0.5.1') {
+      await exerciseReleaseProtocols();
+    }
     await checkShareLinks();
     await checkMixedCiphers();
     final reality = SubscriptionContent.prepare(clashReality);
     expect(await core.testConfig(configJson: wire(reality)), isTrue);
+    const visionLink =
+        'vless://186d9288-78d7-48a7-9415-49aca63c5cc6@vl.example:443?security=reality&type=raw&flow=xtls-rprx-vision&encryption=none&fp=chrome&sni=cover.example&pbk=3-Dh4uPk5ebn6Onq6-zt7u_w8fLz9PX29_j5-vv8_f4&sid=0012&spx=%2F';
+    for (final source in [
+      visionLink,
+      base64Encode(utf8.encode('$visionLink#HK\n$visionLink#JP')),
+      clashReality
+          .replaceFirst(
+            '    tls: true',
+            '    tls: true\n    flow: xtls-rprx-vision\n    network: raw\n    servername: cover.example\n    udp: true',
+          )
+          .replaceFirst("'0011'", '0011\n      support-x25519mlkem768: true')
+          .replaceFirst("rules: ['MATCH,reality-node']", '''
+proxy-groups:
+  - {name: 出口, type: select, proxies: [自动选择, reality-node, DIRECT]}
+  - {name: 自动选择, type: url-test, proxies: [reality-node], url: 'https://probe.invalid/', interval: 300}
+rules: ['DOMAIN,local.test,DIRECT', 'MATCH,出口']'''),
+    ]) {
+      final prepared = SubscriptionContent.prepareForImport(source);
+      expect(
+        await core.testConfig(configJson: prepared.transportCheck!),
+        isTrue,
+      );
+      expect(await core.testConfig(configJson: wire(prepared.content)), isTrue);
+    }
     for (final setting in [
       'fingerprint: none',
       'security: tls',
@@ -1038,6 +1070,16 @@ rules:
       final local = Map.of(document)
         ..remove('rule-providers')
         ..['rules'] = ['MATCH,默认代理'];
+      // A local-only fixture must also remove DNS references to the omitted
+      // providers. Verify the full policy declared each one before pruning.
+      final dns = Map.of(document['dns'] as Map);
+      final filters = List<String>.from(dns['fake-ip-filter'] ?? const []);
+      filters.removeWhere((filter) {
+        if (!filter.startsWith('rule-set:')) return false;
+        expect(document['rule-providers'], contains(filter.substring(9)));
+        return true;
+      });
+      local['dns'] = dns..['fake-ip-filter'] = filters;
       final converted = wire(jsonEncode(local));
       final smart = (jsonDecode(converted)['outbounds'] as List).singleWhere(
         (node) => node['tag'] == '智能选择',
@@ -1118,6 +1160,23 @@ rules:
       core.validateSrs(bytes: payload, behavior: 'ipcidr'),
       throwsA(anything),
     );
+    if (version == 'Corduit v0.5.1') {
+      final sparse = File('${root.path}/oversized.srs')
+          .openSync(mode: FileMode.write);
+      try {
+        sparse.truncateSync((32 << 20) + 1);
+      } finally {
+        sparse.closeSync();
+      }
+      await expectLater(
+        core.validateBinaryRulesFile(
+          path: '${root.path}/oversized.srs',
+          behavior: 'domain',
+          srs: true,
+        ),
+        throwsA(contains('32 MiB')),
+      );
+    }
     final service = RuleProviderService(storageRoot: () async => root);
     addTearDown(service.dispose);
     final yaml =
@@ -1150,4 +1209,112 @@ rules:
     await exerciseReload(version, retry.paths);
     expect((await service.prepare('empty', yaml)).paths, isEmpty);
   }, skip: library.isEmpty);
+}
+
+Future<void> exerciseReleaseProtocols() async {
+  final reserved = await Future.wait(
+    List.generate(3, (_) => ServerSocket.bind(InternetAddress.loopbackIPv4, 0)),
+  );
+  final ports = reserved.map((socket) => socket.port).toList();
+  await Future.wait(reserved.map((socket) => socket.close()));
+  final source =
+      '''
+dns: {enable: false}
+listeners:
+  - {name: front, type: http, port: ${ports[0]}}
+  - {tag: ss-in, type: ss, port: ${ports[1]}, cipher: 2022-blake3-aes-128-gcm, password: 'AQEBAQEBAQEBAQEBAQEBAQ==', udp: false}
+  - {tag: snell-in, type: snell, port: ${ports[2]}, version: 6, psk: local-snell, udp: false}
+proxies:
+  - {name: ss-local, type: ss, server: 127.0.0.1, port: ${ports[1]}, cipher: 2022-blake3-aes-128-gcm, password: 'AQEBAQEBAQEBAQEBAQEBAQ==', udp: false}
+  - {name: snell-local, type: snell, server: 127.0.0.1, port: ${ports[2]}, version: 6, psk: local-snell, udp: false}
+  - {name: cstp-node, type: cstp, server: 192.0.2.1, port: 443, cookie: cstp-local-session}
+  - {name: gpst-node, type: globalconnect, server: 192.0.2.2, port: 443, username: operator, authcookie: gpst-local-session}
+  - {name: mark, type: rematch, target-rematch-name: selected, target-sub-rule: marked}
+  - {name: socks-out, type: socks4a, server: 192.0.2.3, port: 1080, udp: true, udp-over-tcp: true, udp-over-tcp-version: 2}
+proxy-groups:
+  - {name: cstp-chain, type: relay, proxies: [cstp-node, socks-out], disable-udp: true}
+  - {name: gpst-chain, type: relay, proxies: [gpst-node, socks-out], disable-udp: true}
+sub-rules:
+  marked: ['REMATCH-NAME,selected,ss-local']
+rules: ['IN-NAME,ss-in,DIRECT', 'IN-NAME,snell-in,DIRECT', 'IN-NAME,front,mark', 'MATCH,REJECT']
+''';
+  expect(() => SubscriptionContent.prepare(source), throwsFormatException);
+  final prepared = SubscriptionContent.prepareForImport(
+    source,
+    allowLocalListeners: true,
+  );
+  final preflight = prepared.transportCheck!;
+  expect(preflight, isNot(contains('local-session')));
+  expect(await core.testConfig(configJson: preflight), isTrue);
+  expect(await core.testConfig(configJson: prepared.routeCheck!), isTrue);
+  final nodes = ConfigConverter.parseProxyConfig(source);
+  expect(
+    nodes.proxies.singleWhere((node) => node.name == 'cstp-node').displayType,
+    'AnyConnect · CSTP',
+  );
+  expect(
+    nodes.proxies.singleWhere((node) => node.name == 'gpst-node').displayType,
+    'GlobalProtect · GPST',
+  );
+  expect(
+    nodes.proxyGroups.singleWhere((group) => group.name == 'GLOBAL').proxies,
+    isNot(contains('mark')),
+  );
+  for (final (from, to) in [
+    ('cookie: cstp-local-session', 'cookie: webvpn=invalid'),
+    (
+      'authcookie: gpst-local-session',
+      'authcookie: gpst-local-session, skip-cert-verify: true',
+    ),
+    ('target-sub-rule: marked', 'target-sub-rule: absent'),
+    ('proxies: [cstp-node, socks-out]', 'proxies: [mark, socks-out]'),
+  ]) {
+    expect(
+      () => SubscriptionContent.prepare(
+        source.replaceFirst(from, to),
+        allowLocalListeners: true,
+      ),
+      throwsFormatException,
+    );
+  }
+  final origin = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  origin.listen((request) async {
+    request.response.write('via ${request.uri.path}');
+    await request.response.close();
+  });
+  final client = HttpClient()..findProxy = (_) => 'PROXY 127.0.0.1:${ports[0]}';
+  String compile(String text) => ConfigConverter.convertClashYamlToJson(
+    text,
+    allowLocalListeners: true,
+    requireCompleteRules: true,
+    androidVpn: false,
+  );
+  try {
+    final wire = compile(source);
+    expect(await core.testConfig(configJson: wire), isTrue);
+    await core.initializeCorduit(configJson: wire);
+    await core.startCorduit();
+    for (final (path, node) in [('ss', 'ss-local'), ('snell', 'snell-local')]) {
+      if (node == 'snell-local') {
+        await core.reloadCorduit(
+          configJson: compile(
+            source.replaceFirst('selected,ss-local', 'selected,snell-local'),
+          ),
+        );
+      }
+      final request = await client.getUrl(
+        Uri.parse('http://127.0.0.1:${origin.port}/$path'),
+      );
+      request.persistentConnection = false;
+      final response = await request.close().timeout(
+        const Duration(seconds: 5),
+      );
+      expect(response.statusCode, 200);
+      expect(await utf8.decoder.bind(response).join(), 'via /$path');
+    }
+  } finally {
+    client.close(force: true);
+    await core.stopCorduit();
+    await origin.close(force: true);
+  }
 }

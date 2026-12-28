@@ -6,6 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
+import 'package:arcadiaplus/src/services/qx_filter.dart';
+import 'package:arcadiaplus/src/services/profile_rule_overrides.dart';
+import 'package:arcadiaplus/src/services/rule_document.dart';
+import 'package:arcadiaplus/src/services/config_converter.dart';
 
 String httpProfile({
   String behavior = 'domain',
@@ -47,6 +51,455 @@ void main() {
 
   RuleProviderService serviceWith(MockClient client) =>
       RuleProviderService(client: client, storageRoot: () async => support);
+
+  const qxUrl = 'https://rules.test/private.conf?id=a%2Bb';
+  const qxBody =
+      '; comment\nhost,one.example,reject\nip6-cidr,2001:db8::/32,reject,no-resolve';
+  String qx(
+    String body, {
+    String? force,
+    int interval = 172800,
+    bool local = false,
+  }) => QxFilter.preview((
+    text: body,
+    url: qxUrl,
+    interval: interval,
+    force: force,
+    fallback: null,
+    localOnly: local,
+  )).document;
+
+  test('QX provider pins actions and retains the last valid filter across failed refreshes', () async {
+    var body = qxBody;
+    var requests = 0;
+    final service = serviceWith(
+      MockClient((request) async {
+        requests++;
+        expect(request.url.toString(), qxUrl);
+        if (requests > 1) expect(request.headers['If-None-Match'], 'v1');
+        if (body == 'redirect') {
+          return http.Response(
+            '',
+            302,
+            headers: {'location': 'https://other.test'},
+          );
+        }
+        if (body == 'unchanged') return http.Response('', 304);
+        return http.Response(body, 200, headers: {'etag': 'v1'});
+      }),
+    );
+    addTearDown(service.dispose);
+    final draft = RuleDocument.merge(('', qx(body), null)).text;
+    final profile = ProfileRuleOverrides.compose((
+      'rules: ["MATCH,DIRECT"]',
+      draft,
+    ));
+    final provider = (jsonDecode(profile)['rule-providers'] as Map).keys.single;
+    expect(jsonDecode(profile)['rules'], [
+      'RULE-SET,$provider,REJECT',
+      'MATCH,DIRECT',
+    ]);
+    final original = (await service.prepare('qx', profile)).paths[provider]!;
+    expect(await File(original).readAsLines(), [
+      'DOMAIN,one.example',
+      'IP-CIDR6,2001:db8::/32,no-resolve',
+    ]);
+    expect((await service.prepare('qx', profile)).paths[provider], original);
+    expect(requests, 1);
+    for (final invalid in [
+      'host,x.test,direct',
+      'host,x.test,reject,force-cellular',
+      '[dns]\nno-ipv6',
+      'redirect',
+    ]) {
+      body = invalid;
+      final kept = await service.prepare('qx', profile, force: true);
+      expect(kept.states.single.error, isNotNull);
+      expect(kept.paths[provider], original);
+    }
+    body = 'unchanged';
+    expect(
+      (await service.prepare('qx', profile, force: true)).paths[provider],
+      original,
+    );
+    body = 'host-suffix,new.test,REJECT';
+    final refreshed = await service.prepare('qx', profile, force: true);
+    expect(refreshed.paths[provider], isNot(original));
+    expect(
+      await File(refreshed.paths[provider]!).readAsString(),
+      'DOMAIN-SUFFIX,new.test\n',
+    );
+    expect(requests, 7);
+  });
+
+  test('QX copies and providers confine implicit wildcards to one DNS label', () async {
+    var body =
+        'DOMAIN-SUFFIX,cas.*.criteo.com,REJECT\nhost,img?.test.,REJECT\nhost-suffix,util-**.example.org,REJECT\nhost,exact.test.,REJECT\nhost-wildcard,*.explicit.test,REJECT';
+    final service = serviceWith(
+      MockClient((_) async => http.Response(body, 200)),
+    );
+    addTearDown(service.dispose);
+    final profile = qx(body);
+    final path = (await service.prepare('qx', profile)).paths.values.single;
+    final conditions = await File(path).readAsLines();
+    expect(conditions, [
+      r'DOMAIN-REGEX,(?:^|[.])cas[.][^.]+[.]criteo[.]com[.]?$',
+      r'DOMAIN-REGEX,^img[^.][.]test[.]?$',
+      r'DOMAIN-REGEX,(?:^|[.])util-[^.]*[.]example[.]org[.]?$',
+      'DOMAIN,exact.test',
+      'DOMAIN-WILDCARD,*.explicit.test',
+    ]);
+    final local = RuleDocument.merge(('', qx(body, local: true), null));
+    expect(jsonDecode(local.text)['rules'], [
+      for (final line in conditions) '$line,REJECT',
+    ]);
+    for (final invalid in [
+      'host-suffix,*,REJECT',
+      'host-suffix,*..test,REJECT',
+      'host-suffix,*.test..,REJECT',
+      'host,exact.test..,REJECT',
+      'host,.,REJECT',
+      'host-suffix,(x|y)*.test,REJECT',
+      'host-suffix,x[0-9]*.test,REJECT',
+      'host-suffix,x*.test/abc,REJECT',
+      'host-wildcard,${'x' * 4097},REJECT',
+      'host-suffix,x*.test,REJECT\n' * 4097,
+    ]) {
+      body = invalid;
+      expect(() => qx(body), throwsFormatException);
+      final kept = await service.prepare('qx', profile, force: true);
+      expect(kept.states.single.error, isNotNull);
+      expect(kept.paths.values.single, path);
+    }
+    final meta = File(path).parent
+        .listSync()
+        .whereType<File>()
+        .singleWhere((f) => f.path.endsWith('.meta.json'));
+    final data = jsonDecode(await meta.readAsString()) as Map;
+    data.remove('qxValidationVersion');
+    await meta.writeAsString(jsonEncode(data));
+    expect(
+      (await service.prepare('qx', profile, allowNetwork: false)).paths,
+      isEmpty,
+    );
+  });
+
+  test('QX forced policy applies to every row without authorizing modifiers', () async {
+    const body =
+        'HOST,a.example,REJECT\nhost-keyword,ads,DIRECT\nip-cidr,192.0.2.0/24,no-resolve';
+    final profile = qx(body, force: 'home');
+    expect((jsonDecode(profile)['rules'] as List).single, endsWith(',home'));
+    final service = serviceWith(
+      MockClient((_) async => http.Response(body, 200)),
+    );
+    addTearDown(service.dispose);
+    final first = await service.prepare('qx', profile);
+    expect(await File(first.paths.values.single).readAsLines(), [
+      'DOMAIN,a.example',
+      'DOMAIN-KEYWORD,ads',
+      'IP-CIDR,192.0.2.0/24,no-resolve',
+    ]);
+    final restricted = qx('host,a.example,REJECT');
+    expect(
+      (await service.prepare(
+        'qx',
+        qx(body, force: 'DIRECT'),
+        allowNetwork: false,
+      )).paths,
+      isEmpty,
+    );
+    expect(
+      (await service.prepare('qx', restricted, allowNetwork: false)).paths,
+      isEmpty,
+    );
+    for (final bad in [
+      'host,x,force-cellular',
+      'host,x,direct,extended-matching',
+      'host,x,via-interface=lo',
+      '[rewrite_local]',
+      'host,x,reject-200',
+    ]) {
+      expect(() => qx(bad, force: 'home'), throwsFormatException);
+    }
+  });
+
+  test(
+    'QX validates edited rules and provider metadata before a download',
+    () async {
+      var requests = 0;
+      final service = serviceWith(
+        MockClient((_) async {
+          requests++;
+          return http.Response(qxBody, 200);
+        }),
+      );
+      addTearDown(service.dispose);
+      final source = jsonDecode(qx(qxBody)) as Map;
+      final providers = source['rule-providers'] as Map;
+      final name = providers.keys.single;
+      final spec = providers[name] as Map;
+      for (final change in [
+        {'rules': []},
+        {'rule_providers': providers},
+        {
+          'rules': ['SUB-RULE,(DOMAIN,one.test),other'],
+          'sub-rules': {
+            'other': ['RULE-SET,$name,REJECT'],
+          },
+        },
+        {
+          'rules': ['RULE-SET,,REJECT'],
+          'rule-providers': {'': spec},
+        },
+        {
+          'rules': ['RULE-SET,$name,DIRECT'],
+        },
+        {
+          'rules': ['RULE-SET,$name,REJECT', 'RULE-SET,$name,DIRECT'],
+        },
+        {
+          'sub-rules': {
+            'other': ['AND,((RULE-SET,$name),(DOMAIN,a.test)),DIRECT'],
+          },
+        },
+        for (final override in [
+          {'interval': -1},
+          {'interval': 1 << 31},
+          {'qx-force-policy': 'DIRECT'},
+          {'format': 'text'},
+          {'url': 'https://user@rules.test/list'},
+          {'path': 'unexpected'},
+          {
+            'payload': ['DOMAIN,a.test'],
+          },
+        ])
+          {
+            'rule-providers': {
+              name: {...spec, ...override},
+            },
+          },
+      ]) {
+        final edited = jsonEncode({...source, ...change});
+        await expectLater(service.prepare('qx', edited), throwsFormatException);
+        expect(
+          () => ConfigConverter.convertClashYaml(edited),
+          throwsFormatException,
+        );
+      }
+      expect(requests, 0);
+    },
+  );
+
+  test('refresh validates new and restored content before changing the offline cache', () async {
+    var body = qxBody;
+    var accept = true;
+    var validated = 0;
+    var commits = 0;
+    final service = serviceWith(
+      MockClient(
+        (_) async => body.isEmpty
+            ? http.Response('', 304)
+            : http.Response(body, 200, headers: {'etag': 'version-$commits'}),
+      ),
+    );
+    addTearDown(service.dispose);
+    final profile = qx(qxBody);
+    Future<RuleProviderReport> refresh() => service.prepare(
+      'qx',
+      profile,
+      force: true,
+      validateUpdatesOnly: true,
+      validate: (candidate) async {
+        validated++;
+        expect(File(candidate.paths.values.single).existsSync(), isTrue);
+        if (!accept) throw StateError('rejected');
+      },
+      persist: () async {
+        commits++;
+      },
+    );
+    Future<RuleProviderReport> offline() => service.prepare(
+      'qx',
+      profile,
+      preferCache: true,
+      allowNetwork: false,
+      validateUpdatesOnly: true,
+      validate: (_) async => fail('unexpected validation on cache hit'),
+    );
+    final first = await refresh();
+    expect((await refresh()).paths, first.paths);
+    body = '';
+    expect((await refresh()).paths, first.paths);
+    expect(validated, 1);
+    body = 'host,new.test,reject';
+    final next = await refresh();
+    expect(next.paths, isNot(first.paths));
+    expect(validated, 2);
+    accept = false;
+    for (final rejected in [qxBody, 'host,unseen.test,reject']) {
+      body = rejected;
+      await expectLater(refresh(), throwsStateError);
+      expect((await offline()).paths, next.paths);
+      expect(commits, 4);
+    }
+    expect(validated, 4);
+    expect(File(first.paths.values.single).existsSync(), isTrue);
+    expect(
+      File(next.paths.values.single).parent
+          .listSync()
+          .where((f) => f.path.endsWith('.rules')),
+      hasLength(2),
+    );
+  });
+
+  test(
+    'QX revalidates identical bytes when the stored approval expires',
+    () async {
+      final service = serviceWith(
+        MockClient((_) async => http.Response(qxBody, 200)),
+      );
+      addTearDown(service.dispose);
+      final profile = qx(qxBody);
+      final initial = await service.prepare('qx', profile);
+      final meta = File(initial.paths.values.single).parent
+          .listSync()
+          .whereType<File>()
+          .singleWhere((f) => f.path.endsWith('.meta.json'));
+      final data = jsonDecode(await meta.readAsString()) as Map;
+      data['qxValidationVersion'] = QxFilter.validationVersion - 1;
+      final obsolete = jsonEncode(data);
+      await meta.writeAsString(obsolete);
+      var checks = 0;
+      Future<RuleProviderReport> retry() => service.prepare(
+        'qx',
+        profile,
+        preferCache: true,
+        validateUpdatesOnly: true,
+        validate: (candidate) async {
+          expect(candidate.paths, initial.paths);
+          if (++checks == 1) throw StateError('rejected');
+        },
+      );
+      await expectLater(retry(), throwsStateError);
+      expect(await meta.readAsString(), obsolete);
+      expect(
+        (await service.prepare('qx', profile, allowNetwork: false)).paths,
+        isEmpty,
+      );
+      expect((await retry()).paths, initial.paths);
+      expect((await retry()).paths, initial.paths);
+      expect(checks, 2);
+    },
+  );
+
+  test('QX respects long intervals, rolls back rejected updates and verifies 304 cache bytes', () async {
+    var requests = 0;
+    final service = serviceWith(
+      MockClient((request) async {
+        requests++;
+        if (requests == 3) {
+          expect(request.headers.containsKey('If-None-Match'), isFalse);
+          return http.Response('', 304);
+        }
+        return http.Response(
+          requests == 1 ? qxBody : 'host,new.test,reject',
+          200,
+          headers: {'etag': 'v$requests'},
+        );
+      }),
+    );
+    addTearDown(service.dispose);
+    final profile = qx(qxBody);
+    final path = (await service.prepare('qx', profile)).paths.values.single;
+    final meta = File(path).parent
+        .listSync()
+        .whereType<File>()
+        .singleWhere((f) => f.path.endsWith('.meta.json'));
+    final data = jsonDecode(await meta.readAsString()) as Map;
+    data['updatedAt'] = DateTime.now()
+        .subtract(const Duration(hours: 36))
+        .toIso8601String();
+    await meta.writeAsString(jsonEncode(data));
+    expect((await service.prepare('qx', profile)).paths.values.single, path);
+    expect(requests, 1);
+    await expectLater(
+      service.prepare(
+        'qx',
+        profile,
+        force: true,
+        validate: (candidate) async {
+          expect(candidate.paths.values.single, isNot(path));
+          throw const FormatException('Invalid subscription');
+        },
+      ),
+      throwsFormatException,
+    );
+    expect(
+      (await service.prepare(
+        'qx',
+        profile,
+        allowNetwork: false,
+      )).paths.values.single,
+      path,
+    );
+    await File(path).writeAsString('DOMAIN,unverified.test\n');
+    expect(
+      (await service.prepare(
+        'qx',
+        profile,
+        preferCache: true,
+        allowNetwork: false,
+      )).paths,
+      isEmpty,
+    );
+    expect((await service.prepare('qx', profile)).paths, isEmpty);
+    expect(requests, 3);
+  });
+
+  test(
+    'QX preserves order and never schedules local or device-limited copies',
+    () {
+      for (final document in [
+        qx(qxBody, interval: -1),
+        qx(qxBody, local: true),
+        qx('host,one.test,direct\nhost,two.test,reject'),
+        qx('user-agent,Client*,reject'),
+      ]) {
+        expect(jsonDecode(document), isNot(contains('rule-providers')));
+        expect(document, isNot(contains('rules.test')));
+      }
+      expect(jsonDecode(qx(qxBody, interval: -1))['rules'], [
+        'DOMAIN,one.example,REJECT',
+        'IP-CIDR6,2001:db8::/32,REJECT,no-resolve',
+      ]);
+      expect(() => qx('host,example.test'), throwsA(isA<MissingQxTarget>()));
+    },
+  );
+
+  test(
+    'QX keeps quoted comment markers and validates every action and modifier',
+    () {
+      const body =
+          'user-agent,"Client #1 ; // worker*",reject // local\n'
+          'ip-cidr,192.0.2.0/24,直接,no-resolve ; keep\n'
+          'host,example.test,direct # comment,extra';
+      expect(jsonDecode(qx(body))['rules'], [
+        'USER-AGENT,"Client #1 ; // worker*",REJECT',
+        'IP-CIDR,192.0.2.0/24,直接,no-resolve',
+        'DOMAIN,example.test,DIRECT',
+      ]);
+      for (final bad in [
+        'ip-cidr,192.0.2.0/24,,no-resolve',
+        'ip-cidr,192.0.2.0/24,proxy,extra,no-resolve',
+        'ip-cidr,192.0.2.0/24,proxy,no-resolve,no-resolve',
+        'host,x.test,reject,no-resolve',
+        'host,x.test,direct,',
+        'host,x.test,${',' * 32000}',
+      ]) {
+        expect(() => qx(bad, force: 'REJECT'), throwsFormatException);
+      }
+    },
+  );
 
   test(
     'domain blocks keep Unicode and newlines across long payloads',
@@ -255,6 +708,69 @@ rule-providers:
     },
   );
 
+  test(
+    'same-content repairs stay private until validation and save both succeed',
+    () async {
+      final service = serviceWith(
+        MockClient((request) async {
+          expect(request.headers['If-None-Match'], isNull);
+          return http.Response('safe.test', 200, headers: {'etag': 'good'});
+        }),
+      );
+      final reader = serviceWith(MockClient((_) async => fail('offline')));
+      addTearDown(service.dispose);
+      addTearDown(reader.dispose);
+      final profile = httpProfile();
+      var accepted = await service.prepare('repair', profile);
+      Future<RuleProviderReport> offline() => reader.prepare(
+        'repair',
+        profile,
+        preferCache: true,
+        allowNetwork: false,
+      );
+      for (final missing in [false, true]) {
+        final active = File(accepted.paths['reject']!);
+        final meta = File('${active.parent.path}/reject.meta.json');
+        final before = await meta.readAsString();
+        if (missing) {
+          await active.delete();
+        } else {
+          await active.writeAsString('full:damaged.test\n');
+        }
+        for (final failAt in ['validate', 'save', 'accept']) {
+          late File replacement;
+          final repair = service.prepare(
+            'repair',
+            profile,
+            preferCache: true,
+            validateUpdatesOnly: true,
+            validate: (candidate) async {
+              replacement = File(candidate.paths['reject']!);
+              expect(replacement.path, isNot(active.path));
+              expect(await replacement.readAsLines(), ['full:safe.test']);
+              expect((await offline()).paths, isEmpty);
+              if (failAt == 'validate') throw StateError('rejected');
+            },
+            persist: () async {
+              if (failAt == 'save') throw StateError('cannot save');
+            },
+          );
+          if (failAt != 'accept') {
+            await expectLater(repair, throwsStateError);
+            expect(await meta.readAsString(), before);
+            expect(await replacement.exists(), isFalse);
+            expect((await offline()).paths, isEmpty);
+            expect(await active.exists(), !missing);
+          } else {
+            accepted = await repair;
+            expect((await offline()).paths, accepted.paths);
+            expect(accepted.paths['reject'], replacement.path);
+          }
+        }
+      }
+    },
+  );
+
   for (final status in [304, 503]) {
     test('HTTP $status cannot reuse a cache damaged during refresh', () async {
       File? target;
@@ -401,9 +917,28 @@ rule-providers:
     expect(refreshed.states.single.error, contains('incomplete rule set'));
   });
 
+  test('classical providers retain per-entry address lookup flags', () async {
+    const lines =
+        'IP-CIDR,192.0.2.0/24,no-resolve\n'
+        'IP-CIDR6,2001:db8::/32,no-resolve\nIP-ASN,64512,no-resolve\nIP-ASN,4294967295\n';
+    final service = serviceWith(
+      MockClient((_) async => http.Response(lines, 200)),
+    );
+    addTearDown(service.dispose);
+    final report = await service.prepare(
+      'classical-asn',
+      httpProfile(behavior: 'classical'),
+    );
+    expect(await File(report.paths.values.single).readAsString(), lines);
+  });
+
   for (final entry in [
     'IP-CIDR,192.0.2.0/24,src',
-    'IP-CIDR,192.0.2.0/24,no-resolve',
+    'IP-CIDR,192.0.2.0/24,no-resolve,no-resolve',
+    'IP-ASN,4294967296,no-resolve',
+    'IP-ASN,0',
+    'IP-ASN,0x80',
+    'IP-ASN,64512,src',
     'DOMAIN,video.test,unexpected',
   ]) {
     test(
@@ -610,6 +1145,58 @@ rule-providers:
     expect(state.entries, 1);
     expect(File(state.path!).readAsStringSync(), '198.18.0.0/15\n');
   });
+
+  test(
+    'startup can recover verified local rules after a rejected file change',
+    () async {
+      final source = File('${sandbox.path}/local.rules')
+        ..writeAsStringSync('192.0.2.0/24\n');
+      final service = serviceWith(
+        MockClient((_) async => fail('unexpected download')),
+      );
+      addTearDown(service.dispose);
+      final profile = fileProfile(source.path.replaceAll(r'\', '/'));
+      final initial = await service.prepare('file', profile);
+      final original = initial.paths['manual']!;
+      final warnings = <String>[];
+      final attempts = <String>[];
+      var acceptCache = true;
+      Future<RuleProviderReport> start({bool force = false}) => service.prepare(
+        'file',
+        profile,
+        allowNetwork: false,
+        preferCache: true,
+        force: force,
+        onWarning: warnings.add,
+        validateUpdatesOnly: true,
+        validate: (candidate) async {
+          final path = candidate.paths['manual']!;
+          attempts.add(path);
+          if (path != original || !acceptCache) throw StateError('rejected');
+        },
+      );
+      expect((await start()).paths, initial.paths);
+      expect(attempts, isEmpty);
+      await source.writeAsString('198.51.100.0/24\n');
+      for (var i = 0; i < 2; i++) {
+        expect((await start()).paths, initial.paths);
+        expect(attempts.last, original);
+        expect(await File(attempts.first).exists(), isFalse);
+      }
+      expect(warnings, hasLength(2));
+      await expectLater(start(force: true), throwsStateError);
+      expect(attempts, hasLength(5));
+      acceptCache = false;
+      await expectLater(start(), throwsStateError);
+      expect(attempts, hasLength(7));
+      expect(await File(original).readAsString(), '192.0.2.0/24\n');
+      await File(original).writeAsString('203.0.113.0/24\n');
+      acceptCache = true;
+      await expectLater(start(), throwsStateError);
+      expect(attempts, hasLength(8));
+      expect(warnings, hasLength(2));
+    },
+  );
 
   test('upgrade reindexes the previous domain payload while offline', () async {
     const raw =
@@ -1129,6 +1716,26 @@ rule-providers:
       );
     });
   }
+
+  test('complex YAML replaces the staged streaming prefix', () async {
+    final names = List.generate(4000, (i) => 'node-$i.example.org');
+    final service = serviceWith(
+      MockClient(
+        (_) async => http.Response(
+          "payload:\n${names.map((name) => "  - '$name'\n").join()}"
+          "  - &host 'second.example.org'\n  - *host\n",
+          200,
+        ),
+      ),
+    );
+    final report = await service.prepare('yaml-prefix', httpProfile());
+    expect(report.entryCount, names.length + 2);
+    expect(await File(report.paths.values.single).readAsLines(), [
+      ...names.map((name) => 'full:$name'),
+      'full:second.example.org',
+      'full:second.example.org',
+    ]);
+  });
 
   test('long comment headers do not hide a YAML payload', () async {
     final service = serviceWith(

@@ -20,25 +20,61 @@ import 'windows_system_proxy.dart';
 enum ProxyMode { global, rule, direct }
 
 /// A disconnected tunnel never owns a descriptor, including during startup.
-typedef AndroidVpnSnapshot = ({int fd, String? fingerprint, bool protectDns});
+typedef AndroidVpnSnapshot = ({
+  int fd,
+  int session,
+  String? fingerprint,
+  bool protectDns,
+});
 
 AndroidVpnSnapshot decodeAndroidVpnSnapshot(Object? value) {
   if (value is Map<Object?, Object?>) {
+    final session = value['session'];
+    if (session is! int || session < 0) {
+      throw const FormatException('Invalid Android VPN session');
+    }
     if (value['isRunning'] == false) {
-      return (fd: -1, fingerprint: null, protectDns: false);
+      return (fd: -1, session: session, fingerprint: null, protectDns: false);
     }
     final fd = value['fd'];
     final fingerprint = value['fingerprint'];
     final protectDns = value['protectDns'];
     if (value['isRunning'] == true &&
+        session > 0 &&
         fd is int &&
         fd >= 0 &&
         fingerprint is String? &&
         protectDns is bool) {
-      return (fd: fd, fingerprint: fingerprint, protectDns: protectDns);
+      return (
+        fd: fd,
+        session: session,
+        fingerprint: fingerprint,
+        protectDns: protectDns,
+      );
     }
   }
   throw const FormatException('Invalid Android VPN snapshot');
+}
+
+/// Sessions increase within the Android process that also hosts Flutter.
+/// An out-of-order reply cannot reopen a retired session or replace a newer one.
+final class AndroidVpnState {
+  int _session = 0;
+  int _fd = -1;
+  int get session => _session;
+  int get fd => _fd;
+
+  bool accept(int session, int fd) {
+    if (session < _session || (session == _session && fd >= 0 && fd != _fd)) {
+      return false;
+    }
+    _session = session;
+    _fd = fd;
+    return true;
+  }
+
+  bool matches(AndroidVpnSnapshot snapshot) =>
+      _fd >= 0 && _fd == snapshot.fd && _session == snapshot.session;
 }
 
 /// Mobile VPNs expose rule and global routing; desktop keeps direct mode.
@@ -75,7 +111,7 @@ class PlatformProxyService extends ChangeNotifier {
   bool _tunModeEnabled = false;
   bool _nativeTunNeedsCleanup = false;
   ProxyMode _currentProxyMode = ProxyMode.rule;
-  int _vpnFd = -1;
+  final _androidVpn = AndroidVpnState();
   late final _root = AndroidRootSession(
     (method, {protectDns = false}) => _channel
         .invokeMapMethod<Object?, Object?>(method, {'protectDns': protectDns}),
@@ -90,10 +126,13 @@ class PlatformProxyService extends ChangeNotifier {
   bool get tunModeEnabled => _tunModeEnabled;
   bool get tunNeedsCleanup => _nativeTunNeedsCleanup;
   ProxyMode get currentProxyMode => _currentProxyMode;
-  int get vpnFd => _vpnFd;
+  int get vpnFd => _androidVpn.fd;
+  int get androidVpnSession => _androidVpn.session;
+  bool ownsAndroidVpn(AndroidVpnSnapshot snapshot) =>
+      _tunModeEnabled && _androidVpn.matches(snapshot);
   bool get androidCaptureActive =>
       !_root.cleanupPending &&
-      (_root.active || (_tunModeEnabled && _vpnFd >= 0));
+      (_root.active || (_tunModeEnabled && vpnFd >= 0));
   bool get rootCapabilityReady => _root.ready;
   bool get rootEbpf => _root.ebpf;
   bool get rootBackendActive => _root.active;
@@ -161,12 +200,13 @@ class PlatformProxyService extends ChangeNotifier {
         final snapshot = root
             ? (
                 fd: -1,
+                session: _androidVpn.session,
                 fingerprint: _root.fingerprint,
                 protectDns: _root.protectedDns,
               )
             : await _vpnStatus(resume: true);
-        _vpnFd = snapshot.fd;
-        if (root ? !_root.active || _root.cleanupPending : _vpnFd < 0) {
+        if (!_androidVpn.accept(snapshot.session, snapshot.fd)) return null;
+        if (root ? !_root.active || _root.cleanupPending : vpnFd < 0) {
           _publish(tunEnabled: false);
           return null;
         }
@@ -176,7 +216,7 @@ class PlatformProxyService extends ChangeNotifier {
           3 => ProxyMode.rule,
           _ => throw const FormatException('Invalid Android routing mode'),
         };
-        if (!root && _vpnFd != snapshot.fd) return null;
+        if (!root && !_androidVpn.matches(snapshot)) return null;
         _publish(tunEnabled: !root, mode: mode);
         return snapshot;
       });
@@ -261,7 +301,7 @@ class PlatformProxyService extends ChangeNotifier {
           try {
             final snapshot = decodeAndroidVpnSnapshot(call.arguments);
             final running = snapshot.fd >= 0;
-            _vpnFd = snapshot.fd;
+            if (!_androidVpn.accept(snapshot.session, snapshot.fd)) return null;
             _publish(tunEnabled: running);
             onVpnStatusChanged?.call(running);
           } on FormatException catch (error) {
@@ -408,13 +448,23 @@ class PlatformProxyService extends ChangeNotifier {
 
   Future<bool> disableTunMode() => _modeChanges.run(_disableTunMode);
 
+  /// A full stop must be one native operation. A second, delayed global stop
+  /// could otherwise shut down a new VPN after the old descriptor was freed.
+  Future<bool> stopAndroidService(int session) => _modeChanges.run(() async {
+    _lastTunError = null;
+    if (!Platform.isAndroid || session != _androidVpn.session) return false;
+    if (_root.hasResources && !await _root.stop()) return false;
+    if (session != _androidVpn.session) return false;
+    return _disableAndroidVpn(stopProxy: true);
+  });
+
   Future<bool> _disableTunMode() async {
     _lastTunError = null;
     try {
       if (Platform.isAndroid) {
         if (_root.hasResources) {
           if (!await _root.stop()) return false;
-          if (!_tunModeEnabled && _vpnFd < 0) return true;
+          if (!_tunModeEnabled && vpnFd < 0) return true;
         }
         return await _disableAndroidVpn();
       }
@@ -637,13 +687,12 @@ class PlatformProxyService extends ChangeNotifier {
     bool interceptDns = true,
   }) async {
     _lastTunError = null;
-    if ((_tunModeEnabled || _vpnFd >= 0) && !await _disableAndroidVpn()) {
+    if ((_tunModeEnabled || vpnFd >= 0) && !await _disableAndroidVpn()) {
       _lastTunError = 'Could not stop the previous VPN';
       return false;
     }
     // Android retries establish() only after consent. A user cancellation must
     // finish this request without opening another permission dialog.
-    var needsCleanup = false;
     try {
       final result = await _channel.invokeMapMethod<Object?, Object?>(
         'startVpn',
@@ -656,27 +705,31 @@ class PlatformProxyService extends ChangeNotifier {
       );
       if (result case {'success': false, 'cancelled': true}) return false;
       final fd = result?['fd'];
-      if (result?['success'] != true || fd is! int || fd < 0) {
+      final session = result?['session'];
+      if (result?['success'] != true ||
+          fd is! int ||
+          fd < 0 ||
+          session is! int ||
+          session <= 0) {
         _lastTunError =
             result?['error']?.toString() ??
             'Android returned no usable VPN descriptor';
-        needsCleanup = result?['success'] == true;
         return false;
       }
-      needsCleanup = true;
-      await rust_api.setAndroidVpnFd(fd: fd);
-      await rust_api.setAndroidProxyMode(mode: mode.name);
-      if (!await rust_api.startAndroidVpn()) {
-        _lastTunError = 'Android VPN packet processor did not start';
-        return false;
-      }
-      if (await _channel.invokeMethod<bool>('confirmVpnStarted', {'fd': fd}) !=
+      // Only the service holding this session can start or roll back its JNI
+      // worker. A late Flutter response may refer to an already recycled fd.
+      if (await _channel.invokeMethod<bool>('confirmVpnStarted', {
+            'fd': fd,
+            'session': session,
+          }) !=
           true) {
         _lastTunError = 'Cannot confirm the running Android VPN session';
         return false;
       }
-      needsCleanup = false;
-      _vpnFd = fd;
+      if (!_androidVpn.accept(session, fd)) {
+        _lastTunError = 'VPN session changed during startup';
+        return false;
+      }
       _publish(tunEnabled: true, mode: mode);
       return true;
     } on PlatformException catch (error) {
@@ -685,27 +738,22 @@ class PlatformProxyService extends ChangeNotifier {
     } catch (error) {
       _lastTunError = error.toString();
       return false;
-    } finally {
-      if (needsCleanup) {
-        // Revocation may already have destroyed the service before confirmation.
-        try {
-          await rust_api.stopAndroidVpn();
-        } catch (error) {
-          debugPrint('Android packet rollback failed: $error');
-        }
-        await _disableAndroidVpn();
-      }
     }
   }
 
-  Future<bool> _disableAndroidVpn() async {
+  Future<bool> _disableAndroidVpn({bool stopProxy = false}) async {
     try {
       // The service joins the Rust packet worker via JNI before closing its fd.
-      if (await _channel.invokeMethod<bool>('stopVpn') != true) {
+      final session = _androidVpn.session;
+      if (await _channel.invokeMethod<bool>('stopVpn', {
+            'session': session,
+            'stopProxy': stopProxy,
+          }) !=
+          true) {
         _lastTunError ??= 'Android did not confirm VPN shutdown';
         return false;
       }
-      _vpnFd = -1;
+      if (!_androidVpn.accept(session, -1)) return false;
       _publish(tunEnabled: false);
       return true;
     } catch (e) {
@@ -821,7 +869,6 @@ class PlatformProxyService extends ChangeNotifier {
         return false;
       }
 
-      _vpnFd = -1;
       final configPath = _ohosConfigPath;
       if (configPath == null) {
         _lastTunError = 'No engine profile was staged for the HarmonyOS VPN';
@@ -876,7 +923,6 @@ class PlatformProxyService extends ChangeNotifier {
       }
       if (!identical(client, _ohosClient)) return _ohosClient == null;
       _ohosClient = null;
-      _vpnFd = -1;
       _publish(tunEnabled: false);
       return true;
     } on PlatformException catch (e) {
@@ -1299,8 +1345,9 @@ class PlatformProxyService extends ChangeNotifier {
       if (Platform.isAndroid) {
         return await _modeChanges.run(() async {
           final snapshot = await _vpnStatus();
-          _vpnFd = snapshot.fd;
-          _publish(tunEnabled: _vpnFd >= 0);
+          if (_androidVpn.accept(snapshot.session, snapshot.fd)) {
+            _publish(tunEnabled: vpnFd >= 0);
+          }
           return _tunModeEnabled;
         });
       }

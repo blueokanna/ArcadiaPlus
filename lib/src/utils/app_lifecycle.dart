@@ -24,6 +24,7 @@ class AppLifecycle with WidgetsBindingObserver {
 
   static final AppLifecycle instance = AppLifecycle._();
   final ValueNotifier<bool> active = ValueNotifier<bool>(true);
+  final ValueNotifier<bool> visible = ValueNotifier<bool>(true);
 
   bool get isActive => active.value;
   bool _observing = false;
@@ -36,15 +37,20 @@ class AppLifecycle with WidgetsBindingObserver {
     final binding = WidgetsBinding.instance;
     binding.addObserver(this);
     active.value = _isActive(binding.lifecycleState);
+    visible.value = _isVisible(binding.lifecycleState);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     active.value = _isActive(state);
+    visible.value = _isVisible(state);
   }
 
   static bool _isActive(AppLifecycleState? state) =>
       state == null || state == AppLifecycleState.resumed;
+
+  static bool _isVisible(AppLifecycleState? state) =>
+      _isActive(state) || state == AppLifecycleState.inactive;
 
   /// Resolves as soon as the app is on screen again, or immediately when it
   /// already is. Lets a paused worker restart without polling.

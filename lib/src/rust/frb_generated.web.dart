@@ -1332,6 +1332,11 @@ class RustLibWire implements BaseWire {
   void wire__crate__api__ensure_wintun_dll(NativePortType port_) =>
       wasmModule.wire__crate__api__ensure_wintun_dll(port_);
 
+  void wire__crate__api__generate_age_key(
+    NativePortType port_,
+    String algorithm,
+  ) => wasmModule.wire__crate__api__generate_age_key(port_, algorithm);
+
   void wire__crate__api__get_active_connections(NativePortType port_) =>
       wasmModule.wire__crate__api__get_active_connections(port_);
 
@@ -1449,6 +1454,11 @@ class RustLibWire implements BaseWire {
 
   void wire__crate__api__list_uwp_loopback(NativePortType port_) =>
       wasmModule.wire__crate__api__list_uwp_loopback(port_);
+
+  void wire__crate__api__preview_qx_resources(
+    NativePortType port_,
+    String source,
+  ) => wasmModule.wire__crate__api__preview_qx_resources(port_, source);
 
   JSAny? /* flutter_rust_bridge::for_generated::WireSyncRust2DartDco */
   wire__crate__api__profile_scripts_available() =>
@@ -1705,6 +1715,18 @@ class RustLibWire implements BaseWire {
     String source,
   ) => wasmModule.wire__crate__api__transform_profile(port_, module, source);
 
+  void wire__crate__api__validate_binary_rules_file(
+    NativePortType port_,
+    String path,
+    String behavior,
+    bool srs,
+  ) => wasmModule.wire__crate__api__validate_binary_rules_file(
+    port_,
+    path,
+    behavior,
+    srs,
+  );
+
   void wire__crate__api__validate_mrs(
     NativePortType port_,
     JSAny bytes,
@@ -1763,6 +1785,11 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
   );
 
   external void wire__crate__api__ensure_wintun_dll(NativePortType port_);
+
+  external void wire__crate__api__generate_age_key(
+    NativePortType port_,
+    String algorithm,
+  );
 
   external void wire__crate__api__get_active_connections(NativePortType port_);
 
@@ -1848,6 +1875,11 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
   external void wire__crate__api__is_wintun_available(NativePortType port_);
 
   external void wire__crate__api__list_uwp_loopback(NativePortType port_);
+
+  external void wire__crate__api__preview_qx_resources(
+    NativePortType port_,
+    String source,
+  );
 
   external JSAny? /* flutter_rust_bridge::for_generated::WireSyncRust2DartDco */
   wire__crate__api__profile_scripts_available();
@@ -2044,6 +2076,13 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     NativePortType port_,
     JSAny module,
     String source,
+  );
+
+  external void wire__crate__api__validate_binary_rules_file(
+    NativePortType port_,
+    String path,
+    String behavior,
+    bool srs,
   );
 
   external void wire__crate__api__validate_mrs(

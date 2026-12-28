@@ -327,7 +327,7 @@ rules: ["MATCH,DIRECT"]
         status = await getCorduitStatus();
         final attached = capture.fd < 0
             ? platform.rootBackendActive && !platform.rootCleanupPending
-            : platform.tunModeEnabled && capture.fd == platform.vpnFd;
+            : platform.ownsAndroidVpn(capture);
         if (!status.running || _disposed || !attached) {
           throw StateError('Restored VPN stopped while attaching the UI');
         }
@@ -426,8 +426,9 @@ rules: ["MATCH,DIRECT"]
 
     try {
       _configWarnings = const [];
-      final activeProfileId = await StorageService.instance
-          .getActiveProfileId();
+      final storage = StorageService.instance;
+      final activeProfileId = await storage.getActiveProfileId();
+      final revision = storage.profileRevision;
       if (activeProfileId == null && !_domainFilter.enabled) {
         debugPrint('No active profile found');
         _isInitialized = false;
@@ -462,6 +463,15 @@ rules: ["MATCH,DIRECT"]
       );
 
       await _prepareGeoIp(next);
+      if (activeProfileId != await storage.getActiveProfileId() ||
+          (activeProfileId != null &&
+              !await storage.profileStillMatches(
+                revision,
+                activeProfileId,
+                configContent,
+              ))) {
+        throw StateError('Active profile changed during startup');
+      }
       final local = ConfiguredProxyEngine.instance;
       if (PlatformUtils.isOHOS && startResolver) {
         // Only the extension needs a full rule index to forward traffic.
@@ -562,11 +572,32 @@ rules: ["MATCH,DIRECT"]
     if (PlatformUtils.isMobile && generalSettings.mode == 'direct') {
       generalSettings = generalSettings.copyWith(mode: 'rule');
     }
-    dnsSettings ??= await StorageService.instance.getDnsSettings();
+    final storage = StorageService.instance;
+    final dns = dnsSettings ?? await storage.getDnsSettings();
+    final localListeners =
+        profileId != null &&
+        (await storage.getProfiles()).any(
+          (profile) => profile.id == profileId && profile.localListeners,
+        );
     final systemDnsServers =
-        generalSettings.appendSystemDns && !dnsSettings.requireEncryptedDns
+        generalSettings.appendSystemDns && !dns.requireEncryptedDns
         ? await SystemDnsService.instance.read()
         : const <String>[];
+    Future<(String, AppliedConfiguration, List<String>)> convert(
+      RuleProviderReport report,
+    ) => compute(_convertProfile, (
+      configContent,
+      generalSettings,
+      dns,
+      _recursiveDnsAddress,
+      systemDnsServers,
+      report.paths,
+      domainFilter ?? _domainFilter,
+      _keepRollback,
+      localListeners,
+    ));
+
+    (String, AppliedConfiguration, List<String>)? checked;
     final report =
         prepared?.$1 ??
         (profileId == null
@@ -577,17 +608,18 @@ rules: ["MATCH,DIRECT"]
                 force: forceRuleSets,
                 preferCache: preferCachedRules,
                 onWarning: warnings.add,
+                validateUpdatesOnly: true,
+                validate: (candidate) async {
+                  final converted = await convert(candidate);
+                  if (!await testConfiguration(converted.$1) ||
+                      await storage.getEffectiveProfileConfig(profileId) !=
+                          configContent) {
+                    throw StateError('Rule update rejected or profile changed');
+                  }
+                  checked = converted;
+                },
               ));
-    final (jsonConfig, snapshot, messages) = await compute(_convertProfile, (
-      configContent,
-      generalSettings,
-      dnsSettings,
-      _recursiveDnsAddress,
-      systemDnsServers,
-      report.paths,
-      domainFilter ?? _domainFilter,
-      _keepRollback,
-    ));
+    final (jsonConfig, snapshot, messages) = checked ?? await convert(report);
     warnings.addAll(messages);
     for (final state in report.states) {
       if (state.error != null) {
@@ -613,13 +645,36 @@ rules: ["MATCH,DIRECT"]
       final source = await storage.getEffectiveProfileConfig(profile.id);
       if (source == null) continue;
       final warnings = <String>[];
-      final report = await RuleProviderService.instance.prepare(
-        profile.id,
-        source,
-        force: true,
-        budget: null,
-        onWarning: warnings.add,
-      );
+      final RuleProviderReport report;
+      try {
+        report = await RuleProviderService.instance.prepare(
+          profile.id,
+          source,
+          force: true,
+          budget: null,
+          onWarning: warnings.add,
+          validateUpdatesOnly: true,
+          validate: (candidate) async {
+            final config = await compute(ConfigConverter.convertRuleCandidate, (
+              source,
+              await storage.getGeneralSettings(),
+              await storage.getDnsSettings(),
+              candidate.paths,
+              profile.localListeners,
+            ));
+            if (!await testConfiguration(config) ||
+                await storage.getEffectiveProfileConfig(profile.id) != source) {
+              throw StateError('Rule update rejected or profile changed');
+            }
+          },
+        );
+      } catch (_) {
+        ServiceDiagnostics.maintenance(
+          'Rule update failed for profile ${profile.id}.',
+        );
+        success = false;
+        continue;
+      }
       if (report.states.any((state) => state.error != null)) success = false;
       if (await storage.getEffectiveProfileConfig(profile.id) != source) {
         success = false;
@@ -652,6 +707,7 @@ rules: ["MATCH,DIRECT"]
     _isRefreshingRuleSets = true;
     notifyListeners();
     try {
+      final revision = storage.profileRevision;
       final configContent = profileId == null
           ? _localFilterProfile
           : await storage.getEffectiveProfileConfig(profileId);
@@ -674,6 +730,14 @@ rules: ["MATCH,DIRECT"]
         domainFilter: nextFilter,
         prepared: matchingReport,
       );
+      if (profileId != null &&
+          !await storage.profileStillMatches(
+            revision,
+            profileId,
+            configContent,
+          )) {
+        throw StateError('Profile changed during rule refresh');
+      }
       if (_isServiceRunning && !next.sameAs(_appliedConfig)) {
         await _applyReload(jsonConfig, next, _engineMode(nextMode, nextFilter));
       }
@@ -1207,6 +1271,7 @@ rules: ["MATCH,DIRECT"]
       return false;
     }
 
+    final startingSession = platform.androidVpnSession;
     _isLoading = true;
     _serviceError = null;
     if (Platform.isAndroid) {
@@ -1290,7 +1355,7 @@ rules: ["MATCH,DIRECT"]
           final error = platform.lastTunError;
           if (error != null) throw StateError(error);
           // The user dismissed Android's VPN consent dialog.
-          await _stopService();
+          await _stopService(androidSession: startingSession);
           return false;
         }
       }
@@ -1304,7 +1369,9 @@ rules: ["MATCH,DIRECT"]
       ServiceDiagnostics.failure(failure);
       debugPrint('Failed to start service: $e');
       debugPrint('Stack trace: $stackTrace');
-      if (!PlatformUtils.isOHOS) await _stopService();
+      if (!PlatformUtils.isOHOS) {
+        await _stopService(androidSession: startingSession);
+      }
       _serviceError = failure;
       _isInitialized = false;
       return false;
@@ -1315,17 +1382,25 @@ rules: ["MATCH,DIRECT"]
     }
   }
 
-  Future<void> stopService() => _operations.run(() async {
-    if (Platform.isAndroid &&
-        PlatformProxyService.instance.rootBackendRequested) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_rootPreference, 'enabled');
-    }
-    await _stopService();
-  });
+  Future<void> stopService() {
+    final platform = PlatformProxyService.instance;
+    final session = platform.androidVpnSession;
+    return _operations.run(() async {
+      if (Platform.isAndroid && platform.rootBackendRequested) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_rootPreference, 'enabled');
+      }
+      await _stopService(androidSession: session);
+    });
+  }
 
-  Future<bool> _stopService() async {
+  Future<bool> _stopService({int? androidSession}) async {
+    final platform = PlatformProxyService.instance;
+    androidSession ??= platform.androidVpnSession;
     await _initialization;
+    if (Platform.isAndroid && androidSession != platform.androidVpnSession) {
+      return false;
+    }
     _isLoading = true;
     notifyListeners();
 
@@ -1337,9 +1412,17 @@ rules: ["MATCH,DIRECT"]
         _syncTimers();
       }
 
-      final platform = PlatformProxyService.instance;
-      if (Platform.isAndroid ||
-          PlatformUtils.isOHOS ||
+      if (Platform.isAndroid) {
+        final session = androidSession;
+        final stopped = await ConfiguredProxyEngine.instance.stopIf(
+          () => platform.stopAndroidService(session),
+        );
+        if (!stopped) {
+          throw StateError(platform.lastTunError ?? 'Android session changed');
+        }
+        _recursiveDnsAddress = null;
+        _recursiveDnsWarning = null;
+      } else if (PlatformUtils.isOHOS ||
           platform.tunModeEnabled ||
           platform.tunNeedsCleanup) {
         final session = _ohosSession;
@@ -1375,8 +1458,10 @@ rules: ["MATCH,DIRECT"]
         await platform.checkSystemProxyStatus();
       }
 
-      await ConfiguredProxyEngine.instance.stop(stopCorduit);
-      await _stopRecursiveDns();
+      if (!Platform.isAndroid) {
+        await ConfiguredProxyEngine.instance.stop(stopCorduit);
+        await _stopRecursiveDns();
+      }
       _isServiceRunning = false;
       _appliedDnsSettings = null;
       _appliedGeneralSettings = null;
@@ -2007,6 +2092,7 @@ AppliedConfiguration _snapshotApplied((String, bool) input) =>
     Map<String, String>,
     DomainFilterSettings,
     bool,
+    bool,
   )
   input,
 ) {
@@ -2020,6 +2106,7 @@ AppliedConfiguration _snapshotApplied((String, bool) input) =>
     ruleProviderPaths: input.$6,
     domainFilter: input.$7,
     requireCompleteRules: true,
+    allowLocalListeners: input.$9,
     onWarning: warnings.add,
   );
   final (json, snapshot) = AppliedConfiguration.encode(

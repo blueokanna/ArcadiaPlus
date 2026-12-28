@@ -15,6 +15,10 @@
     {
       "name": "vpn_service_desc",
       "value": "VPN service for secure network proxy"
+    },
+    {
+      "name": "profile_camera_permission",
+      "value": "Scan profile QR codes"
     }
   ]
 }

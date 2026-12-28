@@ -29,6 +29,44 @@ Map<String, dynamic> optionsOf(Object? raw) =>
     jsonDecode(raw! as String) as Map<String, dynamic>;
 
 void main() {
+  test('desktop TUN preserves capture parameters without activating it', () {
+    const source = '''
+tun:
+  enable: true
+  stack: solidtcp
+  mtu: 1360
+  device: Arcadia
+  auto_detect_interface: false
+  interface: Ethernet
+  route-exclude-address: [192.0.2.10/32, '2001:db8::10/128']
+  dns-mode: hijack
+  dns_hijack: ['any:53']
+rules: ['MATCH,DIRECT']
+''';
+    final desktop = ConfigConverter.convertClashYaml(source, androidVpn: false);
+    expect(desktop['general']['tun'], {
+      'mtu': 1360,
+      'device': 'Arcadia',
+      'auto-detect-interface': false,
+      'interface': 'Ethernet',
+      'route-exclude-address': ['192.0.2.10/32', '2001:db8::10/128'],
+      'dns-mode': 'hijack',
+      'dns-hijack': ['any:53'],
+    });
+    final android = ConfigConverter.convertClashYaml(source, androidVpn: true);
+    expect(android['general']['tun'], {
+      'dns_mode': 'hijack',
+      'dns_hijack': ['any:53'],
+    });
+    expect(
+      () => ConfigConverter.convertClashYaml(
+        source.replaceFirst('  dns_hijack:', '  dns-hijack: []\n  dns_hijack:'),
+        androidVpn: false,
+      ),
+      throwsFormatException,
+    );
+  });
+
   test(
     'local rules preserve default routing and legacy provider declarations',
     () {
@@ -65,11 +103,13 @@ rule-providers:
     const yaml = 'mixed-port: 7897\nallow-lan: true\nbind-address: "*"\n';
     final warnings = <String>[];
     final local = convert(yaml, onWarning: warnings.add);
+    expect(local['general']['allow_lan'], isFalse);
     expect(local['general']['bind_address'], '127.0.0.1');
     expect(local['inbounds'].single['listen'], '127.0.0.1');
     expect(warnings.single, contains('requires inbound authentication'));
 
     final lan = convert('$yaml\nauthentication: ["user:secret:part"]');
+    expect(lan['general']['allow_lan'], isTrue);
     expect(lan['inbounds'].single['listen'], '0.0.0.0');
     expect(lan['general']['authentication'].single['password'], 'secret:part');
   });
@@ -617,7 +657,6 @@ rules: []
       'v2ray-quic',
       'v2ray-upgrade',
       'obfs-quic',
-      'st-v2',
       'st-nohost',
     ]) {
       expect(
@@ -635,15 +674,15 @@ rules: []
     expect(tags.contains('ok-node'), isTrue);
     // The reasons stay specific, not one generic line for all of them.
     expect(warnings.any((w) => w.contains('v2ray-http-upgrade')), isTrue);
-    expect(warnings.any((w) => w.contains('version 3 only')), isTrue);
     expect(warnings.any((w) => w.contains('http and tls only')), isTrue);
+    expect(tags, contains('st-v2'));
 
     final group =
         outbounds.firstWhere((o) => (o as Map)['tag'] == 'PROXY') as Map;
-    expect(optionsOf(group['options'])['outbounds'], ['ok-node']);
+    expect(optionsOf(group['options'])['outbounds'], ['st-v2', 'ok-node']);
   });
 
-  test('a Shadowsocks 2022 node is dropped before it can fail the profile', () {
+  test('Shadowsocks 2022 requires valid user and identity keys', () {
     const yaml = '''
 proxies:
   - name: ss2022-node
@@ -658,6 +697,12 @@ proxies:
     port: 8389
     cipher: aes-256-gcm-mistyped
     password: secret
+  - name: ss2022-valid
+    type: ss
+    server: example.com
+    port: 8394
+    cipher: 2022-blake3-aes-128-gcm
+    password: 'AQEBAQEBAQEBAQEBAQEBAQ==:AgICAgICAgICAgICAgICAg'
   - name: alias-node
     type: ss
     server: example.com
@@ -678,7 +723,7 @@ proxies:
 proxy-groups:
   - name: PROXY
     type: select
-    proxies: [ss2022-node, typo-node, alias-node, method-node, default-node]
+    proxies: [ss2022-node, typo-node, alias-node, method-node, default-node, ss2022-valid]
 rules: []
 ''';
 
@@ -689,8 +734,7 @@ rules: []
 
     expect(tags, isNot(contains('ss2022-node')));
     expect(tags, isNot(contains('typo-node')));
-    expect(warnings.any((w) => w.contains('2022-blake3-aes-256-gcm')), isTrue);
-    expect(warnings.any((w) => w.contains('SIP022')), isTrue);
+    expect(warnings.any((w) => w.contains('Shadowsocks 2022')), isTrue);
     expect(warnings.any((w) => w.contains('aes-256-gcm-mistyped')), isTrue);
 
     // The `aead_` alias, the `method` spelling and a missing cipher all
@@ -705,6 +749,7 @@ rules: []
       'alias-node',
       'method-node',
       'default-node',
+      'ss2022-valid',
     ]);
   });
 
@@ -943,6 +988,49 @@ rules: []
     expect(dns['nameservers'], ['127.0.0.1:5353', '1.1.1.1', '192.168.1.1']);
   });
 
+  test('routed and concurrent DNS retain their exact encrypted group', () {
+    const yaml = '''
+dns:
+  nameserver: ['https://192.0.2.53/dns-query', 'quic://192.0.2.54']
+  encrypted-dns-follow-outbound-mode: true
+  concurrent_encrypted_dns: true
+  use-local-host-item-for-proxy: true
+  ipv6: false
+rules: ['MATCH,DIRECT']
+''';
+    final dns = jsonDecode(
+      ConfigConverter.convertClashYamlToJson(
+        yaml,
+        systemDnsServers: const ['192.168.1.1'],
+        recursiveDnsAddress: '127.0.0.1:5353',
+      ),
+    )['dns'];
+    expect(dns['nameservers'], [
+      'https://192.0.2.53/dns-query',
+      'quic://192.0.2.54',
+    ]);
+    expect(dns['encrypted_dns_follow_outbound_mode'], true);
+    expect(dns['concurrent_encrypted_dns'], true);
+    expect(dns['use_local_host_item_for_proxy'], true);
+    expect(dns['ipv6'], false);
+    for (final invalid in [
+      'ipv6: 1',
+      'ipv6: false\n  concurrent-encrypted-dns: true',
+      'use-hosts: false',
+      'fallback: [192.0.2.1]',
+      'dnssec: true',
+    ]) {
+      expect(
+        () => convert(yaml.replaceFirst('ipv6: false', invalid)),
+        throwsFormatException,
+      );
+    }
+    expect(
+      () => convert(yaml.replaceFirst('quic://192.0.2.54', '192.0.2.54')),
+      throwsFormatException,
+    );
+  });
+
   test('scalar dns entries survive as single-element lists', () {
     const yaml = '''
 dns:
@@ -1023,7 +1111,7 @@ rules: []
     expect(dns['cache_size'], 4096);
     expect(dns['hosts'], {
       'static.example': '203.0.113.9',
-      'listed.example': '203.0.113.10',
+      'listed.example': '203.0.113.10,203.0.113.11',
     });
   });
 

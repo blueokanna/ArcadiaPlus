@@ -20,6 +20,29 @@ use jni::objects::JString;
 use jni::sys::{jboolean, jint, jlongArray, jstring};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+/// The service also receives these events when there is no Flutter activity.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nativeNetworkChanged(
+    mut env: EnvUnowned<'_>,
+    _service: JObject<'_>,
+    addresses: JString<'_>,
+) -> jboolean {
+    let delivered = catch_unwind(AssertUnwindSafe(|| {
+        let addresses = env
+            .with_env(|env| addresses.try_to_string(env))
+            .into_outcome();
+        match addresses {
+            Outcome::Ok(text) => crate::engine_profile::physical_network_changed(&text) == 0,
+            _ => false,
+        }
+    }))
+    .unwrap_or(false);
+    if !delivered {
+        crate::engine_profile::clear_physical_dns();
+    }
+    delivered
+}
+
 /// Cumulative bytes read from and written to this TUN, including live flows.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nativeTrafficTotals(
@@ -80,7 +103,7 @@ pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nat
         env,
         vpn_service,
     );
-    corduit::android_jni::is_jni_initialized()
+    corduit::android_jni::is_jni_initialized() && corduit::netstack::has_protect_callback()
 }
 
 /// Called by `ArcadiaPlusVpnService` when the service stops.
@@ -90,28 +113,34 @@ pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nat
 >(
     env: EnvUnowned<'local>,
     vpn_service: JObject<'local>,
-) {
-    let _ = std::panic::catch_unwind(|| {
-        let _ = corduit::api::stop_android_vpn();
-    });
+) -> jboolean {
+    // Keep protection installed while the packet worker might still dial.
+    // The service retries an incomplete teardown before opening a successor.
+    if !matches!(catch_unwind(corduit::api::stop_android_vpn), Ok(Ok(true))) {
+        return false;
+    }
     corduit::android_jni::Java_com_blueokanna_corduit_CorduitVpnService_nativeClearRustBridge(
         env,
         vpn_service,
     );
+    !corduit::android_jni::is_jni_initialized() && !corduit::netstack::has_protect_callback()
 }
 
-/// Notification, tile and permission-revocation disconnects stop the proxy too.
-/// A Flutter TUN-only toggle calls nativeClearRustBridge and keeps listeners up.
+/// Full disconnects run under the Android service's ownership check. A
+/// capture-only switch leaves the proxy and recursive listener running.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nativeStopProxy(
     _env: EnvUnowned<'_>,
     _service: JObject<'_>,
-) {
-    let _ = std::panic::catch_unwind(|| {
-        crate::vpn_resume::disarm();
-        let _ = corduit::api::stop_corduit();
-        let _ = crate::recursive_dns::stop();
+) -> jboolean {
+    let engine = catch_unwind(|| {
+        crate::engine_profile::change(|| {
+            crate::vpn_resume::disarm();
+            corduit::api::stop_corduit()
+        })
     });
+    let dns = catch_unwind(crate::recursive_dns::stop);
+    matches!(engine, Ok(Ok(()))) && matches!(dns, Ok(Ok(())))
 }
 
 #[unsafe(no_mangle)]
@@ -236,14 +265,25 @@ pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nat
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nativeResumePackets(
+pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nativeStartPackets(
     _env: EnvUnowned<'_>,
     _service: JObject<'_>,
     fd: jint,
+    mode: jint,
 ) -> jboolean {
     catch_unwind(|| {
+        if fd < 0 || !corduit::android_jni::is_jni_initialized() {
+            return false;
+        }
+        let mode = match mode {
+            // Sticky restart uses the router mode restored from the snapshot.
+            0 => corduit::api::get_android_proxy_mode(),
+            1 => "global".to_owned(),
+            2 => "direct".to_owned(),
+            3 => "rule".to_owned(),
+            _ => return false,
+        };
         corduit::api::set_android_vpn_fd(fd);
-        let mode = corduit::api::get_android_proxy_mode();
         corduit::api::set_android_proxy_mode(mode);
         corduit::api::start_android_vpn().unwrap_or(false)
     })

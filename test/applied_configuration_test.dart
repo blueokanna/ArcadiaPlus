@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:arcadiaplus/src/utils/applied_configuration.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -109,6 +111,10 @@ rules: ['AND,((NETWORK,tcp),(GEOIP,CN)),DIRECT', 'MATCH,REJECT']
       final source =
           '{"rules":[${List.filled(10000, '"域名.example"').join(',')}]}';
       final applied = AppliedConfiguration(source);
+      final rollback = AppliedConfiguration(source, keepRollback: true);
+      final digest = sha256.convert(utf8.encode(source)).toString();
+      expect(rollback.matchesFingerprint(digest), isTrue);
+      expect(rollback.rollbackSource, source);
       expect(applied.rollbackSource, isNull);
       expect(applied.matches(source), isTrue);
       expect(applied.matches(source.replaceFirst('域名', '域明')), isFalse);

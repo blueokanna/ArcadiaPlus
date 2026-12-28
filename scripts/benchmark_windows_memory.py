@@ -2,6 +2,8 @@
 
 import argparse
 from contextlib import ExitStack
+import ctypes
+from ctypes import wintypes
 import json
 from pathlib import Path
 import shutil
@@ -15,15 +17,37 @@ from benchmark_proxy_latency import (
 )
 
 
+class ProcessMemoryCounters(ctypes.Structure):
+    _fields_ = [('cb', wintypes.DWORD), ('PageFaultCount', wintypes.DWORD),
+                ('PeakWorkingSetSize', ctypes.c_size_t), ('WorkingSetSize', ctypes.c_size_t),
+                ('quota_and_pagefile', ctypes.c_size_t * 6)]
+
+
 def working_sets(processes):
-    ids = ','.join(str(process.pid) for process in processes.values())
-    command = (f'Get-Process -Id {ids} -ErrorAction Stop | '
-               'Select-Object Id,WorkingSet64,PeakWorkingSet64 | ConvertTo-Json -Compress')
-    records = json.loads(subprocess.check_output(['powershell.exe', '-NoProfile', '-Command', command]))
-    by_id = {row['Id']: row for row in records}
-    return {name: {'idle_bytes': by_id[process.pid]['WorkingSet64'],
-                   'peak_bytes': by_id[process.pid]['PeakWorkingSet64']}
-            for name, process in processes.items()}
+    # Read the counters immediately after the workload. Starting PowerShell at
+    # this point adds memory pressure and delays the snapshot on a busy host.
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    query = kernel.K32GetProcessMemoryInfo
+    query.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessMemoryCounters), wintypes.DWORD]
+    query.restype = wintypes.BOOL
+    result = {}
+    for name, process in processes.items():
+        if process.poll() is not None:
+            raise RuntimeError(f'{name} exited before memory sampling')
+        handle = kernel.OpenProcess(0x1000, False, process.pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            counters = ProcessMemoryCounters(ctypes.sizeof(ProcessMemoryCounters))
+            if not query(handle, ctypes.byref(counters), counters.cb):
+                raise ctypes.WinError(ctypes.get_last_error())
+            result[name] = {'idle_bytes': counters.WorkingSetSize, 'peak_bytes': counters.PeakWorkingSetSize}
+        finally:
+            kernel.CloseHandle(handle)
+    return result
 
 
 def run_pair(host, executable, directory, networks, reverse):

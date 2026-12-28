@@ -111,6 +111,16 @@ class ConfiguredProxyEngine extends ChangeNotifier implements ProxyEngine {
         await shutdown();
       });
 
+  /// A stale mobile stop can be refused by the service owning the engine.
+  /// Keep the current configuration available if that happens.
+  Future<bool> stopIf(Future<bool> Function() shutdown) =>
+      _operations.run(() async {
+        if (!await shutdown()) return false;
+        _configured = false;
+        notifyListeners();
+        return true;
+      });
+
   @override
   Future<T> transaction<T>(Future<T> Function(ProxyEngine engine) action) =>
       _operations.run(

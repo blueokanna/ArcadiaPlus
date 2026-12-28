@@ -136,7 +136,7 @@ class PlatformUtils {
   /// a title and centring. Anything the platforms differ on is left to the
   /// runner.
   static Future<void> initDesktopWindow() async {
-    if (!isDesktop) return;
+    if (!isDesktop || isWindows) return;
 
     await configureDesktopWindow(
       'ArcadiaPlus',

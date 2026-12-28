@@ -51,6 +51,30 @@ class InstalledApkTest(unittest.TestCase):
 
 
 class DnsEvidenceTest(unittest.TestCase):
+    def test_handover_proves_the_previous_lease_before_renewal(self):
+        address = '198.18.0.30'
+        vpn = 'VPN uid=10051 network=37 interface=tun0 OK'
+        echo = f'TCP host={address} result=ViaRule OK'
+        retained = [echo, f'RETAINED address={address} OK']
+        renewal = ['DNS UDP server=198.18.0.2 host=handover.example.org rcode=0 OK',
+                   'DNS TCP server=198.18.0.2 host=handover.example.org rcode=0 OK', echo,
+                   f'FAKE-IP address={address} domain=handover.example.org OK',
+                   'TCP host=192.0.2.7 result=ViaRule OK', 'TCP host=2001:db8::7 result=ViaRule OK',
+                   'TCP host=198.51.100.77 result=RST OK', vpn]
+        first = '\n'.join([vpn, 'ROUND 1', *renewal, 'RESULT failures=0'])
+        next_round = '\n'.join([vpn, 'ROUND 1', *retained, *renewal, 'RESULT failures=0'])
+        both = '\n'.join([vpn, 'ROUND 1', *renewal, 'ROUND 2', *retained, *renewal, 'RESULT failures=0'])
+        self.assertEqual(probe.fake_ip_evidence(first, '37', 1, 'new'), address)
+        self.assertEqual(probe.fake_ip_evidence(next_round, '37', 1, address), address)
+        self.assertEqual(probe.fake_ip_evidence(both, '37', 2, 'new'), address)
+        for bad in [first, next_round.replace(address, '198.18.0.31'), next_round.replace('37', '38', 1),
+                    next_round.replace(echo + '\n', '', 1), next_round.replace('DNS TCP', 'DNS UDP'),
+                    next_round.replace('ViaRule', 'ViaGlobal', 1), next_round[:-1],
+                    '\n'.join([vpn, 'ROUND 1', *renewal, *retained, 'RESULT failures=0'])]:
+            self.assertIsNone(probe.fake_ip_evidence(bad, '37', 1, address))
+        for bad in ['198.18.0.2', '198.18.0.244', '192.0.2.7', '::1', '198.18.256.3']:
+            self.assertIsNone(probe.fake_ip_evidence(first.replace(address, bad), '37', 1, 'new'))
+
     def test_network_requires_one_exact_owner(self):
         package = 'com.example.vpn'
         state = 'network{37} ni{VPN CONNECTED} VPN:com.example.vpn}'

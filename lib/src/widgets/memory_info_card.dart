@@ -5,6 +5,7 @@ import '../rust/types.dart';
 import '../theme/app_shapes.dart';
 import '../utils/app_memory_policy.dart';
 
+String _mb(num bytes) => '${(bytes / 1000000).toStringAsFixed(1)} MB';
 String _mib(num bytes) => '${(bytes / 1048576).toStringAsFixed(1)} MiB';
 
 class MemoryInfoCard extends StatelessWidget {
@@ -64,7 +65,7 @@ class MemoryInfoCard extends StatelessWidget {
               const SizedBox(height: 16),
               Text(
                 info.memoryUsed > BigInt.zero
-                    ? _mib(info.memoryUsed.toDouble())
+                    ? _mb(info.memoryUsed.toDouble())
                     : (zh ? '暂无数据' : 'Unavailable'),
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
@@ -141,7 +142,7 @@ class _MemoryDetails extends StatelessWidget {
             const SizedBox(height: 24),
             Text(
               info.memoryUsed > BigInt.zero
-                  ? _mib(info.memoryUsed.toDouble())
+                  ? _mb(info.memoryUsed.toDouble())
                   : (zh ? '暂无数据' : 'Unavailable'),
               style: t.displaySmall,
             ),
@@ -161,9 +162,7 @@ class _MemoryDetails extends StatelessWidget {
                     : null,
               ),
               const SizedBox(height: 8),
-              Text(
-                '${(peak / 1000000).toStringAsFixed(1)} MB / ${budget ~/ 1000000} MB',
-              ),
+              Text('${_mb(peak)} / ${budget ~/ 1000000} MB'),
               if (peak > budget)
                 Text(
                   zh ? '本次运行已超出内存预算' : 'Memory budget exceeded this session',

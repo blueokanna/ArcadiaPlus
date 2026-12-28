@@ -25,8 +25,10 @@ import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.NetworkInterface
 import java.net.SocketException
+import java.util.UUID
 
-internal class VpnNotification(private val context: Context, private val counters: () -> LongArray?) {
+internal class VpnNotification(private val context: Context, private val counters: () -> LongArray?,
+                               private val stop: () -> Unit) {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val network = context.getSystemService(ConnectivityManager::class.java)
     private val power = context.getSystemService(PowerManager::class.java)
@@ -40,8 +42,13 @@ internal class VpnNotification(private val context: Context, private val counter
     private var ipv6: String? = null
     private var addressNetwork: Network? = null
     private val poll = Runnable { refresh() }
+    // PendingIntent identity ignores extras. Bind the receiver and action to
+    // this service instance, including across process restarts.
+    private val stopAction = "${context.packageName}.STOP_VPN.${UUID.randomUUID()}"
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (closed) return
+            if (intent.action == stopAction) return stop()
             previous = null
             refresh()
         }
@@ -92,6 +99,7 @@ internal class VpnNotification(private val context: Context, private val counter
         ContextCompat.registerReceiver(context, screen, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(stopAction)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
         network.registerDefaultNetworkCallback(links)
     }
@@ -141,8 +149,6 @@ internal class VpnNotification(private val context: Context, private val counter
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), flags)
-        val stop = PendingIntent.getService(context, 1, Intent(context, ArcadiaPlusVpnService::class.java)
-            .setAction(ArcadiaPlusVpnService.ACTION_STOP), flags)
         return NotificationCompat.Builder(context, ArcadiaPlusVpnService.NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_arcadia).setContentTitle("ArcadiaPlus")
             .setContentText(content.line).setContentIntent(open).setOnlyAlertOnce(true)
@@ -154,9 +160,11 @@ internal class VpnNotification(private val context: Context, private val counter
                     putBoolean("android.requestPromotedOngoing", true)
                 })
                 if (content.mode != 0) {
+                    val disconnect = PendingIntent.getBroadcast(context, 1,
+                        Intent(stopAction).setPackage(context.packageName), PendingIntent.FLAG_IMMUTABLE)
                     setSubText(context.getString(content.mode))
                     setStyle(NotificationCompat.BigTextStyle().bigText(content.detail))
-                    addAction(android.R.drawable.ic_menu_close_clear_cancel, context.getString(R.string.vpn_stop), stop)
+                    addAction(android.R.drawable.ic_menu_close_clear_cancel, context.getString(R.string.vpn_stop), disconnect)
                 }
             }.build()
     }

@@ -7,6 +7,27 @@ import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('known secondary DNS addresses upgrade without changing roles', () {
+    final warnings = <String>[];
+    final config = EncryptedDnsPolicy.apply(
+      {
+        'nameservers': ['udp://1.0.0.1:53'],
+        'default_nameserver': ['8.8.4.4'],
+        'nameserver_policy': {
+          'a.example': ['tcp://[2606:4700:4700::1001]:53'],
+        },
+      },
+      strict: false,
+      onWarning: warnings.add,
+    );
+    expect(warnings, isEmpty);
+    expect(config['nameservers'], ['https://1.0.0.1/dns-query']);
+    expect(config['default_nameserver'], ['https://8.8.4.4/dns-query']);
+    expect(config['nameserver_policy']['a.example'], [
+      'https://[2606:4700:4700::1001]/dns-query',
+    ]);
+  });
+
   test('Android imports DNS over UDP and TCP before proxy routing', () {
     Map convert(bool encrypted, String mode) => jsonDecode(
       ConfigConverter.convertClashYamlToJson(

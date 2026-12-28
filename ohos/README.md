@@ -21,7 +21,7 @@ VPN 扩展持有 `VpnExtensionContext`，负责创建系统 TUN、保护出站 s
 
 `AppDirectories.ets` 通过 `path_provider` 通道返回应用级目录。Dart 的 `OhosPreferences` 实现 `SharedPreferencesStorePlatform`，使用 `StandardMessageCodec` 保存值类型，串行写入临时文件再原子替换。两个进程通过应用沙箱中的配置和数据库文件交换数据。
 
-`ProfileDocuments.ets` 在 UI 进程注册 `com.arcadiaplus/profile_documents`。`pick` 读取最多 16 MiB 的配置，`pickModule` 读取最多 4 MiB 的 WASM 二进制。系统文档选择器返回临时授权后，插件读取字节并关闭文件，只把文件名和字节传给 Flutter。取消选择时不创建配置。
+`ProfileDocuments.ets` 在 UI 进程注册 `com.arcadiaplus/profile_documents`。`pick` 读取最多 16 MiB 的配置，`pickModule` 读取最多 4 MiB 的本地脚本。Flutter 另将 `.js` 限制为 1 MiB，并在内置 QuickJS WASM 中运行。`pickRules` 读取最多 2 MiB 的规则或模块文件。系统文档选择器返回临时授权后，插件读取字节并关闭文件，只把文件名和字节传给 Flutter。`scanRules` 通过 Scan Kit 读取二维码原文，下载链接需用户确认。取消选择会保留原配置。
 
 ## 目录结构
 
@@ -29,7 +29,7 @@ VPN 扩展持有 `VpnExtensionContext`，负责创建系统 TUN、保护出站 s
 ohos/
 ├── entry/
 │   ├── build-profile.json5                             # externalNativeOptions → CMake 链接引擎静态库
-│   ├── libs/arm64-v8a/                                 # build-rust-ohos.sh 落位的 UI 进程 .so（不提交）
+│   ├── libs/arm64-v8a/                                 # Python 构建脚本放入的 UI 进程 .so（不提交）
 │   └── src/main/
 │       ├── ets/
 │       │   ├── entryability/EntryAbility.ets           # FlutterAbility 子类：创建引擎并注册插件
@@ -43,7 +43,7 @@ ohos/
 │       └── module.json5                                # extensionAbilities(type: vpn) + 权限
 ├── hvigor/hvigor-config.json5                          # hvigor 模型版本（5.1.0）
 ├── hvigorfile.ts                                       # flutter-hvigor-plugin：接管 Flutter 产物注入
-├── scripts/build-rust-ohos.sh                          # Rust 引擎交叉编译与产物落位
+├── scripts/build_rust_ohos.py                          # Rust 引擎交叉编译与产物落位
 └── har/                                                # flutter build hap 产出的 HAR（不提交）
 ```
 
@@ -79,20 +79,13 @@ flutter test --no-pub
 选择状态、按压形状过渡、键盘焦点、无障碍语义和减少动画。上游 Flutter 构建使用
 `packages/arcadia_expressive` 和 `material_ui 1.13.0`。两套构建共用状态图形与应用动画。
 
-随后构建引擎：
+在仓库根目录构建引擎。Windows、Linux 和 macOS 共用这条命令。
 
-```bash
-bash ohos/scripts/build-rust-ohos.sh
+```text
+python ohos/scripts/build_rust_ohos.py
 ```
 
-Windows（无 bash 环境）用产物路径完全一致的 PowerShell 版；DevEco Studio 的 NDK
-会被自动探测（也可 `-Ndk <…\sdk\default\openharmony\native>` 或设 `OHOS_NDK`），
-路径含空格时会自动使用按进程隔离的目录联接（`%LOCALAPPDATA%\ohos-ndk-native-<PID>`）
-映射出无空格路径再喂给 clang/cc：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File ohos/scripts/build-rust-ohos.ps1
-```
+可通过 `--ndk` 或 `OHOS_NDK` 指定 DevEco Studio 的 `openharmony/native` 目录。脚本支持含空格的路径，并在打包前校验目标架构和 VPN 扩展所需的 Rust 符号。
 
 - `ohos/entry/src/main/cpp/thirdparty/arm64-v8a/librust_lib_arcadiaplus.a`
   —— 静态链接进 `libarcadia_core.so`（扩展进程的引擎）。
@@ -102,7 +95,7 @@ powershell -ExecutionPolicy Bypass -File ohos/scripts/build-rust-ohos.ps1
   flutter_rust_bridge 在 `Platform.operatingSystem == 'ohos'` 时按
   `lib$stem.so` 裸名加载，不需要额外配置路径。
 
-两份脚本均使用 `--locked`，按 `rust/Cargo.lock` 构建 Corduit 0.4.9 和 Tokio 1.55.0。发行包支持文档导入、WebDAV 和 WASM 配置转换。VPN 扩展使用同次构建的静态库，Flutter 使用动态库。[本地内核联调说明](../README.md)
+脚本使用 `--locked`，默认按 `rust/Cargo.lock` 构建 Corduit 0.5.1 和 Tokio 1.55.1。联调相邻的 Corduit 源码时可使用 `--sibling-corduit`。HarmonyOS 通过 VPN 扩展提供的 TUN 文件描述符接入。VPN 扩展和 Flutter 分别使用同次构建生成的静态库与动态库。发行包支持文档导入、WebDAV 和 WASM 配置转换。[本地内核联调说明](../README.md#引擎来源与本地联调)
 
 ### 2. 构建 HAP
 
@@ -129,6 +122,12 @@ HarmonyOS NEXT 真机。
 1. Dart 在应用沙箱的 `engine` 目录分别原子替换 `config.json` 和 `config.json.selections`。插件通过 Want 传递会话 UUID、配置标识、模式、配置路径、GeoIP 路径和日志路径。启动预算为 60 秒，包含系统授权。扩展按开机单调时间核对截止时间，在授权、保护、TUN 创建或原生启动耗时过长时中止并释放已取得的资源。
 2. 扩展校验沙箱路径，订阅控制命令并创建 VPN 连接对象。优先尝试 `protectProcessNet()`（API 22+）。系统不支持或调用失败时注册逐 socket 保护回调，然后调用 `create()` 取得 TUN 描述符。
 3. Rust 安装 TUN 描述符，加载配置并恢复仍然有效的代理组成员，设置并回读模式，启动 Corduit 和数据包处理器。扩展确认两者运行后发送 `started`。正常停止时先等待原生数据面退出，注销保护回调并调用 `destroy()`。UI 收到本次会话的停止回执后才按名称请求系统结束扩展。
+
+### 切网与扩展替换
+
+VPN 扩展在自己的进程内观察物理网络。网络事件按固定 250 ms 窗口合并，注册和链路读取分别限时 1 秒。无法确认当前链路时撤销原物理 DNS，读取成功后再发布新地址。Corduit 0.5.1 会取消旧网络上的待处理操作、清除 DNS 缓存并保留有效 Fake-IP 租约。
+
+扩展替换时先等待上一实例停止数据面、清除保护回调并销毁隧道。失败的步骤会保留到下次启动时重试，清理成功前不会建立新隧道。可在仓库根目录使用 Node.js 24 或更新版本运行 `node --test scripts/tests/ohos_physical_network.test.mjs scripts/tests/ohos_vpn_lifecycle.test.mjs`。17 项测试在模拟的系统接口上执行 ArkTS 代码，覆盖连续切网、迟到结果、扩展替换和清理失败。系统授权和运营商网络行为仍需真机验证。
 
 ### Socket 保护
 
@@ -195,7 +194,7 @@ HarmonyOS NEXT 真机。
 | `.github/actions/checkout-flutter-ohos` | 检出固定 tag 的 `flutter_flutter`（唯一能执行 `flutter build hap` 的 SDK） |
 | `.github/actions/prepare-ohos-build` | 校验 `compatibleSdkVersion` 为 `5.1.0(18)` 且不设 `targetSdkVersion`；选择鸿蒙依赖、解析、分析和测试；预热并修补 embedding HAR |
 
-随后依次是 `ohos/scripts/build-rust-ohos.sh` 与 `flutter build hap --release [--no-codesign]`，
+随后依次运行 `python ohos/scripts/build_rust_ohos.py` 和 `flutter build hap --release [--no-codesign]`，
 收尾用 `unzip -l` 断言 HAP 内确实含有
 `libs/arm64-v8a/{libapp.so,librust_lib_arcadiaplus.so,libarcadia_core.so}`，
 避免出现「构建绿但包是空壳」；再用 SDK 的 `hap-sign-tool.jar verify-app` 把产物的真实签名
@@ -322,7 +321,4 @@ A：该 npm 包由 Flutter-OHOS 工具链准备（`flutter build hap` 会先写
 插件才会就位。
 
 **Q：DevEco 报 `The Rust engine for arm64-v8a has not been built`？**
-A：这是 `CMakeLists.txt` 的守卫，不是环境问题：先运行
-`powershell -ExecutionPolicy Bypass -File ohos/scripts/build-rust-ohos.ps1`
-（Windows）或 bash 版脚本把两份产物就位，再回 DevEco 构建。系统 PATH 里的
-clang（LLVM/Swift）与本工程无关——DevEco 的 CMake 一直用 SDK 自带的 clang。
+A：先运行 `python ohos/scripts/build_rust_ohos.py` 生成两份 Rust 库，再回到 DevEco 构建。Rust 链接器和 DevEco 的 CMake 都使用 HarmonyOS SDK 自带的 Clang。

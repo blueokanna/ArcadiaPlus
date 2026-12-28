@@ -82,8 +82,11 @@ class ProxiesProvider extends ChangeNotifier {
   List<ParsedProxy> get proxies => _config?.proxies ?? const [];
   ParsedProxyGroup? get selectedGroup => _groupsByName[_selectedGroupName];
   bool _ipTunnelProbe = false;
+  String? _coreVersion;
 
   void setCoreVersion(String version) {
+    if (_coreVersion == version) return;
+    _coreVersion = version;
     final supported = ConfigConverter.supportsCorduit048(version);
     if (_ipTunnelProbe == supported) return;
     _ipTunnelProbe = supported;
@@ -113,6 +116,7 @@ class ProxiesProvider extends ChangeNotifier {
           'url-test',
           'fallback',
           'load-balance',
+          'smart',
           'relay',
         }.contains(group.type.toLowerCase());
   }

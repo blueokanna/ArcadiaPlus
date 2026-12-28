@@ -253,6 +253,15 @@ class AppLocalizations {
 
   // Quick Actions
   String get quickActions => _getLocalizedString('quickActions');
+  String get dashboardLayout => _getLocalizedString('dashboardLayout');
+  String get dashboardConnection => _getLocalizedString('dashboardConnection');
+  String get dashboardExit => _getLocalizedString('dashboardExit');
+  String get dashboardDensity => _getLocalizedString('dashboardDensity');
+  String get dashboardComfortable =>
+      _getLocalizedString('dashboardComfortable');
+  String get dashboardCompact => _getLocalizedString('dashboardCompact');
+  String get dashboardReorder => _getLocalizedString('dashboardReorder');
+  String get dashboardSaveError => _getLocalizedString('dashboardSaveError');
   String get reloadConfig => _getLocalizedString('reloadConfig');
   String get clearStats => _getLocalizedString('clearStats');
   String get testConfig => _getLocalizedString('testConfig');
@@ -1160,11 +1169,7 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Clash-Abos: YAML wird in die Engine-Konfiguration übersetzt, '
         'Regelsätze liegen lokal und werden regelmäßig erneuert',
     'aboutCopyrightHolder': 'Urheberrecht',
-    'aboutLicenseNotice':
-        'PolyForm Perimeter 1.0.1 ist eine Source-Available-Lizenz: Der Code '
-        'darf gelesen, gebaut und geändert werden, ist aber keine von der OSI '
-        'anerkannte Open-Source-Lizenz und erlaubt keine konkurrierende '
-        'Nutzung. Vor der Weitergabe den vollständigen Text lesen.',
+    'aboutLicenseNotice': 'PolyForm Noncommercial 1.0.0 erlaubt die Nutzung zu nichtkommerziellen und weiteren im Lizenztext genannten Zwecken. F?r ?nderungen und Weitergabe gilt der vollst?ndige Lizenztext.',
     'aboutViewLicense': 'Vollständige Lizenz lesen',
     'aboutLinks': 'Links',
     'aboutRepository': 'Quellcode',
@@ -1205,11 +1210,7 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Clash subscriptions: YAML converted into engine configuration, rule '
         'sets cached locally and refreshed on a schedule',
     'aboutCopyrightHolder': 'Copyright',
-    'aboutLicenseNotice':
-        'PolyForm Perimeter 1.0.1 is a source-available licence: the code may '
-        'be read, built and modified, but it is not an OSI-approved '
-        'open-source licence and it does not permit competing use. Read the '
-        'full text before redistributing.',
+    'aboutLicenseNotice': 'PolyForm Noncommercial 1.0.0 permits noncommercial use and the other uses specified in the license. See the full terms for modification and redistribution.',
     'aboutViewLicense': 'Read the full licence',
     'aboutLinks': 'Links',
     'aboutRepository': 'Source code',
@@ -1251,11 +1252,7 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Suscripciones Clash: el YAML se convierte en configuración del motor y '
         'los conjuntos de reglas se guardan en caché y se actualizan solos',
     'aboutCopyrightHolder': 'Derechos de autor',
-    'aboutLicenseNotice':
-        'PolyForm Perimeter 1.0.1 es una licencia de código disponible: el '
-        'código puede leerse, compilarse y modificarse, pero no es una licencia '
-        'de código abierto aprobada por la OSI y no permite un uso '
-        'competitivo. Lee el texto completo antes de redistribuirlo.',
+    'aboutLicenseNotice': 'PolyForm Noncommercial 1.0.0 permite el uso no comercial y los dem?s usos previstos en la licencia. Consulte el texto completo para conocer las condiciones de modificaci?n y redistribuci?n.',
     'aboutViewLicense': 'Leer la licencia completa',
     'aboutLinks': 'Enlaces',
     'aboutRepository': 'Código fuente',
@@ -1297,11 +1294,7 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Abonnements Clash : le YAML est converti en configuration du moteur, '
         'les jeux de règles sont mis en cache et rafraîchis automatiquement',
     'aboutCopyrightHolder': 'Droits d\'auteur',
-    'aboutLicenseNotice':
-        'PolyForm Perimeter 1.0.1 est une licence à code disponible : le code '
-        'peut être lu, compilé et modifié, mais ce n\'est pas une licence open '
-        'source approuvée par l\'OSI et elle n\'autorise pas un usage '
-        'concurrentiel. Lisez le texte complet avant toute redistribution.',
+    'aboutLicenseNotice': 'PolyForm Noncommercial 1.0.0 autorise les usages non commerciaux et les autres usages pr?vus par la licence. Le texte int?gral pr?cise les conditions de modification et de redistribution.',
     'aboutViewLicense': 'Lire la licence complète',
     'aboutLinks': 'Liens',
     'aboutRepository': 'Code source',
@@ -1343,11 +1336,7 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Abbonamenti Clash: lo YAML diventa configurazione del motore, i set di '
         'regole restano in cache e si aggiornano da soli',
     'aboutCopyrightHolder': 'Copyright',
-    'aboutLicenseNotice':
-        'PolyForm Perimeter 1.0.1 è una licenza a codice disponibile: il codice '
-        'può essere letto, compilato e modificato, ma non è una licenza open '
-        'source approvata dall\'OSI e non consente usi concorrenti. Leggi il '
-        'testo completo prima di ridistribuirlo.',
+    'aboutLicenseNotice': 'PolyForm Noncommercial 1.0.0 consente l?uso non commerciale e gli altri usi previsti dalla licenza. Il testo integrale precisa le condizioni di modifica e ridistribuzione.',
     'aboutViewLicense': 'Leggi la licenza completa',
     'aboutLinks': 'Collegamenti',
     'aboutRepository': 'Codice sorgente',
@@ -1386,11 +1375,7 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Clash 購読: YAML をエンジン設定に変換し、ルールセットをローカルに'
         '保管して定期的に更新します',
     'aboutCopyrightHolder': '著作権',
-    'aboutLicenseNotice':
-        'PolyForm Perimeter 1.0.1 はソース公開型のライセンスです。コードの'
-        '閲覧・ビルド・改変はできますが、OSI 承認のオープンソースライセンス'
-        'ではなく、競合する用途は許されません。再配布の前に全文をお読み'
-        'ください。',
+    'aboutLicenseNotice': 'PolyForm Noncommercial 1.0.0 ??????????????????????????????????????????????????????????',
     'aboutViewLicense': 'ライセンス全文を表示',
     'aboutLinks': 'リンク',
     'aboutRepository': 'ソースコード',
@@ -1422,10 +1407,7 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Clash 구독: YAML을 엔진 설정으로 변환하고 규칙 세트를 로컬에 캐시해 '
         '주기적으로 갱신합니다',
     'aboutCopyrightHolder': '저작권',
-    'aboutLicenseNotice':
-        'PolyForm Perimeter 1.0.1은 소스 공개 라이선스입니다. 코드를 읽고 '
-        '빌드하고 수정할 수 있지만 OSI가 승인한 오픈 소스 라이선스가 아니며 '
-        '경쟁 목적의 사용은 허용되지 않습니다. 재배포 전에 전문을 확인하세요.',
+    'aboutLicenseNotice': 'PolyForm Noncommercial 1.0.0? ???? ??? ????? ??? ? ?? ??? ?????. ?? ? ??? ??? ??? ??????.',
     'aboutViewLicense': '라이선스 전문 보기',
     'aboutLinks': '링크',
     'aboutRepository': '소스 코드',
@@ -1459,11 +1441,7 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Assinaturas Clash: o YAML vira configuração do motor, os conjuntos de '
         'regras ficam em cache local e são atualizados periodicamente',
     'aboutCopyrightHolder': 'Direitos autorais',
-    'aboutLicenseNotice':
-        'A PolyForm Perimeter 1.0.1 é uma licença de código disponível: o '
-        'código pode ser lido, compilado e modificado, mas não é uma licença de '
-        'código aberto aprovada pela OSI e não permite uso concorrente. Leia o '
-        'texto completo antes de redistribuir.',
+    'aboutLicenseNotice': 'A PolyForm Noncommercial 1.0.0 permite o uso n?o comercial e os demais usos previstos na licen?a. O texto integral estabelece as condi??es de modifica??o e redistribui??o.',
     'aboutViewLicense': 'Ler a licença completa',
     'aboutLinks': 'Links',
     'aboutRepository': 'Código-fonte',
@@ -1503,11 +1481,7 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Подписки Clash: YAML преобразуется в конфигурацию ядра, наборы правил '
         'хранятся локально и обновляются по расписанию',
     'aboutCopyrightHolder': 'Авторские права',
-    'aboutLicenseNotice':
-        'PolyForm Perimeter 1.0.1 — лицензия с открытым исходным текстом: код '
-        'можно читать, собирать и изменять, но она не является одобренной OSI '
-        'лицензией с открытым исходным кодом и не допускает конкурирующего '
-        'использования. Перед распространением прочитайте полный текст.',
+    'aboutLicenseNotice': 'PolyForm Noncommercial 1.0.0 ????????? ?????????????? ????????????? ? ?????? ????? ??????????????? ????????? ??????? ?????????????. ??????? ????????? ? ??????????????? ????????? ? ?????? ??????.',
     'aboutViewLicense': 'Читать полную лицензию',
     'aboutLinks': 'Ссылки',
     'aboutRepository': 'Исходный код',
@@ -1547,9 +1521,7 @@ const Map<String, Map<String, String>> _aboutStrings = {
     'aboutFeatureSubscription': 'Clash 订阅：YAML 转换为引擎配置，规则集本地缓存并按周期自动更新',
     'aboutCopyrightHolder': '版权',
     'aboutLicenseNotice':
-        'PolyForm Perimeter 1.0.1 属于源码可见许可：可以阅读、构建与修改代码，'
-        '但它并非 OSI 认可的开源许可，也不允许用于竞争性产品。再分发前请阅读'
-        '完整条款。',
+        'PolyForm Noncommercial 1.0.0 ?????????????????????????????????',
     'aboutViewLicense': '查看完整许可证',
     'aboutLinks': '相关链接',
     'aboutRepository': '源码仓库',
@@ -1562,7 +1534,7 @@ const Map<String, Map<String, String>> _aboutStrings = {
     'featureTheme': 'Material 3 动态取色，深浅色主题，十一种界面语言',
     'featureSecurity': '订阅、规则集与更新均通过 TLS 直连来源，不经过任何中转',
     'openSource': '源码可见',
-    'openSourceDesc': 'PolyForm Perimeter 1.0.1，非 OSI 开源许可',
+    'openSourceDesc': 'PolyForm Noncommercial 1.0.0，非 OSI 开源许可',
   },
   'zh_TW': {
     'aboutTagline': 'Flutter 介面，Rust 核心',
@@ -1580,9 +1552,7 @@ const Map<String, Map<String, String>> _aboutStrings = {
     'aboutFeatureSubscription': 'Clash 訂閱：YAML 轉換為引擎設定，規則集快取於本機並依週期自動更新',
     'aboutCopyrightHolder': '版權',
     'aboutLicenseNotice':
-        'PolyForm Perimeter 1.0.1 屬於原始碼可見授權：可以閱讀、建置與修改'
-        '程式碼，但它並非 OSI 認可的開源授權，也不允許用於競爭性產品。再散布'
-        '前請閱讀完整條款。',
+        'PolyForm Noncommercial 1.0.0 ???????????????????????????????????',
     'aboutViewLicense': '檢視完整授權條款',
     'aboutLinks': '相關連結',
     'aboutRepository': '原始碼倉庫',
@@ -1595,7 +1565,7 @@ const Map<String, Map<String, String>> _aboutStrings = {
     'featureTheme': 'Material 3 動態取色，深淺色主題，十一種介面語言',
     'featureSecurity': '訂閱、規則集與更新皆以 TLS 直連來源，不經過任何中轉',
     'openSource': '原始碼可見',
-    'openSourceDesc': 'PolyForm Perimeter 1.0.1，非 OSI 開源授權',
+    'openSourceDesc': 'PolyForm Noncommercial 1.0.0，非 OSI 開源授權',
   },
 };
 
@@ -1753,7 +1723,7 @@ const Map<String, String> _deStrings = {
   'openSource': 'Source-Available',
   'openSourceDesc': 'Entwickelt mit Flutter & Rust',
   'license': 'Lizenz',
-  'licenseName': 'PolyForm Perimeter 1.0.1',
+  'licenseName': 'PolyForm Noncommercial 1.0.0',
   'error': 'FEHLER',
   'warning': 'WARNUNG',
   'info': 'INFO',
@@ -2040,7 +2010,7 @@ const Map<String, String> _enStrings = {
   'openSource': 'Source Available',
   'openSourceDesc': 'Built with Flutter & Rust',
   'license': 'License',
-  'licenseName': 'PolyForm Perimeter 1.0.1',
+  'licenseName': 'PolyForm Noncommercial 1.0.0',
   'error': 'ERROR',
   'warning': 'WARNING',
   'info': 'INFO',
@@ -2366,7 +2336,7 @@ const Map<String, String> _esStrings = {
   'openSource': 'Código disponible',
   'openSourceDesc': 'Construido con Flutter y Rust',
   'license': 'Licencia',
-  'licenseName': 'PolyForm Perimeter 1.0.1',
+  'licenseName': 'PolyForm Noncommercial 1.0.0',
   'error': 'ERROR',
   'warning': 'ADVERTENCIA',
   'info': 'INFO',
@@ -2659,7 +2629,7 @@ const Map<String, String> _frStrings = {
   'openSource': 'Source disponible',
   'openSourceDesc': 'Construit avec Flutter et Rust',
   'license': 'Licence',
-  'licenseName': 'PolyForm Perimeter 1.0.1',
+  'licenseName': 'PolyForm Noncommercial 1.0.0',
   'error': 'ERREUR',
   'warning': 'AVERTISSEMENT',
   'info': 'INFO',
@@ -2949,7 +2919,7 @@ const Map<String, String> _itStrings = {
   'openSource': 'Sorgente disponibile',
   'openSourceDesc': 'Costruito con Flutter e Rust',
   'license': 'Licenza',
-  'licenseName': 'PolyForm Perimeter 1.0.1',
+  'licenseName': 'PolyForm Noncommercial 1.0.0',
   'error': 'ERRORE',
   'warning': 'AVVISO',
   'info': 'INFO',
@@ -3230,7 +3200,7 @@ const Map<String, String> _jaStrings = {
   'openSource': 'ソース公開',
   'openSourceDesc': 'FlutterとRustで構築',
   'license': 'ライセンス',
-  'licenseName': 'PolyForm Perimeter 1.0.1',
+  'licenseName': 'PolyForm Noncommercial 1.0.0',
   'error': 'エラー',
   'warning': '警告',
   'info': '情報',
@@ -3509,7 +3479,7 @@ const Map<String, String> _koStrings = {
   'openSource': '소스 공개',
   'openSourceDesc': 'Flutter와 Rust로 구축',
   'license': '라이선스',
-  'licenseName': 'PolyForm Perimeter 1.0.1',
+  'licenseName': 'PolyForm Noncommercial 1.0.0',
   'error': '오류',
   'warning': '경고',
   'info': '정보',
@@ -3799,7 +3769,7 @@ const Map<String, String> _ptStrings = {
   'openSource': 'Código disponível',
   'openSourceDesc': 'Construído com Flutter e Rust',
   'license': 'Licença',
-  'licenseName': 'PolyForm Perimeter 1.0.1',
+  'licenseName': 'PolyForm Noncommercial 1.0.0',
   'error': 'ERRO',
   'warning': 'AVISO',
   'info': 'INFO',
@@ -4089,7 +4059,7 @@ const Map<String, String> _ruStrings = {
   'openSource': 'Доступный исходный код',
   'openSourceDesc': 'Создано на Flutter и Rust',
   'license': 'Лицензия',
-  'licenseName': 'PolyForm Perimeter 1.0.1',
+  'licenseName': 'PolyForm Noncommercial 1.0.0',
   'error': 'ОШИБКА',
   'warning': 'ПРЕДУПРЕЖДЕНИЕ',
   'info': 'ИНФО',
@@ -4369,7 +4339,7 @@ const Map<String, String> _zhCNStrings = {
   'openSource': '源码开放',
   'openSourceDesc': '使用 Flutter & Rust 构建',
   'license': '许可证',
-  'licenseName': 'PolyForm Perimeter 1.0.1',
+  'licenseName': 'PolyForm Noncommercial 1.0.0',
   'error': '错误',
   'warning': '警告',
   'info': '信息',
@@ -4682,7 +4652,7 @@ const Map<String, String> _zhTWStrings = {
   'openSource': '原始碼開放',
   'openSourceDesc': '使用 Flutter & Rust 建置',
   'license': '授權條款',
-  'licenseName': 'PolyForm Perimeter 1.0.1',
+  'licenseName': 'PolyForm Noncommercial 1.0.0',
   'error': '錯誤',
   'warning': '警告',
   'info': '資訊',

@@ -71,27 +71,30 @@ class ArcadiaPlusTileService : TileService() {
         
         if (RootBackend.hasResources() != false || ArcadiaPlusVpnService.transitioning) return
         if (ArcadiaPlusVpnService.connected) {
-            ArcadiaPlusVpnService.quickStop(this)
+            ArcadiaPlusVpnService.quickStop()
         } else if (AndroidRuntime.hasOtherVpn(this)) {
             return
+        } else if (!AndroidRuntime.usageAcknowledged) {
+            openActivity(MainActivity::class.java)
         } else if (VpnService.prepare(this) == null) {
             ArcadiaPlusVpnService.quickStart(this)
         } else {
-            val intent = Intent(this, VpnConsentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                val pendingIntent = PendingIntent.getActivity(
-                    this,
-                    0,
-                    intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                )
-                startActivityAndCollapse(pendingIntent)
-            } else {
-                startActivityAndCollapseCompat(intent)
-            }
+            openActivity(VpnConsentActivity::class.java)
         }
         
         updateTile()
+    }
+
+    private fun openActivity(activity: Class<*>) {
+        val intent = Intent(this, activity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val pending = PendingIntent.getActivity(
+                this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            startActivityAndCollapse(pending)
+        } else {
+            startActivityAndCollapseCompat(intent)
+        }
     }
 
     @SuppressLint("StartActivityAndCollapseDeprecated")

@@ -8,11 +8,13 @@ void main() {
     test('a stopped or starting VPN discards any stale descriptor', () {
       final status = decodeAndroidVpnSnapshot({
         'isRunning': false,
+        'session': 7,
         'fd': 12,
         'fingerprint': 'old',
         'protectDns': true,
       });
       expect(status.fd, -1);
+      expect(status.session, 7);
       expect(status.fingerprint, isNull);
       expect(status.protectDns, isFalse);
     });
@@ -20,16 +22,19 @@ void main() {
     test('a confirmed descriptor and fingerprint belong to one snapshot', () {
       final status = decodeAndroidVpnSnapshot({
         'isRunning': true,
+        'session': 8,
         'fd': 0,
         'fingerprint': 'live',
         'protectDns': true,
       });
       expect(status.fd, 0);
+      expect(status.session, 8);
       expect(status.fingerprint, 'live');
       expect(status.protectDns, isTrue);
       expect(
         decodeAndroidVpnSnapshot({
           'isRunning': true,
+          'session': 9,
           'fd': 14,
           'protectDns': false,
         }).fd,
@@ -43,14 +48,47 @@ void main() {
         {},
         {'fd': 5},
         {'isRunning': true},
-        {'isRunning': true, 'fd': -1},
-        {'isRunning': true, 'fd': 1.5},
-        {'isRunning': true, 'fd': 8},
-        {'isRunning': true, 'fd': 8, 'fingerprint': false},
+        {'isRunning': false},
+        {'isRunning': false, 'session': -1},
+        {'isRunning': true, 'fd': 8, 'protectDns': true},
+        {'isRunning': true, 'session': 0, 'fd': 8, 'protectDns': true},
+        {'isRunning': true, 'session': 1, 'fd': -1, 'protectDns': false},
+        {'isRunning': true, 'session': 1, 'fd': 1.5, 'protectDns': false},
+        {'isRunning': true, 'session': 1, 'fd': 8},
+        {
+          'isRunning': true,
+          'session': 1,
+          'fd': 8,
+          'protectDns': true,
+          'fingerprint': false,
+        },
       ]) {
         expect(() => decodeAndroidVpnSnapshot(value), throwsFormatException);
       }
     });
+
+    test(
+      'late replies cannot stop a new session or revive a previous descriptor',
+      () {
+        final state = AndroidVpnState();
+        const first = (session: 1, fd: 0, fingerprint: 'a', protectDns: true);
+        expect(state.accept(0, -1), isTrue);
+        expect(state.accept(1, 0), isTrue);
+        expect(state.matches(first), isTrue);
+        expect(state.accept(1, 2), isFalse);
+        expect(state.accept(1, -1), isTrue);
+        expect(state.accept(1, 0), isFalse);
+        expect(state.accept(2, 0), isTrue);
+        expect(state.accept(1, -1), isFalse);
+        expect(state.accept(1, 0), isFalse);
+        expect(state.matches(first), isFalse);
+        expect(state.session, 2);
+        expect(state.fd, 0);
+        expect(state.accept(2, 0), isTrue);
+        expect(state.accept(3, -1), isTrue);
+        expect(state.accept(3, 0), isFalse);
+      },
+    );
   });
 
   group('Android capture transitions', () {

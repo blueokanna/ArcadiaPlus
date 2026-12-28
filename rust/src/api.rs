@@ -47,6 +47,68 @@ where
 
 // ============== Lifecycle ==============
 
+/// Return the local key pair as UTF-8 bytes so that Dart can erase its buffer.
+/// A fixed method and fixed arguments keep this bridge independent of the
+/// registry version and exclude arbitrary calls to the trusted dispatcher.
+#[frb]
+pub async fn generate_age_key(algorithm: String) -> std::result::Result<Vec<u8>, String> {
+    run(move || {
+        let args = match algorithm.as_str() {
+            "X25519" => c"{\"algorithm\":\"X25519\"}",
+            "MLKEM768-X25519" | "MLKEY768-X25519" => c"{\"algorithm\":\"MLKEM768-X25519\"}",
+            "ED25519" => c"{\"algorithm\":\"ED25519\"}",
+            _ => return Err("Unsupported age algorithm"),
+        };
+        if !engine::rpc::CORDUIT_METHODS.contains(&"generate_age_key") {
+            return Err("Age key generation requires Corduit 0.5.0 or later");
+        }
+        // SAFETY: static C strings are valid for the call. The return buffer
+        // is owned until the matching free, and its contents are never logged.
+        unsafe {
+            let response = engine::ffi::corduit_call(c"generate_age_key".as_ptr(), args.as_ptr());
+            let bytes = (response.code == 0 && !response.data.is_null())
+                .then(|| std::ffi::CStr::from_ptr(response.data).to_bytes().to_vec());
+            engine::ffi::corduit_string_free(response.data);
+            bytes.ok_or("Could not generate an age key")
+        }
+    })
+    .await
+}
+
+/// Preview Quantumult X metadata locally. Only the text input is exposed so
+/// an untrusted install link cannot initiate a download or open a local file.
+#[frb]
+pub async fn preview_qx_resources(source: String) -> std::result::Result<String, String> {
+    run(move || {
+        if !engine::rpc::CORDUIT_METHODS.contains(&"profile_catalog") {
+            return Err("Quantumult X catalogs require Corduit 0.5.0 or later");
+        }
+        const INVALID: &str = "Invalid Quantumult X catalog";
+        if source.len() > 2 << 20 || source.contains('\0') {
+            return Err(INVALID);
+        }
+        let input = nextjson::json!({"text":source,"qx_options":true});
+        let args = std::ffi::CString::new(nextjson::to_string(&input).map_err(|_| INVALID)?)
+            .map_err(|_| INVALID)?;
+        // SAFETY: args lives through the call. Copy valid UTF-8 before freeing
+        // the library's allocation. Parser diagnostics can contain private URLs.
+        unsafe {
+            let response = engine::ffi::corduit_call(c"profile_catalog".as_ptr(), args.as_ptr());
+            let result = if response.code == 0 && !response.data.is_null() {
+                std::ffi::CStr::from_ptr(response.data)
+                    .to_str()
+                    .map(str::to_owned)
+                    .map_err(|_| INVALID)
+            } else {
+                Err(INVALID)
+            };
+            engine::ffi::corduit_string_free(response.data);
+            result
+        }
+    })
+    .await
+}
+
 /// `flutter_rust_bridge` entry point: installs tracing and panic capture once.
 ///
 /// The subscriber is installed here rather than through `corduit::api::init_app`
@@ -101,57 +163,25 @@ pub async fn set_geoip_database_path(path: String) -> std::result::Result<(), St
 /// Check a downloaded Clash MRS before replacing the last usable provider.
 #[frb]
 pub async fn validate_mrs(bytes: Vec<u8>, behavior: String) -> Result<u32, String> {
-    run(move || {
-        let rules = engine::engine::ruleset::mrs::decode(&bytes).map_err(|e| e.to_string())?;
-        let [rule] = rules.as_slice() else {
-            return Err("Expected one MRS domain or address set".to_string());
-        };
-        let entries = match behavior.as_str() {
-            "domain" => rule.domains.as_ref().map(|domains| domains.len()),
-            "ipcidr" => rule.ip_cidr.as_ref().map(|ranges| ranges.range_count()),
-            _ => None,
-        };
-        entries
-            .filter(|count| *count > 0)
-            .and_then(|count| u32::try_from(count).ok())
-            .ok_or_else(|| format!("MRS payload has no entries for declared behavior {behavior}"))
-    })
-    .await
+    run(move || crate::binary_rules::count_mrs(&bytes, &behavior)).await
 }
 
 /// Validate an intact sing-box binary provider before cache publication.
 /// Classical counts top-level rules. Typed sets count encoded keys or ranges.
 #[frb]
 pub async fn validate_srs(bytes: Vec<u8>, behavior: String) -> Result<u32, String> {
-    run(move || {
-        if bytes.len() > 32 * 1024 * 1024 {
-            return Err("SRS exceeds the 32 MiB input limit".to_string());
-        }
-        let rules = engine::engine::ruleset::srs::decode(&bytes).map_err(|e| e.to_string())?;
-        let mut count = 0_usize;
-        for rule in &rules {
-            let typed = !rule.invert && rule.logical.is_none() && rule.condition_count() == 1;
-            let entries = match behavior.as_str() {
-                "classical" => Some(1),
-                "domain" if typed => rule.domains.as_ref().map(|set| set.len()),
-                "ipcidr" if typed => rule.ip_cidr.as_ref().map(|set| set.range_count()),
-                _ => None,
-            }
-            .ok_or_else(|| {
-                "SRS conditions differ from the declared behavior. Use classical for compound rules"
-                    .to_string()
-            })?;
-            count = count
-                .checked_add(entries)
-                .filter(|n| *n <= 1 << 21)
-                .ok_or_else(|| "SRS entry count exceeds the provider limit".to_string())?;
-        }
-        if count == 0 {
-            return Err("Empty SRS rule set".to_string());
-        }
-        Ok(count as u32)
-    })
-    .await
+    run(move || crate::binary_rules::count_srs(&bytes, &behavior)).await
+}
+
+/// Read the bounded staging file on the native worker, avoiding a Dart payload
+/// and a second copy in the FFI request.
+#[frb]
+pub async fn validate_binary_rules_file(
+    path: String,
+    behavior: String,
+    srs: bool,
+) -> Result<u32, String> {
+    run(move || crate::binary_rules::from_file(std::path::Path::new(&path), &behavior, srs)).await
 }
 
 /// The linked Corduit release includes bounded WebAssembly transforms.
@@ -175,8 +205,9 @@ pub async fn transform_profile(
         // Keep the permit if the caller drops its future while the blocking
         // worker is still using the interpreter's memory and CPU budget.
         let _permit = permit;
-        engine::engine::script::ProfileScript::compile(&module)
-            .and_then(|script| script.apply_json(&source))
+        let script = engine::engine::script::ProfileScript::compile(&module)?;
+        drop(module);
+        script.apply_json(&source)
     })
     .await
 }

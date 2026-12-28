@@ -56,7 +56,68 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final uri = Uri.parse('https://example.invalid/subscription');
 
-  test('startup updates enabled subscriptions and retains invalid or disabled profiles', () async {
+  test(
+    'runtime readers wait for the YAML and overrides to commit together',
+    () async {
+      final dir = await Directory.systemTemp.createTemp(
+        'arcadia-profile-read-',
+      );
+      addTearDown(() => dir.delete(recursive: true));
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(paths, (_) async => dir.path);
+      addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+      SharedPreferences.setMockInitialValues({});
+      final storage = StorageService.instance;
+      await storage.init();
+      final original = ProfileConfig(
+        id: 'p',
+        name: 'p',
+        type: 'file',
+        source: 'p',
+      );
+      const before = 'rules: ["MATCH,DIRECT"]';
+      await storage.addProfile(original, content: before);
+      final revision = storage.profileRevision;
+      final edited = original.copyWith(
+        ruleOverrides: 'rules: ["DOMAIN,local.test,REJECT"]',
+      );
+      for (final reject in [true, false]) {
+        final writing = Completer<void>();
+        final proceed = Completer<void>();
+        final update = storage.saveProfiles(
+          [edited],
+          afterWrite: () async {
+            writing.complete();
+            await proceed.future;
+            if (reject) throw StateError('rollback');
+            await storage.saveProfileConfig('p', 'rules: ["MATCH,REJECT"]');
+          },
+        );
+        await writing.future;
+        final read = storage.getEffectiveProfileConfig('p');
+        final current = storage.profileStillMatches(revision, 'p', before);
+        proceed.complete();
+        if (reject) {
+          await expectLater(update, throwsStateError);
+          expect(await read, before);
+        } else {
+          await update;
+          expect(loadYaml((await read)!)['rules'], [
+            'DOMAIN,local.test,REJECT',
+            'MATCH,REJECT',
+          ]);
+        }
+        expect(await current, reject);
+      }
+      final next = await storage.getEffectiveProfileConfig('p');
+      await storage.saveProfileConfig('other', before);
+      expect(await storage.profileStillMatches(revision, 'p', next!), isTrue);
+    },
+  );
+
+  test('startup updates due subscriptions and retains invalid, recent or disabled profiles', () async {
     final directory = await Directory.systemTemp.createTemp(
       'arcadia-subscriptions-',
     );
@@ -82,6 +143,7 @@ void main() {
       request.response.write(switch (request.uri.path) {
         '/enabled' => updated,
         '/cycle' => 'proxy-groups: [{name: loop, type: select, proxies: [loop]}]\nrules: ["MATCH,loop"]',
+        '/native' => 'rules: ["DOMAIN,native.invalid,REJECT", "MATCH,DIRECT"]',
         _ => 'message: expired',
       });
       await request.response.close();
@@ -90,14 +152,23 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final storage = StorageService.instance;
     await storage.init();
-    for (final id in ['enabled', 'disabled', 'invalid', 'cycle']) {
+    for (final id in [
+      'enabled',
+      'disabled',
+      'invalid',
+      'cycle',
+      'native',
+      'recent',
+    ]) {
       await storage.addProfile(
         ProfileConfig(
           id: id,
           name: id,
           type: 'url',
           source: 'http://127.0.0.1:${server.port}/$id',
-          lastUpdated: DateTime.now(),
+          lastUpdated: DateTime.now().subtract(
+            id == 'recent' ? Duration.zero : const Duration(days: 365),
+          ),
           autoUpdate: id != 'disabled',
           ruleOverrides: id == 'enabled'
               ? 'rules: ["DOMAIN,local.example,REJECT"]'
@@ -113,11 +184,11 @@ void main() {
       () => ProfilesProvider(
         validateConfig: (json) async {
           validated.add(json);
-          return !json.contains('"tag":"loop"');
+          return !json.contains('native.invalid');
         },
         onPrepared: (id, _, _, changed, _) async {
           prepared[id] = changed;
-          if (prepared.length == 4) completed.complete();
+          if (prepared.length == 6) completed.complete();
         },
       ),
       _LoopbackHttpOverrides(),
@@ -125,13 +196,17 @@ void main() {
     addTearDown(provider.dispose);
     await completed.future.timeout(const Duration(seconds: 10));
 
-    expect(requests, ['/enabled', '/invalid', '/cycle']);
+    expect(requests, ['/enabled', '/invalid', '/cycle', '/native']);
     expect(validated, hasLength(2));
+    expect(validated.first, contains('changed.example'));
+    expect(validated.last, contains('native.invalid'));
     expect(prepared, {
       'enabled': true,
       'disabled': false,
       'invalid': false,
       'cycle': false,
+      'native': false,
+      'recent': false,
     });
     expect(await storage.getProfileConfig('enabled'), updated);
     final enabled = (await storage.getProfiles()).firstWhere(
@@ -151,6 +226,7 @@ void main() {
     expect(await storage.getProfileConfig('disabled'), old);
     expect(await storage.getProfileConfig('invalid'), old);
     expect(await storage.getProfileConfig('cycle'), old);
+    expect(await storage.getProfileConfig('native'), old);
   });
   test(
     'a failed profile write restores YAML, quota and offline rules together',
@@ -260,6 +336,15 @@ rules: ['RULE-SET,names,REJECT', 'MATCH,DIRECT']
       );
       expect(provider.error, contains('Reopen'));
       expect(await storage.getProfileConfig(id), updated);
+      // The next subscription response is byte-identical, but its external
+      // provider changed. A rejection must preserve the last accepted file.
+      final beforeRefresh = validations;
+      await replacement.writeAsString('unexpected.test');
+      rejectCandidate = true;
+      expect(await update(), isFalse);
+      expect(provider.importIssue, ImportIssue.engine);
+      expect(validations, beforeRefresh + 1);
+      expect(provider.error, isNot(contains('private-subscription')));
       await replacement.delete();
       final saved = await service.prepare(id, updated, allowNetwork: false);
       expect(await File(saved.paths['names']!).readAsLines(), [

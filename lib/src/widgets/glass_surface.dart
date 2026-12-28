@@ -2,6 +2,8 @@ import 'dart:ui' as ui;
 
 import 'package:arcadia_expressive/material.dart';
 
+import '../utils/app_memory_policy.dart';
+
 /// A bounded translucent surface with live backdrop blur and a specular edge.
 ///
 /// The filter is clipped to the surface before it is composited. This keeps
@@ -24,10 +26,16 @@ class GlassSurface extends StatelessWidget {
   final EdgeInsets padding;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: AppMemoryPolicy.constrained,
+    builder: (context, constrained, _) => _surface(context, constrained),
+  );
+
+  Widget _surface(BuildContext context, bool constrained) {
     final colors = Theme.of(context).colorScheme;
     final dark = colors.brightness == Brightness.dark;
-    final opaque = MediaQuery.highContrastOf(context) || blur <= 0;
+    final opaque =
+        constrained || MediaQuery.highContrastOf(context) || blur <= 0;
     final edge = Colors.white.withValues(alpha: dark ? .25 : .78);
     final base = tint.withValues(alpha: dark ? .69 : .65);
     final surface = DecoratedBox(
@@ -174,9 +182,15 @@ class _LiquidIndicatorState extends State<LiquidIndicator> {
       ),
     );
     if (contrast || lens == null) return surface;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(1000),
-      child: BackdropFilter(filter: lens, child: surface),
+    return ValueListenableBuilder<bool>(
+      valueListenable: AppMemoryPolicy.constrained,
+      child: surface,
+      builder: (context, constrained, child) => constrained
+          ? child!
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(1000),
+              child: BackdropFilter(filter: lens, child: child!),
+            ),
     );
   }
 }

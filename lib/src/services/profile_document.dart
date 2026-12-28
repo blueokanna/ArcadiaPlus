@@ -1,10 +1,9 @@
 import 'dart:convert';
-import 'dart:typed_data' show BytesBuilder;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 
-import '../utils/platform_utils.dart';
+import 'local_import_file.dart';
 import 'profile_download.dart';
 
 class ProfileDocument {
@@ -13,7 +12,7 @@ class ProfileDocument {
   final String source;
   const ProfileDocument(this.name, this.content, this.source);
 
-  static const channel = MethodChannel('com.arcadiaplus/profile_documents');
+  static const channel = LocalImportFile.documents;
 
   static Future<ProfileDocument?> pick({bool? harmony}) async {
     final file = await _pick(harmony: harmony, module: false);
@@ -29,37 +28,54 @@ class ProfileDocument {
     return file.bytes;
   }
 
+  static Future<({Uint8List bytes, bool javascript})?> pickPolicy({
+    bool reviewed = false,
+  }) async {
+    final file = await _pick(module: true, allowJs: true, reviewed: reviewed);
+    if (file == null) return null;
+    if (file.bytes.isEmpty) throw const FormatException('Empty policy file');
+    return (
+      bytes: file.bytes,
+      javascript: file.name.toLowerCase().endsWith('.js'),
+    );
+  }
+
+  static Future<String?> pickRules({bool? harmony}) async {
+    final file = await _pick(module: false, harmony: harmony, rules: true);
+    return file == null ? null : utf8.decode(file.bytes);
+  }
+
   static Future<({String name, Uint8List bytes, String source})?> _pick({
     bool? harmony,
     required bool module,
+    bool allowJs = false,
+    bool reviewed = false,
+    bool rules = false,
   }) async {
-    final limit = module ? 4 << 20 : ProfileDownload.maxBytes;
-    if (harmony ?? PlatformUtils.isOHOS) {
-      final result = await channel.invokeListMethod<Object?>(
-        module ? 'pickModule' : 'pick',
-      );
-      if (result == null) return null;
-      if (result case [String name, Uint8List bytes]) {
-        return (name: name, bytes: bytes, source: 'file');
+    int limitFor(String name) {
+      if (!module) return rules ? 2 << 20 : ProfileDownload.maxBytes;
+      if (allowJs && name.toLowerCase().endsWith('.js')) return 1 << 20;
+      if (allowJs && !name.toLowerCase().endsWith('.wasm')) {
+        throw const FormatException('Expected a .wasm or .js policy file');
       }
-      throw const FormatException('Invalid document response');
+      return (reviewed ? 16 : 4) << 20;
     }
-    final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: module ? ['wasm'] : ['yaml', 'yml', 'json', 'txt'],
-    );
-    if (file == null) return null;
-    final bytes = BytesBuilder(copy: false);
-    await for (final chunk in file.readAsByteStream()) {
-      if (chunk.length > limit - bytes.length) {
-        throw PlatformException(code: 'limit');
-      }
-      bytes.add(chunk);
-    }
-    return (
-      name: file.name,
-      bytes: bytes.takeBytes(),
-      source: file.path ?? 'file',
+
+    return LocalImportFile.pick(
+      harmony: harmony,
+      harmonyMethod: module
+          ? 'pickModule'
+          : rules
+          ? 'pickRules'
+          : 'pick',
+      limitFor: limitFor,
+      // Document providers may not declare a MIME type for .sgmodule or .plugin.
+      type: rules || allowJs ? FileType.any : FileType.custom,
+      extensions: rules || allowJs
+          ? null
+          : module
+          ? ['wasm']
+          : ['yaml', 'yml', 'json', 'txt'],
     );
   }
 

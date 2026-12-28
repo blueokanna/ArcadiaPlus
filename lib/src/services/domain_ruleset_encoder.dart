@@ -6,12 +6,13 @@ import 'dart:typed_data';
 /// in place and sort offsets so neither sorting nor walking the trie allocates
 /// an object per domain or per trie node.
 Future<void> encodeDomainRules(File source, File target, int entries) async {
-  // SRS rules are ORed. Encode consecutive 1 MiB blocks as separate matchers
-  // so even a 32 MiB input needs only one block of keys and offsets in RAM.
+  // SRS rules are ORed. Each matcher owns its key offsets. Reuse the input
+  // buffer to copy the encoded matcher into the staged document.
   final keys = Uint8List(source.lengthSync().clamp(1, 1024 * 1024));
+  var offsets = Uint32List(0);
   final input = source.openSync();
   final body = File('${target.parent.path}/body');
-  final sink = body.openWrite();
+  final sink = body.openSync(mode: FileMode.write);
   var rules = 0;
   var total = 0;
   try {
@@ -29,13 +30,15 @@ Future<void> encodeDomainRules(File source, File target, int entries) async {
       for (final byte in block) {
         if (byte == 10) count++;
       }
-      await sink.addStream(_matcher(block, count, target.parent));
+      if (offsets.length < count) offsets = Uint32List(count);
+      final positions = Uint32List.sublistView(offsets, 0, count);
+      _writeMatcher(block, positions, target.parent, sink, keys);
       total += count;
       rules++;
     }
   } finally {
     input.closeSync();
-    await sink.close();
+    sink.closeSync();
   }
   if (total != entries || total == 0) {
     throw const FormatException('Incomplete domain index');
@@ -62,12 +65,14 @@ List<int> _varint(int count) {
   return prefix..add(count);
 }
 
-Stream<List<int>> _matcher(
+void _writeMatcher(
   Uint8List keys,
-  int entries,
+  Uint32List offsets,
   Directory directory,
-) async* {
-  final offsets = Uint32List(entries);
+  RandomAccessFile output,
+  Uint8List copyBuffer,
+) {
+  final entries = offsets.length;
   var start = 0;
   var write = 0;
   for (var i = 0; i < entries; i++) {
@@ -138,19 +143,33 @@ Stream<List<int>> _matcher(
     labels.close();
   }
 
-  yield const [0, 2, 0]; // default rule, domain item, matcher v0
+  output.writeFromSync(const [
+    0,
+    2,
+    0,
+  ]); // default rule, domain item, matcher v0
   for (final part in [leaves, branches, labels]) {
-    yield _varint(part.file.lengthSync() ~/ (part is _Bitmap ? 8 : 1));
-    yield* part.file.openRead();
+    output.writeFromSync(
+      _varint(part.file.lengthSync() ~/ (part is _Bitmap ? 8 : 1)),
+    );
+    final input = part.file.openSync();
+    try {
+      int read;
+      while ((read = input.readIntoSync(copyBuffer)) != 0) {
+        output.writeFromSync(copyBuffer, 0, read);
+      }
+    } finally {
+      input.closeSync();
+    }
   }
-  yield const [255, 0]; // end of conditions, invert=false
+  output.writeFromSync(const [255, 0]); // end of conditions, invert=false
 }
 
 class _Bytes {
   _Bytes(this.file) : _output = file.openSync(mode: FileMode.write);
   final File file;
   final RandomAccessFile _output;
-  final _buffer = Uint8List(65536);
+  final _buffer = Uint8List(16 << 10);
   int _length = 0;
   void add(int value) {
     _buffer[_length++] = value;

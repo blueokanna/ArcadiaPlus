@@ -1389,6 +1389,28 @@ class RustLibWire implements BaseWire {
     ffi.Pointer<T> Function<T extends ffi.NativeType>(String symbolName) lookup,
   ) : _lookup = lookup;
 
+  int arcadia_network_changed() {
+    return _arcadia_network_changed();
+  }
+
+  late final _arcadia_network_changedPtr =
+      _lookup<ffi.NativeFunction<ffi.Int32 Function()>>(
+        'arcadia_network_changed',
+      );
+  late final _arcadia_network_changed = _arcadia_network_changedPtr
+      .asFunction<int Function()>();
+
+  int arcadia_ohos_network_changed(ffi.Pointer<ffi.Char> addresses$1) {
+    return _arcadia_ohos_network_changed(addresses$1);
+  }
+
+  late final _arcadia_ohos_network_changedPtr =
+      _lookup<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<ffi.Char>)>>(
+        'arcadia_ohos_network_changed',
+      );
+  late final _arcadia_ohos_network_changed = _arcadia_ohos_network_changedPtr
+      .asFunction<int Function(ffi.Pointer<ffi.Char>)>();
+
   int arcadia_ohos_query(
     ffi.Pointer<ffi.Char> command,
     ffi.Pointer<ffi.Char> argument,
@@ -2089,6 +2111,28 @@ class RustLibWire implements BaseWire {
   late final _wire__crate__api__ensure_wintun_dll =
       _wire__crate__api__ensure_wintun_dllPtr.asFunction<void Function(int)>();
 
+  void wire__crate__api__generate_age_key(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> algorithm,
+  ) {
+    return _wire__crate__api__generate_age_key(port_, algorithm);
+  }
+
+  late final _wire__crate__api__generate_age_keyPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >('frbgen_arcadiaplus_wire__crate__api__generate_age_key');
+  late final _wire__crate__api__generate_age_key =
+      _wire__crate__api__generate_age_keyPtr
+          .asFunction<
+            void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
+          >();
+
   void wire__crate__api__get_active_connections(int port_) {
     return _wire__crate__api__get_active_connections(port_);
   }
@@ -2508,6 +2552,28 @@ class RustLibWire implements BaseWire {
       );
   late final _wire__crate__api__list_uwp_loopback =
       _wire__crate__api__list_uwp_loopbackPtr.asFunction<void Function(int)>();
+
+  void wire__crate__api__preview_qx_resources(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> source,
+  ) {
+    return _wire__crate__api__preview_qx_resources(port_, source);
+  }
+
+  late final _wire__crate__api__preview_qx_resourcesPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >('frbgen_arcadiaplus_wire__crate__api__preview_qx_resources');
+  late final _wire__crate__api__preview_qx_resources =
+      _wire__crate__api__preview_qx_resourcesPtr
+          .asFunction<
+            void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
+          >();
 
   WireSyncRust2DartDco wire__crate__api__profile_scripts_available() {
     return _wire__crate__api__profile_scripts_available();
@@ -3394,6 +3460,42 @@ class RustLibWire implements BaseWire {
               int,
               ffi.Pointer<wire_cst_list_prim_u_8_loose>,
               ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            )
+          >();
+
+  void wire__crate__api__validate_binary_rules_file(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> path,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> behavior,
+    bool srs,
+  ) {
+    return _wire__crate__api__validate_binary_rules_file(
+      port_,
+      path,
+      behavior,
+      srs,
+    );
+  }
+
+  late final _wire__crate__api__validate_binary_rules_filePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Bool,
+          )
+        >
+      >('frbgen_arcadiaplus_wire__crate__api__validate_binary_rules_file');
+  late final _wire__crate__api__validate_binary_rules_file =
+      _wire__crate__api__validate_binary_rules_filePtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              bool,
             )
           >();
 

@@ -83,6 +83,47 @@ def vpn_network(state, package):
     return matches[0] if len(matches) == 1 else None
 
 
+def fixture_ip(value):
+    address = ipaddress.IPv4Address(value)
+    if (address not in ipaddress.ip_network('198.18.0.0/16') or
+            (int(address) & 65535) in (0, 1, 2, 244)):
+        raise ValueError('Expected a lease in the fixture Fake-IP pool')
+    return str(address)
+
+
+def fake_ip_evidence(output, network, rounds, previous):
+    """Require the retained TCP challenge before either DNS query."""
+    lines = output.splitlines()
+    vpn = [line for line in lines if line.startswith('VPN ')]
+    addresses = re.findall(r'^FAKE-IP address=([0-9.]+) domain=handover\.example\.org OK$', output, re.M)
+    if (len(addresses) != rounds or len(set(addresses)) != 1 or len(vpn) != rounds + 1 or
+            len(set(vpn)) != 1 or not re.fullmatch(rf'VPN uid=\d+ network={re.escape(network)} interface=\S+ OK', vpn[0])):
+        return None
+    try:
+        address = fixture_ip(addresses[0])
+    except ValueError:
+        return None
+    if previous != 'new' and previous != address:
+        return None
+    expected = [vpn[0]]
+    echo = f'TCP host={address} result=ViaRule OK'
+    for index in range(1, rounds + 1):
+        expected.append(f'ROUND {index}')
+        if index > 1 or previous != 'new':
+            expected.extend([echo, f'RETAINED address={address} OK'])
+        expected.extend([
+            'DNS UDP server=198.18.0.2 host=handover.example.org rcode=0 OK',
+            'DNS TCP server=198.18.0.2 host=handover.example.org rcode=0 OK',
+            echo, f'FAKE-IP address={address} domain=handover.example.org OK',
+            'TCP host=192.0.2.7 result=ViaRule OK', 'TCP host=2001:db8::7 result=ViaRule OK',
+            'TCP host=198.51.100.77 result=EOF OK', vpn[0],
+        ])
+    expected.append('RESULT failures=0')
+    actual = [line.replace('host=198.51.100.77 result=RST OK', 'host=198.51.100.77 result=EOF OK')
+              for line in lines[lines.index(vpn[0]):]]
+    return address if actual == expected else None
+
+
 def complete_dns_probe(output, network, rounds, guard_port=None):
     """Require a complete matrix of answers for each round on one VPN."""
     lines = output.splitlines()
@@ -261,6 +302,8 @@ def main():
                          help="Check the selected route with the offline VPN fixture and skip public requests")
     fixture.add_argument("--dns-boundary", action="store_true",
                          help="Check IPv4 and IPv6 DNS interception and failure with the offline DNS profile")
+    parser.add_argument('--fake-ip', nargs='?', const='new', type=lambda value: value if value == 'new' else fixture_ip(value),
+                        help='With --local-route rule, verify the Fake-IP fixture. Supply an earlier address to dial before DNS.')
     parser.add_argument("--dns-guard", action="store_true",
                         help="With --dns-boundary, test TCP and UDP 853 against emulator host loopback")
     parser.add_argument("--dns-wire", action="store_true",
@@ -272,6 +315,8 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / ".build/android-validation/report.json")
     parser.add_argument("--keep-probe", action="store_true", help="Keep a newly installed diagnostic APK for another run")
     args = parser.parse_args()
+    if args.fake_ip is not None and args.local_route != 'rule':
+        parser.error('--fake-ip requires --local-route rule and the Fake-IP fixture')
     if (args.local_route or args.dns_boundary) and (args.expect_ipv4 or args.expect_ipv6):
         parser.error("Public exit checks require an online test")
     sdk = args.sdk or Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME") or
@@ -341,6 +386,8 @@ def main():
         extras = ["-e", "rounds", str(args.rounds), "-e", "delay", str(args.delay)]
         if args.local_route:
             extras += ["-e", "localRoute", args.local_route]
+        if args.fake_ip is not None:
+            extras += ['-e', 'fakeIp', args.fake_ip]
         if args.dns_boundary:
             extras += ["-e", "dnsBoundary", "true"]
         for option, address in [("ipv4", args.expect_ipv4), ("ipv6", args.expect_ipv6)]:
@@ -387,6 +434,10 @@ def main():
             report["apk_sha256"] = digest
         if args.local_route:
             report["local_route"] = args.local_route
+        if args.fake_ip is not None:
+            address = fake_ip_evidence(output, network, args.rounds, args.fake_ip)
+            passed = passed and address is not None
+            report.update(passed=passed, fake_ip=address, previous_fake_ip=None if args.fake_ip == 'new' else args.fake_ip)
         if args.dns_boundary:
             report["dns_boundary"] = True
         if args.dns_wire:

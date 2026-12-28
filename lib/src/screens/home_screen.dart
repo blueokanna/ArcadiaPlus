@@ -32,6 +32,10 @@ import 'package:arcadiaplus/src/utils/app_lifecycle.dart';
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:arcadiaplus/src/rust/types.dart';
 
+import '../services/dashboard_layout.dart';
+import '../services/storage_service.dart';
+import '../widgets/dashboard_layout_editor.dart';
+
 // Default traffic stats when service is not running
 final _defaultTrafficStats = TrafficStats(
   directUpload: BigInt.zero,
@@ -51,10 +55,21 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+typedef _DashboardStatus = ({
+  bool isRunning,
+  bool isLoading,
+  bool unavailable,
+  bool localFilter,
+  AndroidVpnStartupPhase? androidStartup,
+  String? error,
+  ProbeListener? listener,
+});
+
 class _HomeScreenState extends State<HomeScreen> with RouteAware {
   /// Held so the claim can be released from `dispose`, where looking the
   /// provider up through the context is no longer safe.
   AppStateProvider? _appState;
+  ExitIpController? _exit;
 
   /// Whether this screen is the route on top. A route that is covered stays
   /// mounted and keeps rebuilding, so it must not also keep a poll alive.
@@ -87,6 +102,11 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
         if (mounted) appState.refreshStatus();
       });
     }
+    final exit = context.read<ExitIpController>();
+    if (exit != _exit) {
+      _exit?.hide();
+      _exit = exit;
+    }
 
     _syncClaim();
   }
@@ -113,6 +133,8 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
       if (!PlatformUtils.isOHOS) {
         unawaited(context.read<NetworkSettingsProvider>().refresh());
       }
+    } else {
+      _exit?.hide();
     }
   }
 
@@ -133,6 +155,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   @override
   void dispose() {
     routeObserver.unsubscribe(this);
+    _exit?.hide();
     if (_claiming) {
       _claiming = false;
       _appState?.releaseLiveStats();
@@ -144,11 +167,40 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final l10n = AppLocalizations.of(context);
+    final status = context.select<AppStateProvider, _DashboardStatus>(
+      (state) => (
+        isRunning: state.isServiceRunning,
+        isLoading: state.isLoading,
+        unavailable:
+            (PlatformUtils.isOHOS && state.vpnStatusUnavailable) ||
+            (Platform.isAndroid && !state.captureChecked),
+        localFilter: state.domainFilter.enabled,
+        androidStartup: Platform.isAndroid
+            ? state.androidVpnStartupPhase
+            : null,
+        error: state.serviceError,
+        listener: state.isServiceRunning ? state.probeListener : null,
+      ),
+    );
+    final canProbe =
+        !status.unavailable &&
+        !status.isLoading &&
+        (!status.isRunning || status.listener != null);
+    final visible =
+        (ModalRoute.isCurrentOf(context) ?? true) && _visibleDestination;
+    _exit!.configure(
+      useProxy: status.isRunning,
+      port: status.listener?.port ?? 0,
+      listener: status.listener,
+      active: visible && canProbe,
+    );
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
           'ArcadiaPlus',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.w700,
           ),
@@ -161,6 +213,11 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
             tooltip: l10n?.changeTheme ?? 'Change theme',
           ),
           IconButton(
+            icon: const Icon(Icons.dashboard_customize_outlined),
+            onPressed: () => showDashboardLayoutEditor(context),
+            tooltip: l10n?.dashboardLayout ?? 'Dashboard layout',
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh_outlined),
             onPressed: _refresh,
             tooltip: l10n?.refresh ?? 'Refresh',
@@ -169,76 +226,11 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
       ),
       body: RefreshIndicator(
         onRefresh: _refresh,
-        child: SingleChildScrollView(
-          key: const PageStorageKey('home-scroll'),
-          physics: PlatformUtils.getScrollPhysics(context),
-          padding: PageInsets.scroll(
-            context,
-            ResponsiveUtils.getResponsivePadding(context),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1120),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final controls = Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const MotionSection(index: 0, child: _StatusSection()),
-                        const _ServiceStatsSection(),
-                        const SizedBox(height: 28),
-                        _sectionHeader(
-                          context,
-                          l10n?.quickActions ?? 'Quick Actions',
-                          Icons.tune_rounded,
-                        ),
-                        const SizedBox(height: 16),
-                        const MotionSection(index: 1, child: QuickActions()),
-                      ],
-                    );
-                    final traffic = Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _sectionHeader(
-                          context,
-                          l10n?.trafficStatistics ?? 'Traffic Statistics',
-                          Icons.show_chart_rounded,
-                        ),
-                        const SizedBox(height: 16),
-                        const MotionSection(index: 2, child: _TrafficSection()),
-                        const SizedBox(height: 16),
-                        const IpAssessmentCard(),
-                      ],
-                    );
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (constraints.maxWidth >= 840 &&
-                            MediaQuery.textScalerOf(context).scale(14) <= 19)
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(flex: 5, child: controls),
-                              const SizedBox(width: 28),
-                              Expanded(flex: 6, child: traffic),
-                            ],
-                          )
-                        else ...[
-                          controls,
-                          const SizedBox(height: 28),
-                          traffic,
-                        ],
-                        const SizedBox(height: 28),
-                        const _SystemInfoSection(),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
+        child: ValueListenableBuilder<DashboardLayout>(
+          valueListenable: StorageService.instance.dashboardLayout,
+          builder: (context, layout, _) => _DashboardContent(
+            layout: layout,
+            connection: _StatusSection(snapshot: status, canProbe: canProbe),
           ),
         ),
       ),
@@ -249,6 +241,135 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     await context.read<AppStateProvider>().refreshStatus();
     if (mounted) await context.read<ExitIpController>().refresh();
   }
+}
+
+class _DashboardContent extends StatelessWidget {
+  const _DashboardContent({required this.layout, required this.connection});
+
+  final DashboardLayout layout;
+  final Widget connection;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n =
+        AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
+    final padding = ResponsiveUtils.getResponsivePadding(context);
+    final compact = layout.density == DashboardDensity.compact;
+    final gap = compact ? 12.0 : 24.0;
+    final sections = layout.order
+        .where((section) => !layout.hidden.contains(section))
+        .toList();
+    return SafeArea(
+      top: false,
+      bottom: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final side = ((constraints.maxWidth - 1120) / 2).clamp(
+            padding.left,
+            double.infinity,
+          );
+          final columns =
+              constraints.maxWidth - side * 2 >= 840 &&
+                  MediaQuery.textScalerOf(context).scale(14) <= 19
+              ? 2
+              : 1;
+
+          Widget panel(int index) {
+            final section = sections[index];
+            final child = switch (section) {
+              DashboardSection.connection => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [connection, const _ServiceStatsSection()],
+              ),
+              DashboardSection.actions => _DashboardPanel(
+                section: section,
+                l10n: l10n,
+                compact: compact,
+                child: const QuickActions(),
+              ),
+              DashboardSection.traffic => _DashboardPanel(
+                section: section,
+                l10n: l10n,
+                compact: compact,
+                child: const _TrafficSection(),
+              ),
+              DashboardSection.exit => const IpAssessmentCard(),
+              DashboardSection.system => _SystemInfoSection(compact: compact),
+            };
+            return MotionSection(
+              key: ValueKey(section),
+              index: index,
+              child: child,
+            );
+          }
+
+          return CustomScrollView(
+            key: const PageStorageKey('home-scroll'),
+            // Keep a small prefetch window on the older HarmonyOS SDK as well.
+            // ignore: deprecated_member_use
+            cacheExtent: 96,
+            physics: AlwaysScrollableScrollPhysics(
+              parent: PlatformUtils.getScrollPhysics(context),
+            ),
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  side,
+                  compact ? 8 : padding.top,
+                  side,
+                  gap + PageInsets.bottomOf(context),
+                ),
+                sliver: SliverList.builder(
+                  addAutomaticKeepAlives: false,
+                  itemCount: (sections.length + columns - 1) ~/ columns,
+                  itemBuilder: (context, row) {
+                    final index = row * columns;
+                    return Padding(
+                      padding: EdgeInsets.only(bottom: gap),
+                      child: columns == 2 && index + 1 < sections.length
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: gap,
+                              children: [
+                                Expanded(child: panel(index)),
+                                Expanded(child: panel(index + 1)),
+                              ],
+                            )
+                          : panel(index),
+                    );
+                  },
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _DashboardPanel extends StatelessWidget {
+  const _DashboardPanel({
+    required this.section,
+    required this.l10n,
+    required this.compact,
+    required this.child,
+  });
+
+  final DashboardSection section;
+  final AppLocalizations l10n;
+  final bool compact;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: compact ? 8 : 14,
+    children: [
+      _sectionHeader(context, section.label(l10n), section.icon),
+      child,
+    ],
+  );
 }
 
 String _deviceModel() {
@@ -287,29 +408,15 @@ Widget _sectionHeader(BuildContext context, String title, IconData icon) {
   );
 }
 
-class _StatusSection extends StatefulWidget {
-  const _StatusSection();
+class _StatusSection extends StatelessWidget {
+  const _StatusSection({required this.snapshot, required this.canProbe});
 
-  @override
-  State<_StatusSection> createState() => _StatusSectionState();
-}
-
-class _StatusSectionState extends State<_StatusSection> {
-  late ExitIpController exit;
-
-  @override
-  void dispose() {
-    exit.hide();
-    super.dispose();
-  }
+  final _DashboardStatus snapshot;
+  final bool canProbe;
 
   @override
   Widget build(BuildContext context) {
-    // The application owns the lookup and its one-hour cache across routes.
-    exit = context.read<ExitIpController>();
-    final visible =
-        (ModalRoute.isCurrentOf(context) ?? true) &&
-        TickerMode.valuesOf(context).enabled;
+    final exit = context.read<ExitIpController>();
     final profile = context
         .select<ProfilesProvider?, ({bool empty, bool needsSelection})>(
           (p) => (
@@ -318,123 +425,83 @@ class _StatusSectionState extends State<_StatusSection> {
                 p?.activeProfileId == null && !(p?.isLoading ?? false),
           ),
         );
-    return Selector<
-      AppStateProvider,
-      ({
-        bool isRunning,
-        bool isLoading,
-        bool unavailable,
-        bool localFilter,
-        AndroidVpnStartupPhase? androidStartup,
-        String? error,
-        ProbeListener? listener,
-      })
-    >(
-      selector: (_, appState) => (
-        isRunning: appState.isServiceRunning,
-        isLoading: appState.isLoading,
-        unavailable:
-            (PlatformUtils.isOHOS && appState.vpnStatusUnavailable) ||
-            (Platform.isAndroid && !appState.captureChecked),
-        localFilter: appState.domainFilter.enabled,
-        androidStartup: Platform.isAndroid
-            ? appState.androidVpnStartupPhase
-            : null,
-        error: appState.serviceError,
-        listener: appState.isServiceRunning ? appState.probeListener : null,
-      ),
-      builder: (context, snapshot, _) {
-        final listener = snapshot.unavailable ? null : snapshot.listener;
-        final chooseProfile =
-            !snapshot.isRunning &&
-            !snapshot.isLoading &&
-            !snapshot.localFilter &&
-            profile.needsSelection;
-        final l10n = AppLocalizations.of(context);
-        final zh = Localizations.localeOf(context).languageCode == 'zh';
-        final canProbe =
-            !snapshot.unavailable &&
-            !snapshot.isLoading &&
-            (!snapshot.isRunning || listener != null);
-        exit.configure(
-          useProxy: snapshot.isRunning,
-          port: listener?.port ?? 0,
-          listener: listener,
-          active: visible && canProbe,
-        );
-        return StatusCard(
-          serviceLabel: Platform.isAndroid
-              ? (zh ? 'Corduit 内核' : 'Corduit engine')
-              : PlatformUtils.isIOS
-              ? (zh ? '本地代理' : 'Local proxy')
-              : null,
-          startingLabel: switch (snapshot.androidStartup) {
-            AndroidVpnStartupPhase.preparing =>
-              zh ? '正在加载配置和规则' : 'Loading profile and rules',
-            AndroidVpnStartupPhase.startingCore =>
-              zh ? '正在启动 Corduit' : 'Starting Corduit',
-            AndroidVpnStartupPhase.connecting =>
-              zh ? '正在建立 Android 网络接管' : 'Starting Android network capture',
-            null => null,
-          },
-          setupAction: chooseProfile
-              ? (profile.empty
-                    ? l10n?.addProfile ?? 'Add profile'
-                    : l10n?.profiles ?? 'Profiles')
-              : null,
-          error: snapshot.error?.startsWith('VPN_BUSY:') == true
-              ? (zh
-                    ? '其他 VPN 正在运行。要保留该连接，可在已授权的设备上选择 Root 接管。使用普通 VPN 前请先断开现有连接。'
-                    : 'Another VPN is active. To keep it connected, select Root capture on an authorized device. To use Android VPN, disconnect the other VPN first.')
-              : snapshot.error,
-          errorAction: snapshot.error?.contains('DNS') == true
-              ? TextButton.icon(
-                  onPressed: () => context.push('/dns-settings'),
-                  icon: const Icon(Icons.dns_outlined),
-                  label: Text(
-                    AppLocalizations.of(context)?.dnsSettings ?? 'DNS settings',
+    final chooseProfile =
+        !snapshot.isRunning &&
+        !snapshot.isLoading &&
+        !snapshot.localFilter &&
+        profile.needsSelection;
+    final l10n = AppLocalizations.of(context);
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    return StatusCard(
+      serviceLabel: Platform.isAndroid
+          ? (zh ? 'Corduit 内核' : 'Corduit engine')
+          : PlatformUtils.isIOS
+          ? (zh ? '本地代理' : 'Local proxy')
+          : null,
+      startingLabel: switch (snapshot.androidStartup) {
+        AndroidVpnStartupPhase.preparing =>
+          zh ? '正在加载配置和规则' : 'Loading profile and rules',
+        AndroidVpnStartupPhase.startingCore =>
+          zh ? '正在启动 Corduit' : 'Starting Corduit',
+        AndroidVpnStartupPhase.connecting =>
+          zh ? '正在建立 Android 网络接管' : 'Starting Android network capture',
+        null => null,
+      },
+      setupAction: chooseProfile
+          ? (profile.empty
+                ? l10n?.addProfile ?? 'Add profile'
+                : l10n?.profiles ?? 'Profiles')
+          : null,
+      error: snapshot.error?.startsWith('VPN_BUSY:') == true
+          ? (zh
+                ? '其他 VPN 正在运行。要保留该连接，可在已授权的设备上选择 Root 接管。使用普通 VPN 前请先断开现有连接。'
+                : 'Another VPN is active. To keep it connected, select Root capture on an authorized device. To use Android VPN, disconnect the other VPN first.')
+          : snapshot.error,
+      errorAction: snapshot.error?.contains('DNS') == true
+          ? TextButton.icon(
+              onPressed: () => context.push('/dns-settings'),
+              icon: const Icon(Icons.dns_outlined),
+              label: Text(
+                AppLocalizations.of(context)?.dnsSettings ?? 'DNS settings',
+              ),
+            )
+          : null,
+      identity: !canProbe
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (chooseProfile)
+                  Text(
+                    profile.empty
+                        ? l10n?.addProfileHint ?? 'Add a profile to get started'
+                        : l10n?.noActiveProfile ?? 'Select a profile first',
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
-                )
-              : null,
-          identity: !canProbe
-              ? null
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (chooseProfile)
-                      Text(
-                        profile.empty
-                            ? l10n?.addProfileHint ??
-                                  'Add a profile to get started'
-                            : l10n?.noActiveProfile ?? 'Select a profile first',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ListenableBuilder(
-                      listenable: exit,
-                      builder: (context, _) => ExitIdentity(
-                        report: exit.report,
-                        ipv6: exit.ipv6?.ip,
-                        loading: exit.loading,
-                        failed: exit.failed,
-                        onRefresh: exit.refresh,
-                      ),
-                    ),
-                  ],
+                ListenableBuilder(
+                  listenable: exit,
+                  builder: (context, _) => ExitIdentity(
+                    report: exit.report,
+                    ipv6: exit.ipv6?.ip,
+                    loading: exit.loading,
+                    failed: exit.failed,
+                    onRefresh: exit.refresh,
+                  ),
                 ),
-          isRunning: snapshot.isRunning,
-          isLoading: snapshot.isLoading,
-          statusUnavailable: snapshot.unavailable,
-          onStartStop: () {
-            final appState = context.read<AppStateProvider>();
-            if (appState.isServiceRunning) {
-              appState.stopService();
-            } else if (chooseProfile) {
-              context.go('/profiles');
-            } else {
-              appState.startService();
-            }
-          },
-        );
+              ],
+            ),
+      isRunning: snapshot.isRunning,
+      isLoading: snapshot.isLoading,
+      statusUnavailable: snapshot.unavailable,
+      onStartStop: () {
+        final appState = context.read<AppStateProvider>();
+        if (appState.isServiceRunning) {
+          appState.stopService();
+        } else if (chooseProfile) {
+          context.go('/profiles');
+        } else {
+          appState.startService();
+        }
       },
     );
   }
@@ -498,11 +565,14 @@ class _TrafficSection extends StatelessWidget {
 }
 
 class _SystemInfoSection extends StatelessWidget {
-  const _SystemInfoSection();
+  const _SystemInfoSection({required this.compact});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
+    final l10n =
+        AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
 
     return Selector<AppStateProvider, (SystemInfo?, int?)>(
       selector: (_, appState) =>
@@ -510,22 +580,15 @@ class _SystemInfoSection extends StatelessWidget {
       builder: (context, snapshot, _) {
         final (systemInfo, peak) = snapshot;
         if (systemInfo == null) return const SizedBox.shrink();
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _sectionHeader(
-              context,
-              l10n?.systemInformation ?? 'System Information',
-              Icons.info_outline,
-            ),
-            ResponsiveSpacing(multiplier: 1.5),
-            MemoryInfoCard(
-              info: systemInfo,
-              device: _deviceModel(),
-              peakResidentBytes: peak,
-            ),
-            ResponsiveSpacing(multiplier: 2),
-          ],
+        return _DashboardPanel(
+          section: DashboardSection.system,
+          l10n: l10n,
+          compact: compact,
+          child: MemoryInfoCard(
+            info: systemInfo,
+            device: _deviceModel(),
+            peakResidentBytes: peak,
+          ),
         );
       },
     );

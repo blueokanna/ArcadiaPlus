@@ -1,5 +1,6 @@
 import 'package:arcadia_expressive/material.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
+import 'package:arcadiaplus/src/services/sniffer_settings.dart';
 
 class GeneralSettingsProvider extends ChangeNotifier {
   final _storage = StorageService.instance;
@@ -93,6 +94,9 @@ class GeneralSettingsProvider extends ChangeNotifier {
 
   Future<void> setTcpConcurrent(bool value) =>
       _storage.updateGeneralSettings((s) => s.copyWith(tcpConcurrent: value));
+
+  Future<void> setSniffer(SnifferSettings value) =>
+      _storage.updateGeneralSettings((s) => s.copyWith(sniffer: value));
 
   Future<void> setBindAddress(String value) =>
       _storage.updateGeneralSettings((s) => s.copyWith(bindAddress: value));

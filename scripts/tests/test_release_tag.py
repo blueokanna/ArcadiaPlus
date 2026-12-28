@@ -1,15 +1,16 @@
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / 'release_tag.sh'
+SCRIPT = Path(__file__).resolve().parents[1] / 'release_tag.py'
 TAG = 'v1.1.4+1'
 
 
-@unittest.skipUnless(shutil.which('bash') and shutil.which('git'), 'Bash and Git are required')
+@unittest.skipUnless(shutil.which('git'), 'Git is required')
 class ReleaseTagTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -35,7 +36,7 @@ class ReleaseTagTest(unittest.TestCase):
         ).stdout.strip()
 
     def release_tag(self, mode, commit):
-        args = ['bash', SCRIPT.as_posix(), mode, TAG, commit]
+        args = [sys.executable, SCRIPT, mode, TAG, commit]
         if mode == 'pin':
             args.append('main')
         return subprocess.run(args, cwd=self.checkout, capture_output=True, text=True, timeout=15)

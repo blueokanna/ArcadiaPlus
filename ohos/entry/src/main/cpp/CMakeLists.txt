@@ -3,7 +3,7 @@ project(arcadia_core)
 
 set(CMAKE_CXX_STANDARD 17)
 
-# The Rust engine for this ABI, staged by ohos/scripts/build-rust-ohos.sh.
+# The Rust engine for this ABI, staged by ohos/scripts/build_rust_ohos.py.
 # The path is the contract between that script and this build: the extension
 # links the *static* library, because the engine must live in the extension
 # process itself (it owns the tun fd and the tunnel exemption).
@@ -13,7 +13,7 @@ set(RUST_STATIC_LIB
 if(NOT EXISTS ${RUST_STATIC_LIB})
     message(FATAL_ERROR
         "The Rust engine for ${OHOS_ARCH} has not been built. "
-        "Run ohos/scripts/build-rust-ohos.sh (Windows: build-rust-ohos.ps1) "
+        "Run python ohos/scripts/build_rust_ohos.py "
         "before building the HAP.")
 endif()
 

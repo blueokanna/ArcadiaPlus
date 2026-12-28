@@ -1,33 +1,40 @@
 #!/usr/bin/env python3
-"""Reject vendor and third_party directories in the ArcadiaPlus workspace."""
+"""Reject vendor and third_party directories in the ArcadiaPlus source tree."""
 
 import os
-from pathlib import Path
-import stat
+from pathlib import Path, PurePosixPath
+import subprocess
 import sys
+
+
+def forbidden_directories(root):
+    # Git lists tracked paths even when they match an ignore rule. It also
+    # prunes generated SDK and package trees before descending into them.
+    files = subprocess.check_output(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=root,
+    )
+    forbidden = {"vendor", "third_party"}
+    found = set()
+    for entry in files.split(b"\0"):
+        if not entry:
+            continue
+        path = PurePosixPath(os.fsdecode(entry))
+        for parent in path.parents:
+            if parent.name.casefold() in forbidden:
+                found.add(parent)
+        # A submodule or worktree link can appear as a single entry.
+        if path.name.casefold() in forbidden and (root / path).is_dir():
+            found.add(path)
+    return found
 
 
 def main():
     root = Path(__file__).resolve().parents[1]
-    pending = [root]
-    found = []
-    while pending:
-        with os.scandir(pending.pop()) as entries:
-            for entry in entries:
-                if not entry.is_dir(follow_symlinks=True):
-                    continue
-                path = Path(entry.path)
-                if entry.name.casefold() in {"vendor", "third_party"}:
-                    found.append(path.relative_to(root))
-                    continue
-                if entry.is_symlink():
-                    continue
-                if os.name == "nt" and (
-                    entry.stat(follow_symlinks=False).st_file_attributes
-                    & stat.FILE_ATTRIBUTE_REPARSE_POINT
-                ):
-                    continue
-                pending.append(path)
+    try:
+        found = forbidden_directories(root)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"Cannot inspect the source tree: {error}", file=sys.stderr)
+        return 1
     if found:
         for directory in sorted(found):
             print(f"Forbidden dependency directory: {directory}", file=sys.stderr)

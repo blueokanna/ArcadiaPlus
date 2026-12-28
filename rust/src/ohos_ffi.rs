@@ -40,6 +40,19 @@ fn guarded(body: impl FnOnce() -> c_int) -> c_int {
     }
 }
 
+/// Refresh the VPN extension's physical resolvers on a native worker.
+///
+/// # Safety
+/// `addresses` must remain a valid NUL-terminated string throughout the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn arcadia_ohos_network_changed(addresses: *const c_char) -> c_int {
+    guarded(|| {
+        // SAFETY: NAPI keeps the argument alive until the worker returns.
+        let addresses = unsafe { read_cstr(addresses) }.unwrap_or_default();
+        crate::engine_profile::physical_network_changed(&addresses)
+    })
+}
+
 /// Read a NUL-terminated string, `None` when the pointer is null or not UTF-8.
 unsafe fn read_cstr(pointer: *const c_char) -> Option<String> {
     if pointer.is_null() {

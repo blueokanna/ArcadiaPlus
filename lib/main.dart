@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show Platform, exit;
+import 'dart:ui' show AppExitType;
 
 import 'package:arcadia_expressive/material.dart';
 
@@ -18,6 +19,7 @@ import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/theme_provider.dart';
+import 'package:arcadiaplus/src/providers/font_settings_provider.dart';
 import 'package:arcadiaplus/src/providers/profiles_provider.dart';
 import 'package:arcadiaplus/src/providers/network_settings_provider.dart';
 import 'package:arcadiaplus/src/providers/locale_provider.dart';
@@ -35,6 +37,8 @@ import 'package:arcadiaplus/src/screens/connections_screen.dart';
 import 'package:arcadiaplus/src/screens/logs_screen.dart';
 import 'package:arcadiaplus/src/screens/network_settings_screen.dart';
 import 'package:arcadiaplus/src/screens/dns_settings_screen.dart';
+import 'package:arcadiaplus/src/screens/sniffer_settings_screen.dart';
+import 'package:arcadiaplus/src/screens/age_key_screen.dart';
 import 'package:arcadiaplus/src/screens/basic_config_screen.dart';
 import 'package:arcadiaplus/src/screens/advanced_config_screen.dart';
 import 'package:arcadiaplus/src/screens/rules_screen.dart';
@@ -52,6 +56,7 @@ import 'package:arcadiaplus/src/utils/app_lifecycle.dart';
 import 'package:arcadiaplus/src/utils/page_transitions.dart';
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:arcadiaplus/src/screens/profiles_screen.dart';
+import 'package:arcadiaplus/src/screens/usage_notice_screen.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 
@@ -66,8 +71,8 @@ void main() {
   _showUi();
 }
 
-// A cold tile click or JobScheduler invocation starts the same profile pipeline
-// as the Activity. No render tree is mounted until an Activity attaches.
+// The Android runtime can attach an Activity to a headless engine. Commands
+// that use profiles require acknowledgment from the UI on that engine.
 @pragma('vm:entry-point')
 void androidServiceMain() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -77,15 +82,19 @@ void androidServiceMain() {
 final _storageReady = StorageService.instance.init();
 final _androidState = AppStateProvider();
 bool _uiMounted = false;
+bool _usageAcknowledged = false;
+const _androidCommands = MethodChannel('com.arcadiaplus/runtime');
 
 void _registerAndroidCommands() {
-  const channel = MethodChannel('com.arcadiaplus/runtime');
-  channel.setMethodCallHandler((call) async {
+  _androidCommands.setMethodCallHandler((call) async {
     if (call.method == 'showUi') {
-      if (_uiMounted) unawaited(_androidState.restoreAndroidRootCapture());
+      if (_uiMounted && _usageAcknowledged) {
+        unawaited(_androidState.restoreAndroidRootCapture());
+      }
       _showUi();
       return true;
     }
+    if (!_usageAcknowledged) return false;
     await _storageReady;
     if (!await NativeCoreService.instance.initialize()) return false;
     return switch (call.method) {
@@ -95,7 +104,7 @@ void _registerAndroidCommands() {
     };
   });
   unawaited(
-    channel.invokeMethod<bool>('ready').then((show) {
+    _androidCommands.invokeMethod<bool>('ready').then((show) {
       if (show == true) _showUi();
     }),
   );
@@ -104,10 +113,7 @@ void _registerAndroidCommands() {
 void _showUi() {
   if (_uiMounted) return;
   _uiMounted = true;
-  AppTypography.registerLicenses();
-  AppMemoryPolicy.configure(PaintingBinding.instance.imageCache);
   AppMemoryPolicy.start();
-  AppLifecycle.instance.start();
   runApp(const ArcadiaPlusBootstrap());
 }
 
@@ -119,16 +125,59 @@ class ArcadiaPlusBootstrap extends StatefulWidget {
 }
 
 class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
+  bool _accepted = false;
+  bool _exiting = false;
   bool _ready = false;
+  late final _fonts = FontSettingsProvider();
+
+  @override
+  void dispose() {
+    if (_accepted) _fonts.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
-    _initialize();
+    if (PlatformUtils.isDesktop) {
+      unawaited(_guarded('desktop window', PlatformUtils.initDesktopWindow));
+    }
+  }
+
+  void _accept() {
+    if (_accepted || _exiting) return;
+    setState(() => _accepted = true);
+    _usageAcknowledged = true;
+    AppTypography.registerLicenses();
+    AppLifecycle.instance.start();
+    if (Platform.isAndroid) {
+      unawaited(
+        _guarded('Android consent', () async {
+          await _androidCommands.invokeMethod<void>('acknowledgeUsage');
+        }),
+      );
+    }
+    unawaited(_initialize());
+  }
+
+  Future<void> _exit() async {
+    if (_accepted || _exiting) return;
+    _exiting = true;
+    try {
+      if (Platform.isIOS) exit(0);
+      if (PlatformUtils.isDesktop) {
+        await ServicesBinding.instance.exitApplication(AppExitType.required);
+      } else {
+        await SystemNavigator.pop();
+      }
+    } finally {
+      _exiting = false;
+    }
   }
 
   Future<void> _initialize() async {
     await Future.wait<void>([
+      _fonts.ready,
       _guarded('native core', () async {
         await NativeCoreService.instance.initialize();
       }),
@@ -147,15 +196,11 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
       }),
     ]);
 
-    await Future.wait<void>([
-      if (PlatformUtils.isDesktop)
-        _guarded('desktop window', PlatformUtils.initDesktopWindow),
-      if (PlatformUtils.isMobile)
-        _guarded('orientation', () async {
-          // Let Android respect auto-rotate, tablet posture and multi-window.
-          await SystemChrome.setPreferredOrientations(const []);
-        }),
-    ]);
+    if (PlatformUtils.isMobile) {
+      await _guarded('orientation', () async {
+        await SystemChrome.setPreferredOrientations(const []);
+      });
+    }
 
     if (mounted) {
       setState(() => _ready = true);
@@ -177,9 +222,25 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
 
   @override
   Widget build(BuildContext context) {
-    if (_ready) {
-      return const ArcadiaPlusApp();
+    if (!_accepted) {
+      return MaterialApp(
+        title: 'ArcadiaPlus',
+        debugShowCheckedModeBanner: false,
+        theme: UsageNoticeScreen.theme(Brightness.light),
+        darkTheme: UsageNoticeScreen.theme(Brightness.dark),
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: UsageNoticeScreen(
+          onAccept: _accept,
+          onExit: () => unawaited(_exit()),
+        ),
+      );
     }
+    if (_ready) return ArcadiaPlusApp(fonts: _fonts);
 
     return const Directionality(
       textDirection: TextDirection.ltr,
@@ -220,7 +281,9 @@ class _StartupScreen extends StatelessWidget {
 }
 
 class ArcadiaPlusApp extends StatefulWidget {
-  const ArcadiaPlusApp({super.key});
+  const ArcadiaPlusApp({super.key, required this.fonts});
+
+  final FontSettingsProvider fonts;
 
   @override
   State<ArcadiaPlusApp> createState() => _ArcadiaPlusAppState();
@@ -270,6 +333,7 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
         else
           ChangeNotifierProvider(create: (_) => AppStateProvider()),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider.value(value: widget.fonts),
         ChangeNotifierProvider(
           lazy: false,
           create: (context) => ProfilesProvider(
@@ -300,70 +364,96 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
       ],
       child: DynamicColorBuilder(
         builder: (lightColorScheme, darkColorScheme) {
-          return Consumer2<ThemeProvider, LocaleProvider>(
-            builder: (context, themeProvider, localeProvider, child) {
-              final dynamicAvailable =
-                  lightColorScheme != null || darkColorScheme != null;
-              if (themeProvider.dynamicColorAvailable != dynamicAvailable) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  themeProvider.setDynamicColorAvailable(dynamicAvailable);
-                });
-              }
+          return Consumer3<ThemeProvider, LocaleProvider, FontSettingsProvider>(
+            builder:
+                (context, themeProvider, localeProvider, fontSettings, child) {
+                  final typography = fontSettings.typography(
+                    localeProvider.currentLocale ??
+                        WidgetsBinding.instance.platformDispatcher.locale,
+                  );
+                  final dynamicAvailable =
+                      lightColorScheme != null || darkColorScheme != null;
+                  if (themeProvider.dynamicColorAvailable != dynamicAvailable) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      themeProvider.setDynamicColorAvailable(dynamicAvailable);
+                    });
+                  }
 
-              final lightDynamic = AppTheme.harmonizedDynamic(lightColorScheme);
-              final darkDynamic = AppTheme.harmonizedDynamic(darkColorScheme);
+                  final lightDynamic = AppTheme.harmonizedDynamic(
+                    lightColorScheme,
+                  );
+                  final darkDynamic = AppTheme.harmonizedDynamic(
+                    darkColorScheme,
+                  );
 
-              final lightTheme =
-                  themeProvider.useDynamicColors && lightDynamic != null
-                  ? AppTheme.createDynamicTheme(lightDynamic, Brightness.light)
-                  : AppTheme.createTheme(
-                      themeProvider.selectedTheme,
-                      Brightness.light,
-                    );
+                  final lightTheme =
+                      themeProvider.useDynamicColors && lightDynamic != null
+                      ? AppTheme.createDynamicTheme(
+                          lightDynamic,
+                          Brightness.light,
+                          typography: typography,
+                        )
+                      : AppTheme.createTheme(
+                          themeProvider.selectedTheme,
+                          Brightness.light,
+                          typography: typography,
+                        );
 
-              final darkTheme =
-                  themeProvider.useDynamicColors && darkDynamic != null
-                  ? AppTheme.createDynamicTheme(darkDynamic, Brightness.dark)
-                  : AppTheme.createTheme(
-                      themeProvider.selectedTheme,
-                      Brightness.dark,
-                    );
-              return Selector<WallpaperProvider, bool>(
-                selector: (_, wallpaper) => wallpaper.isVisible,
-                builder: (context, wallpaperVisible, child) =>
-                    Selector<AppStateProvider, ThemeMode>(
-                      selector: (_, appState) => appState.themeMode,
-                      builder: (context, themeMode, child) =>
-                          MaterialApp.router(
-                            title: 'ArcadiaPlus',
-                            debugShowCheckedModeBanner: false,
-                            theme: wallpaperVisible
-                                ? AppTheme.withTranslucentSurfaces(lightTheme)
-                                : lightTheme,
-                            darkTheme: wallpaperVisible
-                                ? AppTheme.withTranslucentSurfaces(darkTheme)
-                                : darkTheme,
-                            themeMode: themeMode,
-                            themeAnimationDuration: AppMotion.duration(context),
-                            themeAnimationCurve: AppMotion.curve,
-                            locale: localeProvider.currentLocale,
-                            localizationsDelegates: const [
-                              AppLocalizations.delegate,
-                              GlobalMaterialLocalizations.delegate,
-                              GlobalWidgetsLocalizations.delegate,
-                              GlobalCupertinoLocalizations.delegate,
-                            ],
-                            supportedLocales: AppLocalizations.supportedLocales,
-                            routerConfig: _router,
-                            builder: (context, child) => AppMotionScope(
-                              child: WallpaperBackdrop(
-                                child: child ?? const SizedBox.shrink(),
+                  final darkTheme =
+                      themeProvider.useDynamicColors && darkDynamic != null
+                      ? AppTheme.createDynamicTheme(
+                          darkDynamic,
+                          Brightness.dark,
+                          typography: typography,
+                        )
+                      : AppTheme.createTheme(
+                          themeProvider.selectedTheme,
+                          Brightness.dark,
+                          typography: typography,
+                        );
+                  return Selector<WallpaperProvider, bool>(
+                    selector: (_, wallpaper) => wallpaper.isVisible,
+                    builder: (context, wallpaperVisible, child) =>
+                        Selector<AppStateProvider, ThemeMode>(
+                          selector: (_, appState) => appState.themeMode,
+                          builder: (context, themeMode, child) =>
+                              MaterialApp.router(
+                                title: 'ArcadiaPlus',
+                                debugShowCheckedModeBanner: false,
+                                theme: wallpaperVisible
+                                    ? AppTheme.withTranslucentSurfaces(
+                                        lightTheme,
+                                      )
+                                    : lightTheme,
+                                darkTheme: wallpaperVisible
+                                    ? AppTheme.withTranslucentSurfaces(
+                                        darkTheme,
+                                      )
+                                    : darkTheme,
+                                themeMode: themeMode,
+                                themeAnimationDuration: AppMotion.duration(
+                                  context,
+                                ),
+                                themeAnimationCurve: AppMotion.curve,
+                                locale: localeProvider.currentLocale,
+                                localizationsDelegates: const [
+                                  AppLocalizations.delegate,
+                                  GlobalMaterialLocalizations.delegate,
+                                  GlobalWidgetsLocalizations.delegate,
+                                  GlobalCupertinoLocalizations.delegate,
+                                ],
+                                supportedLocales:
+                                    AppLocalizations.supportedLocales,
+                                routerConfig: _router,
+                                builder: (context, child) => AppMotionScope(
+                                  child: WallpaperBackdrop(
+                                    child: child ?? const SizedBox.shrink(),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                    ),
-              );
-            },
+                        ),
+                  );
+                },
           );
         },
       ),
@@ -441,6 +531,22 @@ final GoRouter _router = GoRouter(
           pageBuilder: (context, state) => buildAppPage(
             state,
             const AboutScreen(),
+            transition: AppPageTransition.hierarchical,
+          ),
+        ),
+        GoRoute(
+          path: '/sniffer-settings',
+          pageBuilder: (context, state) => buildAppPage(
+            state,
+            const SnifferSettingsScreen(),
+            transition: AppPageTransition.hierarchical,
+          ),
+        ),
+        GoRoute(
+          path: '/age-key',
+          pageBuilder: (context, state) => buildAppPage(
+            state,
+            const AgeKeyScreen(),
             transition: AppPageTransition.hierarchical,
           ),
         ),

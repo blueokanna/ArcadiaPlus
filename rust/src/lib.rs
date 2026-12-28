@@ -19,6 +19,7 @@
 
 #![allow(unexpected_cfgs)]
 
+mod binary_rules;
 // FRB emits lint names introduced after our MSRV; keep this allowance scoped
 // to generated code, without weakening diagnostics in the handwritten bridge.
 mod engine_profile;

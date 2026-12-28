@@ -1,6 +1,7 @@
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:arcadiaplus/src/providers/profiles_provider.dart';
 import 'package:arcadiaplus/src/screens/profiles_screen.dart';
+import 'package:arcadiaplus/src/services/profile_qr.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadia_expressive/material.dart';
@@ -33,11 +34,109 @@ class _Profiles extends ChangeNotifier implements ProfilesProvider {
   @override
   Future<void> loadProfiles() async {}
   @override
+  ImportIssue? importIssue;
+  @override
+  int? get importStatus => null;
+  @override
+  int? get importNodeNumber => importIssue == ImportIssue.vless ? 2 : null;
+  final urlImports = <String>[];
+  @override
+  Future<bool> addProfileFromUrl(String name, String url) async {
+    urlImports.add(url);
+    return false;
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+Widget _app(_Profiles profiles, {double scale = 1}) =>
+    ChangeNotifierProvider<ProfilesProvider>.value(
+      value: profiles,
+      child: MaterialApp(
+        theme: AppTheme.createTheme(AppTheme.defaultTheme, Brightness.light),
+        locale: const Locale('zh', 'CN'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
+        home: const ProfilesScreen(),
+      ),
+    );
+
 void main() {
   setUpAll(loadAppFonts);
+
+  testWidgets('scanned subscription is downloaded only after confirmation', (
+    tester,
+  ) async {
+    final profiles = _Profiles();
+    addTearDown(profiles.dispose);
+    await tester.pumpWidget(_app(profiles));
+    await tester.pumpAndSettle();
+
+    const url = 'https://example.invalid/sub?token=private';
+    Future<void> scan() async {
+      await tester.tap(find.byIcon(Icons.add).first);
+      await tester.pumpAndSettle();
+      final option = find.text('扫码导入');
+      await tester.ensureVisible(option);
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .pop(ProfileQrPayload.parse(url));
+      await tester.pumpAndSettle();
+      expect(find.text('确认导入配置'), findsOneWidget);
+      expect(
+        find.textContaining('token=private', findRichText: true),
+        findsNothing,
+      );
+      expect(profiles.urlImports, isEmpty);
+    }
+
+    await scan();
+    await tester.tap(find.widgetWithText(TextButton, '取消'));
+    await tester.pumpAndSettle();
+    expect(profiles.urlImports, isEmpty);
+    await scan();
+    await tester.tap(find.widgetWithText(FilledButton, '导入'));
+    await tester.pumpAndSettle();
+    expect(profiles.urlImports, [url]);
+  });
+
+  for (final (issue, message) in [
+    (ImportIssue.webPage, '链接返回了网页'),
+    (ImportIssue.vless, '第 2 个节点的 VLESS 参数无效'),
+  ]) {
+    testWidgets('URL import displays $issue without the URL', (tester) async {
+      final profiles = _Profiles()..importIssue = issue;
+      addTearDown(profiles.dispose);
+      await tester.pumpWidget(_app(profiles));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.add).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('从 URL 导入'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextField).last,
+        'https://example.invalid/sub?token=private',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, '导入'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(message), findsOneWidget);
+      expect(find.textContaining('token=private'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
   for (final size in [
     const Size(320, 800),
     const Size(1200, 800),
@@ -53,31 +152,7 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         final profiles = _Profiles();
         addTearDown(profiles.dispose);
-        await tester.pumpWidget(
-          ChangeNotifierProvider<ProfilesProvider>.value(
-            value: profiles,
-            child: MaterialApp(
-              theme: AppTheme.createTheme(
-                AppTheme.defaultTheme,
-                Brightness.light,
-              ),
-              locale: const Locale('zh', 'CN'),
-              supportedLocales: AppLocalizations.supportedLocales,
-              localizationsDelegates: const [
-                AppLocalizations.delegate,
-                GlobalMaterialLocalizations.delegate,
-                GlobalWidgetsLocalizations.delegate,
-                GlobalCupertinoLocalizations.delegate,
-              ],
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: TextScaler.linear(scale)),
-                child: child!,
-              ),
-              home: const ProfilesScreen(),
-            ),
-          ),
-        );
+        await tester.pumpWidget(_app(profiles, scale: scale));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         for (final progress in tester.widgetList<LinearProgressIndicator>(

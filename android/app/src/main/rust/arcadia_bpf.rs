@@ -40,7 +40,6 @@ const EXEMPT: [(u32, u32); 8] = [
 
 static CLASSIFIER: [Insn; 5 + 5 * EXEMPT.len()] = {
     let mut program = [EXIT; 5 + 5 * EXEMPT.len()];
-    // LD_ABS expects skb in r6 and returns the host-order destination in r0.
     program[0] = insn(MOV_REG, 0x16, 0, 0);
     program[1] = insn(LD_ABS_WORD, 0, 0, 16);
     program[2] = insn(MOV_REG, 0x07, 0, 0);
@@ -93,8 +92,6 @@ mod android {
     const BPF_PROG_TYPE_SOCKET_FILTER: u32 = 1;
     const ENOENT: i32 = 2;
 
-    // Only the specified prefix of union bpf_attr is passed. The kernel
-    // zero-extends it. Both pointers are __aligned_u64 even on ARMv7.
     #[repr(C, align(8))]
     struct Load {
         kind: u32,
@@ -124,7 +121,6 @@ mod android {
     #[cfg(not(test))]
     #[panic_handler]
     fn panic(_: &core::panic::PanicInfo<'_>) -> ! {
-        // SAFETY: abort takes no arguments and terminates this loader only.
         unsafe { abort() }
     }
 
@@ -136,8 +132,6 @@ mod android {
         uid: i32,
     ) -> i32 {
         let Some(path) = pin_path(uid) else { return 2 };
-        // SAFETY: all pointers refer to initialized, live storage for the
-        // duration of the synchronous calls. No JVM pointers are dereferenced.
         unsafe {
             if geteuid() != 0 || install > 1 {
                 return 2;

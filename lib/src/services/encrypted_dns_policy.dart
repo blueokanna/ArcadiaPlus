@@ -15,7 +15,8 @@ abstract final class EncryptedDnsPolicy {
   static const closedRoute = 'tls://127.0.0.1:1#blocked.invalid';
 
   static String _plainAddress(String value) {
-    if (InternetAddress.tryParse(value) != null) return value;
+    final ip = InternetAddress.tryParse(value);
+    if (ip != null) return ip.address;
     final endpoint = Uri.tryParse(
       value.contains('://') ? value : 'udp://$value',
     );
@@ -46,7 +47,13 @@ abstract final class EncryptedDnsPolicy {
     '2400:3200::1': aliDnsTlsIpv6,
     '2400:3200:baba::1': 'tls://[2400:3200:baba::1]:853#dns.alidns.com',
     '1.1.1.1': 'https://1.1.1.1/dns-query',
+    '1.0.0.1': 'https://1.0.0.1/dns-query',
+    '2606:4700:4700::1111': 'https://[2606:4700:4700::1111]/dns-query',
+    '2606:4700:4700::1001': 'https://[2606:4700:4700::1001]/dns-query',
     '8.8.8.8': 'https://8.8.8.8/dns-query',
+    '8.8.4.4': 'https://8.8.4.4/dns-query',
+    '2001:4860:4860::8888': 'https://[2001:4860:4860::8888]/dns-query',
+    '2001:4860:4860::8844': 'https://[2001:4860:4860::8844]/dns-query',
     '9.9.9.9': quad9Tls,
     '149.112.112.112': 'tls://149.112.112.112:853#dns.quad9.net',
     '2620:fe::fe': quad9TlsIpv6,
@@ -108,6 +115,7 @@ abstract final class EncryptedDnsPolicy {
     Map<String, dynamic> config, {
     bool strict = true,
     bool subscription = false,
+    bool proxiedPrimary = false,
     bool customUpstreams = false,
     void Function(String)? onWarning,
   }) {
@@ -116,12 +124,15 @@ abstract final class EncryptedDnsPolicy {
     final closed = <String>{};
     List<String> encrypted(Object? raw, String role, {bool literal = false}) {
       final source = (raw as List?)?.cast<String>() ?? const <String>[];
+      // Explicit UDP plus the network snapshot forms one ordinary QX group.
+      // Never upgrade just one member and keep a plaintext retry path.
+      final physical = source.contains('system://physical');
       final accepted = <String>{};
       var keptPlaintext = false;
       for (final entry in source) {
         final value = entry.trim();
         final address = _plainAddress(value);
-        final upgraded = dnsUpgrades[address] ?? value;
+        final upgraded = physical ? value : dnsUpgrades[address] ?? value;
         if (!accepts(upgraded, literal: literal)) {
           if (!strict) {
             accepted.add(value);
@@ -157,6 +168,11 @@ abstract final class EncryptedDnsPolicy {
     final nameservers = encrypted(config['nameservers'], 'nameservers');
     final selected = nameservers.isEmpty ? defaults : nameservers;
     final fallback = encrypted(config['fallback'], 'fallback');
+    final dedicated = {
+      for (final key in const ['proxy_server_nameserver', 'direct_nameserver'])
+        if (config.containsKey(key))
+          key: encrypted(config[key], key.replaceAll('_', '-')),
+    };
     final bootstrap = encrypted(
       config['default_nameserver'],
       'default-nameserver',
@@ -165,6 +181,10 @@ abstract final class EncryptedDnsPolicy {
     final policy = <String, List<String>>{};
     for (final entry in (config['nameserver_policy'] as Map).entries) {
       final key = entry.key as String;
+      if (entry.value case ['rcode://success']) {
+        policy[key] = const ['rcode://success'];
+        continue;
+      }
       // Do not send the name of a private split resolver to an inferred
       // public bootstrap server. An explicit encrypted bootstrap may resolve it.
       final group = encrypted(
@@ -183,11 +203,13 @@ abstract final class EncryptedDnsPolicy {
     if (!strict) {
       if (plaintextRoles.isNotEmpty) {
         onWarning?.call(
-          'Subscription DNS may use plaintext for ${plaintextRoles.join(', ')}.',
+          'Subscription DNS may use plaintext for ${plaintextRoles.join(', ')}. '
+          'Configure encrypted servers for these roles or enable strict encrypted DNS.',
         );
       }
       return {
         ...config,
+        ...dedicated,
         'nameservers': selected,
         'fallback': fallback,
         'default_nameserver': bootstrap,
@@ -209,9 +231,13 @@ abstract final class EncryptedDnsPolicy {
         '${plaintextRoles.join(', ')}. ${closed.length} split DNS routes are blocked.',
       );
     }
+    // Never send a bootstrap query directly to a proxied primary server.
+    final candidates = proxiedPrimary
+        ? dedicated['proxy_server_nameserver'] ?? const <String>[]
+        : {...selected, ...fallback};
     final bootstrapServers = bootstrap.isNotEmpty
         ? bootstrap
-        : {...selected, ...fallback}
+        : candidates
               .where((server) => accepts(server, literal: true))
               .toList(growable: false);
     if (bootstrapServers.isEmpty) {
@@ -222,6 +248,7 @@ abstract final class EncryptedDnsPolicy {
     }
     return {
       ...config,
+      ...dedicated,
       'enable': true,
       'nameservers': selected,
       'fallback': fallback,

@@ -83,7 +83,7 @@ def prepare(work, signing_config):
             f"CODE_SIGN_IDENTITY[sdk=iphoneos*] = {identity}\n"
             f"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*] = {uuid}\n"
         )
-    print(uuid)
+    return uuid
 
 
 def verify(work, app, version, build_number):
@@ -141,7 +141,7 @@ def main():
     arguments = parser.parse_args()
     try:
         if arguments.command == "prepare":
-            prepare(arguments.work, arguments.signing_config)
+            print(prepare(arguments.work, arguments.signing_config))
         elif arguments.command == "verify":
             verify(arguments.work, arguments.app, arguments.version, arguments.build_number)
         else:

@@ -98,7 +98,7 @@ abstract final class ProfileDownload {
       final request = http.Request('GET', uri)
         ..followRedirects = false
         ..headers.addAll({
-          'User-Agent': 'ArcadiaPlus/1.1 (Clash compatible)',
+          'User-Agent': 'ArcadiaPlus/1.1 (Clash.Meta compatible)',
           'Accept': 'application/yaml, text/yaml, application/json, text/plain, */*;q=0.5',
         });
       final response = await client.send(request);

@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.ActivityCompat
@@ -30,8 +29,7 @@ class MainActivity : FlutterActivity() {
 
     private var pendingConsent: ((Boolean) -> Unit)? = null
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    internal fun onUsageAcknowledged() {
         RuleUpdateJob.schedule(this)
         requestNotificationPermission()
     }
@@ -238,7 +236,8 @@ class MainActivity : FlutterActivity() {
                 "sdkVersion" to Build.VERSION.SDK_INT,
                 "release" to Build.VERSION.RELEASE,
                 "display" to Build.DISPLAY,
-                "hardware" to Build.HARDWARE
+                "hardware" to Build.HARDWARE,
+                "windowAccelerated" to window.decorView.isHardwareAccelerated
         )
     }
 

@@ -8,8 +8,14 @@ import 'package:arcadiaplus/src/widgets/app_bottom_sheet.dart';
 import '../widgets/page_insets.dart';
 
 import '../services/profile_document.dart';
+import '../services/profile_qr.dart';
+import 'profile_qr_screen.dart';
+import '../services/profile_policy.dart';
+import '../services/profile_worker.dart';
 import '../services/native_core_service.dart';
 import '../widgets/profile_webdav_dialog.dart';
+import '../widgets/profile_copy_dialog.dart';
+import '../widgets/rule_import_menu.dart';
 import '../rust/api.dart' as native;
 
 import 'package:arcadia_expressive/material.dart';
@@ -525,6 +531,20 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                 _buildAddOption(
                   context,
                   index: 3,
+                  icon: Icons.qr_code_scanner_rounded,
+                  title: _zh ? '扫码导入' : 'Scan QR code',
+                  subtitle: _zh
+                      ? '从配置或订阅二维码导入'
+                      : 'Scan a profile or subscription QR code',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _scanProfile();
+                  },
+                ),
+                const SizedBox(height: 12),
+                _buildAddOption(
+                  context,
+                  index: 4,
                   icon: Icons.cloud_download_outlined,
                   title: _zh ? '从 WebDAV 导入' : 'Import from WebDAV',
                   subtitle: _zh
@@ -649,6 +669,77 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     );
   }
 
+  Future<void> _scanProfile() async {
+    final provider = context.read<ProfilesProvider>();
+    final payload = await Navigator.of(context, rootNavigator: true)
+        .push<ProfileQrPayload>(
+          MaterialPageRoute(builder: (_) => const ProfileQrScreen()),
+        );
+    if (!mounted || payload == null) return;
+
+    final zh = _zh;
+    final l10n = AppLocalizations.of(context);
+    final uri = payload.subscription;
+    final defaultName = zh
+        ? '配置 ${provider.profiles.length + 1}'
+        : 'Profile ${provider.profiles.length + 1}';
+    var name = defaultName;
+    final confirmed = await AdaptiveDialog.show<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(zh ? '确认导入配置' : 'Confirm profile import'),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (uri != null) ...[
+              Text(
+                zh
+                    ? '确认后将连接此订阅服务器。'
+                    : 'Importing will connect to this subscription server.',
+              ),
+              const SizedBox(height: 8),
+              SelectableText(
+                '${uri.scheme}://${uri.authority}',
+                textDirection: TextDirection.ltr,
+              ),
+            ] else
+              Text(
+                zh ? '二维码包含可在本机导入的配置。' : 'The QR code contains a profile that can be imported locally.',
+              ),
+            const SizedBox(height: 16),
+            TextFormField(
+              initialValue: defaultName,
+              maxLength: 100,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                labelText: l10n?.profileName ?? 'Profile name',
+              ),
+              onChanged: (value) => name = value.trim(),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(l10n?.cancel ?? 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(l10n?.import_ ?? 'Import'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    if (name.isEmpty) name = defaultName;
+    final saved = uri == null
+        ? await provider.addProfileFromFile(name, 'qr', payload.text)
+        : await provider.addProfileFromUrl(name, uri.toString());
+    if (mounted) _importResult(provider, saved);
+  }
+
   bool get _zh => Localizations.localeOf(context).languageCode == 'zh';
 
   Future<void> _webDav([ProfileConfig? profile]) async {
@@ -675,41 +766,82 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     ProfileConfig profile,
     ProfilesProvider provider,
   ) async {
-    final accepted = await AdaptiveDialog.show<bool>(
+    final worker = await ProfileWorker.installed();
+    if (!mounted) return;
+    final unbounded = await AdaptiveDialog.show<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         title: Text(_zh ? '用 WASM 生成副本' : 'Create copy with WASM'),
+        scrollable: true,
         content: Text(
-          _zh ? '模块可以读取全部配置并更改节点、DNS 和规则。仅选择可信的本地 .wasm 文件。原配置保持不变。' : 'The module can read the entire profile and change proxies, DNS and rules. Choose a trusted local .wasm file. The original stays unchanged.',
+          _zh
+              ? '选择可信的本地 .wasm（最多 4 MiB）或 .js（最多 1 MiB）。脚本在 WASM 中读取完整配置，包括凭据和自定义规则。JS 需提供 main(config) 并返回配置。保存前可检查副本。'
+              : 'Choose a reviewed .wasm (up to 4 MiB) or .js (up to 1 MiB). Scripts run inside WASM with the full profile, including credentials and custom rules. JS must return a profile from main(config). Review the result before saving.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog),
             child: Text(_zh ? '取消' : 'Cancel'),
           ),
+          if (worker != null)
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(_zh ? '无预算模式…' : 'Unbounded mode…'),
+            ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
+            onPressed: () => Navigator.pop(dialog, false),
             child: Text(_zh ? '选择模块' : 'Choose module'),
           ),
         ],
       ),
     );
-    if (!mounted || accepted != true) return;
+    if (!mounted || unbounded == null) return;
     try {
-      final module = await ProfileDocument.pickModule();
+      final module = await ProfileDocument.pickPolicy(reviewed: unbounded);
       if (module == null || !mounted) return;
+      if (unbounded) {
+        if (worker == null) return;
+        final reviewed = await AdaptiveDialog.show<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            scrollable: true,
+            title: Text(_zh ? '确认已审查本地脚本' : 'Confirm local script review'),
+            content: Text(
+              _zh
+                  ? '本次在独立进程中运行，取消 WASM 指令和线性内存预算。脚本可能死循环或耗尽系统内存。关闭预览会终止进程。仅在已核对脚本内容和来源时继续。'
+                  : 'This run uses a separate process without WASM fuel or memory budgets. It can hang or exhaust system memory. Close the preview to stop it. Continue only if you reviewed the code and its origin.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: Text(_zh ? '取消' : 'Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: Text(_zh ? '已审查，运行一次' : 'Reviewed, run once'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || reviewed != true) return;
+      }
       final source = await StorageService.instance.getProfileConfig(profile.id);
       if (source == null) throw const FormatException('Profile unavailable');
-      final text = await native.transformProfile(
-        module: module,
-        source: source,
-      );
       if (!mounted) return;
-      final saved = await provider.addProfileFromFile(
-        '${profile.name} (WASM)',
-        'wasm',
-        text,
+      final copy = await AdaptiveDialog.show<(String, String)>(
+        context: context,
+        builder: (_) => ProfileCopyDialog(
+          name: '${profile.name} (WASM)',
+          transform: () => ProfilePolicy.preview(
+            source: source,
+            overrides: profile.ruleOverrides,
+            policy: module,
+            reviewedWorker: unbounded ? worker : null,
+          ),
+        ),
       );
+      if (copy == null || !mounted) return;
+      final saved = await provider.addProfileFromFile(copy.$1, 'wasm', copy.$2);
       if (mounted) _importResult(provider, saved);
     } catch (_) {
       if (mounted) {
@@ -717,6 +849,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
           _zh ? '转换失败，请检查模块大小、接口及输出配置。' : 'Conversion failed. Check the module size, ABI and output profile.',
         );
       }
+    } finally {
+      worker?.cancel();
     }
   }
 
@@ -756,9 +890,17 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         '订阅内容需要使用 UTF-8 编码',
         'Subscription must use UTF-8',
       ),
+      ImportIssue.webPage => (
+        '链接返回了网页。请登录服务商后台，复制完整的 Clash Meta 或 VLESS 订阅地址。',
+        'This link returned a web page. Sign in to your provider and copy the full Clash Meta or VLESS subscription URL.',
+      ),
+      ImportIssue.vless => (
+        '第 ${provider.importNodeNumber} 个节点的 VLESS 参数无效。请核对 UUID、REALITY 公钥、短 ID 和 Vision 传输设置。',
+        'Invalid VLESS settings at node ${provider.importNodeNumber}. Check the UUID, REALITY public key, short ID and Vision transport.',
+      ),
       ImportIssue.routing => (
-        '当前内核无法编译进程正则或 WASM 路由，请检查规则和内核版本',
-        'The engine rejected a process regex or WASM predicate. Check the rules and engine version.',
+        '当前内核无法编译路由条件，请检查 HTTP、正则或 WASM 规则和内核版本',
+        'Check HTTP, regex or WASM routing conditions and the engine version.',
       ),
       ImportIssue.engine => (
         '内核未通过配置校验，请检查协议选项和规则集。已保留原配置。',
@@ -804,6 +946,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         file.name,
         file.source,
         file.content,
+        localListeners: true,
       );
       if (mounted) _importResult(provider, success);
     } catch (e) {
@@ -882,7 +1025,10 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
           context: context,
           builder: (_) => _ProfileConfigEditor(
             title: zh ? '自定义规则' : 'Custom rules',
-            hint: zh ? 'YAML 字段为 rules 和 rule-providers。清空后保存可移除自定义规则。' : 'Use the YAML keys rules and rule-providers. Clear the editor and save to remove custom rules.',
+            rules: true,
+            hint: zh
+                ? '输入 YAML、JSON、TOML 或每行一条规则。右上角可导入文件、链接、模块和预设。清空后保存可移除自定义规则。'
+                : 'Enter YAML, JSON, TOML or one rule per line. Import files, URLs, modules and presets from the menu. Clear and save to remove overrides.',
             original: profile.ruleOverrides,
             save: (value) async =>
                 await provider.saveRuleOverrides(
@@ -996,9 +1142,11 @@ class _ProfileConfigEditor extends StatefulWidget {
     required this.original,
     required this.save,
     this.hint,
+    this.rules = false,
   });
 
   final String title;
+  final bool rules;
   final String? hint;
   final String original;
   final Future<String?> Function(String) save;
@@ -1010,6 +1158,7 @@ class _ProfileConfigEditor extends StatefulWidget {
 class _ProfileConfigEditorState extends State<_ProfileConfigEditor> {
   late final _controller = TextEditingController(text: widget.original);
   bool _saving = false;
+  bool _importing = false;
   String? _error;
 
   @override
@@ -1044,13 +1193,26 @@ class _ProfileConfigEditorState extends State<_ProfileConfigEditor> {
     return PopScope<bool>(
       canPop: !_saving,
       child: AlertDialog(
-        title: Text(widget.title),
+        title: Row(
+          children: [
+            Expanded(child: Text(widget.title)),
+            if (widget.rules)
+              RuleImportMenu(
+                controller: _controller,
+                enabled: !_saving,
+                onBusy: (busy) => setState(() {
+                  _importing = busy;
+                  _error = null;
+                }),
+              ),
+          ],
+        ),
         content: SizedBox(
           width: 720,
           height: MediaQuery.sizeOf(context).height * 0.6,
           child: TextField(
             controller: _controller,
-            readOnly: _saving,
+            readOnly: _saving || _importing,
             expands: true,
             maxLines: null,
             minLines: null,
@@ -1074,7 +1236,7 @@ class _ProfileConfigEditorState extends State<_ProfileConfigEditor> {
             child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           FilledButton(
-            onPressed: _saving ? null : _save,
+            onPressed: _saving || _importing ? null : _save,
             child: _saving
                 ? const SizedBox.square(
                     dimension: 20,

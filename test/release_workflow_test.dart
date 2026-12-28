@@ -4,6 +4,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yaml/yaml.dart';
 
 void main() {
+  test('Cargokit uses the pinned release toolchain in every build mode', () {
+    final rustup = File('rust-toolchain.toml').readAsStringSync();
+    final channel = RegExp(
+      r'^channel\s*=\s*"([^"]+)"',
+      multiLine: true,
+    ).firstMatch(rustup)?.group(1);
+    expect(channel, isNotNull);
+    final config = loadYaml(File('rust/cargokit.yaml').readAsStringSync());
+    final cargo = config['cargo'] as YamlMap;
+    for (final mode in ['debug', 'profile', 'release']) {
+      final options = cargo[mode] as YamlMap;
+      expect(options['toolchain'], channel, reason: mode);
+      expect(options['extra_flags'], contains('--locked'), reason: mode);
+    }
+  });
+
   test('the current app revision has release notes before tagging', () {
     final pubspec =
         loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
@@ -106,12 +122,12 @@ void main() {
     expect(
       identity['run'],
       contains(
-        r'bash scripts/release_tag.sh pin "$tag" "$commit" "$DEFAULT_BRANCH"',
+        r'python3 scripts/release_tag.py pin "$tag" "$commit" "$DEFAULT_BRANCH"',
       ),
     );
     expect(
       identity['run'],
-      contains(r'bash scripts/release_tag.sh verify "$tag" "$commit"'),
+      contains(r'python3 scripts/release_tag.py verify "$tag" "$commit"'),
     );
 
     final publish = jobs['publish'] as YamlMap;
@@ -123,7 +139,7 @@ void main() {
     expect(publisher['env']['COMMIT'], r'${{ needs.validate.outputs.commit }}');
     final script = publisher['run'] as String;
     final verification = script.indexOf(
-      r'bash scripts/release_tag.sh verify "$TAG" "$COMMIT"',
+      r'python3 scripts/release_tag.py verify "$TAG" "$COMMIT"',
     );
     expect(verification, greaterThanOrEqualTo(0));
     expect(
@@ -199,14 +215,15 @@ void main() {
     expect(steps.indexOf(signing), lessThan(sdk));
     expect(
       signing['run'],
-      contains('bash scripts/build_ios_release.sh --signing-mode'),
+      contains('python3 scripts/build_ios_release.py --signing-mode'),
     );
     expect(
       signing['env']['REQUIRE_SIGNED_IOS'],
       r'${{ inputs.require_signed_ios }}',
     );
     final unsigned = steps.singleWhere(
-      (step) => step['run'] == 'bash scripts/build_ios_release.sh --unsigned',
+      (step) =>
+          step['run'] == 'python3 scripts/build_ios_release.py --unsigned',
     );
     expect(unsigned['if'], "steps.signing.outputs.mode == 'compile-only'");
     expect(
@@ -214,7 +231,7 @@ void main() {
       isEmpty,
     );
     final signed = steps.singleWhere(
-      (step) => step['run'] == 'bash scripts/build_ios_release.sh',
+      (step) => step['run'] == 'python3 scripts/build_ios_release.py',
     );
     final artifact = steps.singleWhere((step) => step['id'] == 'ipa');
     for (final step in [signed, artifact]) {
@@ -331,7 +348,7 @@ void main() {
       expect(source, contains('uses: ./.github/actions/setup-ohos'));
       expect(source, contains('uses: ./.github/actions/checkout-flutter-ohos'));
       expect(source, contains('flutter build hap --release --no-codesign'));
-      expect(source, contains('bash ohos/scripts/build-rust-ohos.sh'));
+      expect(source, contains('python3 ohos/scripts/build_rust_ohos.py'));
     },
   );
 
@@ -360,7 +377,7 @@ void main() {
         (
           '.github/workflows/release.yml',
           'linux',
-          'flutter build linux --release',
+          'flutter build linux --release --no-pub',
         ),
       ]) {
         final workflow = loadYaml(File(file).readAsStringSync()) as YamlMap;
@@ -375,6 +392,10 @@ void main() {
         expect(setupIndex, greaterThanOrEqualTo(0), reason: '$file / $job');
         expect(commandIndex, greaterThan(setupIndex), reason: '$file / $job');
         if (job == 'linux') {
+          final assetsIndex = steps.indexWhere(
+            (step) => step['run'] == 'python3 scripts/check_profile_assets.py build/linux/x64/release/bundle',
+          );
+          expect(assetsIndex, greaterThan(commandIndex));
           expect(
             (steps[setupIndex]['with'] as YamlMap)['desktop-build'],
             'true',
@@ -495,8 +516,7 @@ void main() {
   test('the OHOS bridge compiles its native entry points', () {
     final lib = File('rust/src/lib.rs').readAsStringSync();
     final ffi = File('rust/src/ohos_ffi.rs').readAsStringSync();
-    final sh = File('ohos/scripts/build-rust-ohos.sh').readAsStringSync();
-    final ps = File('ohos/scripts/build-rust-ohos.ps1').readAsStringSync();
+    final build = File('ohos/scripts/build_rust_ohos.py').readAsStringSync();
 
     expect(lib, contains('mod ohos_ffi'));
     expect(lib, contains('target_env = "ohos"'));
@@ -510,8 +530,7 @@ void main() {
       'arcadia_ohos_set_protect_callback',
     ]) {
       expect(ffi, contains('fn $symbol('));
-      expect(sh, contains(symbol));
-      expect(ps, contains(symbol));
+      expect(build, contains(symbol));
     }
   });
 

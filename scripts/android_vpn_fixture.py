@@ -20,6 +20,11 @@ rules:
   - MATCH,REJECT
 '''
 TARGETS = {b'192.0.2.7:8443', b'[2001:db8::7]:8443', b'198.51.100.77:8443'}
+FAKE_TARGET = b'handover.example.org:8443'
+FAKE_PROFILE = PROFILE.replace(
+    b'dns: {enable: false}',
+    b'dns: {enable: true, enhanced-mode: fake-ip, fake-ip-range: 198.18.0.1/16}',
+).replace(b'rules:\n', b'rules:\n  - DOMAIN,handover.example.org,ViaRule\n')
 
 
 class Peer(socketserver.StreamRequestHandler):
@@ -31,11 +36,13 @@ class Peer(socketserver.StreamRequestHandler):
             return
         method, target, _ = request
         peer = self.server.peer
+        fake = self.server.fake_ip and target == FAKE_TARGET
+        allowed = fake or target in TARGETS
         if peer != 'profile' and method == b'CONNECT':
             # Record attempted forwarding even if the client closes early or
             # the request fails the Host or challenge checks below.
             self.server.record(event='connect', peer=peer,
-                               authority=target.decode('ascii') if target in TARGETS else 'unexpected')
+                               authority=target.decode('ascii') if allowed else 'unexpected')
         hosts = []
         for _ in range(50):
             line = self.rfile.readline(2048)
@@ -50,14 +57,18 @@ class Peer(socketserver.StreamRequestHandler):
             return
 
         if peer == 'profile' and method == b'GET' and target == b'/sub':
+            profile = FAKE_PROFILE if self.server.fake_ip else PROFILE
             self.wfile.write(b'HTTP/1.1 200 OK\r\nContent-Type: text/yaml\r\nConnection: close\r\n'
-                             b'Content-Length: %d\r\n\r\n' % len(PROFILE) + PROFILE)
-            self.server.record(event='subscription', size=len(PROFILE))
-        elif peer != 'profile' and method == b'CONNECT' and target in TARGETS and hosts == [target]:
+                             b'Content-Length: %d\r\n\r\n' % len(profile) + profile)
+            self.server.record(event='subscription', size=len(profile))
+        elif peer != 'profile' and method == b'CONNECT' and allowed and hosts == [target]:
             self.wfile.write(b'HTTP/1.1 200 Connection Established\r\n\r\n')
             challenge = self.rfile.readline(128)
             if re.fullmatch(rb'arcadia-[0-9a-f-]{36}\n', challenge):
-                self.wfile.write(peer.encode('ascii') + b':' + challenge)
+                prefix = peer.encode('ascii') + b':'
+                if fake:
+                    prefix += FAKE_TARGET + b':'
+                self.wfile.write(prefix + challenge)
                 self.server.record(event='echo', peer=peer, authority=target.decode('ascii'),
                                    host_header_matches=True)
         else:
@@ -65,13 +76,14 @@ class Peer(socketserver.StreamRequestHandler):
 
 
 @contextmanager
-def serve(serial, record):
+def serve(serial, record, *, fake_ip=False):
     adb = ['adb', '-s', serial, 'reverse']
     with ExitStack() as stack:
         for port, name in enumerate(('profile', 'ViaRule', 'ViaGlobal'), start=39601):
             server = stack.enter_context(socketserver.ThreadingTCPServer(('127.0.0.1', 0), Peer))
             server.peer = name
             server.record = record
+            server.fake_ip = fake_ip
             remote = f'tcp:{port}'
             local = f'tcp:{server.server_address[1]}'
             subprocess.run([*adb, '--no-rebind', remote, local], check=True, timeout=15)
@@ -84,8 +96,9 @@ def serve(serial, record):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--serial', required=True, help='ADB serial of the test emulator')
+    parser.add_argument('--fake-ip', action='store_true', help='Add the handover.example.org Fake-IP route')
     args = parser.parse_args()
-    with serve(args.serial, lambda **event: print(event, flush=True)):
+    with serve(args.serial, lambda **event: print(event, flush=True), fake_ip=args.fake_ip):
         print('Import http://127.0.0.1:39601/sub on the emulator. Press Ctrl+C to stop.', flush=True)
         try:
             threading.Event().wait()

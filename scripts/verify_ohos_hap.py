@@ -19,9 +19,10 @@ ARCHIVE_ID = b'arcadia-rust-archive-sha256='
 CHANNEL = b'com.arcadiaplus/profile_documents'
 VPN = {'arcadia_ohos_start', 'arcadia_ohos_stop', 'arcadia_ohos_set_protect_callback',
        'arcadia_ohos_set_proxy_mode', 'arcadia_ohos_archive_id',
-       'arcadia_ohos_running', 'arcadia_ohos_query', 'arcadia_ohos_selector'}
+       'arcadia_ohos_running', 'arcadia_ohos_query', 'arcadia_ohos_selector', 'arcadia_network_changed',
+       'arcadia_ohos_network_changed'}
 FRB = {'frbgen_arcadiaplus_wire__crate__api__' + name for name in
-       ('profile_scripts_available', 'transform_profile')}
+       ('profile_scripts_available', 'transform_profile', 'generate_age_key', 'preview_qx_resources')}
 
 
 def tool(name):
@@ -89,15 +90,23 @@ def verify(hap, staged, static=STATIC):
                    and e.get('exported') is False for e in extensions):
             raise ValueError('Missing private VPN extension')
         require_markers(archive.read('ets/modules.abc'), 'ArkTS',
-                        (CHANNEL, b'DocumentViewPicker', b'pickModule'))
+                        (CHANNEL, b'DocumentViewPicker', b'pickModule', b'pickRules', b'scanRules',
+                         b'networkChanged', b'netConnectionPropertiesChange', b'getDefaultNet',
+                         b'Previous VPN cleanup failed', b'VPN worker stop failed'))
         assets = 'resources/rawfile/flutter_assets/'
+        with archive.open(assets + 'assets/profile-js.wasm') as guest:
+            if guest.read(8) != b'\x00asm\x01\x00\x00\x00':
+                raise ValueError('Missing or invalid WASM policy runtime')
+        if not archive.getinfo(assets + 'assets/QuickJS-LICENSE.txt').file_size:
+            raise ValueError('Empty QuickJS notice')
         if not archive.getinfo(assets + 'AssetManifest.bin').file_size:
             raise ValueError('Empty Flutter asset manifest')
         for name in ('libflutter.so', 'libapp.so', BRIDGE, 'libarcadia_core.so'):
             data = archive.read(ABI + name)
             check_elf(data, name)
             if name == 'libapp.so':
-                require_markers(data, name, (CHANNEL, b'pickModule', b'WebDAV'))
+                require_markers(data, name, (CHANNEL, b'pickModule', b'WebDAV', b'pickRules', b'scanRules',
+                                             b'/age-key', b'/sniffer-settings', b'qx-filter'))
             if name in (BRIDGE, 'libarcadia_core.so'):
                 path = directory / name
                 path.write_bytes(data)
@@ -105,6 +114,7 @@ def verify(hap, staged, static=STATIC):
                 if name == BRIDGE and text_digest(path, directory) != text_digest(staged, directory):
                     raise ValueError('HAP bridge differs from the staged Rust engine')
                 if name == 'libarcadia_core.so':
+                    require_markers(data, name, (b'networkChanged',))
                     check_archive(data, static)
         return manifest['app'], sum(n.startswith(assets) and not n.endswith('/') for n in names)
 

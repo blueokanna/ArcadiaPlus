@@ -1,5 +1,81 @@
 # 分流与 Android 验证记录
 
+## 2026-12-28 协议适配与内存复测
+
+发行锁使用 Corduit 0.5.1 和 Fastun 0.2.0。对照 crates.io 发行版的枚举，客户端覆盖 30 种代理出站，对应 53 个配置名称。11 种监听类型由本地配置声明，对应 18 个配置名称。TUN 由平台接管入口启动。[协议表](../README.md#协议与监听)
+
+- Flutter 使用实际桥接库校验 CSTP、GPST、Shadowsocks 2022、SOCKS4a 的 UDP-over-TCP 与 `rematch`。回环测试从本地 HTTP 监听接入，由 `rematch` 切换到子规则表，经 Shadowsocks 2022 转发。热重载后，同一监听通过 Snell v6 完成转发。[集成测试](../test/ordered_routes_test.dart)
+- Corduit 的 14 项 SSL VPN 测试通过。独立 TLS 对端验证 CSTP 与 GPST 的双栈 TCP、UDP 多回复及会话终止。用例包括证书错误拒绝、隧道内 DNS 和网关路由限制。[上游用例](https://github.com/blueokanna/Corduit/blob/6a6464fc7d6f2bbe58316390e46103cf1616bf79/src/engine/outbound/ssl_vpn/tests.rs)
+- Windows Release 桥接库与同一独立 Go 对端通过四组互通测试。CSTP 和 GPST 分别用 TLS 1.2 与 1.3 建立会话，SOCKS5 客户端用域名访问网关内的 IPv4 和 IPv6 服务。两种地址族均通过 TCP 回显、UDP 多回复与会话终止验证。私网 IP 字面量由 Corduit 走本地路由，域名由隧道内 DNS 解析。[参考对端](https://github.com/blueokanna/Corduit/tree/6a6464fc7d6f2bbe58316390e46103cf1616bf79/tests/fixtures/cstp)
+- Windows x64 Release 的八组交替测试均加载 150,001 条域名规则，16 个并发回环请求全部命中。进程峰值 RSS 中位数从 151.58 MiB 降至 147.85 MiB。新构建的样本范围为 145.85–162.41 MiB。[原始数据](benchmarks/2026-12-28-corduit-0.5.1-protocol-memory.json)
+- Windows 对 SRS 和 MRS 各运行四组配对校验，两种格式均使用同一批 480,000 条域名。传递暂存路径后，峰值 RSS 增量中位数分别从 68.03 MiB 降至 50.72 MiB、从 79.29 MiB 降至 54.17 MiB。[原始数据](benchmarks/2026-12-28-corduit-0.5.1-protocol-memory.json)
+- Windows 回滚快照的四组配对测试均还原了相同的 11,415,783 字节配置。流式 UTF-8 摘要和压缩使峰值 RSS 增量中位数从 78.64 MiB 降至 59.71 MiB。[原始数据](benchmarks/2026-12-28-corduit-0.5.1-protocol-memory.json)
+- API 35 x86_64 离线 Release 模拟器完成三组交替测试。调整前后整进程峰值 RSS 中位数分别为 268.70 MiB 和 269.28 MiB。第四组的 ADB 日志读取超时。[原始数据](benchmarks/2026-12-28-corduit-0.5.1-protocol-memory.json)
+
+| 平台 | 本轮结果 |
+| --- | --- |
+| Windows x64 | 正常 Release 包及其独立执行器通过验证。Flutter 使用包内 DLL 与执行器通过 685 项，跳过 6 项。全特性 Rust 测试通过 63 项，跳过 5 项。 |
+| Ubuntu 24.04.5 x64 | Release 在 Xvfb 下创建应用窗口。原生桥接与分流测试通过 15 项。独立执行器通过配置校验、WASM 限额、脚本取消、回环分流和停机。全特性 Rust 测试通过 63 项，跳过 5 项。 |
+| Android API 35 x86_64 | 三 ABI Debug APK 和本地调试证书签名的 x86_64 Release APK 均通过 JNI、64 位库 16 KiB 对齐与 APK v2 签名检查。两种 APK 在关闭 Wi-Fi 前后各完成两轮双栈分流与 DNS 检查，均保留旧 Fake-IP 并释放 VPN。Debug 首次探测的 UDP DNS 收到 `EPERM`，随后使用两秒探针延时复测通过。41 项 JVM 测试与 Release Lint 通过。 |
+| HarmonyOS ARM64 | 未签名 Release HAP 通过桥接库、VPN 扩展、文档通道和资源检查。Flutter-OHOS 测试通过 679 项，跳过 12 项。17 项网络和 VPN 扩展测试通过。设备授权和系统数据面待真机验证。 |
+| macOS 与 iOS | macOS ARM64 和 x86_64 均通过 Rust 1.95 锁定交叉检查。原生应用构建依赖 Xcode。iOS Rust 交叉检查缺少 Apple SDK 的 `TargetConditionals.h`。 |
+
+### Binary rule validation
+
+Build the Windows Release app and use its DLL with the matching Dart bindings. The generator creates 480,000 synthetic domains using a fixed seed. Use a fresh Flutter test process for every sample. The recorded increment is the process RSS high-water mark after validation minus its high-water mark immediately before validation.
+
+使用 Windows Release 原生库与同一版本的 Dart 绑定。生成器以固定随机种子创建 480,000 条合成域名。每轮启动新的 Flutter 测试进程，记录校验前后峰值 RSS 的差值。
+
+```powershell
+flutter build windows --release --no-pub
+$bench = 'scripts/benchmark_binary_rule_validation.dart'
+$env:ARCADIA_RULE_BENCH_DLL = (Resolve-Path 'build/windows/x64/runner/Release/rust_lib_arcadiaplus.dll').Path
+$env:ARCADIA_RULE_BENCH_FILE = Join-Path $env:TEMP 'arcadia-validation.srs'
+$env:ARCADIA_RULE_BENCH_MODE = 'generate'
+flutter test --no-pub --reporter expanded $bench
+if ($LASTEXITCODE -ne 0) { throw 'Could not generate SRS fixture' }
+foreach ($mode in @('bytes', 'file', 'file', 'bytes', 'bytes', 'file', 'file', 'bytes')) {
+    $env:ARCADIA_RULE_BENCH_MODE = $mode
+    flutter test --no-pub --reporter expanded $bench
+    if ($LASTEXITCODE -ne 0) { throw "Benchmark failed in $mode mode" }
+}
+```
+
+For MRS, generate the same fixture with a `.txt` suffix, then run `mihomo convert-ruleset domain text <input.txt> <output.mrs>`. Set `ARCADIA_RULE_BENCH_FILE` to the resulting MRS and repeat the same eight invocations. Each `ARCADIA_RULE_RSS` line reports the input size, entry count and both RSS readings.
+
+复测 MRS 时，先将生成路径改为 `.txt`，运行 `mihomo convert-ruleset domain text <input.txt> <output.mrs>`，再把 `ARCADIA_RULE_BENCH_FILE` 指向生成的 MRS，按同样顺序运行八轮。`ARCADIA_RULE_RSS` 输出包含输入大小、条目数和两次峰值 RSS。
+
+The rollback samples use the same generated rule map in both builds. The sample file records its construction and the baseline commit. Each process calls `AppliedConfiguration.encode` with rollback enabled, stages the result with `writeRollback`, then measures RSS before reading back the file for checksum verification. [Snapshot samples](benchmarks/2026-12-28-corduit-0.5.1-protocol-memory.json)
+
+回滚快照使用同一份合成规则映射，样本文件记录了生成方式和基准提交。每个进程调用启用回滚的 `AppliedConfiguration.encode`，再通过 `writeRollback` 暂存配置，随后采集峰值 RSS 并独立核对文件摘要。[快照样本](benchmarks/2026-12-28-corduit-0.5.1-protocol-memory.json)
+
+## 2026-12-28 Corduit 0.5.1 发行构建
+
+发行锁解析到 crates.io 的 Corduit 0.5.1（`6a6464f`）。使用 Fastun 的目标解析到 0.2.0。Flutter 的 Debug、Profile 和 Release 原生构建均使用 Rust 1.97.0 与 `--locked`。[依赖锁文件](../rust/Cargo.lock) · [Cargokit 配置](../rust/cargokit.yaml)
+
+- Windows x64 和 Ubuntu 24.04.5 的全特性 Rust 测试各通过 63 项。Windows 通过 Clippy 和 Rust 1.95 编译检查，macOS Intel 与 Apple Silicon 通过 Rust 1.95 交叉编译检查。Linux x64 Release 在 Ubuntu 上启动至主窗口，独立执行器通过配置校验、脚本取消和 SOCKS5 回环分流验证。
+- Windows Release 重建后通过真实 Flutter 桥接版本检查、配置校验、WASM 限额、执行器取消和 SOCKS5 回环分流。带原生桥接库和执行器的 Flutter 全量测试通过 685 项，6 项跳过。[独立执行器测试](../scripts/check_standalone.py)
+- Android Debug APK 包含 ARM64、ARMv7 和 x86_64 的 Corduit 0.5.1 桥接库。三个 ABI 的 JNI 导出、两种 64 位 ABI 的 16 KiB 对齐和 APK v2 签名均已验证。Android ARM64 通过 Rust 1.95 JNI 链接检查，41 项 Android JVM 测试及 `:app:lintRelease` 均通过。API 35 模拟器在关闭 Wi-Fi 前后各完成两轮探测，IPv4、IPv6、UDP/TCP DNS 与原 Fake-IP 租约均通过，停止后释放了 VPN。[APK 检查脚本](../scripts/check_android_page_sizes.py) · [设备探针](../scripts/verify_android_device.py)
+- HarmonyOS ARM64 未签名 Release HAP 通过构建，Flutter 桥接库和 VPN 扩展都确认使用 Corduit 0.5.1。Flutter-OHOS 测试通过 679 项，VPN 生命周期和物理网络测试通过 17 项。[HAP 检查脚本](../scripts/verify_ohos_hap.py)
+
+## 2026-12-28 Corduit 0.5.1 与 Fastun 0.2.0 联调
+
+本节的 Windows x64 联调构建使用相邻 Corduit 提交 `195b015` 和 Fastun 0.2.0。当时用于对照的发行锁使用 Corduit 0.5.0，两种构建的 Rust 测试均通过。本地源码构建还通过了全特性 Clippy 和 Android arm64 编译检查。现行发行锁使用 Corduit 0.5.1（`6a6464f`）与 Fastun 0.2.0（`9dae468`）。[锁定依赖与复测命令](../README.md#引擎来源与本地联调)
+
+Windows Release 独立执行器实际完成配置校验、带预算与无预算的 WASM/JS 转换、匿名管道取消、SOCKS5 回环分流和停机。桌面 TUN 参数的 Flutter 回归通过原生 DLL 验证配置。TUN 接管仍由应用在用户启用时启动。[独立执行器测试](../scripts/check_standalone.py)
+
+Windows 1.1.5+1 正式包已核对启动窗口、QuickJS 资源及执行器版本。使用该包的 DLL 与执行器运行 Flutter 全量回归，681 项通过，7 项跳过，静态分析通过。隔离基准的两个独立进程保存并恢复了全局模式、监听端口和出口选择，重启后的回环请求成功。[复测入口](../scripts/verify_memory_budget.dart)
+
+Windows x64 的三组配对内存测试共运行六轮，两版使用同一个原生 DLL。每轮均加载 150,001 条域名规则，命中全部 16 个并发回环请求。最新版整进程峰值 RSS 为 162.72、146.97 和 148.66 MiB，中位数为 148.66 MiB，对照版为 157.33 MiB。最新版有一轮超过 150 MiB 预算。[原始样本和构建校验值](benchmarks/2026-12-28-windows-corduit-0.5.1.json)
+
+额外运行的三项公网 DoH 测试通过，覆盖 CNAME、默认 HTTPS 上游和指定证书名称。公网 IPv6 DoT 测试超时。同一宿主机直接连接该 IPv6 地址的 TCP 853 和 443 端口也超时。[公网 DNS 用例](../rust/tests/dns_app_contract.rs)
+
+Android ARM64 和 x86_64 Debug APK 中的两套桥接库均确认为 Corduit 0.5.1。APK v2 签名、19 个原生库的 16 KiB 对齐、VPN 与脚本 JNI 导出、分类器及 QuickJS 资源均通过检查。使用 JDK 17 执行的 41 项 Android JVM 测试全部通过。[APK 检查脚本](../scripts/check_android_page_sizes.py)
+
+API 35 x86_64 模拟器使用同一 APK 冷启动、导入回环订阅并建立普通 VPN。独立 UID 通过 IPv4 和 IPv6 命中指定出口，通过 UDP 和 TCP 取得 Fake-IP，并验证未匹配的目标被拒绝。关闭 Wi-Fi 后，VPN 网络编号保持一致，探针在发起新 DNS 查询前即可通过旧 Fake-IP 访问原出口。停止服务后释放了 VPN 网络。[两轮探测与 APK 摘要](benchmarks/2026-12-28-android-api35-corduit-0.5.1.json)
+
+HarmonyOS arm64 未签名 Release HAP 已构建并检查 Flutter 资源、QuickJS WASM 与许可证、VPN 扩展导出和 Rust 桥接库。HarmonyOS 切网和扩展生命周期的 17 项 ArkTS 测试通过。设备授权、原生数据面和公网协议互通仍待目标设备验证。[HarmonyOS 验证步骤](../ohos/README.md)
+
 ## Corduit 0.4.8 发布版适配
 
 Windows x64 使用 crates.io 锁定的 Corduit 0.4.8 重建原生库。Flutter 回归验证了混合配置中的 IKEv2、SSTP、Tailscale、EasyTier 和 ShadowTLS 类型、监听启动、SRS 与 WASM 分流、IKEv2 首跳校验及热重载失败回退。Rust 回归覆盖了带 SSTP 节点的 VPN 快照与选中成员恢复。
@@ -247,14 +323,14 @@ Runtime conversion rejects unsupported modifiers and malformed fields. The `src`
 
 `bundled_geoip` 测试要求内核将随包数据库识别为 `Mmdb`，并验证样本中的国内地址命中 `DIRECT`、国外地址命中代理出口。
 
-在 ArcadiaPlus 根目录运行以下命令可检验 `rust/Cargo.lock` 锁定的 crates.io Corduit 0.4.9，也可联调相邻 Corduit 源码。相邻源码使用 `.build/sibling-corduit/Cargo.lock`，两组均从 crates.io 解析 NextJson。首次测试相邻源码时拷贝发行锁，复测时可继续使用该独立锁文件。
+发行检查使用 `rust/Cargo.lock` 中的 Corduit 0.5.1 与 Fastun 0.2.0。联调相邻 Corduit 源码时，从发行锁初始化 `.build/sibling-corduit/Cargo.lock`。两条路径都通过 crates.io 解析 Fastun 与 NextJson。[本地联调步骤](../README.md#引擎来源与本地联调)
 
 ```powershell
 python scripts/check_engine_dependencies.py
 cargo test --manifest-path rust/Cargo.toml --all-features --locked
-cargo +1.97.0 --config .cargo/sibling-corduit.toml generate-lockfile --manifest-path rust/Cargo.toml
+cargo +stable --config .cargo/sibling-corduit.toml update --manifest-path rust/Cargo.toml -p corduit --precise 0.5.1
 python scripts/check_engine_dependencies.py --sibling-corduit
-cargo +1.97.0 --config .cargo/sibling-corduit.toml test --manifest-path rust/Cargo.toml --all-features --locked -- --test-threads=1
+cargo +stable --config .cargo/sibling-corduit.toml test --manifest-path rust/Cargo.toml --all-features --locked -- --test-threads=1
 ```
 
 ## Corduit 0.4.5 与 NextJson 0.1.6 验证
@@ -315,6 +391,23 @@ python scripts/verify_android_device.py --serial $serial --local-route $route
 首次核对上游日志时，脚本把其他目标的连接也计入预期总数，导致第三轮中断。复测时按指定目标和上游逐项核对，另外记录了 28 次指向其他目标的 `CONNECT`。测试服务将这些请求标记为 `unexpected` 并全部拒绝，未记录其具体目标或发起应用。完整记录及首次中断的摘要见 `checks.android_emulator_vpn`。
 
 早期探针仅接受 EOF，曾因一次 `Connection reset` 判定失败。同一构建和探针随后连续十轮收到 EOF。原始失败和重复测量汇总保存在验证记录的 `before_dns_rollback_change` 中。
+
+### Android 切网与 Fake-IP 租约
+
+使用单独的测试模拟器、按发行锁构建的 APK、普通 VPN 和规则模式。保持 DNS 接管开启。第一个终端运行 `python scripts/android_vpn_fixture.py --serial $serial --fake-ip`，在应用中导入并选择 `http://127.0.0.1:39601/sub`，然后启动 VPN。测试服务只回显指定目标的随机字符串。
+
+在第二个终端指定同一模拟器和已安装的 APK。首轮报告保存租约，后续每次改变模拟器上的物理网络并确认新状态后，用首轮地址复测。
+
+```powershell
+python scripts/verify_android_device.py --serial $serial --apk $apk --local-route rule --fake-ip --rounds 2 --output first.json
+if ($LASTEXITCODE -ne 0) { throw 'Initial probe failed' }
+$first = Get-Content first.json -Raw | ConvertFrom-Json
+python scripts/verify_android_device.py --serial $serial --apk $apk --local-route rule --fake-ip $first.fake_ip --rounds 2 --output after.json
+```
+
+在租约到期前依次测试 Wi-Fi、仅移动数据、无物理网络、恢复 Wi-Fi。用 `adb -s $serial shell dumpsys connectivity` 核对物理链路变化和 VPN 网络编号，切换期间应保持同一 VPN。探针先直接连接旧地址，收到 `ViaRule` 对 `handover.example.org:8443` 的随机回显后，才分别向 `198.18.0.2` 发起 UDP 和 TCP 查询。两次查询的地址必须与旧租约一致。随后复核域名转发、IPv4、IPv6 和拒绝规则。ADB 回环上游不会访问公网，这项检查无法证明远端节点在切网后可达。
+
+Android 服务用会话编号和描述符确认数据包处理已经启动。通知断开操作只作用于创建该通知的服务。完整停止时先等待数据包线程退出，再释放描述符、停止代理和递归 DNS。切换接管方式时保留代理。原生清理失败时保留未完成的步骤，后续重试不会再次关闭已释放的描述符。`VpnBridgeTest` 和 `PhysicalRouteTest` 可通过 `:app:testDebugUnitTest` 运行。
 
 ## HLS 验证流程
 

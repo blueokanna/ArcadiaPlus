@@ -2,6 +2,12 @@ import 'dart:convert';
 
 import 'config_converter.dart';
 import 'profile_download.dart';
+import 'subscription_transports.dart';
+import 'transport_import.dart';
+
+final class SubscriptionWebPage extends FormatException {
+  const SubscriptionWebPage() : super('The subscription returned a web page');
+}
 
 /// Convert share links into a self-contained Clash profile before storing them.
 /// An unsupported link rejects the whole replacement. Never route around it.
@@ -9,21 +15,18 @@ abstract final class SubscriptionContent {
   static final _link = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*://');
   static final _http = RegExp(r'^https?://', caseSensitive: false);
   static final _invalid = RegExp(r'[\x00-\x1f\x7f]');
-  static final _uuid = RegExp(
-    r'^(?:[0-9a-f]{32}|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$',
-    caseSensitive: false,
-  );
   static final _badHost = RegExp(r'[\s/@?#\\]');
 
   static bool isNode(String text) =>
       _link.hasMatch(text) && !_http.hasMatch(text);
 
   static ({String content, String? routeCheck, String? transportCheck})
-  prepareForImport(String content) {
+  prepareForImport(String content, {bool allowLocalListeners = false}) {
     String? routes;
     String? transports;
     final prepared = prepare(
       content,
+      allowLocalListeners: allowLocalListeners,
       onRouteCheck: (value) => routes = value,
       onTransportCheck: (value) => transports = value,
     );
@@ -32,6 +35,7 @@ abstract final class SubscriptionContent {
 
   static String prepare(
     String content, {
+    bool allowLocalListeners = false,
     void Function(String)? onRouteCheck,
     void Function(String)? onTransportCheck,
   }) {
@@ -40,12 +44,13 @@ abstract final class SubscriptionContent {
       throw const SubscriptionTooLarge();
     }
     var text = content.trim();
-    if (text.isEmpty || text.startsWith('<')) {
-      throw const FormatException('Expected subscription content');
-    }
-    if (!text.contains(':') && !text.startsWith('{')) {
+    if (!text.contains(':') && !text.startsWith('{') && !text.startsWith('<')) {
       text = _decode(text).trim();
       content = text;
+    }
+    if (text.startsWith('<')) throw const SubscriptionWebPage();
+    if (text.isEmpty) {
+      throw const FormatException('Expected subscription content');
     }
     final first = LineSplitter.split(text)
         .map((s) => s.trim())
@@ -53,11 +58,21 @@ abstract final class SubscriptionContent {
           (s) => s.isNotEmpty && !s.startsWith('#'),
           orElse: () => '',
         );
-    final links = isNode(first);
-    if (links) content = _links(text);
+    if (isNode(first)) {
+      final generated = _links(text);
+      // Only JSON written by _links can take this path. External documents
+      // still use the YAML parser's duplicate-key and alias checks.
+      ConfigConverter.validateSubscriptionDocument(
+        jsonDecode(generated) as Map<String, dynamic>,
+        requireEveryNode: true,
+        onRouteCheck: onRouteCheck,
+        onTransportCheck: onTransportCheck,
+      );
+      return generated;
+    }
     ConfigConverter.validateSubscription(
       content,
-      requireEveryNode: links,
+      allowLocalListeners: allowLocalListeners,
       onRouteCheck: onRouteCheck,
       onTransportCheck: onTransportCheck,
     );
@@ -105,6 +120,9 @@ abstract final class SubscriptionContent {
         throw const FormatException('Invalid node option type');
       } on FormatException {
         // A URI or JSON parser can include the complete credential in its error.
+        if (link.substring(0, link.indexOf(':')).toLowerCase() == 'vless') {
+          throw InvalidVlessNode(members.length + 1);
+        }
         throw const FormatException('Invalid or unsupported node');
       }
       final server = node['server'];
@@ -117,6 +135,7 @@ abstract final class SubscriptionContent {
           port == null ||
           port < 1 ||
           port > 65535) {
+        if (node['type'] == 'vless') throw InvalidVlessNode(members.length + 1);
         throw const FormatException('Invalid node endpoint');
       }
       node['port'] = port;
@@ -154,7 +173,8 @@ abstract final class SubscriptionContent {
   }
 
   static void _validate(Map<String, dynamic> node) {
-    if (node.containsKey('uuid') && !_uuid.hasMatch(node['uuid'] as String)) {
+    if (node.containsKey('uuid') &&
+        !SubscriptionTransports.uuid.hasMatch(node['uuid'] as String)) {
       throw const FormatException('Invalid UUID');
     }
     if (node['type'] == 'vmess' &&
@@ -179,14 +199,6 @@ abstract final class SubscriptionContent {
         if (utf8.encode(_required(node[key])).length > 255) {
           throw const FormatException('SOCKS5 credentials too long');
         }
-      }
-    }
-    if (node['security'] == 'reality') {
-      final key = node['public-key'] as String;
-      if (base64.decode(base64.normalize(key)).length != 32 ||
-          !RegExp(r'^(?:[a-fA-F0-9]{2}){0,8}$')
-              .hasMatch(node['short-id'] as String)) {
-        throw const FormatException('Invalid REALITY parameters');
       }
     }
     if (node.containsKey('fingerprint') &&
@@ -233,9 +245,74 @@ abstract final class SubscriptionContent {
     }
   }
 
+  static Map<String, String> _vlessQuery(Uri uri) {
+    const aliases = {
+      'publicKey': 'pbk',
+      'public-key': 'pbk',
+      'shortId': 'sid',
+      'short-id': 'sid',
+      'spiderX': 'spx',
+      'spider-x': 'spx',
+      'serverName': 'sni',
+      'server-name': 'sni',
+      'servername': 'sni',
+      'fingerprint': 'fp',
+      'client-fingerprint': 'fp',
+      'packet-encoding': 'packetEncoding',
+      'allowInsecure': 'insecure',
+    };
+    final query = <String, String>{};
+    // URI components, not form fields. A literal + in a Base64 key is data.
+    for (final field in uri.query.split('&')) {
+      if (field.isEmpty) continue;
+      final split = field.indexOf('=');
+      if (split <= 0) throw const FormatException('Invalid VLESS parameter');
+      final raw = Uri.decodeComponent(field.substring(0, split));
+      final key = aliases[raw] ?? raw;
+      var value = Uri.decodeComponent(field.substring(split + 1));
+      if (query.containsKey(key) || _invalid.hasMatch(value)) {
+        throw const FormatException('Invalid or duplicate VLESS parameter');
+      }
+      if (const {
+        'type',
+        'flow',
+        'security',
+        'fp',
+        'packetEncoding',
+      }.contains(key)) {
+        value = value.toLowerCase();
+      }
+      query[key] = value;
+    }
+    if (query['type'] == 'raw') query['type'] = 'tcp';
+    if (const {null, '', 'tcp'}.contains(query['type']) &&
+        query['path'] == '/') {
+      query.remove('path');
+    }
+    for (final key in [
+      'host',
+      'path',
+      'headerType',
+      'encryption',
+      'fp',
+      'alpn',
+      'pqv',
+    ]) {
+      if (query[key] == '') query.remove(key);
+    }
+    if (!const {null, '0', 'false'}.contains(query.remove('insecure'))) {
+      throw const FormatException('Server verification is required');
+    }
+    return query;
+  }
+
   static Map<String, dynamic> _parse(String link) {
     final scheme = link.substring(0, link.indexOf(':')).toLowerCase();
     final raw = link.substring(link.indexOf('://') + 3);
+    if (scheme == 'sudoku') return TransportImport.sudoku(raw);
+    if (scheme == 'naive+https' || scheme == 'naive+quic') {
+      return TransportImport.naive(raw, scheme == 'naive+quic');
+    }
     if (scheme == 'vmess') {
       final vm = jsonDecode(_decode(raw.split('#').first)) as Map;
       if (!const [null, '', 'none', 'tls'].contains(vm['tls']) ||
@@ -271,8 +348,11 @@ abstract final class SubscriptionContent {
           'ss://$auth${decoded.substring(at)}${split < 0 ? '' : raw.substring(split)}';
     }
     final uri = Uri.parse(link);
-    final q = uri.queryParameters;
-    if (uri.queryParametersAll.values.any((values) => values.length != 1) ||
+    final q = scheme == 'vless' ? _vlessQuery(uri) : uri.queryParameters;
+    if ((scheme != 'vless' &&
+            uri.queryParametersAll.values.any(
+              (values) => values.length != 1,
+            )) ||
         (uri.path.isNotEmpty && uri.path != '/') ||
         q.keys.any(
           (key) => !switch (scheme) {
@@ -290,7 +370,7 @@ abstract final class SubscriptionContent {
               'sid',
               'flow',
               if (scheme == 'vless') 'packetEncoding',
-              if (scheme == 'vless') 'packet-encoding',
+              if (scheme == 'vless') 'spx',
               'headerType',
             },
             'hy2' ||
@@ -338,28 +418,30 @@ abstract final class SubscriptionContent {
             (q.containsKey('path') && !{'ws', 'grpc'}.contains(q['type'])) ||
             (q.containsKey('host') && !{'ws', 'grpc'}.contains(q['type'])) ||
             ((q['flow'] ?? '').isNotEmpty && scheme != 'vless') ||
-            (q.containsKey('packetEncoding') &&
-                q.containsKey('packet-encoding')) ||
             (q['headerType'] ?? 'none') != 'none' ||
             (q['encryption'] ?? 'none') != 'none' ||
             (security != 'reality' &&
-                (q.containsKey('pbk') || q.containsKey('sid')))) {
+                (q.containsKey('pbk') ||
+                    q.containsKey('sid') ||
+                    q.containsKey('spx')))) {
           throw const FormatException('Unsupported transport security');
         }
         node[scheme == 'vless' ? 'uuid' : 'password'] = _required(user);
         node['tls'] = true;
         if ((q['flow'] ?? '').isNotEmpty) node['flow'] = q['flow'];
-        if (q['packetEncoding'] ?? q['packet-encoding']
-            case final String encoding) {
+        if (q['packetEncoding'] case final String encoding) {
           node['packet-encoding'] = encoding;
         }
         if (security == 'reality') {
           node['security'] = security;
           node['public-key'] = _required(q['pbk']);
           node['short-id'] = q['sid'] ?? '';
+          if (q.containsKey('spx')) node['spider-x'] = q['spx'];
         }
         if (q.containsKey('fp')) node['fingerprint'] = q['fp'];
-        if (q.containsKey('alpn')) node['alpn'] = q['alpn']!.split(',');
+        if (q.containsKey('alpn')) {
+          node['alpn'] = q['alpn']!.split(',').map((s) => s.trim()).toList();
+        }
         node.addAll(
           _transport(
             q['type'] ?? 'tcp',

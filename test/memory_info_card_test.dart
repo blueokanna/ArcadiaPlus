@@ -52,7 +52,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await captureTestUi(tester, boundary, 'memory-details-$scale');
-      expect(find.text('219.0 MiB'), findsWidgets);
+      expect(find.text('229.6 MB'), findsWidgets);
+      expect(find.text('384.0 MB / 300 MB'), findsOneWidget);
       expect(find.text('Rust core heap · 32.0 MiB'), findsOneWidget);
       expect(find.text('Memory budget exceeded this session'), findsOneWidget);
       expect(find.textContaining('least recently used'), findsOneWidget);

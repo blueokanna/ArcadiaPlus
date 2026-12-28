@@ -1,11 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show FrameTiming;
+import 'dart:ui' show FrameTiming, ImageFilter;
 
 import 'package:arcadiaplus/main.dart' as app;
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
 import 'package:arcadiaplus/src/rust/api.dart' as core;
+import 'package:arcadiaplus/src/screens/usage_notice_screen.dart';
 import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/native_core_service.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
@@ -14,6 +15,7 @@ import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
@@ -34,6 +36,7 @@ Future<void> main(List<String> arguments) async {
   if (!isolated) {
     throw StateError('Build the workload with isolated app storage');
   }
+  late final int noticePeak;
   late final int firstDashboardPeak;
   try {
     if (Platform.isWindows &&
@@ -48,6 +51,30 @@ Future<void> main(List<String> arguments) async {
       exit(0);
     }
     app.main();
+    // This entry point owns isolated benchmark storage. Paint the startup
+    // notice once, then invoke the same callback as its confirmation button.
+    await WidgetsBinding.instance.endOfFrame;
+    UsageNoticeScreen? notice;
+    void findNotice(Element element) {
+      if (element.widget case final UsageNoticeScreen screen) {
+        notice = screen;
+      } else if (notice == null) {
+        element.visitChildren(findNotice);
+      }
+    }
+
+    final noticeTimeout = Stopwatch()..start();
+    while (notice == null) {
+      final root = WidgetsBinding.instance.rootElement;
+      if (root != null) findNotice(root);
+      if (notice != null) break;
+      if (noticeTimeout.elapsed > const Duration(seconds: 15)) {
+        throw StateError('Startup notice did not render');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    noticePeak = ProcessInfo.maxRss;
+    notice!.onAccept();
     if (!await NativeCoreService.instance.initialize()) {
       throw StateError('Native core initialization failed');
     }
@@ -59,11 +86,23 @@ Future<void> main(List<String> arguments) async {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
     await WidgetsBinding.instance.endOfFrame;
+    final graphics = <String, Object?>{
+      'shaderFilters': ImageFilter.isShaderFilterSupported,
+    };
+    if (Platform.isAndroid) {
+      final device = await const MethodChannel('com.arcadiaplus/proxy')
+          .invokeMapMethod<String, Object?>('getDeviceInfo');
+      graphics['windowAccelerated'] = device?['windowAccelerated'];
+    }
+    debugPrint('ARCADIA_RENDERER ${jsonEncode(graphics)}');
     if (await core.isProxyRunning()) throw StateError('Engine already active');
     if (arguments.contains('--frames')) {
       final timings = await _measureNavigation();
+      final peak = ProcessInfo.maxRss;
+      timings['peakRssBytes'] = peak;
+      timings['budgetBytes'] = AppMemoryPolicy.processBudgetBytes;
       debugPrint('ARCADIA_FRAMES ${jsonEncode(timings)}');
-      exit(0);
+      exit(peak > 0 && peak <= AppMemoryPolicy.processBudgetBytes ? 0 : 1);
     }
     firstDashboardPeak = ProcessInfo.maxRss;
     await NativeCoreService.instance.prepareGeoIp();
@@ -80,7 +119,7 @@ Future<void> main(List<String> arguments) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   server.listen((request) => request.response.close());
   var initialized = false;
-  Map<String, int>? measurement;
+  Map<String, Object>? measurement;
   try {
     final reservation = await ServerSocket.bind(
       InternetAddress.loopbackIPv4,
@@ -147,9 +186,11 @@ Future<void> main(List<String> arguments) async {
     await core.stopCorduit();
     initialized = false;
     measurement = {
+      'engine': await core.getVersion(),
       'entries': report.entryCount,
       'requests': 16,
       'ruleHits': rules.rules.first.matchedCount.toInt(),
+      'noticePeakBytes': noticePeak,
       'firstDashboardPeakBytes': firstDashboardPeak,
       'dashboardPeakBytes': startupPeak,
       'providerPeakBytes': providerPeak,
@@ -172,6 +213,8 @@ Future<void> main(List<String> arguments) async {
   final peak = ProcessInfo.maxRss;
   measurement['peakRssBytes'] = peak;
   measurement['budgetBytes'] = AppMemoryPolicy.processBudgetBytes;
+  measurement['withinBudget'] =
+      peak > 0 && peak <= AppMemoryPolicy.processBudgetBytes;
   debugPrint('ARCADIA_MEMORY ${jsonEncode(measurement)}');
   exit(peak > 0 && peak <= AppMemoryPolicy.processBudgetBytes ? 0 : 1);
 }

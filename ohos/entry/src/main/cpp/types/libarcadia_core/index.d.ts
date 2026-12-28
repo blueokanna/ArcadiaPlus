@@ -14,6 +14,7 @@ export const startVpn: (
   mode: string
 ) => Promise<number>;
 export const stopVpn: () => Promise<number>;
+export const networkChanged: (addresses?: string) => Promise<number>;
 export const isRunning: () => boolean;
 export const query: (command: string, argument: string) => string | null;
 export const rules: (argument: string) => Promise<string | null>;

@@ -32,6 +32,8 @@ int32_t arcadia_ohos_start(const char* config_path, const char* geoip_path,
                            int32_t protect_process, const char* mode);
 int32_t arcadia_ohos_stop(void);
 int32_t arcadia_ohos_running(void);
+int32_t arcadia_network_changed(void);
+int32_t arcadia_ohos_network_changed(const char* addresses);
 int32_t arcadia_ohos_selector(const char* group, const char* member, void* context,
                               void (*receive)(void*, const uint8_t*, size_t));
 int32_t arcadia_ohos_query(const char* command, const char* argument, void* context,
@@ -138,7 +140,7 @@ static bool ValueToBool(napi_env env, napi_value value, bool* out) {
 }
 
 struct EngineWork {
-    enum class Task { Start, Stop, Rules };
+    enum class Task { Start, Stop, Rules, NetworkChanged };
     explicit EngineWork(Task task) : task(task) {}
     const Task task;
     napi_async_work work = nullptr;
@@ -147,6 +149,7 @@ struct EngineWork {
     std::string argument, reply;
     int32_t fd = -1;
     bool process = false;
+    bool hasDnsSnapshot = false;
     int32_t code = -1;
 };
 
@@ -161,6 +164,10 @@ static void RunEngine(napi_env, void* data) {
             break;
         case EngineWork::Task::Stop:
             job.code = arcadia_ohos_stop();
+            break;
+        case EngineWork::Task::NetworkChanged:
+            job.code = job.hasDnsSnapshot ? arcadia_ohos_network_changed(job.argument.c_str())
+                                          : arcadia_network_changed();
             break;
         case EngineWork::Task::Rules:
             job.code = arcadia_ohos_query("rules", job.argument.c_str(), &job.reply,
@@ -225,6 +232,19 @@ static napi_value StartVpn(napi_env env, napi_callback_info info) {
 static napi_value StopVpn(napi_env env, napi_callback_info) {
     protection.SetDispatcher(nullptr);
     return QueueEngine(env, std::make_unique<EngineWork>(EngineWork::Task::Stop));
+}
+
+static napi_value NetworkChanged(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value arg;
+    auto job = std::make_unique<EngineWork>(EngineWork::Task::NetworkChanged);
+    if (napi_get_cb_info(env, info, &argc, &arg, nullptr, nullptr) != napi_ok ||
+        (argc && (!ValueToString(env, arg, &job->argument) || job->argument.size() > 1024))) {
+        napi_throw_type_error(env, nullptr, "Invalid DNS address list");
+        return nullptr;
+    }
+    job->hasDnsSnapshot = argc != 0;
+    return QueueEngine(env, std::move(job));
 }
 
 static napi_value Rules(napi_env env, napi_callback_info info) {
@@ -354,6 +374,7 @@ static napi_value Init(napi_env env, napi_value exports) {
     napi_property_descriptor descriptors[] = {
         {"startVpn", nullptr, StartVpn, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"stopVpn", nullptr, StopVpn, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"networkChanged", nullptr, NetworkChanged, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"isRunning", nullptr, IsRunning, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"selector", nullptr, Selector, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"query", nullptr, Query, nullptr, nullptr, nullptr, napi_default, nullptr},

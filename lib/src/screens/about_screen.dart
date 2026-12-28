@@ -178,14 +178,21 @@ class _AboutScreenState extends State<AboutScreen> {
               _factRow(context, (
                 icon: Icons.description_outlined,
                 label: l10n?.license ?? 'License',
-                value: l10n?.licenseName ?? 'PolyForm Perimeter 1.0.1',
+                value: l10n?.licenseName ?? 'PolyForm Noncommercial 1.0.0',
               )),
               _factRow(context, (
                 icon: Icons.copyright_outlined,
                 label: l10n?.aboutCopyrightHolder ?? 'Copyright',
                 // The notice the bundled licence requires, quoted as it is
                 // written there.
-                value: '© 2026 blueokanna and HyphenTeam',
+                value: '© 2026 or later by blueokanna and HyphenTeam',
+              )),
+              _factRow(context, (
+                icon: Icons.font_download_outlined,
+                label: Localizations.localeOf(context).languageCode == 'zh'
+                    ? '随附字体'
+                    : 'Bundled typeface',
+                value: 'HarmonyOS Sans © Huawei Device Co., Ltd.',
               )),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),

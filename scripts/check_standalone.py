@@ -6,11 +6,43 @@ import os
 from pathlib import Path
 import socket
 import socketserver
+import struct
 import subprocess
 import tempfile
 import threading
 
 from benchmark_proxy_latency import Echo, HOST, listening_process, proxy_round_trip, read_exact
+
+
+def check_copies(executable, directory, profile):
+    rules = directory / 'rules.toml'
+    rules.write_text('rules = ["DOMAIN,copy.example,REJECT"]', encoding='utf-8')
+    copied = subprocess.run([executable, '--rules-copy', rules, profile], capture_output=True, timeout=15)
+    copied.check_returncode()
+    result = json.loads(copied.stdout)
+    merged = json.loads(result['json'])
+    if result['report']['rules'] != 1 or merged['rules'][0]['payload'] != 'copy.example':
+        raise RuntimeError('A copied rule did not take precedence')
+    mixed = directory / 'review.sgmodule'
+    mixed.write_text(r'''[Rule]
+DOMAIN,review.example,REJECT
+[Script]
+filter = type=http-response, pattern=^https://review[.]example/, script-path=https://static.invalid/filter.js, requires-body=true
+clock = type=cron, cronexp='0 8 * * *', script-path=https://static.invalid/clock.js
+[MITM]
+hostname = %APPEND% review.example''', encoding='utf-8')
+    result = json.loads(subprocess.check_output([executable, '--module-copy', mixed, profile], timeout=15))
+    merged = json.loads(result['json'])
+    if (result['http']['scripts'] != ['https://static.invalid/filter.js']
+            or not result['http']['script_body']
+            or result['report']['tasks']['scripts'][0]['name'] != 'clock'
+            or any(item['type'] == 'mitm' for item in merged['inbounds'])
+            or 'static.invalid' in result['json']):
+        raise RuntimeError('HTTP or scheduled actions were lost or activated during review')
+    mixed.write_text('[Rule]\nDOMAIN,private.example,missing-target', encoding='utf-8')
+    rejected = subprocess.run([executable, '--module-copy', mixed, profile], capture_output=True, timeout=15)
+    if rejected.returncode != 1 or rejected.stdout or b'private.example' in rejected.stderr:
+        raise RuntimeError('Invalid module produced output or exposed its contents')
 
 
 def check_transforms(executable, directory, profile):
@@ -37,6 +69,33 @@ def check_transforms(executable, directory, profile):
         subprocess.run([executable, '--transform-trusted', script, profile],
                        stdout=output, timeout=15, check=True)
     subprocess.run([executable, '--check', expanded], timeout=15, check=True)
+    # Check the opt-in process path with a terminating guest only.
+    unbounded = subprocess.check_output([executable, '--transform-unbounded', script, profile], timeout=15)
+    if json.loads(unbounded) != json.loads(expanded.read_bytes()):
+        raise RuntimeError('Trusted modes disagree on the transformed profile')
+
+    guest = directory / 'local.js'
+    guest.write_text('async function main(config) { await Promise.resolve(); '
+                     'config.rules.unshift("DOMAIN,js.example,REJECT"); return config; }', encoding='utf-8')
+    original = directory / 'input.json'
+    original.write_text('{"rules":["MATCH,DIRECT"]}', encoding='utf-8')
+    for mode in ['--transform', '--transform-trusted', '--transform-unbounded']:
+        js = subprocess.check_output([executable, mode, guest, original], timeout=30)
+        if b'js.example' not in js or b'function main' in js:
+            raise RuntimeError('QuickJS WASM returned an unexpected profile')
+    multiple = directory / 'multiple.json'
+    multiple.write_bytes(original.read_bytes() + b',{}')
+    failed = subprocess.run([executable, '--transform', guest, multiple], capture_output=True, timeout=30)
+    if failed.returncode != 1 or failed.stdout:
+        raise RuntimeError('Expected exactly one JSON object in the guest request')
+    guest.write_text('const fn = async c => { console.log("private"); return c; }; export default fn;', encoding='utf-8')
+    exported = subprocess.run([executable, '--transform', guest, original], capture_output=True, timeout=30, check=True)
+    if json.loads(exported.stdout) != json.loads(original.read_bytes()) or b'private' in exported.stderr:
+        raise RuntimeError('The self-contained JS module failed to preserve its input or leaked diagnostics')
+    guest.write_text('function main() { throw Error("private"); }', encoding='utf-8')
+    failed = subprocess.run([executable, '--transform', guest, original], capture_output=True, timeout=30)
+    if failed.returncode != 1 or failed.stdout or b'private' in failed.stderr:
+        raise RuntimeError('A failed JS policy leaked a result or exception')
 
     # With 4,097 pages, even the expanded mode must reject before allocation.
     script.write_bytes(module.replace(bytes.fromhex('0503010001'), bytes.fromhex('050401008120')))
@@ -54,6 +113,39 @@ def check_transforms(executable, directory, profile):
         raise RuntimeError('A runaway transform did not stop at its resource limit')
 
 
+def check_worker(executable):
+    guest = (Path(__file__).resolve().parents[1] / 'assets/profile-js.wasm').read_bytes()
+
+    def exchange(source, *, disconnect=False):
+        profile = {'rules': ['MATCH,DIRECT'], 'mixed-port': 7897}
+        args = ['ab' * 104, source, profile]
+        request = json.dumps({'args': args}).encode('utf-8')
+        with subprocess.Popen([executable, '--reviewed-stdio-v1'], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as worker:
+            try:
+                worker.stdin.write(struct.pack('<II', len(guest), len(request)))
+                worker.stdin.write(guest)
+                worker.stdin.write(request)
+                worker.stdin.flush()
+                if disconnect:
+                    worker.stdin.close()
+                code = worker.wait(timeout=15)
+                return code, worker.stdout.read(), worker.stderr.read()
+            finally:
+                if worker.poll() is None:
+                    worker.kill()
+
+    code, output, errors = exchange('async function main(c) { c["mixed-port"]++; return c; }')
+    if code or errors or json.loads(output) != {'rules': ['MATCH,DIRECT'], 'mixed-port': 7898}:
+        raise RuntimeError('The desktop worker failed to preserve the Clash profile')
+    code, output, errors = exchange('function main() { throw new Error("private"); }')
+    if code != 5 or output or errors:
+        raise RuntimeError('The desktop worker leaked output or diagnostics after a script error')
+    code, output, errors = exchange('function main() { while (true) {} }', disconnect=True)
+    if code != 3 or output or errors:
+        raise RuntimeError('The desktop worker did not cancel after its parent closed the pipe')
+
+
 def check(executable, directory):
     profile = directory / '规则 profile.yaml'
     with socketserver.TCPServer((HOST, 0), Echo) as origin, socket.socket() as reservation:
@@ -68,9 +160,12 @@ log-level: silent
 dns: {{enable: false}}
 rules: ["DST-PORT,{destination},DIRECT", "MATCH,REJECT"]
 ''', encoding='utf-8')
-        subprocess.run([executable, '--version'], check=True, timeout=15)
+        version = subprocess.check_output([executable, '--version'], timeout=15)
+        print(version.decode().strip())
         subprocess.run([executable, '--check', profile], check=True, timeout=15)
+        check_copies(executable, directory, profile)
         check_transforms(executable, directory, profile)
+        check_worker(executable)
         invalid = directory / 'invalid.yaml'
         invalid.write_text('rules: ["MATCH,undefined-outbound"]\n', encoding='utf-8')
         for command in ('--check', '--config'):
@@ -115,7 +210,7 @@ def main():
         path = path.with_suffix('.exe')
     with tempfile.TemporaryDirectory(prefix='arcadia-core-check-') as directory:
         check(path.resolve(strict=True), Path(directory))
-    print('Profile validation, WASM limits, silent logging, SOCKS5 routing and shutdown passed')
+    print('Profile validation, WASM limits, worker cancellation, SOCKS5 routing and shutdown passed')
 
 
 if __name__ == '__main__':

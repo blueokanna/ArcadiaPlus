@@ -1,13 +1,20 @@
 import 'dart:convert';
-import 'dart:io' show InternetAddress, Platform;
+import 'dart:io' show InternetAddress, InternetAddressType, Platform;
 
 import 'package:yaml/yaml.dart';
 import 'package:arcadiaplus/src/services/domain_filter_settings.dart';
 import 'package:arcadiaplus/src/services/encrypted_dns_policy.dart';
 import 'package:arcadiaplus/src/services/dns_transport_compatibility.dart';
+import 'package:arcadiaplus/src/services/module_resolvers.dart';
+import 'package:arcadiaplus/src/services/profile_listeners.dart';
+import 'package:arcadiaplus/src/services/profile_yaml.dart';
 import 'package:arcadiaplus/src/services/rule_catalog.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
+import 'package:arcadiaplus/src/services/sniffer_settings.dart';
 import 'package:arcadiaplus/src/services/subscription_transports.dart';
+import 'package:arcadiaplus/src/services/transport_import.dart';
+
+import '../utils/platform_utils.dart';
 
 /// Parsed proxy information for UI display
 class ParsedProxy {
@@ -29,15 +36,17 @@ class ParsedProxy {
       ConfigConverter.proxyTypeMapping[type.toLowerCase()] ??
       type.toLowerCase();
 
-  bool get supportsHttpProbe => !const {
-    'masque',
-    'shadowtls',
-    ...ConfigConverter.ipTunnelProtocols,
-  }.contains(engineType);
+  bool get supportsHttpProbe =>
+      (engineType == 'shadowtls' && options['ss-opts'] is Map) ||
+      !const {
+        'masque',
+        'rematch',
+        'shadowtls',
+        ...ConfigConverter.ipTunnelProtocols,
+      }.contains(engineType);
 
   String get displayType {
-    switch (type.toLowerCase()) {
-      case 'ss':
+    switch (engineType) {
       case 'shadowsocks':
         return 'Shadowsocks';
       case 'vmess':
@@ -47,7 +56,6 @@ class ParsedProxy {
       case 'trojan':
         return 'Trojan';
       case 'hysteria2':
-      case 'hy2':
         return 'Hysteria2';
       case 'tuic':
         return 'TUIC';
@@ -58,45 +66,39 @@ class ParsedProxy {
             ? 'HTTPS'
             : 'HTTP';
       case 'masque':
-      case 'connect-udp':
         return 'MASQUE · UDP';
       case 'connect-ip':
         return 'MASQUE · IP';
       case 'snell':
-        return 'Snell · TCP';
+        return 'Snell v${options['version'] ?? 4}';
+      case 'sudoku':
+        return 'Sudoku';
       case 'shadowsocksr':
-      case 'ssr':
-        return 'ShadowsocksR · TCP';
-      case 'hy1':
-      case 'hysteria1':
+        return 'ShadowsocksR';
       case 'hysteria':
-        return 'Hysteria 1 · TCP';
+        return 'Hysteria 1';
       case 'naive':
-      case 'naiveproxy':
-      case 'naive-proxy':
-      case 'naive+https':
         return 'NaiveProxy';
       case 'socks4':
-      case 'socks4a':
-      case 'socks4-a':
         return const {'4', 'socks4'}.contains(options['version']?.toString())
             ? 'SOCKS4'
             : 'SOCKS4a';
       case 'socks5':
-      case 'socks':
         return 'SOCKS5';
       case 'ikev2':
-      case 'ike':
-      case 'ipsec':
-      case 'ipsec-ikev2':
         return 'IKEv2';
       case 'sstp':
         return 'SSTP';
       case 'openvpn':
         return 'OpenVPN';
+      case 'anyconnect':
+        return 'AnyConnect · CSTP';
+      case 'globalprotect':
+        return 'GlobalProtect · GPST';
+      case 'rematch':
+        return 'Rematch';
       case 'anytls':
         return 'AnyTLS';
-      case 'gost':
       case 'gost-relay':
         return 'GOST Relay';
       case 'ssh':
@@ -106,13 +108,10 @@ class ParsedProxy {
       case 'shadowquic':
         return 'ShadowQUIC';
       case 'tailscale':
-      case 'ts':
         return 'Tailscale';
       case 'easytier':
-      case 'et':
         return 'EasyTier';
       case 'shadowtls':
-      case 'shadow-tls':
         return 'ShadowTLS';
       default:
         return type;
@@ -185,6 +184,8 @@ class ConfigConverter {
     'connect-ip',
     'ikev2',
     'sstp',
+    'anyconnect',
+    'globalprotect',
     'tailscale',
     'easytier',
   };
@@ -193,13 +194,12 @@ class ConfigConverter {
   /// routing fixes. The engine reports versions as `Corduit vX.Y.Z`, but the
   /// parser accepts a plain semantic version as well for tests and diagnostics.
   static bool supportsCorduit048(String version) {
-    return _supportsCorduit(version, 8);
+    return _supportsCorduit(version, const [0, 4, 8]);
   }
 
-  static bool _supportsCorduit(String version, int patch) {
+  static bool _supportsCorduit(String version, List<int> minimum) {
     final match = RegExp(r'(\d+)\.(\d+)\.(\d+)').firstMatch(version);
     if (match == null) return false;
-    final minimum = [0, 4, patch];
     for (var i = 0; i < minimum.length; i++) {
       final part = int.tryParse(match.group(i + 1)!);
       if (part == null) return false;
@@ -215,32 +215,60 @@ class ConfigConverter {
   static void validateSubscription(
     String yamlContent, {
     bool requireEveryNode = false,
+    bool allowLocalListeners = false,
     void Function(String)? onRouteCheck,
     void Function(String)? onTransportCheck,
   }) {
     final document = loadYaml(yamlContent);
     if (document is! Map ||
-        !['proxies', 'proxy-groups', 'rules'].any(
-          (key) => document[key] is List && (document[key] as List).isNotEmpty,
-        )) {
+        (!const ['proxies', 'proxy-groups', 'rules'].any(
+              (key) =>
+                  document[key] is List && (document[key] as List).isNotEmpty,
+            ) &&
+            !(allowLocalListeners && ProfileListeners.declared(document)))) {
       throw const FormatException(
         'Subscription did not return a Clash profile',
       );
     }
+    validateSubscriptionDocument(
+      profileYamlValue(document) as Map<String, dynamic>,
+      requireEveryNode: requireEveryNode,
+      allowLocalListeners: allowLocalListeners,
+      onRouteCheck: onRouteCheck,
+      onTransportCheck: onTransportCheck,
+    );
+  }
+
+  /// Share links already have a checked JSON representation. Keep them on
+  /// the same validation path without passing them through the YAML parser.
+  static void validateSubscriptionDocument(
+    Map<String, dynamic> document, {
+    required bool requireEveryNode,
+    bool allowLocalListeners = false,
+    void Function(String)? onRouteCheck,
+    void Function(String)? onTransportCheck,
+  }) {
+    _checkProfileDialect(document);
     // Imports can be offline. Check references against declared providers here,
     // then require their actual files when preparing a replacement or starting.
-    final config = RuleCatalog.expand(_convertToMap(document) as Map);
-    final (nodes, outbounds) = _extractOutbounds(
+    final config = RuleCatalog.expand(document);
+    final listenerGeneral = ProfileListeners.declared(config)
+        ? _extractGeneralConfig(config)
+        : null;
+    final listeners = listenerGeneral == null
+        ? null
+        : _extractInbounds(
+            config,
+            listenerGeneral,
+            allowLocalListeners: allowLocalListeners,
+          );
+    final variants = SubscriptionTransports();
+    final (_, outbounds) = _extractOutbounds(
       config,
       strict: true,
       portable: true,
+      variants: variants,
     );
-    final variants = SubscriptionTransports();
-    for (final node in nodes) {
-      final type = node['outbound_type'] as String;
-      final options = node['options'] as Map<String, dynamic>;
-      variants.add(type, options);
-    }
     if (onTransportCheck != null && variants.isNotEmpty) {
       // The linked library decides which protocol options it understands.
       // A synthetic endpoint avoids sending subscription secrets to a probe.
@@ -253,7 +281,7 @@ class ConfigConverter {
       onTransportCheck(jsonEncode(probe));
     }
     if (requireEveryNode &&
-        (config['proxies'] as List).any(
+        (config['proxies'] as List? ?? const []).any(
           (node) => !outbounds.contains(node['name']),
         )) {
       throw const FormatException('Unsupported subscription node');
@@ -280,6 +308,18 @@ class ConfigConverter {
             'script',
             'process_name_regex',
             'process_path_regex',
+            'url_regex',
+            'user_agent',
+            'http_method',
+            'domain_wildcard',
+            'process_name_wildcard',
+            'process_path_wildcard',
+            'hostname_type',
+            'protocol',
+            'ip_suffix',
+            'ip_asn',
+            'uid',
+            'dscp',
           }.contains(kind)) {
             predicates.add({
               'rule_type': kind,
@@ -295,13 +335,23 @@ class ConfigConverter {
       for (final rules in routing.subRules.values) {
         collect(rules);
       }
-      if (predicates.isNotEmpty || routing.scripts.isNotEmpty) {
+      final tun = PlatformUtils.isDesktop ? _desktopTun(config['tun']) : null;
+      if (predicates.isNotEmpty ||
+          routing.scripts.isNotEmpty ||
+          tun != null ||
+          listeners != null) {
         final check = convertClashYaml(
           'rules: ["MATCH,REJECT"]',
           androidVpn: false,
         );
         check['rules'] = [...predicates, ...check['rules'] as List];
         if (routing.scripts.isNotEmpty) check['wasm_scripts'] = routing.scripts;
+        if (tun != null) check['general']['tun'] = tun;
+        if (listeners != null) {
+          check['inbounds'] = listeners;
+          check['general']['authentication'] =
+              listenerGeneral?['authentication'];
+        }
         onRouteCheck(jsonEncode(check));
       }
     }
@@ -311,7 +361,16 @@ class ConfigConverter {
     String type,
     Map<String, dynamic> options,
   ) {
-    if (!const {'ikev2', 'sstp', 'tailscale', 'openvpn'}.contains(type)) return;
+    if (!const {
+      'ikev2',
+      'sstp',
+      'tailscale',
+      'openvpn',
+      'anyconnect',
+      'globalprotect',
+    }.contains(type)) {
+      return;
+    }
     if (type == 'tailscale' &&
         const {
           'state',
@@ -336,11 +395,25 @@ class ConfigConverter {
         );
       }
     }
+    if (type == 'openvpn') {
+      for (final key in const ['tls-auth', 'tls-crypt']) {
+        if (!options.containsKey(key)) continue;
+        final value = options[key];
+        if (value is! String ||
+            !LineSplitter.split(value).any(
+              (line) => line.trim() == '-----BEGIN OpenVPN Static key V1-----',
+            )) {
+          throw const FormatException(
+            'Subscription OpenVPN control keys require inline PEM',
+          );
+        }
+      }
+    }
   }
 
   static Map<String, dynamic> _nodeConfig(Map document) => {
     for (final key in ['proxies', 'proxy-groups'])
-      key: _convertToMap(document[key]),
+      key: profileYamlValue(document[key]),
   };
 
   /// Checks only DNS, using the same boundary as runtime conversion. This can
@@ -392,7 +465,11 @@ class ConfigConverter {
       final config = _nodeConfig(yamlMap);
       // Use the same filtered members and synthetic GLOBAL as the native
       // document. A saved selection must refer to a member the engine can use.
-      final (outbounds, _) = _extractOutbounds(config, strict: true);
+      final (outbounds, _) = _extractOutbounds(
+        config,
+        strict: true,
+        checkRematchTables: false,
+      );
       final metadata = <String, Map>{
         for (final key in ['proxies', 'proxy-groups'])
           for (final entry in config[key] as List? ?? const [])
@@ -441,6 +518,12 @@ class ConfigConverter {
                             'socks4',
                           }.contains(options['version']) =>
                         const {'version': '4'},
+                      'snell' when options['version'] != null => {
+                        'version': options['version'],
+                      },
+                      'shadowtls' when options['ss-opts'] is Map => const {
+                        'ss-opts': <String, Object?>{},
+                      },
                       _ => const {},
                     },
             ),
@@ -465,7 +548,7 @@ class ConfigConverter {
                   key: yamlMap[key],
               },
         dns: !nodesOnly && yamlMap['dns'] != null
-            ? _convertToMap(yamlMap['dns']) as Map<String, dynamic>
+            ? profileYamlValue(yamlMap['dns']) as Map<String, dynamic>
             : <String, dynamic>{},
         rules: nodesOnly
             ? const []
@@ -477,6 +560,18 @@ class ConfigConverter {
       throw Exception('Failed to parse config: $e');
     }
   }
+
+  /// Convert a stored subscription and its staged rule files in an isolate.
+  static String convertRuleCandidate(
+    (String, GeneralSettings, DnsSettings, Map<String, String>, bool) input,
+  ) => convertClashYamlToJson(
+    input.$1,
+    generalSettings: input.$2,
+    dnsSettings: input.$3,
+    ruleProviderPaths: input.$4,
+    requireCompleteRules: true,
+    allowLocalListeners: input.$5,
+  );
 
   /// Convert Clash YAML config to ArcadiaPlus JSON config
   /// If generalSettings is provided, it will override the port settings from YAML
@@ -494,6 +589,7 @@ class ConfigConverter {
     List<String> systemDnsServers = const [],
     Map<String, String>? ruleProviderPaths,
     bool requireCompleteRules = false,
+    bool allowLocalListeners = false,
     bool? androidVpn,
     void Function(String message)? onWarning,
   }) => jsonEncode(
@@ -506,6 +602,7 @@ class ConfigConverter {
       systemDnsServers: systemDnsServers,
       ruleProviderPaths: ruleProviderPaths,
       requireCompleteRules: requireCompleteRules,
+      allowLocalListeners: allowLocalListeners,
       androidVpn: androidVpn,
       onWarning: onWarning,
     ),
@@ -521,6 +618,7 @@ class ConfigConverter {
     List<String> systemDnsServers = const [],
     Map<String, String>? ruleProviderPaths,
     bool requireCompleteRules = false,
+    bool allowLocalListeners = false,
     bool? androidVpn,
     void Function(String message)? onWarning,
   }) {
@@ -530,8 +628,9 @@ class ConfigConverter {
         throw Exception('Empty YAML content');
       }
 
-      final parsed = _convertToMap(yamlMap);
-      final config = RuleCatalog.expand(parsed as Map);
+      final parsed = profileYamlValue(yamlMap);
+      _checkProfileDialect(parsed as Map);
+      final config = RuleCatalog.expand(parsed);
       return _convertClashToArcadiaPlus(
         config,
         generalSettings: generalSettings,
@@ -541,52 +640,23 @@ class ConfigConverter {
         systemDnsServers: systemDnsServers,
         ruleProviderPaths: ruleProviderPaths,
         requireCompleteRules: requireCompleteRules,
+        allowLocalListeners: allowLocalListeners,
         androidVpn: androidVpn ?? Platform.isAndroid,
         onWarning: onWarning,
       );
+    } on FormatException {
+      rethrow;
     } catch (e) {
       throw Exception('Failed to convert config: $e');
     }
   }
 
-  /// Convert YamlMap to regular Map recursively
-  static dynamic _convertToMap(dynamic value) {
-    // A small YAML document can expand into a huge tree via nested aliases.
-    var remaining = 1 << 21;
-    var remainingText = 32 << 20;
-    void countText(String text) {
-      remainingText -= text.length;
-      if (remainingText < 0) {
-        throw const FormatException('Expanded profile text exceeds 32 MiB');
-      }
+  static void _checkProfileDialect(Map profile) {
+    if (profile.containsKey('outbounds')) {
+      throw const FormatException(
+        'Use proxies and proxy-groups in a Clash profile',
+      );
     }
-
-    dynamic convert(dynamic item, int depth) {
-      if (--remaining < 0 || depth > 64) {
-        throw const FormatException('Profile structure exceeds its limits');
-      }
-      if (item is Map) {
-        final result = <String, dynamic>{};
-        for (final entry in item.entries) {
-          final key = entry.key.toString();
-          countText(key);
-          if (result.containsKey(key)) {
-            throw const FormatException(
-              'Duplicate configuration key after YAML conversion',
-            );
-          }
-          result[key] = convert(entry.value, depth + 1);
-        }
-        return result;
-      }
-      if (item is List) {
-        return [for (final child in item) convert(child, depth + 1)];
-      }
-      if (item is String) countText(item);
-      return item;
-    }
-
-    return convert(value, 0);
   }
 
   /// Convert Clash config format to ArcadiaPlus config format
@@ -599,6 +669,7 @@ class ConfigConverter {
     List<String> systemDnsServers = const [],
     Map<String, String>? ruleProviderPaths,
     bool requireCompleteRules = false,
+    required bool allowLocalListeners,
     required bool androidVpn,
     void Function(String message)? onWarning,
   }) {
@@ -644,6 +715,9 @@ class ConfigConverter {
             interception == TunDnsMode.native)
           'dns_hijack': ['any:53'],
       };
+    } else if (PlatformUtils.isDesktop) {
+      final tun = _desktopTun(clash['tun'], onWarning: onWarning);
+      if (tun != null) general['tun'] = tun;
     }
     final config = <String, dynamic>{
       'general': general,
@@ -657,8 +731,14 @@ class ConfigConverter {
       ),
       'inbounds': _extractInbounds(
         clash,
-        general['bind_address'] as String,
+        general,
         generalSettings: generalSettings,
+        allowLocalListeners: allowLocalListeners,
+        requireTunBridge:
+            androidVpn ||
+            PlatformUtils.isOHOS ||
+            Platform.isIOS ||
+            general['tun']?['enable'] == true,
       ),
       'outbounds': outbounds,
       'rules': routing.rules,
@@ -812,9 +892,23 @@ class ConfigConverter {
     // Use generalSettings if provided, otherwise fall back to YAML values.
     // The HTTP port is not read here: it reaches the engine as an inbound, built
     // by `_extractInbounds` from the same setting.
-    final socksPort = generalSettings?.socksPort ?? clash['socks-port'];
-    final mixedPort = generalSettings?.mixedPort ?? clash['mixed-port'];
+    final socksPort = ProfileListeners.standardPort(
+      generalSettings?.socksPort ?? clash['socks-port'],
+      'socks-port',
+    );
+    final mixedPort = ProfileListeners.standardPort(
+      generalSettings?.mixedPort ?? clash['mixed-port'],
+      'mixed-port',
+    );
     final allowLan = generalSettings?.allowLan ?? clash['allow-lan'] ?? false;
+    final hasListener =
+        mixedPort != null ||
+        socksPort != null ||
+        ProfileListeners.standardPort(
+              generalSettings?.httpPort ?? clash['port'],
+              'port',
+            ) !=
+            null;
     final ipv6 = generalSettings?.ipv6 ?? clash['ipv6'] ?? false;
     final tcpConcurrent =
         generalSettings?.tcpConcurrent ?? clash['tcp-concurrent'] ?? false;
@@ -824,7 +918,10 @@ class ConfigConverter {
         throw const FormatException('Invalid inbound proxy credential');
       }
       final separator = credential.indexOf(':');
-      if (separator <= 0 || separator == credential.length - 1) {
+      if (separator <= 0 ||
+          separator == credential.length - 1 ||
+          credential.substring(0, separator).trim().isEmpty ||
+          _hasControlByte(credential)) {
         throw const FormatException(
           'Inbound proxy authentication needs a username and password',
         );
@@ -841,11 +938,15 @@ class ConfigConverter {
     if (bindAddress == '*') {
       bindAddress = allowLan ? (ipv6 ? '::' : '0.0.0.0') : loopback;
     }
-    if (InternetAddress.tryParse(bindAddress)?.isLoopback != true &&
+    if (!hasListener) {
+      // The fallback mixed listener uses IPv4 loopback regardless of the profile.
+      bindAddress = '127.0.0.1';
+    } else if (InternetAddress.tryParse(bindAddress)?.isLoopback != true &&
         (!allowLan || authentication.isEmpty)) {
       if (allowLan) {
         onWarning?.call(
-          'LAN proxy access requires inbound authentication. The listener is limited to loopback.',
+          'LAN proxy access requires inbound authentication. Listening on '
+          '$loopback only. Disable Allow LAN or configure proxy credentials.',
         );
       }
       bindAddress = loopback;
@@ -860,34 +961,77 @@ class ConfigConverter {
       onWarning: onWarning,
     );
 
-    // `port`, `redir-port` and `tproxy-port` are deliberately not sent. The
-    // HTTP, SOCKS and mixed ports reach the engine as real inbounds instead, and
-    // the transparent-proxy ports have no implementation to reach at all — a
-    // field read by nothing is how a settings screen ends up lying.
     for (final legacy in ['redir-port', 'tproxy-port']) {
-      if (clash[legacy] != null) {
+      if (clash[legacy] != null && clash[legacy] != 0) {
         onWarning?.call(
-          '$legacy is not supported: this engine has no transparent-proxy '
-          'inbound, so the setting has no effect.',
+          '$legacy has no effect. On Linux or Android, declare the transparent '
+          'listener in a local profile.',
         );
       }
     }
 
+    final sniffer = (generalSettings?.sniffer ?? const SnifferSettings()).apply(
+      clash['sniffer'],
+    );
     return {
       'socks_port': socksPort,
+      'sniffer': ?sniffer,
       'mixed_port': mixedPort,
       'authentication': authentication.isEmpty ? null : authentication,
-      'allow_lan': allowLan,
+      'allow_lan':
+          allowLan &&
+          authentication.isNotEmpty &&
+          InternetAddress.tryParse(bindAddress)?.isLoopback == false,
       'bind_address': bindAddress,
       'mode': mode,
       'log_level': logLevel,
       'ipv6': ipv6,
       'tcp_concurrent': tcpConcurrent,
+      'tcp_idle_timeout_secs': ?clash['tcp-idle-timeout-secs'],
+      'udp_idle_timeout_secs': ?clash['udp-idle-timeout-secs'],
       'external_controller':
           generalSettings?.externalController ?? clash['external-controller'],
       'external_ui': generalSettings?.externalUi ?? clash['external-ui'],
       'secret': generalSettings?.secret ?? clash['secret'],
     };
+  }
+
+  /// The app owns capture activation. Corduit owns desktop route, interface
+  /// and DNS settings and validates them before installing any system routes.
+  static Map<String, dynamic>? _desktopTun(
+    Object? source, {
+    void Function(String)? onWarning,
+  }) {
+    if (source == null) return null;
+    if (source is! Map) throw const FormatException('tun must be a mapping');
+    final result = <String, dynamic>{};
+    for (final field in const [
+      'device',
+      'mtu',
+      'auto-route',
+      'strict-route',
+      'auto-detect-interface',
+      'interface',
+      'route-exclude-address',
+      'dns-mode',
+      'dns-hijack',
+    ]) {
+      final alias = field.replaceAll('-', '_');
+      if (source.containsKey(field)) {
+        if (alias != field && source.containsKey(alias)) {
+          throw FormatException('Duplicate tun option: $field');
+        }
+        result[field] = source[field];
+      } else if (source.containsKey(alias)) {
+        result[field] = source[alias];
+      }
+    }
+    final stack = source['stack'];
+    if (stack != null &&
+        (stack is! String || stack.toLowerCase() != 'solidtcp')) {
+      onWarning?.call('Desktop TUN uses the Corduit SolidTCP stack.');
+    }
+    return result.isEmpty ? null : result;
   }
 
   /// Builds the engine's `dns` section.
@@ -909,28 +1053,114 @@ class ConfigConverter {
     void Function(String message)? onWarning,
   }) {
     final override = dnsSettings != null && dnsSettings.overrideDns;
-    final rawProfileDns = _convertToMap(clash['dns']);
+    final rawProfileDns = profileYamlValue(clash['dns']);
     final profileDns = rawProfileDns is Map
         ? Map<String, dynamic>.from(rawProfileDns)
         : const <String, dynamic>{};
     final dns = override ? const <String, dynamic>{} : profileDns;
 
+    final options = <String, bool>{};
+    for (final key in const [
+      'ipv6',
+      'use-local-host-item-for-proxy',
+      'encrypted-dns-follow-outbound-mode',
+      'concurrent-encrypted-dns',
+    ]) {
+      final field = key.replaceAll('-', '_');
+      if (!dns.containsKey(key) && !dns.containsKey(field)) continue;
+      final value = dns.containsKey(key) ? dns[key] : dns[field];
+      if (value is! bool ||
+          (field != key && dns.containsKey(key) && dns.containsKey(field))) {
+        throw FormatException('Expected one boolean for dns.$key');
+      }
+      options[field] = value;
+    }
+    final follow = options['encrypted_dns_follow_outbound_mode'] == true;
+    final concurrent = options['concurrent_encrypted_dns'] == true;
+    if (options['use_local_host_item_for_proxy'] == true &&
+        dns['use-hosts'] == false) {
+      throw const FormatException('Proxy host mappings require dns.use-hosts');
+    }
+
     final configured = override
         ? dnsSettings.nameservers
         : _toStringList(dns['nameserver']);
+    // Mihomo's #group is a dial policy. It must never become the TLS name.
+    // Keep the outbound separate until the endpoint has passed DNS protection.
+    String? dnsOutbound;
+    final primary = <String>[];
+    if (!override && configured.any((s) => s.contains('#'))) {
+      final groups = <String>{
+        if (clash['proxy-groups'] is List)
+          for (final group in clash['proxy-groups'] as List)
+            if (group is Map && group['name'] is String)
+              group['name'] as String,
+      };
+      for (final original in configured) {
+        final split = original.indexOf('#');
+        final tag = split < 0 ? '' : original.substring(split + 1);
+        if (tag.isNotEmpty && groups.contains(tag)) {
+          if (!original.startsWith('https://') ||
+              (dnsOutbound != null && dnsOutbound != tag) ||
+              tag.contains('#')) {
+            throw const FormatException(
+              'Unsupported DNS proxy group selection',
+            );
+          }
+          dnsOutbound = tag;
+          primary.add(original.substring(0, split));
+        }
+      }
+      if (dnsOutbound != null &&
+          (primary.length != configured.length ||
+              _toStringList(dns['proxy-server-nameserver']).isEmpty)) {
+        throw const FormatException(
+          'Proxied DoH needs one group and separate proxy-server DNS',
+        );
+      }
+    }
+    if (dns.containsKey('respect-rules') &&
+        (dns['respect-rules'] is! bool ||
+            (dns['respect-rules'] == true && dnsOutbound == null))) {
+      throw const FormatException(
+        'DNS respect-rules requires an explicit DoH group',
+      );
+    }
+    if ((follow || concurrent) &&
+        (dnsOutbound != null ||
+            dns['dnssec'] == true ||
+            _toStringList(dns['fallback']).isNotEmpty)) {
+      throw const FormatException(
+        'DNS routing and concurrency conflict with a proxy group, fallback or local DNSSEC',
+      );
+    }
+    if (concurrent && configured.isEmpty) {
+      throw const FormatException('Concurrent DNS needs encrypted nameservers');
+    }
     final effectiveConfigured = configured.isEmpty
         ? EncryptedDnsPolicy.defaults
-        : configured;
+        : dnsOutbound == null
+        ? configured
+        : primary;
 
+    // A plaintext append would change the selected transport and could send
+    // a query outside the requested group, even when used only on timeout.
+    final isolated =
+        dnsOutbound != null ||
+        configured.contains(ModuleResolvers.physical) ||
+        follow ||
+        concurrent ||
+        (!override && clash[ModuleResolvers.isolated] == true);
     final withSystemDns = <String>[...effectiveConfigured];
     for (final server
-        in dnsSettings?.requireEncryptedDns == true
+        in dnsSettings?.requireEncryptedDns == true || isolated
             ? const <String>[]
             : systemDnsServers) {
       if (!withSystemDns.contains(server)) withSystemDns.add(server);
     }
 
     final recursive =
+        !isolated &&
         recursiveDnsAddress != null &&
         !(dnsSettings?.requireEncryptedDns ?? false);
     final nameservers = recursive
@@ -943,6 +1173,7 @@ class ConfigConverter {
 
     final policy = <String, List<String>>{};
     final rawPolicy = profileDns['nameserver-policy'];
+    final emptyAnswers = <String>{};
     if (profileDns.isEmpty &&
         !override &&
         !recursive &&
@@ -962,7 +1193,23 @@ class ConfigConverter {
       rawPolicy.forEach((key, value) {
         final servers = _toStringList(value);
         if (servers.isNotEmpty || dnsSettings?.requireEncryptedDns == true) {
-          policy[key.toString()] = servers;
+          final selector = _dnsSelector(
+            key.toString(),
+            clash['rule-providers'],
+          );
+          if (policy.containsKey(selector)) {
+            throw const FormatException('Duplicate DNS policy');
+          }
+          if (servers.contains('rcode://success')) {
+            if (servers.length != 1 ||
+                !selector.split(',').every((s) => s.startsWith('rule-set:'))) {
+              throw const FormatException(
+                'Expected a rule-set DNS response policy',
+              );
+            }
+            emptyAnswers.addAll(selector.split(','));
+          }
+          policy[selector] = servers;
         }
       });
     }
@@ -990,16 +1237,31 @@ class ConfigConverter {
     final fakeIpTtl = _toPositiveInt(dns['fake-ip-ttl']);
     final cacheSize = _toPositiveInt(dns['cache-size']);
     final useHosts = dns['use-hosts'];
-    final hosts = useHosts == false
+    if (!override && clash.containsKey('hosts') && dns.containsKey('hosts')) {
+      throw const FormatException('Conflicting profile hosts');
+    }
+    final hosts = override || useHosts == false
         ? const <String, String>{}
-        : _extractHosts(dns['hosts']);
+        : _extractHosts(dns['hosts'] ?? profileYamlValue(clash['hosts']));
+    final aliases = ModuleResolvers.checkAliases({
+      ...dns,
+      'hosts': hosts,
+      'nameserver-policy': policy,
+    });
 
     final result = <String, dynamic>{
       'enable': override ? dnsSettings.enable : (dns['enable'] ?? true),
+      ...options,
       'listen': override
           ? dnsSettings.listen
           : (dns['listen'] ?? '127.0.0.1:53'),
       'nameservers': nameservers,
+      for (final role in ['proxy-server-nameserver', 'direct-nameserver'])
+        if (dns.containsKey(role))
+          role.replaceAll('-', '_'): _toStringList(dns[role]),
+      if (dns['direct-nameserver-follow-policy'] is bool)
+        'direct_nameserver_follow_policy':
+            dns['direct-nameserver-follow-policy'],
       'fallback': fallback,
       if (defaultNameserver.isNotEmpty) 'default_nameserver': defaultNameserver,
       'fallback_filter': ?fallbackFilter,
@@ -1010,29 +1272,74 @@ class ConfigConverter {
       'nameserver_policy': policy,
       if (fakeIpRange is String && fakeIpRange.trim().isNotEmpty)
         'fake_ip_range': fakeIpRange.trim(),
-      if (fakeIpFilter.isNotEmpty) 'fake_ip_filter': fakeIpFilter,
+      if (fakeIpFilter.isNotEmpty || emptyAnswers.isNotEmpty)
+        'fake_ip_filter': {...fakeIpFilter, ...emptyAnswers}.toList(),
       'fake_ip_ttl': ?fakeIpTtl,
       'cache_size': ?cacheSize,
       if (useHosts is bool) 'use_hosts': useHosts,
       if (hosts.isNotEmpty) 'hosts': hosts,
+      if (aliases.isNotEmpty) 'aliases': aliases,
     };
-    final compatible = strict
+    final compatible = strict || isolated
         ? DnsTransportCompatibility.apply(
             result,
             onWarning: onWarning,
             isolateUnsupportedPolicy: dnsSettings?.requireEncryptedDns == true,
           )
         : result;
-    return dnsSettings?.requireEncryptedDns == true ||
+    final effective =
+        dnsSettings?.requireEncryptedDns == true ||
             dnsSettings?.preferEncryptedDns == true
         ? EncryptedDnsPolicy.apply(
             compatible,
             strict: dnsSettings!.requireEncryptedDns,
             subscription: true,
+            proxiedPrimary: dnsOutbound != null || follow,
             customUpstreams: override && dnsSettings.bootstrap.isNotEmpty,
             onWarning: onWarning,
           )
         : compatible;
+    if (concurrent &&
+        !(effective['nameservers'] as List<String>).every(
+          (server) => EncryptedDnsPolicy.accepts(server),
+        )) {
+      throw const FormatException('Concurrent DNS needs encrypted nameservers');
+    }
+    if (dnsOutbound != null) {
+      if (fallback.isNotEmpty ||
+          dns['dnssec'] == true ||
+          !(effective['nameservers'] as List<String>).every(
+            (s) =>
+                s.startsWith('https://') &&
+                !s.contains('#') &&
+                EncryptedDnsPolicy.accepts(s, literal: true),
+          )) {
+        throw const FormatException(
+          'Proxied DoH requires HTTPS IP addresses without fallback or local DNSSEC',
+        );
+      }
+      effective['nameservers'] = [
+        for (final server in effective['nameservers'] as List<String>)
+          '$server#proxy=$dnsOutbound',
+      ];
+    }
+    return effective;
+  }
+
+  static String _dnsSelector(String key, Object? declared) {
+    if (!key.startsWith('rule-set:') || !key.contains(',')) return key;
+    final items = key.split(',').map((s) => s.trim()).toList();
+    // Only expand shorthand for actual declared providers. An unrelated
+    // hostname in a mixed Corduit selector retains its own meaning.
+    if (declared is Map) {
+      for (var i = 1; i < items.length; i++) {
+        final item = items[i];
+        if (!item.contains(':') && declared.containsKey(item)) {
+          items[i] = 'rule-set:$item';
+        }
+      }
+    }
+    return items.join(',');
   }
 
   /// The engine's spelling of a routing mode.
@@ -1171,24 +1478,31 @@ class ConfigConverter {
 
   /// The profile's `hosts` block, one string per name.
   ///
-  /// Clash accepts a bare string or a list as the value, and a name-to-name
-  /// alias. Every shape is forwarded as written: the engine keeps the entries
-  /// it can use and reports the ones it cannot, which is better than this layer
-  /// deciding for it and losing an entry silently.
+  /// Corduit's wire format uses a comma-separated list in the original order.
   static Map<String, String> _extractHosts(Object? value) {
-    if (value is! Map) {
-      return const {};
-    }
+    if (value == null) return const {};
+    if (value is! Map) throw const FormatException('Invalid hosts table');
     final hosts = <String, String>{};
+    final seen = <String>{};
     value.forEach((key, entry) {
-      if (key is! String || key.trim().isEmpty) {
-        return;
+      if (key is! String ||
+          key.trim().isEmpty ||
+          !seen.add(
+            key.trim().toLowerCase().replaceFirst(RegExp(r'\.$'), ''),
+          )) {
+        throw const FormatException('Invalid or duplicate host');
       }
-      final candidates = _toStringList(entry);
-      if (candidates.isEmpty) {
-        return;
+      final values = entry is List ? entry : [entry];
+      if (values.isEmpty ||
+          values.length > 128 ||
+          values.any((s) => s is! String || s.trim().isEmpty)) {
+        throw const FormatException('Invalid host addresses');
       }
-      hosts[key.trim()] = candidates.first;
+      final candidates = values.join(',').split(',').map((s) => s.trim());
+      if (candidates.length > 128 || candidates.contains('')) {
+        throw const FormatException('Invalid host addresses');
+      }
+      hosts[key.trim()] = candidates.toSet().join(',');
     });
     return hosts;
   }
@@ -1211,50 +1525,43 @@ class ConfigConverter {
 
   static List<Map<String, dynamic>> _extractInbounds(
     Map<String, dynamic> clash,
-    String bindAddress, {
+    Map<String, dynamic> general, {
     GeneralSettings? generalSettings,
+    required bool allowLocalListeners,
+    bool requireTunBridge = false,
   }) {
     final inbounds = <Map<String, dynamic>>[];
-
-    final httpPort = generalSettings?.httpPort ?? clash['port'];
-    final socksPort = generalSettings?.socksPort ?? clash['socks-port'];
-    final mixedPort = generalSettings?.mixedPort ?? clash['mixed-port'];
-
-    // HTTP inbound
-    if (httpPort != null) {
+    final httpPort = ProfileListeners.standardPort(
+      generalSettings?.httpPort ?? clash['port'],
+      'port',
+    );
+    for (final (type, tag, port) in [
+      ('http', 'http-in', httpPort),
+      ('socks5', 'socks-in', general['socks_port']),
+      ('mixed', 'mixed-in', general['mixed_port']),
+    ]) {
+      if (port == null) continue;
       inbounds.add({
-        'inbound_type': 'http',
-        'tag': 'http-in',
-        'listen': bindAddress,
-        'port': httpPort,
+        'inbound_type': type,
+        'tag': tag,
+        'listen': general['bind_address'],
+        'port': port,
         'options': '{}',
       });
     }
-
-    // SOCKS inbound
-    if (socksPort != null) {
-      inbounds.add({
-        'inbound_type': 'socks5',
-        'tag': 'socks-in',
-        'listen': bindAddress,
-        'port': socksPort,
-        'options': '{}',
-      });
-    }
-
-    // Mixed inbound
-    if (mixedPort != null) {
-      inbounds.add({
-        'inbound_type': 'mixed',
-        'tag': 'mixed-in',
-        'listen': bindAddress,
-        'port': mixedPort,
-        'options': '{}',
-      });
-    }
-
-    // If no inbounds defined, add default mixed port
+    ProfileListeners.append(
+      inbounds,
+      clash,
+      local: allowLocalListeners,
+      allowLan: generalSettings?.allowLan ?? clash['allow-lan'] == true,
+      authenticated: general['authentication'] != null,
+    );
     if (inbounds.isEmpty) {
+      if (const ['port', 'socks-port', 'mixed-port'].any(clash.containsKey)) {
+        throw const FormatException(
+          'The profile needs at least one enabled listener',
+        );
+      }
       inbounds.add({
         'inbound_type': 'mixed',
         'tag': 'mixed-in',
@@ -1262,6 +1569,19 @@ class ConfigConverter {
         'port': 7897,
         'options': '{}',
       });
+    }
+    if (requireTunBridge &&
+        !inbounds.any((entry) {
+          if (!const {'mixed', 'socks5'}.contains(entry['inbound_type'])) {
+            return false;
+          }
+          final ip = InternetAddress.tryParse(entry['listen'] as String);
+          return ip?.isLoopback == true ||
+              const {'0.0.0.0', '::'}.contains(ip?.address);
+        })) {
+      throw const FormatException(
+        'TUN requires a loopback-accessible SOCKS5 or mixed listener',
+      );
     }
 
     return inbounds;
@@ -1277,6 +1597,8 @@ class ConfigConverter {
     // spelling makes those builds refuse the route before opening a socket.
     'relay': 'relay-chain',
   };
+
+  static const _rematchFields = {'target-rematch-name', 'target-sub-rule'};
 
   static String _outboundName(Map entry) {
     final name = entry['name'];
@@ -1296,6 +1618,8 @@ class ConfigConverter {
     Map<String, dynamic> clash, {
     bool strict = false,
     bool portable = false,
+    bool checkRematchTables = true,
+    SubscriptionTransports? variants,
     void Function(String message)? onWarning,
   }) {
     final outbounds = <Map<String, dynamic>>[];
@@ -1321,9 +1645,9 @@ class ConfigConverter {
     });
 
     // Convert proxies
-    for (final proxy in proxies) {
+    for (final (index, proxy) in proxies.indexed) {
       if (proxy is Map<String, dynamic>) {
-        final proxyMap = proxy;
+        var proxyMap = proxy;
         final proxyType =
             proxyMap['type']?.toString().toLowerCase() ?? 'unknown';
         final name = _outboundName(proxyMap);
@@ -1350,8 +1674,8 @@ class ConfigConverter {
             onWarning?.call(
               'Proxy "$name" requests the Shadowsocks plugin "$plugin", '
               'which this engine does not implement; the node was dropped. '
-              'Implemented plugins: obfs (simple-obfs), v2ray-plugin '
-              '(websocket), shadow-tls (v3).',
+              'Implemented plugins: simple-obfs, v2ray-plugin (WebSocket) '
+              'and ShadowTLS v1–v3.',
             );
             continue;
           }
@@ -1363,9 +1687,7 @@ class ConfigConverter {
             continue;
           }
 
-          final cipherProblem = _shadowsocksCipherProblem(
-            proxyMap['cipher'] ?? proxyMap['method'],
-          );
+          final cipherProblem = _shadowsocksCipherProblem(proxyMap);
           if (cipherProblem != null) {
             onWarning?.call(
               'Proxy "$name" $cipherProblem The node was excluded.',
@@ -1391,9 +1713,13 @@ class ConfigConverter {
             'user-id',
             'version',
             'udp',
+            'udp-over-tcp',
+            'udp-over-tcp-version',
+            'icon',
           };
           final id = proxyMap['user-id'] ?? proxyMap['username'] ?? '';
           final version = proxyMap['version']?.toString() ?? '4a';
+          TransportImport.checkUot(proxyMap);
           if (proxyMap.keys.any((k) => !allowed.contains(k)) ||
               (proxyMap.containsKey('username') &&
                   proxyMap.containsKey('user-id')) ||
@@ -1403,11 +1729,13 @@ class ConfigConverter {
               !const {'4', 'socks4', '4a', 'socks4a'}.contains(version) ||
               (proxyType != 'socks4' &&
                   const {'4', 'socks4'}.contains(version)) ||
-              (proxyMap.containsKey('udp') && proxyMap['udp'] != false)) {
+              (const {'4', 'socks4'}.contains(version) &&
+                  proxyMap['udp-over-tcp'] == true)) {
             throw FormatException('Invalid SOCKS4/4a options for "$name"');
           }
         }
         if (mappedType == 'naive') {
+          proxyMap = TransportImport.normalizeNaive(proxyMap, proxyType);
           const allowed = {
             'type',
             'name',
@@ -1421,10 +1749,15 @@ class ConfigConverter {
             'server-name',
             'alpn',
             'udp',
+            'quic',
+            'udp-over-tcp',
+            'udp-over-tcp-version',
+            'extra-headers',
+            'certificate-public-key-sha256',
+            'icon',
           };
           final user = proxyMap['username'] ?? proxyMap['user'];
           final password = proxyMap['password'];
-          final alpn = proxyMap['alpn'];
           final sni = proxyMap['sni'] ?? proxyMap['server-name'];
           if (proxyMap.keys.any((key) => !allowed.contains(key)) ||
               (proxyMap.containsKey('sni') &&
@@ -1444,12 +1777,9 @@ class ConfigConverter {
                       password is! String ||
                       password.isEmpty ||
                       _hasControlByte(password))) ||
-              (proxyMap.containsKey('tls') && proxyMap['tls'] != true) ||
-              (proxyMap.containsKey('udp') && proxyMap['udp'] != false) ||
-              (alpn != null &&
-                  (alpn is! List || alpn.length != 1 || alpn.first != 'h2'))) {
+              (proxyMap.containsKey('tls') && proxyMap['tls'] != true)) {
             throw FormatException(
-              'NaiveProxy "$name" requires verified TLS, h2, TCP and paired credentials',
+              'NaiveProxy "$name" requires verified TLS and paired credentials',
             );
           }
         }
@@ -1469,8 +1799,27 @@ class ConfigConverter {
         options.remove('type');
         options.remove('server');
         options.remove('port');
-        if (const {'vless', 'vmess', 'trojan'}.contains(mappedType)) {
-          _normaliseV2rayOptions(options, name);
+        if (mappedType == 'sudoku') TransportImport.checkSudoku(options);
+        if (mappedType == 'rematch') {
+          final table = options['target-sub-rule'];
+          final tables = clash['sub-rules'] ?? clash['sub_rules'];
+          if (proxyMap['server'] != null ||
+              proxyMap['port'] != null ||
+              !options.keys.any(_rematchFields.contains) ||
+              options.entries.any((entry) {
+                if (entry.key == 'icon') return false;
+                final value = entry.value;
+                return !_rematchFields.contains(entry.key) ||
+                    value is! String ||
+                    value.trim() != value ||
+                    _hasControlByte(value);
+              }) ||
+              (table is String &&
+                  table.isNotEmpty &&
+                  checkRematchTables &&
+                  (tables is! Map || !tables.containsKey(table)))) {
+            throw FormatException('Invalid rematch action "$name"');
+          }
         }
         final server = proxyMap['server'];
         final port = proxyMap['port'] == null
@@ -1494,6 +1843,8 @@ class ConfigConverter {
           'wireguard',
           'ikev2',
           'sstp',
+          'anyconnect',
+          'globalprotect',
           'tailscale',
           'easytier',
           'shadowtls',
@@ -1511,8 +1862,21 @@ class ConfigConverter {
             continue;
           }
         }
-        if (strict && !_hasValidEndpoint(mappedType, server, port, options)) {
-          throw FormatException('Proxy "$name" needs a valid server and port');
+        try {
+          if (strict &&
+              mappedType != 'rematch' &&
+              !_hasValidEndpoint(mappedType, server, port, options)) {
+            throw FormatException(
+              'Proxy "$name" needs a valid server and port',
+            );
+          }
+          if (const {'vless', 'vmess', 'trojan'}.contains(mappedType)) {
+            _normaliseV2rayOptions(options, name, mappedType);
+          }
+          variants?.add(mappedType, options);
+        } on FormatException {
+          if (mappedType == 'vless') throw InvalidVlessNode(index + 1);
+          rethrow;
         }
 
         outbounds.add({
@@ -1537,7 +1901,8 @@ class ConfigConverter {
         .where(
           (item) =>
               item['outbound_type'] != 'direct' &&
-              item['outbound_type'] != 'reject',
+              item['outbound_type'] != 'reject' &&
+              item['outbound_type'] != 'rematch',
         )
         .map((item) => item['tag'] as String)
         .toList(growable: false);
@@ -1559,13 +1924,18 @@ class ConfigConverter {
 
     final hasGlobal = declared.contains('GLOBAL');
     declared.add('GLOBAL');
+    final groups = <String, List<String>>{};
 
     // Convert proxy groups to selector outbounds
     for (final group in proxyGroups) {
       if (group is Map<String, dynamic>) {
         final groupMap = group;
-        final groupType =
-            groupMap['type']?.toString().toLowerCase() ?? 'select';
+        final groupType = switch (groupMap['type']?.toString().toLowerCase()) {
+          null || 'selector' => 'select',
+          'urltest' => 'url-test',
+          'loadbalance' => 'load-balance',
+          final type => type,
+        };
         final name = groupMap['name'] as String;
         final use = groupMap['use'];
         if (use != null && (use is! List || use.isNotEmpty)) {
@@ -1586,8 +1956,15 @@ class ConfigConverter {
 
         final members = <String>[];
         for (final member in rawMembers.cast<String>()) {
+          if (leaves[member]?['outbound_type'] == 'rematch') {
+            throw FormatException('Rematch "$member" is a routing action');
+          }
           if (declared.contains(member)) {
             members.add(member);
+          } else if (strict && !names.contains(member)) {
+            // A declared but unsupported protocol can still be filtered from
+            // a mixed group. An unknown name is a broken reference.
+            throw const FormatException('Unknown proxy group member');
           } else {
             onWarning?.call(
               'Proxy group "$name" references "$member", which the config does '
@@ -1604,6 +1981,9 @@ class ConfigConverter {
         }
         final outboundType = _groupTypes[groupType] ?? 'selector';
         if (!_groupTypes.containsKey(groupType)) {
+          if (strict) {
+            throw FormatException('Unsupported group type "$groupType"');
+          }
           onWarning?.call(
             'Proxy group "$name" uses manual selection because "$groupType" is unsupported.',
           );
@@ -1651,6 +2031,24 @@ class ConfigConverter {
               }.contains(options['version']),
               'shadowsocks' => _shadowsocksHop(options),
               'snell' || 'shadowsocksr' || 'mieru' => true,
+              'sudoku' =>
+                i == 0 ||
+                    (options['http-mask']?['tls'] != true &&
+                        !const {
+                          'auto',
+                          'poll',
+                          'stream',
+                        }.contains(options['http-mask']?['mode'])),
+              'ssh' ||
+              'anytls' ||
+              'tuic' ||
+              'vmess' ||
+              'vless' ||
+              'trojan' ||
+              'hysteria' ||
+              'hysteria2' ||
+              'shadowquic' => i == 0,
+              'shadowtls' => i == 0 && options['ss-opts'] is Map,
               'gost-relay' => i == 0 || options['tls'] != true,
               'http' =>
                 (!options.containsKey('tls') || options['tls'] is bool) &&
@@ -1661,22 +2059,33 @@ class ConfigConverter {
                         (options['tls'] != true &&
                             options['security'] != 'tls')),
               'naive' => i == 0,
-              'connect-ip' || 'openvpn' || 'sstp' =>
+              'connect-ip' || 'openvpn' || 'anyconnect' || 'globalprotect' =>
                 i == 0 &&
                     _ipTunnelAcceptsHop(
                       leaves[members[1]]?['server'] as String?,
                     ),
-              'wireguard' || 'ikev2' =>
+              'sstp' =>
+                i == 0 &&
+                    _sstpAcceptsHop(
+                      leaves[members[1]]?['server'] as String?,
+                      options['ipv6-address'] as String?,
+                    ),
+              'wireguard' =>
+                i == 0 &&
+                    _wireGuardAcceptsHop(
+                      leaves[members[1]]?['server'] as String?,
+                      options,
+                    ),
+              'ikev2' =>
                 i == 0 &&
                     _ipTunnelAcceptsHop(
                       leaves[members[1]]?['server'] as String?,
-                      localAddress: type == 'wireguard'
-                          ? options['local-address'] as String? ?? '10.0.0.2'
-                          : _ikev2AddressFields
-                                    .map((key) => options[key])
-                                    .whereType<String>()
-                                    .firstOrNull ??
-                                '',
+                      localAddress:
+                          _ikev2AddressFields
+                              .map((key) => options[key])
+                              .whereType<String>()
+                              .firstOrNull ??
+                          '',
                     ),
               _ => false,
             };
@@ -1687,9 +2096,19 @@ class ConfigConverter {
             }
           }
         }
+        if (strict) groups[name] = members;
         final optionsMap = <String, dynamic>{
           'outbounds': members.isEmpty ? const ['DIRECT'] : members,
         };
+        if (groupMap.containsKey('disable-udp')) {
+          final disabled = groupMap['disable-udp'];
+          if (disabled is! bool) {
+            throw FormatException(
+              'Proxy group "$name" needs a boolean disable-udp',
+            );
+          }
+          optionsMap['disable-udp'] = disabled;
+        }
         if (groupMap['url'] != null) {
           optionsMap['url'] = groupMap['url'];
         }
@@ -1760,7 +2179,8 @@ class ConfigConverter {
       }
     }
 
-    if (strict && proxies.isNotEmpty && globalMembers.isEmpty) {
+    if (strict) _validateGroupDepth(groups);
+    if (strict && proxies.isNotEmpty && leaves.length == 2) {
       throw const FormatException('The profile contains no usable proxy nodes');
     }
     if (!hasGlobal) {
@@ -1777,20 +2197,64 @@ class ConfigConverter {
     return (outbounds, declared);
   }
 
-  // Normalize aliases before serialization. Never forward an option that the
-  // selected transport would ignore, especially TLS and UDP requests.
+  // Match Corduit's limit before replacing a working subscription. Checking
+  // the current path bounds recursion even on a maliciously long chain.
+  static void _validateGroupDepth(Map<String, List<String>> groups) {
+    final depths = <String, int>{};
+    final visiting = <String>{};
+    const invalid = FormatException(
+      'Proxy group cycle or nesting exceeds 32 levels',
+    );
+    int depth(String name) {
+      final members = groups[name];
+      if (members == null) return 0;
+      if (depths[name] case final int known) {
+        return known;
+      }
+      if (!visiting.add(name) || visiting.length > 32) throw invalid;
+      var longest = 1;
+      for (final member in members) {
+        final next = depth(member) + 1;
+        if (next > 32) throw invalid;
+        if (next > longest) longest = next;
+      }
+      visiting.remove(name);
+      return depths[name] = longest;
+    }
+
+    for (final name in groups.keys) {
+      depth(name);
+    }
+  }
+
   // The native wire format takes canonical options. Match Corduit's Clash
   // importer when the app has already split nodes from their routing groups.
   static void _normaliseV2rayOptions(
     Map<String, dynamic> options,
     String name,
+    String type,
   ) {
-    const aliases = {
+    const realityAliases = {
+      'publicKey': 'public-key',
+      'public_key': 'public-key',
+      'shortId': 'short-id',
+      'short_id': 'short-id',
+      'spiderX': 'spider-x',
+      'spider_x': 'spider-x',
+    };
+    const sharedAliases = {
       'client-fingerprint': 'fingerprint',
       'grpcSettings': 'grpc-opts',
       'wsSettings': 'ws-opts',
       'xhttpSettings': 'xhttp-opts',
     };
+    const vlessAliases = {
+      ...sharedAliases,
+      'packetEncoding': 'packet-encoding',
+      'serverName': 'sni',
+      ...realityAliases,
+    };
+    final aliases = type == 'vless' ? vlessAliases : sharedAliases;
     for (final MapEntry(key: alias, value: canonical) in aliases.entries) {
       if (!options.containsKey(alias)) continue;
       if (options.containsKey(canonical)) {
@@ -1799,25 +2263,66 @@ class ConfigConverter {
       options[canonical] = options.remove(alias);
     }
 
-    if (!options.containsKey('reality-opts')) return;
-    final reality = options.remove('reality-opts');
-    const keys = {'public-key', 'short-id'};
-    if (reality is! Map ||
-        options.containsKey('security') ||
-        keys.any(options.containsKey) ||
-        reality['public-key'] is! String ||
-        reality.entries.any(
-          (entry) => !keys.contains(entry.key) || entry.value is! String,
-        )) {
-      throw FormatException(
-        'Invalid or conflicting REALITY options for "$name"',
-      );
+    if (type == 'vless') {
+      for (final field in const [
+        'security',
+        'network',
+        'transport',
+        'flow',
+        'packet-encoding',
+        'fingerprint',
+      ]) {
+        if (options[field] case final String value) {
+          options[field] = value.toLowerCase();
+        }
+      }
+      if (options['network'] == 'raw') options['network'] = 'tcp';
+      if (options['transport'] == 'raw') options['transport'] = 'tcp';
     }
-    options.addAll({
-      'security': 'reality',
-      'public-key': reality['public-key'],
-      if (reality.containsKey('short-id')) 'short-id': reality['short-id'],
-    });
+    if (options.containsKey('reality-opts')) {
+      final reality = options.remove('reality-opts');
+      const invalid = FormatException('Invalid or conflicting REALITY options');
+      if (reality is! Map ||
+          (options.containsKey('security') &&
+              options['security'] != 'reality')) {
+        throw invalid;
+      }
+      var hasKey = false;
+      for (final entry in reality.entries) {
+        // Mihomo advertises an optional TLS group here. Keep the flag in the
+        // saved source. Corduit offers X25519 and verifies the REALITY proof.
+        if (entry.key == 'support-x25519mlkem768') {
+          if (entry.value is! bool) throw invalid;
+          continue;
+        }
+        final key = type == 'vless'
+            ? realityAliases[entry.key] ?? entry.key
+            : entry.key;
+        if (!const {'public-key', 'short-id', 'spider-x'}.contains(key) ||
+            options.containsKey(key) ||
+            entry.value is! String) {
+          throw invalid;
+        }
+        options[key] = entry.value;
+        if (key == 'public-key') hasKey = true;
+      }
+      if (!hasKey) throw invalid;
+      options['security'] = 'reality';
+    }
+    if (options['security'] == 'reality') {
+      SubscriptionTransports.normalizeReality(options);
+    }
+    if (type == 'vless' && options.containsKey('spider-x')) {
+      // SpiderX controls crawling after authentication failure. Corduit
+      // closes the connection instead. Keep metadata in the source only.
+      final path = options.remove('spider-x');
+      if (options['security'] != 'reality' ||
+          path is! String ||
+          utf8.encode(path).length > 2048 ||
+          _hasControlByte(path)) {
+        throw const FormatException('Invalid REALITY spider path');
+      }
+    }
   }
 
   static bool _validateExtendedOptions(
@@ -1840,6 +2345,7 @@ class ConfigConverter {
 
     void checkKeys(Set<String> fields, {Set<String> nonText = const {}}) {
       for (final entry in options.entries) {
+        if (entry.key == 'icon') continue;
         if (!fields.contains(entry.key)) invalid();
         final value = entry.value;
         if (!nonText.contains(entry.key) &&
@@ -1849,17 +2355,13 @@ class ConfigConverter {
       }
     }
 
-    if (type != 'snell' &&
-        options.containsKey('udp') &&
-        options.remove('udp') !=
-            const {
-              'masque',
-              'connect-ip',
-              'tuic',
-              'hysteria2',
-              'wireguard',
-            }.contains(type)) {
-      invalid();
+    if (options.containsKey('udp')) {
+      final udp = options['udp'];
+      if (udp is! bool) invalid();
+      if (const {'masque', 'connect-ip', 'wireguard'}.contains(type)) {
+        if (!udp) invalid();
+        options.remove('udp');
+      }
     }
     if (type == 'wireguard') {
       final hasIp = options.containsKey('ip');
@@ -1867,11 +2369,60 @@ class ConfigConverter {
       alias('private-key', ['privateKey']);
       alias('public-key', ['publicKey', 'peer-public-key']);
       alias('preshared-key', ['presharedKey', 'pre-shared-key']);
-      alias('local-address', ['localAddress', 'ip', 'ipv6']);
+      alias('local-address', ['localAddress', 'ip']);
+      if (hasIpv6 && !options.containsKey('local-address')) {
+        alias('local-address', ['ipv6']);
+      }
       checkKeys(
-        {'private-key', 'public-key', 'preshared-key', 'local-address', 'mtu'},
-        nonText: {'mtu'},
+        {
+          'private-key',
+          'public-key',
+          'preshared-key',
+          'local-address',
+          'mtu',
+          'ipv6',
+          'amnezia-wg-option',
+          'dns',
+          'reserved',
+          'remote-dns-resolve',
+        },
+        nonText: {
+          'mtu',
+          'amnezia-wg-option',
+          'dns',
+          'reserved',
+          'remote-dns-resolve',
+        },
       );
+      if (options.containsKey('amnezia-wg-option') &&
+          (options['amnezia-wg-option'] is! Map ||
+              options.containsKey('reserved'))) {
+        invalid();
+      }
+      if (options.containsKey('reserved')) {
+        final reserved = options['reserved'];
+        if (reserved is List
+            ? reserved.length != 3 ||
+                  reserved.any((v) => v is! int || v < 0 || v > 255)
+            : reserved is! String ||
+                  !RegExp(r'^[a-zA-Z0-9+/]{4}$').hasMatch(reserved)) {
+          invalid();
+        }
+      }
+      final dns = options['dns'];
+      if ((options.containsKey('remote-dns-resolve') &&
+              options['remote-dns-resolve'] is! bool) ||
+          (options['remote-dns-resolve'] == true) !=
+              options.containsKey('dns') ||
+          (options.containsKey('dns') &&
+              (dns is! List ||
+                  dns.isEmpty ||
+                  dns.length > 8 ||
+                  dns.any(
+                    (v) => v is! String || InternetAddress.tryParse(v) == null,
+                  )))) {
+        invalid();
+      }
       for (final field in ['private-key', 'public-key', 'preshared-key']) {
         final value = options[field];
         if (value == null && field == 'preshared-key') continue;
@@ -1900,7 +2451,23 @@ class ConfigConverter {
         invalid();
       }
       final ipv6 = ip.rawAddress.length == 16;
-      if ((hasIp && ipv6) || (hasIpv6 && !ipv6)) invalid();
+      if ((hasIp && ipv6) ||
+          (hasIpv6 && !ipv6 && !options.containsKey('ipv6'))) {
+        invalid();
+      }
+      if (options.containsKey('ipv6')) {
+        final second = (options['ipv6'] as String).split('/');
+        final bits = second.length > 1 ? int.tryParse(second.last) : 128;
+        if (ipv6 ||
+            (second.length == 2 && !RegExp(r'^\d+$').hasMatch(second.last)) ||
+            second.length > 2 ||
+            bits == null ||
+            bits < 0 ||
+            bits > 128 ||
+            !SubscriptionTransports.validAddress(second.first, 16)) {
+          invalid();
+        }
+      }
       if (parts.length == 2) {
         final bits = int.tryParse(parts.last);
         if (bits == null ||
@@ -1911,7 +2478,18 @@ class ConfigConverter {
         }
       }
       final mtu = options.containsKey('mtu') ? options['mtu'] : 1420;
-      if (mtu is! int || mtu < (ipv6 ? 1280 : 576) || mtu > 65472) invalid();
+      if (mtu is! int || mtu < (ipv6 || hasIpv6 ? 1280 : 576) || mtu > 65472) {
+        invalid();
+      }
+      // Corduit treats local-address and ipv6 as aliases. Dual-stack peers
+      // use the two family-specific fields on the native wire.
+      if (options.containsKey('ipv6')) {
+        options['ip'] = options.remove('local-address');
+      }
+      if (dns is List &&
+          dns.any((host) => !_wireGuardAcceptsHop(host, options))) {
+        invalid();
+      }
       return true;
     }
     if (type == 'ikev2') {
@@ -2056,6 +2634,7 @@ class ConfigConverter {
           'server-cert',
           'root-ca',
           'ca-certificate',
+          'ipv6-address',
           'skip-cert-verify',
           'sni',
           'server-name',
@@ -2093,7 +2672,14 @@ class ConfigConverter {
       }
       if (options['skip-cert-verify'] == true) invalid();
       final mtu = options['mtu'];
-      if (mtu != null && (mtu is! int || mtu < 576 || mtu > 65472)) {
+      final v6 = options['ipv6-address'];
+      if (v6 != null &&
+          v6 != 'link-local' &&
+          (v6 is! String || !SubscriptionTransports.validAddress(v6, 16))) {
+        invalid();
+      }
+      if (mtu != null &&
+          (mtu is! int || mtu < (v6 != null ? 1280 : 576) || mtu > 65472)) {
         invalid();
       }
       for (final key in ['local-address', 'localAddress', 'ip']) {
@@ -2101,6 +2687,56 @@ class ConfigConverter {
         if (value is String &&
             InternetAddress.tryParse(value.split('/').first) == null) {
           invalid();
+        }
+      }
+      return true;
+    }
+    if (type == 'anyconnect' || type == 'globalprotect') {
+      final anyConnect = type == 'anyconnect';
+      _validateTunnelOptions(
+        options,
+        {
+          'sni',
+          'server-name',
+          'mtu',
+          'ca-cert',
+          'skip-cert-verify',
+          if (anyConnect)
+            'cookie'
+          else ...{
+            'username',
+            'authcookie',
+            'portal',
+            'domain',
+            'computer',
+          },
+        },
+        bools: const {'skip-cert-verify'},
+        numbers: const {'mtu'},
+      );
+      final cookie = options[anyConnect ? 'cookie' : 'authcookie'];
+      final mtu = options['mtu'] as int? ?? 1400;
+      final ca = options['ca-cert'] as String?;
+      if (cookie is! String ||
+          cookie.length > 4096 ||
+          !RegExp(r'^[\x21-\x7e]+$').hasMatch(cookie) ||
+          cookie.startsWith(anyConnect ? 'webvpn=' : 'authcookie=') ||
+          (anyConnect && RegExp(r'[",;\\]').hasMatch(cookie)) ||
+          options['skip-cert-verify'] == true ||
+          (options.containsKey('sni') && options.containsKey('server-name')) ||
+          mtu < 1280 ||
+          mtu > (anyConnect ? 16376 : 16368) ||
+          (ca != null && !ca.startsWith('-----BEGIN CERTIFICATE-----'))) {
+        invalid();
+      }
+      if (!anyConnect) {
+        if (!options.containsKey('username')) invalid();
+        for (final key in const ['username', 'portal', 'domain', 'computer']) {
+          final value = options[key] as String?;
+          if (value != null &&
+              (value.trim().isEmpty || utf8.encode(value).length > 256)) {
+            invalid();
+          }
         }
       }
       return true;
@@ -2286,11 +2922,15 @@ class ConfigConverter {
       final sni =
           options['sni'] ?? options['server-name'] ?? options['tls-host'];
       final version = options['version'];
-      if (version != null && version != 3 && version != '3') invalid();
-      if (version != null) options['version'] = '3';
-      if (options.containsKey('udp') && options.remove('udp') != false) {
+      if (version != null && !const {'1', '2', '3'}.contains('$version')) {
         invalid();
       }
+      if (version != null) options['version'] = '$version';
+      TransportImport.checkUot(options);
+      if (options['udp-over-tcp'] == true && options['ss-opts'] is! Map) {
+        invalid();
+      }
+      if (options['udp'] == false) options.remove('udp');
       final alpn = options['alpn'];
       if (alpn is List) {
         if (alpn.isEmpty ||
@@ -2305,9 +2945,10 @@ class ConfigConverter {
         }
         options['alpn'] = alpn.join(',');
       }
-      return password is String &&
-          password.isNotEmpty &&
-          !_hasControlByte(password) &&
+      return ((options['version'] == '1' && password == null) ||
+              (password is String &&
+                  password.isNotEmpty &&
+                  !_hasControlByte(password))) &&
           sni is String &&
           sni.trim().isNotEmpty &&
           !_hasControlByte(sni);
@@ -2356,6 +2997,7 @@ class ConfigConverter {
             'congestion-controller',
             'reduce-rtt',
             'heartbeat-interval',
+            'udp',
           },
           nonText: {
             'version',
@@ -2364,6 +3006,7 @@ class ConfigConverter {
             'skip-cert-verify',
             'reduce-rtt',
             'heartbeat-interval',
+            'udp',
           },
         );
         final interval = options['heartbeat-interval'];
@@ -2409,6 +3052,7 @@ class ConfigConverter {
             'obfs',
             'obfs-password',
             'disable-mtu-discovery',
+            'udp',
           },
           nonText: {
             'alpn',
@@ -2416,6 +3060,7 @@ class ConfigConverter {
             'up',
             'down',
             'disable-mtu-discovery',
+            'udp',
           },
         );
         for (final key in ['up', 'down']) {
@@ -2500,6 +3145,7 @@ class ConfigConverter {
                     !const {
                       'default',
                       'unshaped',
+                      'unsafe-raw',
                     }.contains(options['mode']))) ||
             (version == 6 && options.containsKey('obfs')) ||
             (version == 3 && options.containsKey('client-id')) ||
@@ -2515,14 +3161,18 @@ class ConfigConverter {
         alias('cipher', ['method']);
         alias('protocol-param', ['protocol_param']);
         alias('obfs-host', ['obfs_host', 'obfs-param']);
-        checkKeys({
-          'password',
-          'cipher',
-          'protocol',
-          'protocol-param',
-          'obfs',
-          'obfs-host',
-        });
+        checkKeys(
+          {
+            'password',
+            'cipher',
+            'protocol',
+            'protocol-param',
+            'obfs',
+            'obfs-host',
+            'udp',
+          },
+          nonText: {'udp'},
+        );
         if (!options.containsKey('password')) return false;
         if (!const {
               'rc4',
@@ -2572,8 +3222,15 @@ class ConfigConverter {
             'obfs',
             'skip-cert-verify',
             'disable-mtu-discovery',
+            'udp',
           },
-          nonText: {'up', 'down', 'skip-cert-verify', 'disable-mtu-discovery'},
+          nonText: {
+            'up',
+            'down',
+            'skip-cert-verify',
+            'disable-mtu-discovery',
+            'udp',
+          },
         );
         if (!options.containsKey('auth-str')) return false;
         for (final key in ['up', 'down']) {
@@ -2607,6 +3264,7 @@ class ConfigConverter {
     Set<String> numberOrText = const {},
   }) {
     for (final entry in options.entries) {
+      if (entry.key == 'icon') continue;
       if (!fields.contains(entry.key)) {
         throw FormatException(
           'Invalid or unsupported tunnel option "${entry.key}"',
@@ -2730,6 +3388,8 @@ class ConfigConverter {
     'naiveproxy': 'naive',
     'naive-proxy': 'naive',
     'naive+https': 'naive',
+    'naive+quic': 'naive',
+    'sudoku': 'sudoku',
     'masque': 'masque',
     'connect-udp': 'masque',
     'connect-ip': 'connect-ip',
@@ -2755,6 +3415,13 @@ class ConfigConverter {
     'ssh': 'ssh',
     'mieru': 'mieru',
     'openvpn': 'openvpn',
+    'anyconnect': 'anyconnect',
+    'cstp': 'anyconnect',
+    'globalprotect': 'globalprotect',
+    'global-protect': 'globalprotect',
+    'gpst': 'globalprotect',
+    'globalconnect': 'globalprotect',
+    'rematch': 'rematch',
     'shadowquic': 'shadowquic',
     'tailscale': 'tailscale',
     'ts': 'tailscale',
@@ -2785,20 +3452,28 @@ class ConfigConverter {
     if (supportsCorduit048(version)) ...[
       'WireGuard',
       'SOCKS4/4a',
-      'NaiveProxy (h2)',
+      if (_supportsCorduit(version, const [0, 5, 0]))
+        'NaiveProxy (h2/h3)'
+      else
+        'NaiveProxy (h2)',
       'MASQUE (CONNECT-UDP)',
       'MASQUE (CONNECT-IP)',
-      if (!_supportsCorduit(version, 9)) 'Snell 4/5 (TCP)',
-      'ShadowsocksR (TCP)',
-      'Hysteria 1 (TCP)',
+      if (!_supportsCorduit(version, const [0, 4, 9])) 'Snell 4/5',
+      'ShadowsocksR',
+      'Hysteria 1',
       'TCP relay',
       'IKEv2',
       'SSTP',
       'Tailscale',
       'EasyTier',
-      'ShadowTLS v3 (TCP)',
+      if (_supportsCorduit(version, const [0, 5, 0])) ...[
+        'ShadowTLS v1–v3',
+        'Sudoku',
+        'AmneziaWG',
+      ] else
+        'ShadowTLS v3 (TCP)',
     ],
-    if (_supportsCorduit(version, 9)) ...[
+    if (_supportsCorduit(version, const [0, 4, 9])) ...[
       'VLESS Vision / XUDP',
       'Snell 3–6',
       'AnyTLS',
@@ -2807,6 +3482,11 @@ class ConfigConverter {
       'SSH',
       'OpenVPN',
       'ShadowQUIC',
+    ],
+    if (_supportsCorduit(version, const [0, 5, 1])) ...[
+      'Shadowsocks 2022',
+      'AnyConnect (CSTP)',
+      'GlobalProtect (GPST)',
     ],
   ];
 
@@ -2818,6 +3498,19 @@ class ConfigConverter {
 
   // CONNECT-IP learns its address from the proxy. WireGuard and IKEv2
   // use a configured inner address to check the second hop's family.
+  static bool _wireGuardAcceptsHop(String? host, Map options) {
+    if (host == null) return false;
+    if (options['remote-dns-resolve'] == true &&
+        InternetAddress.tryParse(host) == null) {
+      return true;
+    }
+    final local =
+        options[host.contains(':') ? 'ipv6' : 'ip'] ??
+        options['local-address'] ??
+        '10.0.0.2';
+    return _ipTunnelAcceptsHop(host, localAddress: local);
+  }
+
   static bool _ipTunnelAcceptsHop(String? host, {String? localAddress}) {
     if (host == null || host.contains('%')) return false;
     final remote = InternetAddress.tryParse(host);
@@ -2838,11 +3531,27 @@ class ConfigConverter {
     return local != null && remote.type == local.type && remote != local;
   }
 
+  static bool _sstpAcceptsHop(String? host, String? ipv6Address) {
+    if (host == null || host.contains('%')) return false;
+    final ip = InternetAddress.tryParse(host);
+    if (ip == null) return false;
+    if (ip.type == InternetAddressType.IPv4) {
+      final bytes = ip.rawAddress;
+      return !ip.isLoopback &&
+          !ip.isMulticast &&
+          bytes.first != 0 &&
+          !bytes.every((byte) => byte == 255);
+    }
+    return ipv6Address != null &&
+        (ip.isLinkLocal ||
+            (ipv6Address != 'link-local' && _ipTunnelAcceptsHop(host)));
+  }
+
   /// The SIP003 plugins the engine builds, as profiles spell them.
   ///
   /// The list mirrors `corduit`'s `sip003::Plugin::parse`: `obfs` covers
   /// simple-obfs under all three of its names, `v2ray-plugin` is implemented
-  /// in its websocket mode, and `shadow-tls` in version 3. A plugin outside
+  /// in its websocket mode, and `shadow-tls`. A plugin outside
   /// this list fails the whole profile at engine start, so the converter
   /// screens it here, where one node can be dropped with its reason while
   /// the rest of the profile stays usable.
@@ -2854,9 +3563,7 @@ class ConfigConverter {
     'shadow-tls',
   };
 
-  /// The Shadowsocks ciphers the engine builds: the 2017 AEAD suite, in both
-  /// its plain and its `aead_` spelling. The engine folds the name's case
-  /// before matching, so this set is compared lowercase too.
+  /// Cipher spellings accepted by Corduit's Shadowsocks implementations.
   static const Set<String> _shadowsocksCiphers = {
     'aes-256-gcm',
     'aead_aes_256_gcm',
@@ -2864,6 +3571,9 @@ class ConfigConverter {
     'aead_aes_128_gcm',
     'chacha20-ietf-poly1305',
     'aead_chacha20_poly1305',
+    '2022-blake3-aes-128-gcm',
+    '2022-blake3-aes-256-gcm',
+    '2022-blake3-chacha20-poly1305',
   };
 
   /// The `load-balance` strategies the engine implements, spelled the way both
@@ -2906,7 +3616,15 @@ class ConfigConverter {
 
   // SIP003 plugins establish their own connection and cannot reuse a hop.
   static bool _shadowsocksHop(Map options) {
-    const fields = {'cipher', 'method', 'password', 'udp'};
+    const fields = {
+      'cipher',
+      'method',
+      'password',
+      'udp',
+      'udp-over-tcp',
+      'udp-over-tcp-version',
+      'icon',
+    };
     final password = options['password'];
     if (!options.keys.every(fields.contains) ||
         password is! String ||
@@ -2923,23 +3641,46 @@ class ConfigConverter {
         _shadowsocksCiphers.contains(cipher.toLowerCase());
   }
 
-  /// Why the engine cannot build [cipher], or `null` when it can.
-  ///
-  /// A missing cipher is fine — the engine defaults it to `aes-256-gcm` — and
-  /// profiles occasionally spell the field `method`, which is why the caller
-  /// hands over both keys.
-  static String? _shadowsocksCipherProblem(Object? cipher) {
-    final value = cipher?.toString().trim().toLowerCase() ?? '';
-    if (value.isEmpty || _shadowsocksCiphers.contains(value)) {
-      return null;
+  static String? _shadowsocksCipherProblem(Map<String, dynamic> proxy) {
+    if (proxy.containsKey('cipher') && proxy.containsKey('method')) {
+      return 'has conflicting Shadowsocks cipher and method fields.';
     }
-    if (value.startsWith('2022-blake3-')) {
-      return 'uses the Shadowsocks 2022 cipher "$value", which this engine '
-          'does not implement (SIP022 framing is a different wire protocol); '
-          'it builds the 2017 AEAD suite only.';
+    final field = proxy.containsKey('method') ? 'method' : 'cipher';
+    if (!proxy.containsKey(field)) return null;
+    final declared = proxy[field];
+    final cipher = declared is String ? declared.toLowerCase() : '';
+    if (!_shadowsocksCiphers.contains(cipher)) {
+      return 'names an unsupported Shadowsocks cipher "$cipher".';
     }
-    return 'names the Shadowsocks cipher "$value", which this engine cannot '
-        'build (supported: aes-256-gcm, aes-128-gcm, chacha20-ietf-poly1305).';
+    if (cipher.startsWith('2022-')) {
+      final keyBytes = cipher == '2022-blake3-aes-128-gcm' ? 16 : 32;
+      final maxKeys = cipher == '2022-blake3-chacha20-poly1305' ? 1 : 9;
+      final password = proxy['password'];
+      if (password is! String || password.length > maxKeys * 45 - 1) {
+        return 'requires fixed-length Base64 keys for Shadowsocks 2022.';
+      }
+      final keys = password.split(':');
+      if (keys.length > maxKeys ||
+          keys.any((key) => !_shadowsocksKey(key, keyBytes))) {
+        return 'has invalid Shadowsocks 2022 user or identity keys.';
+      }
+    }
+    return null;
+  }
+
+  static final _base64Key = RegExp(r'^[A-Za-z0-9+/]+={0,2}$');
+
+  static bool _shadowsocksKey(String key, int length) {
+    if (key.length > 44 || !_base64Key.hasMatch(key)) return false;
+    try {
+      final padded = base64.normalize(key);
+      final bytes = base64.decode(padded);
+      final canonical = base64.encode(bytes);
+      return bytes.length == length &&
+          (key == canonical || key == canonical.replaceAll('=', ''));
+    } on FormatException {
+      return false;
+    }
   }
 
   /// Why the engine cannot wrap this node's plugin, or `null` when it can.
@@ -2985,15 +3726,14 @@ class ConfigConverter {
         return null;
       case 'shadow-tls':
         final version = opt('version');
-        if (version.isNotEmpty && version != '3') {
-          return 'requests shadow-tls version "$version", and this engine '
-              'speaks version 3 only.';
+        if (version.isNotEmpty && !const {'1', '2', '3'}.contains(version)) {
+          return 'requests an unsupported shadow-tls version "$version".';
         }
         if (opt('host').isEmpty) {
           return 'requests shadow-tls without a `host`, which its handshake '
               'requires.';
         }
-        if (opt('password').isEmpty) {
+        if (version != '1' && opt('password').isEmpty) {
           return 'requests shadow-tls without a `password`, which its '
               'handshake requires.';
         }
@@ -3167,9 +3907,7 @@ class ConfigConverter {
         if (parts.length >= 2) {
           final ruleType = parts[0].trim();
           var payload = parts.length >= 3 ? parts[1].trim() : '';
-          final outbound = parts.length >= 3
-              ? parts[2].trim()
-              : parts[1].trim();
+          var outbound = parts.length >= 3 ? parts[2].trim() : parts[1].trim();
           var mappedType = _mapRuleType(ruleType);
           wasm.check(mappedType, payload);
 
@@ -3184,10 +3922,30 @@ class ConfigConverter {
             continue;
           }
 
+          payload = _httpPattern(mappedType, payload);
+          final action = outbound.toUpperCase();
+          final drop = switch (action) {
+            'REJECT-DROP' => true,
+            'REJECT-NO-DROP' => false,
+            _ => null,
+          };
+          final gif = action == 'REJECT-TINYGIF';
+          if ((gif && mappedType != 'url_regex') ||
+              (drop != null && mappedType == 'sub_rule')) {
+            throw const FormatException('Invalid rejection action');
+          }
+          if (drop != null || gif) outbound = 'REJECT';
+          var extended = false;
+          var early = false;
           var noResolve = parts
               .skip(3)
               .any((flag) => flag.trim().toLowerCase() == 'no-resolve');
-          if (strict) {
+          if (strict ||
+              parts
+                  .skip(3)
+                  .any(
+                    (item) => item.trim().toLowerCase().endsWith('-matching'),
+                  )) {
             if ((mappedType == 'match' && parts.length != 2) ||
                 (mappedType != 'match' &&
                     (parts.length < 3 || payload.isEmpty)) ||
@@ -3197,6 +3955,13 @@ class ConfigConverter {
             final modifiers = _routingModifiers(mappedType, parts.skip(3));
             mappedType = modifiers.type;
             noResolve = modifiers.noResolve;
+            extended = modifiers.extended;
+            early = modifiers.early;
+            if (early && (table != null || outbound != 'REJECT')) {
+              throw const FormatException(
+                'Early matching requires a main-table rejection',
+              );
+            }
           }
 
           if (mappedType == 'geosite' && !availableRuleSets.contains(payload)) {
@@ -3285,6 +4050,8 @@ class ConfigConverter {
               'outbound': target,
               'process_name': null,
               'rules': _attachOutbound(children, target),
+              if (early) 'pre_matching': true,
+              'reject_drop': ?drop,
             });
             continue;
           }
@@ -3297,6 +4064,7 @@ class ConfigConverter {
               'rule_type': 'and',
               'payload': '',
               'outbound': target,
+              'reject_drop': ?drop,
               'rules': [
                 {'type': mappedType, 'payload': payload, 'outbound': target},
               ],
@@ -3309,6 +4077,10 @@ class ConfigConverter {
             'outbound': target,
             'process_name': null,
             if (noResolve) 'no_resolve': true,
+            if (extended) 'extended_matching': true,
+            if (early) 'pre_matching': true,
+            if (gif) 'reject_tinygif': true,
+            'reject_drop': ?drop,
           });
         }
       }
@@ -3344,7 +4116,9 @@ class ConfigConverter {
 
     final proxies = clash['proxies'] as List? ?? const [];
     for (final proxy in proxies) {
-      if (proxy is Map && proxy['name'] != null) {
+      if (proxy is Map &&
+          proxy['name'] != null &&
+          proxy['type']?.toString().toLowerCase() != 'rematch') {
         final name = proxy['name'].toString();
         if (available.contains(name)) {
           return name;
@@ -3355,28 +4129,80 @@ class ConfigConverter {
     return proxies.isEmpty ? 'DIRECT' : 'REJECT';
   }
 
-  /// Preserve supported modifiers; never silently reinterpret a runtime rule.
-  static ({String type, bool noResolve}) _routingModifiers(
-    String type,
-    Iterable<String> fields,
-  ) {
+  static String _httpPattern(String type, String value) {
+    if ((type != 'url_regex' && type != 'user_agent') ||
+        !value.startsWith('"')) {
+      return value;
+    }
+    if (!RegExp(r'^"(?:[^"\\]|\\.)+"$').hasMatch(value)) {
+      throw const FormatException('Invalid quoted HTTP pattern');
+    }
+    return value.substring(1, value.length - 1).replaceAll(r'\"', '"');
+  }
+
+  /// Preserve supported modifiers without changing their scope.
+  static ({String type, bool noResolve, bool extended, bool early})
+  _routingModifiers(String type, Iterable<String> fields) {
     var source = false;
     var noResolve = false;
+    var extended = false;
+    var early = false;
     for (final field in fields) {
       switch (field.trim().toLowerCase()) {
         case 'src' when type == 'ip_cidr' && !source:
           source = true;
         case 'no-resolve'
-            when const {'ip_cidr', 'geoip', 'rule_set'}.contains(type) &&
+            when const {
+                  'ip_cidr',
+                  'ip_suffix',
+                  'ip_asn',
+                  'geoip',
+                  'rule_set',
+                }.contains(type) &&
                 !noResolve:
           noResolve = true;
+        case 'extended-matching'
+            when !extended &&
+                const {
+                  'domain',
+                  'domain_suffix',
+                  'domain_keyword',
+                  'domain_wildcard',
+                  'url_regex',
+                  'rule_set',
+                }.contains(type):
+          extended = true;
+        case 'pre-matching'
+            when !early &&
+                const {
+                  'domain',
+                  'domain_suffix',
+                  'domain_keyword',
+                  'domain_wildcard',
+                  'ip_cidr',
+                  'ip_asn',
+                  'geoip',
+                  'src_ip_cidr',
+                  'dst_port',
+                  'src_port',
+                  'rule_set',
+                  'and',
+                  'or',
+                  'not',
+                }.contains(type):
+          early = true;
         default:
           throw FormatException(
             'Unsupported or duplicate routing modifier "$field" for $type',
           );
       }
     }
-    return (type: source ? 'src_ip_cidr' : type, noResolve: noResolve);
+    return (
+      type: source ? 'src_ip_cidr' : type,
+      noResolve: noResolve,
+      extended: extended,
+      early: early,
+    );
   }
 
   /// Converts a Clash logical condition into the engine's nested child rules.
@@ -3451,6 +4277,7 @@ class ConfigConverter {
           ? fields.sublist(1).join(',').trim()
           : fields[1].trim();
       var noResolve = false;
+      var extended = false;
       try {
         final modifiers = _routingModifiers(
           childType,
@@ -3458,6 +4285,9 @@ class ConfigConverter {
         );
         childType = modifiers.type;
         noResolve = modifiers.noResolve;
+        extended = modifiers.extended;
+        if (modifiers.early) return null;
+        childPayload = _httpPattern(childType, childPayload);
       } on FormatException {
         return null;
       }
@@ -3502,6 +4332,7 @@ class ConfigConverter {
         'payload': childPayload,
         'process_name': null,
         if (noResolve) 'no_resolve': true,
+        if (extended) 'extended_matching': true,
       });
     }
     return children;
@@ -3520,6 +4351,19 @@ class ConfigConverter {
         return 'domain_keyword';
       case 'DOMAIN-REGEX':
         return 'domain_regex';
+      case 'DOMAIN-WILDCARD':
+      case 'PROCESS-NAME-WILDCARD':
+      case 'PROCESS-PATH-WILDCARD':
+      case 'USER-AGENT':
+      case 'URL-REGEX':
+      case 'HTTP-METHOD':
+      case 'IP-ASN':
+      case 'IP-SUFFIX':
+      case 'PROTOCOL':
+      case 'HOSTNAME-TYPE':
+      case 'UID':
+      case 'DSCP':
+        return clashRuleType.toLowerCase().replaceAll('-', '_');
       case 'WASM':
         return 'wasm';
       case 'SCRIPT':
@@ -3568,6 +4412,8 @@ class ConfigConverter {
         return 'in_user';
       case 'IN-NAME':
         return 'in_name';
+      case 'REMATCH-NAME':
+        return 'rematch_name';
       case 'AND':
         return 'and';
       case 'OR':

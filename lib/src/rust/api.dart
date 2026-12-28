@@ -9,7 +9,18 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'types.dart';
 
-// These functions are ignored because they are not marked as `pub`: `check_outbound_wire`, `mode_operation`, `run`, `supports_corduit_048`
+// These functions are ignored because they are not marked as `pub`: `mode_operation`, `run`
+
+/// Return the local key pair as UTF-8 bytes so that Dart can erase its buffer.
+/// A fixed method and fixed arguments keep this bridge independent of the
+/// registry version and exclude arbitrary calls to the trusted dispatcher.
+Future<Uint8List> generateAgeKey({required String algorithm}) =>
+    RustLib.instance.api.crateApiGenerateAgeKey(algorithm: algorithm);
+
+/// Preview Quantumult X metadata locally. Only the text input is exposed so
+/// an untrusted install link cannot initiate a download or open a local file.
+Future<String> previewQxResources({required String source}) =>
+    RustLib.instance.api.crateApiPreviewQxResources(source: source);
 
 /// Install the Geo database the engine's `GEOIP` and `GEOSITE` rules match
 /// against.
@@ -36,6 +47,18 @@ Future<int> validateMrs({required List<int> bytes, required String behavior}) =>
 /// Classical counts top-level rules. Typed sets count encoded keys or ranges.
 Future<int> validateSrs({required List<int> bytes, required String behavior}) =>
     RustLib.instance.api.crateApiValidateSrs(bytes: bytes, behavior: behavior);
+
+/// Read the bounded staging file on the native worker, avoiding a Dart payload
+/// and a second copy in the FFI request.
+Future<int> validateBinaryRulesFile({
+  required String path,
+  required String behavior,
+  required bool srs,
+}) => RustLib.instance.api.crateApiValidateBinaryRulesFile(
+  path: path,
+  behavior: behavior,
+  srs: srs,
+);
 
 /// The linked Corduit release includes bounded WebAssembly transforms.
 bool profileScriptsAvailable() =>

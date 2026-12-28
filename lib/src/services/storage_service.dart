@@ -6,10 +6,12 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/serial_task_queue.dart';
+import 'dashboard_layout.dart';
 import 'domain_filter_settings.dart';
 import 'encrypted_dns_policy.dart';
 import 'profile_metadata_migration.dart';
 import 'profile_rule_overrides.dart';
+import 'sniffer_settings.dart';
 
 enum TunDnsMode { auto, disabled, native, hijack }
 
@@ -230,6 +232,7 @@ class DnsSettings {
 
 /// General settings model
 class GeneralSettings {
+  final SnifferSettings sniffer;
   final int tcpKeepAliveInterval;
   final String speedTestUrl;
   final int httpPort;
@@ -250,6 +253,7 @@ class GeneralSettings {
   final bool hapticFeedbackEnabled; // 震动反馈开关
 
   GeneralSettings({
+    this.sniffer = const SnifferSettings(),
     this.tcpKeepAliveInterval = 30,
     this.speedTestUrl = 'http://www.gstatic.com/generate_204',
     this.httpPort = 7890,
@@ -271,6 +275,7 @@ class GeneralSettings {
   });
 
   Map<String, dynamic> toJson() => {
+    if (!sniffer.isEmpty) 'sniffer': sniffer.toJson(),
     'tcpKeepAliveInterval': tcpKeepAliveInterval,
     'speedTestUrl': speedTestUrl,
     'httpPort': httpPort,
@@ -306,6 +311,7 @@ class GeneralSettings {
     }
 
     return GeneralSettings(
+      sniffer: SnifferSettings.fromJson(json['sniffer']),
       tcpKeepAliveInterval: json['tcpKeepAliveInterval'] as int? ?? 30,
       speedTestUrl:
           json['speedTestUrl'] as String? ??
@@ -330,6 +336,7 @@ class GeneralSettings {
   }
 
   GeneralSettings copyWith({
+    SnifferSettings? sniffer,
     int? tcpKeepAliveInterval,
     String? speedTestUrl,
     int? httpPort,
@@ -350,6 +357,7 @@ class GeneralSettings {
     bool? hapticFeedbackEnabled,
   }) {
     return GeneralSettings(
+      sniffer: sniffer ?? this.sniffer,
       tcpKeepAliveInterval: tcpKeepAliveInterval ?? this.tcpKeepAliveInterval,
       speedTestUrl: speedTestUrl ?? this.speedTestUrl,
       httpPort: httpPort ?? this.httpPort,
@@ -379,6 +387,8 @@ class GeneralSettings {
 
 /// Profile configuration model with JSON serialization
 class ProfileConfig {
+  static const defaultUpdateInterval = 120;
+
   final String id;
   final String name;
   final String type; // 'url', 'file', 'qrcode'
@@ -390,6 +400,7 @@ class ProfileConfig {
   final bool autoUpdate;
   final int autoUpdateInterval; // in minutes
   final String ruleOverrides;
+  final bool localListeners;
 
   ProfileConfig({
     required this.id,
@@ -400,10 +411,11 @@ class ProfileConfig {
     this.expiresAt,
     this.usedTraffic,
     this.totalTraffic,
-    this.autoUpdate = false,
-    this.autoUpdateInterval = 180,
+    bool? autoUpdate,
+    this.autoUpdateInterval = defaultUpdateInterval,
     this.ruleOverrides = '',
-  });
+    this.localListeners = false,
+  }) : autoUpdate = autoUpdate ?? type == 'url';
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -417,6 +429,7 @@ class ProfileConfig {
     'autoUpdate': autoUpdate,
     'autoUpdateInterval': autoUpdateInterval,
     if (ruleOverrides.isNotEmpty) 'ruleOverrides': ruleOverrides,
+    if (localListeners) 'localListeners': true,
   };
 
   factory ProfileConfig.fromJson(Map<String, dynamic> json) => ProfileConfig(
@@ -432,9 +445,11 @@ class ProfileConfig {
         : null,
     usedTraffic: json['usedTraffic'] as int?,
     totalTraffic: json['totalTraffic'] as int?,
-    autoUpdate: json['autoUpdate'] as bool? ?? false,
-    autoUpdateInterval: json['autoUpdateInterval'] as int? ?? 180,
+    autoUpdate: json['autoUpdate'] as bool?,
+    autoUpdateInterval:
+        json['autoUpdateInterval'] as int? ?? defaultUpdateInterval,
     ruleOverrides: json['ruleOverrides'] as String? ?? '',
+    localListeners: json['type'] == 'file' && json['localListeners'] == true,
   );
 
   ProfileConfig copyWith({
@@ -462,6 +477,7 @@ class ProfileConfig {
       autoUpdate: autoUpdate ?? this.autoUpdate,
       autoUpdateInterval: autoUpdateInterval ?? this.autoUpdateInterval,
       ruleOverrides: ruleOverrides ?? this.ruleOverrides,
+      localListeners: (type ?? this.type) == 'file' && localListeners,
     );
   }
 }
@@ -685,6 +701,15 @@ class StorageService {
   String? _dataDir;
   final _generalChanges = SerialTaskQueue();
   final _dnsChanges = SerialTaskQueue();
+  static const _dashboardKey = 'dashboardLayout';
+  final _dashboardChanges = SerialTaskQueue();
+  final _dashboardLayout = ValueNotifier(const DashboardLayout.defaults());
+  ValueListenable<DashboardLayout> get dashboardLayout => _dashboardLayout;
+  // A profile commit can update both the override preference and its YAML.
+  // Runtime readers must observe both sides of the same commit.
+  final _profileChanges = SerialTaskQueue();
+  int _profileRevision = 0;
+  int get profileRevision => _profileRevision;
   final _generalSettings = ValueNotifier<GeneralSettings?>(null);
   ValueListenable<GeneralSettings?> get generalSettings => _generalSettings;
 
@@ -696,6 +721,11 @@ class StorageService {
         _generalSettings.value = null;
       }
       await _readGeneralSettings();
+    });
+    await _dashboardChanges.run(() async {
+      _dashboardLayout.value = DashboardLayout.decode(
+        _prefs?.get(_dashboardKey),
+      );
     });
     final appDir = await getApplicationSupportDirectory();
     _dataDir = appDir.path;
@@ -710,6 +740,13 @@ class StorageService {
       debugPrint('Profile metadata migration deferred: $error');
     }
   }
+
+  Future<void> saveDashboardLayout(DashboardLayout layout) =>
+      _dashboardChanges.run(() async {
+        _prefs ??= await SharedPreferences.getInstance();
+        await _savePreference(_dashboardKey, layout.encode());
+        _dashboardLayout.value = layout;
+      });
 
   // ==================== Profile Management ====================
 
@@ -751,7 +788,7 @@ class StorageService {
   Future<void> saveProfiles(
     List<ProfileConfig> profiles, {
     Future<void> Function()? afterWrite,
-  }) async {
+  }) => _profileChanges.run(() async {
     final preferences = _prefs;
     final directory = _dataDir;
     if (preferences == null || directory == null) {
@@ -766,7 +803,8 @@ class StorageService {
       jsonEncode(jsonList),
       afterWrite: afterWrite,
     );
-  }
+    _profileRevision++;
+  });
 
   Future<void> addProfile(ProfileConfig profile, {String? content}) async {
     final profiles = await getProfiles();
@@ -823,6 +861,7 @@ class StorageService {
       final candidate = File('${staging.path}/profile.yaml');
       await candidate.writeAsString(configContent, flush: true);
       await candidate.rename(configFile.path);
+      _profileRevision++;
     } finally {
       try {
         await staging.delete(recursive: true);
@@ -847,7 +886,19 @@ class StorageService {
 
   /// Runtime and validation share the same effective document. The raw file is
   /// kept available for subscription comparison and source editing.
-  Future<String?> getEffectiveProfileConfig(String profileId) async {
+  Future<String?> getEffectiveProfileConfig(String profileId) =>
+      _profileChanges.run(() => _effectiveProfile(profileId));
+
+  /// Check a prepared document after asynchronous downloads or conversion.
+  /// Unrelated edits do not require abandoning a valid candidate.
+  Future<bool> profileStillMatches(int revision, String id, String source) =>
+      _profileChanges.run(
+        () async =>
+            revision == _profileRevision ||
+            await _effectiveProfile(id) == source,
+      );
+
+  Future<String?> _effectiveProfile(String profileId) async {
     final source = await getProfileConfig(profileId);
     if (source == null) return null;
     final profiles = await getProfiles();

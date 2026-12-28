@@ -8,6 +8,108 @@ import 'dart:convert';
 
 void main() {
   test(
+    'DoH group tags stay separate from TLS and grouped DNS rules survive',
+    () {
+      const profile = '''
+proxy-groups: [{name: 出口, type: select, proxies: [DIRECT]}]
+rule-providers:
+  ads: {type: file, behavior: domain, path: ads.txt}
+  extra: {type: file, behavior: domain, path: extra.txt}
+dns:
+  respect-rules: true
+  nameserver: ['https://dns.google/dns-query#出口', 'https://dns.cloudflare.com/dns-query#出口']
+  default-nameserver: [223.5.5.5]
+  proxy-server-nameserver: [https://dns.alidns.com/dns-query]
+  direct-nameserver: [https://doh.pub/dns-query]
+  nameserver-policy:
+    rule-set:ads,extra: rcode://success
+rules: ['MATCH,出口']
+''';
+      for (final strict in [false, true]) {
+        final settings = DnsSettings(requireEncryptedDns: strict);
+        for (final invalid in [
+          profile.replaceAll('#出口', '#missing'),
+          profile.replaceAll('#出口', ''),
+          profile.replaceFirst('dns.google', 'custom.example'),
+          profile.replaceFirst(
+            'respect-rules: true',
+            'respect-rules: true\n  fallback: [1.1.1.1]',
+          ),
+        ]) {
+          expect(
+            () => ConfigConverter.effectiveDns(invalid, settings),
+            throwsFormatException,
+          );
+        }
+        final ascii = ConfigConverter.effectiveDns(
+          profile
+              .replaceAll('出口', 'Proxy')
+              .replaceFirst('respect-rules: true', ''),
+          settings,
+        );
+        expect(
+          ascii['nameservers'].first,
+          'https://8.8.8.8/dns-query#proxy=Proxy',
+        );
+        final dns = ConfigConverter.effectiveDns(profile, settings);
+        if (strict) {
+          final noBootstrap = profile.replaceFirst(
+            'default-nameserver: [223.5.5.5]',
+            '',
+          );
+          expect(
+            ConfigConverter.effectiveDns(
+              noBootstrap,
+              settings,
+            )['default_nameserver'],
+            [EncryptedDnsPolicy.aliDnsHttps],
+          );
+          expect(
+            () => ConfigConverter.effectiveDns(
+              noBootstrap.replaceFirst('dns.alidns.com', 'node-dns.example'),
+              settings,
+            ),
+            throwsFormatException,
+          );
+        }
+        expect(dns['nameservers'], [
+          'https://8.8.8.8/dns-query#proxy=出口',
+          'https://1.1.1.1/dns-query#proxy=出口',
+        ]);
+        expect(dns['proxy_server_nameserver'], [
+          EncryptedDnsPolicy.aliDnsHttps,
+        ]);
+        expect(dns['direct_nameserver'], ['tls://1.12.12.12#dot.pub']);
+        expect(dns['nameserver_policy'], {
+          'rule-set:ads,rule-set:extra': ['rcode://success'],
+        });
+        expect(dns['fake_ip_filter'], ['rule-set:ads', 'rule-set:extra']);
+        expect(
+          () => ConfigConverter.effectiveDns(
+            profile.replaceFirst('#出口', '#不存在'),
+            settings,
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => ConfigConverter.effectiveDns(
+            profile.replaceFirst('proxy-server-nameserver', 'unused'),
+            settings,
+          ),
+          throwsFormatException,
+        );
+      }
+      expect(
+        () => ConfigConverter.effectiveDns(
+          profile.replaceFirst('https://doh.pub/dns-query', '192.0.2.2'),
+          DnsSettings(requireEncryptedDns: true),
+        ),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test(
     'default profile DNS policies match runtime with and without overrides',
     () {
       const nodes =

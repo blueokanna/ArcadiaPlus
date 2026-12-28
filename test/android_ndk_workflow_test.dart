@@ -109,7 +109,8 @@ void main() {
           ? 'armv7a-linux-androideabi'
           : target;
       final key = target.replaceAll('-', '_');
-      expect(env.length, 7);
+      expect(env.length, 8);
+      expect(env['ANDROID_NDK_HOME'], '$sdk/ndk/28.2.13676358');
       for (final alias in [target, key]) {
         expect(env['CC_$alias'], '$toolchain/${triple}24-clang');
         expect(env['CXX_$alias'], '$toolchain/${triple}24-clang++');
@@ -126,6 +127,7 @@ void main() {
     final result = run(target: '');
     expect(result.exitCode, 0, reason: '${result.stderr}');
     expect(environmentFile.readAsLinesSync(), [
+      'ANDROID_NDK_HOME=$sdk/ndk/28.2.13676358',
       'ANDROID_NDK_NM=$toolchain/llvm-nm',
     ]);
   });

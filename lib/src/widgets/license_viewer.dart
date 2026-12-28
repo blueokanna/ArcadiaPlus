@@ -28,7 +28,7 @@ Future<void> showBundledLicense(BuildContext context) async {
     await AdaptiveDialog.show<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(l10n?.licenseName ?? 'PolyForm Perimeter 1.0.1'),
+        title: Text(l10n?.licenseName ?? 'PolyForm Noncommercial 1.0.0'),
         content: SizedBox(
           width: 560,
           height: 420,

@@ -104,6 +104,33 @@ void main() {
   });
 
   test(
+    'only a confirmed Android stop retires the configured profile',
+    () async {
+      await engine.configure('live', (_) async {});
+      expect(await engine.stopIf(() async => false), isFalse);
+      expect(engine.supportsProfile('live'), isTrue);
+      await expectLater(
+        engine.stopIf(() async => throw StateError('stale')),
+        throwsStateError,
+      );
+      expect(engine.supportsProfile('live'), isTrue);
+      final gate = Completer<bool>();
+      final stopping = engine.stopIf(() => gate.future);
+      var replaced = false;
+      final replacing = engine.configure('next', (_) async {
+        expect(engine.isReady, isFalse);
+        replaced = true;
+      });
+      await flush();
+      expect(replaced, isFalse);
+      gate.complete(true);
+      expect(await stopping, isTrue);
+      await replacing;
+      expect(engine.supportsProfile('next'), isTrue);
+    },
+  );
+
+  test(
     'selection rollback finishes before a configuration replacement',
     () async {
       await engine.configure('a', (_) async {});

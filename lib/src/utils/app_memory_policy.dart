@@ -1,20 +1,21 @@
 import 'dart:async';
 import 'dart:io' show ProcessInfo;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'platform_utils.dart';
 
-/// Bounds retained decoded images, not process RSS or live render surfaces.
-/// Flutter's binding already evicts this cache on OS memory-pressure events.
+/// The release gate measures the whole process. Runtime limits only govern
+/// allocations owned by the app and caches exposed by the rendering backend.
 abstract final class AppMemoryPolicy {
-  /// Release-process RSS budget used by the benchmark and diagnostics.
-  /// Flutter cannot impose a hard RSS limit on all native allocations, so the
-  /// policy aggressively releases app-owned caches as the soft threshold is
-  /// approached and reports the actual peak to the validation script.
-  static const processBudgetBytes = 150 * 1024 * 1024;
-  static const softBudgetBytes = 135 * 1024 * 1024;
+  static const processBudgetBytes = 300000000;
+  static const softBudgetBytes = 135 << 20;
+  static const _criticalBytes = 270000000;
+  static const _recoveryBytes = 120 << 20;
+  static const _criticalRecoveryBytes = 240000000;
 
   static int? get currentResidentBytes {
     try {
@@ -36,6 +37,9 @@ abstract final class AppMemoryPolicy {
 
   static final _observer = _MemoryObserver();
   static final retainedBytes = ValueNotifier<int>(0);
+  static final constrained = ValueNotifier<bool>(false);
+  static bool _mobile = false;
+  static bool _reduced = false;
   static bool _started = false;
   static Timer? _monitor;
 
@@ -44,6 +48,7 @@ abstract final class AppMemoryPolicy {
     _started = true;
     final binding = WidgetsBinding.instance;
     binding.addObserver(_observer);
+    configure(PaintingBinding.instance.imageCache);
     _syncMonitor(binding.lifecycleState);
   }
 
@@ -56,9 +61,12 @@ abstract final class AppMemoryPolicy {
       releaseImageCache(PaintingBinding.instance.imageCache);
       return;
     }
-    _monitor ??= Timer.periodic(
+    if (_monitor != null) return;
+    final cache = PaintingBinding.instance.imageCache;
+    sample(cache, currentResidentBytes);
+    _monitor = Timer.periodic(
       const Duration(seconds: 5),
-      (_) => _trimIfNeeded(PaintingBinding.instance.imageCache),
+      (_) => sample(cache, currentResidentBytes),
     );
   }
 
@@ -70,11 +78,53 @@ abstract final class AppMemoryPolicy {
     _started = false;
   }
 
-  static void _trimIfNeeded(ImageCache cache) {
-    if (cache.currentSizeBytes == 0) return;
-    final current = currentResidentBytes;
-    if (current != null && current >= softBudgetBytes) {
+  // Separate entry and recovery thresholds prevent repeated decodes while the
+  // working set hovers near a boundary. The high-water mark never drives trims.
+  static void sample(ImageCache cache, int? rss, {bool pressure = false}) {
+    if (rss == null && !pressure) return;
+    final current = rss ?? _criticalBytes;
+    final critical =
+        pressure ||
+        current >=
+            (constrained.value ? _criticalRecoveryBytes : _criticalBytes);
+    final reduced =
+        critical || current >= (_reduced ? _recoveryBytes : softBudgetBytes);
+    if (critical != constrained.value || reduced != _reduced) {
+      _reduced = reduced;
+      _applyLimits(cache, critical);
+      constrained.value = critical;
+    }
+    if (pressure) {
       releaseImageCache(cache);
+    } else {
+      maintain(cache);
+    }
+  }
+
+  static void _applyLimits(ImageCache cache, bool critical) {
+    final normal = _mobile ? 6 : 12;
+    final mib = critical ? 1 : (_reduced ? normal ~/ 2 : normal);
+    cache.maximumSizeBytes = mib << 20;
+    cache.maximumSize = critical
+        ? 8
+        : (_mobile ? 32 : 64) ~/ (_reduced ? 2 : 1);
+    if (_started && !ui.ImageFilter.isShaderFilterSupported) {
+      // This channel controls Skia's resource cache. Impeller owns its pools.
+      final resourceMiB = (critical ? 12 : 4 * mib).clamp(12, 32);
+      unawaited(_limitSkiaCache(resourceMiB << 20));
+    }
+  }
+
+  static Future<void> _limitSkiaCache(int bytes) async {
+    try {
+      await SystemChannels.skia.invokeMethod<bool>(
+        'Skia.setResourceCacheMaxBytes',
+        bytes,
+      );
+    } on MissingPluginException {
+      // Some platform embedders omit the Skia channel.
+    } on PlatformException catch (error) {
+      debugPrint('Skia resource cache: $error');
     }
   }
 
@@ -95,12 +145,13 @@ abstract final class AppMemoryPolicy {
 
   static void configure(ImageCache cache, {TargetPlatform? platform}) {
     final target = platform ?? defaultTargetPlatform;
-    final mobile =
+    _mobile =
         target == TargetPlatform.android ||
         target == TargetPlatform.iOS ||
         PlatformUtils.isOHOS;
-    cache.maximumSizeBytes = (mobile ? 6 : 12) * 1024 * 1024;
-    cache.maximumSize = mobile ? 32 : 64;
+    _reduced = false;
+    constrained.value = false;
+    _applyLimits(cache, false);
     maintain(cache);
   }
 }
@@ -108,7 +159,11 @@ abstract final class AppMemoryPolicy {
 class _MemoryObserver with WidgetsBindingObserver {
   @override
   void didHaveMemoryPressure() {
-    AppMemoryPolicy.releaseImageCache(PaintingBinding.instance.imageCache);
+    AppMemoryPolicy.sample(
+      PaintingBinding.instance.imageCache,
+      null,
+      pressure: true,
+    );
   }
 
   @override

@@ -50,6 +50,60 @@ class WindowsSystemProxy {
       (state['flags'] as int) & 2 != 0 &&
       (state['server'] as String).trim().isNotEmpty;
 
+  /// Before the new profile is running, a separate local proxy may be the
+  /// only route to its HTTPS rule feeds. Never bootstrap through ourselves.
+  Future<String? Function(Uri)> ruleProxy() async {
+    final state = await read();
+    final server = (state['server'] as String).trim().toLowerCase();
+    final loopback = RegExp(r'^(?:127\.0\.0\.1|localhost):(\d{1,5})$')
+        .firstMatch(server);
+    if (loopback == null ||
+        !enabled(state) ||
+        (state['flags'] as int) & 4 != 0 ||
+        int.parse(loopback[1]!) == 0 ||
+        int.parse(loopback[1]!) > 65535 ||
+        await isManaged()) {
+      return (_) => null;
+    }
+    final bypass = _normalizedEntries(state['bypass'])
+        .where((s) => s != '<local>')
+        .map((s) {
+          final pattern = RegExp.escape(s)
+              .replaceAll(r'\*', '.*')
+              .replaceAll(r'\?', '.');
+          return RegExp('^$pattern\$');
+        })
+        .toList();
+    final noProxy = Platform.environment['NO_PROXY'] ?? '';
+    return (uri) {
+      final host = uri.host.toLowerCase();
+      if (uri.scheme != 'https' ||
+          !host.contains('.') ||
+          host.endsWith('.local') ||
+          host.endsWith('.localhost') ||
+          InternetAddress.tryParse(host) != null ||
+          noProxy.split(',').any((entry) {
+            final suffix = entry.trim().toLowerCase().replaceFirst(
+              RegExp(r'^\.'),
+              '',
+            );
+            return suffix == '*' ||
+                host == suffix ||
+                host.endsWith('.$suffix') ||
+                '$host:${uri.port}' == suffix;
+          }) ||
+          bypass.any(
+            (p) =>
+                p.hasMatch(host) ||
+                p.hasMatch('$host:${uri.port}') ||
+                p.hasMatch('https://$host'),
+          )) {
+        return null;
+      }
+      return server;
+    };
+  }
+
   static List<String> _normalizedEntries(Object? value) => (value as String)
       .split(';')
       .map((entry) => entry.trim().toLowerCase())

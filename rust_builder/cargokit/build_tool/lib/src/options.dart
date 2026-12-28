@@ -47,25 +47,20 @@ class SourceSpanException implements Exception {
   }
 }
 
-enum Toolchain { stable, beta, nightly }
-
 class CargoBuildOptions {
-  final Toolchain toolchain;
+  final String toolchain;
   final List<String> flags;
 
   CargoBuildOptions({required this.toolchain, required this.flags});
 
-  static Toolchain _toolchainFromNode(YamlNode node) {
-    if (node case YamlScalar(value: String name)) {
-      final toolchain = Toolchain.values.firstWhereOrNull(
-        (element) => element.name == name,
-      );
-      if (toolchain != null) {
-        return toolchain;
-      }
+  static String _toolchainFromNode(YamlNode node) {
+    if (node case YamlScalar(
+      value: String name,
+    ) when RegExp(r'^(stable|beta|nightly|\d+\.\d+\.\d+)$').hasMatch(name)) {
+      return name;
     }
     throw SourceSpanException(
-      'Unknown toolchain. Must be one of ${Toolchain.values.map((e) => e.name)}.',
+      'Expected stable, beta, nightly or a Rust version such as 1.97.0.',
       node.span,
     );
   }
@@ -74,7 +69,7 @@ class CargoBuildOptions {
     if (node is! YamlMap) {
       throw SourceSpanException('Cargo options must be a map', node.span);
     }
-    Toolchain toolchain = Toolchain.stable;
+    var toolchain = 'stable';
     List<String> flags = [];
     for (final MapEntry(:key, :value) in node.nodes.entries) {
       if (key case YamlScalar(value: 'toolchain')) {

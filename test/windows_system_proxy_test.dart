@@ -38,6 +38,36 @@ void main() {
         });
   });
 
+  test(
+    'rule downloads respect local proxy ownership and bypass entries',
+    () async {
+      state = {
+        'flags': 3,
+        'server': '127.0.0.1:7890',
+        'bypass': '<local>;*.internal;skip.example:443',
+        'autoConfigUrl': '',
+      };
+      final resolve = await proxy.ruleProxy();
+      final feed = Uri.parse('https://rules.example/table');
+      expect(resolve(feed), '127.0.0.1:7890');
+      for (final host in [
+        'skip.example',
+        'host.internal',
+        'localhost',
+        '127.0.0.1',
+        'router',
+        'host.local',
+      ]) {
+        expect(resolve(Uri.https(host, '/')), isNull);
+      }
+      expect(resolve(Uri.http('rules.example', '/')), isNull);
+      await proxy.enable('127.0.0.1:7891', '<local>');
+      expect((await proxy.ruleProxy())(feed), isNull);
+      state = Map.of(original);
+      expect((await proxy.ruleProxy())(feed), isNull);
+    },
+  );
+
   tearDown(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);

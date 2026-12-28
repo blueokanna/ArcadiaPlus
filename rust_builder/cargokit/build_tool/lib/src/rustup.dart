@@ -9,10 +9,10 @@ import 'package:path/path.dart' as path;
 import 'util.dart';
 
 class _Toolchain {
-  _Toolchain(this.name, this.targets);
+  _Toolchain(this.name);
 
   final String name;
-  final List<String> targets;
+  late final List<String> targets = Rustup._getInstalledTargets(name);
 }
 
 class Rustup {
@@ -24,9 +24,7 @@ class Rustup {
   void installToolchain(String toolchain) {
     log.info("Installing Rust toolchain: $toolchain");
     runCommand("rustup", ['toolchain', 'install', toolchain]);
-    _installedToolchains.add(
-      _Toolchain(toolchain, _getInstalledTargets(toolchain)),
-    );
+    _installedToolchains.add(_Toolchain(toolchain));
   }
 
   void installTarget(String target, {required String toolchain}) {
@@ -46,27 +44,15 @@ class Rustup {
       ?.targets;
 
   static List<_Toolchain> _getInstalledToolchains() {
-    String extractToolchainName(String line) {
-      // ignore (default) after toolchain name
-      final parts = line.split(' ');
-      return parts[0];
-    }
-
     final res = runCommand("rustup", ['toolchain', 'list']);
-
-    // To list all non-custom toolchains, we need to filter out lines that
-    // don't start with "stable", "beta", or "nightly".
-    Pattern nonCustom = RegExp(r"^(stable|beta|nightly)");
-    final lines = res.stdout
+    final official = RegExp(r'^(stable|beta|nightly|\d+\.\d+\.\d+)(-|$)');
+    return res.stdout
         .toString()
         .split('\n')
-        .where((e) => e.isNotEmpty && e.startsWith(nonCustom))
-        .map(extractToolchainName)
-        .toList(growable: true);
-
-    return lines
-        .map((name) => _Toolchain(name, _getInstalledTargets(name)))
-        .toList(growable: true);
+        .map((line) => line.trim().split(' ').first)
+        .where(official.hasMatch)
+        .map(_Toolchain.new)
+        .toList();
   }
 
   static List<String> _getInstalledTargets(String toolchain) {
@@ -77,12 +63,12 @@ class Rustup {
       toolchain,
       '--installed',
     ]);
-    final lines = res.stdout
+    return res.stdout
         .toString()
         .split('\n')
-        .where((e) => e.isNotEmpty)
-        .toList(growable: true);
-    return lines;
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
   }
 
   bool _didInstallRustSrcForNightly = false;

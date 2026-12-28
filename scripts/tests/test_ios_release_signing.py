@@ -6,17 +6,31 @@ from itertools import product
 import os
 from pathlib import Path
 import plistlib
-import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from build_ios_release import install_profile
 from ios_release_signing import BUNDLE_ID, prepare, profile_identity, verify, verify_build
 
 
 class IosReleaseSigningTest(unittest.TestCase):
+    def test_provisioning_profile_cleanup_only_removes_owned_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'profiles' / 'test.mobileprovision'
+            with contextlib.ExitStack() as cleanup:
+                install_profile(path, b'fixture', cleanup)
+                self.assertEqual(path.read_bytes(), b'fixture')
+            self.assertFalse(path.exists())
+            path.write_bytes(b'existing')
+            with contextlib.ExitStack() as cleanup:
+                install_profile(path, b'existing', cleanup)
+                with self.assertRaisesRegex(ValueError, 'different contents'):
+                    install_profile(path, b'changed', cleanup)
+            self.assertEqual(path.read_bytes(), b'existing')
+
     def profile(self):
         return {
             "ApplicationIdentifierPrefix": ["TEAM123456"],
@@ -40,8 +54,7 @@ class IosReleaseSigningTest(unittest.TestCase):
             (work / "profile.plist").write_bytes(plistlib.dumps(profile))
             fingerprint = hashlib.sha1(b"certificate-fixture", usedforsecurity=False).hexdigest().upper()
             (work / "identities.txt").write_text(f'  1) {fingerprint} "Apple Distribution: Test"\n')
-            with contextlib.redirect_stdout(io.StringIO()):
-                prepare(work, work / "Signing.xcconfig")
+            self.assertEqual(prepare(work, work / "Signing.xcconfig"), profile["UUID"])
             options = plistlib.loads((work / "ExportOptions.plist").read_bytes())
             self.assertEqual(options["method"], "release-testing")
             self.assertEqual(options["provisioningProfiles"], {BUNDLE_ID: profile["UUID"]})
@@ -110,9 +123,8 @@ class IosReleaseSigningTest(unittest.TestCase):
                 with self.subTest(change=change), self.assertRaisesRegex(ValueError, "wrong release"):
                     verify_build(app, "1.2.3", "4")
 
-    @unittest.skipUnless(shutil.which("bash"), "Bash is required for the signing mode check")
     def test_signing_mode_handles_each_combination_without_exposing_values(self):
-        script = Path(__file__).resolve().parents[1] / "build_ios_release.sh"
+        script = Path(__file__).resolve().parents[1] / "build_ios_release.py"
         names = (
             "IOS_DISTRIBUTION_CERTIFICATE_BASE64",
             "IOS_DISTRIBUTION_CERTIFICATE_PASSWORD",
@@ -126,7 +138,7 @@ class IosReleaseSigningTest(unittest.TestCase):
                     for name, present in zip(names, available):
                         env[name] = "private-fixture-value" if present else ""
                     result = subprocess.run(
-                        ["bash", "./build_ios_release.sh", "--signing-mode"],
+                        [sys.executable, script, "--signing-mode"],
                         cwd=script.parent, env=env, capture_output=True, text=True, timeout=10,
                     )
                     fails = required and not all(available)

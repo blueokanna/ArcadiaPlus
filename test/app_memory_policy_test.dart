@@ -45,8 +45,34 @@ void main() {
     AppMemoryPolicy.configure(cache, platform: TargetPlatform.android);
     expect(cache.maximumSizeBytes, 6 * 1024 * 1024);
     expect(cache.maximumSize, 32);
-    expect(AppMemoryPolicy.processBudgetBytes, 150 * 1024 * 1024);
+    expect(AppMemoryPolicy.processBudgetBytes, 300000000);
   });
+
+  test(
+    'RSS limits shrink and recover with hysteresis even on an empty cache',
+    () {
+      final cache = ImageCache();
+      AppMemoryPolicy.configure(cache, platform: TargetPlatform.android);
+      addTearDown(() => AppMemoryPolicy.configure(cache));
+      AppMemoryPolicy.sample(cache, AppMemoryPolicy.softBudgetBytes);
+      expect(cache.maximumSizeBytes, 3 << 20);
+      AppMemoryPolicy.sample(cache, AppMemoryPolicy.softBudgetBytes - 1);
+      expect(cache.maximumSizeBytes, 3 << 20);
+      AppMemoryPolicy.sample(cache, 270000000);
+      expect(AppMemoryPolicy.constrained.value, isTrue);
+      expect(cache.maximumSizeBytes, 1 << 20);
+      AppMemoryPolicy.sample(cache, 250000000);
+      expect(AppMemoryPolicy.constrained.value, isTrue);
+      AppMemoryPolicy.sample(cache, 230000000);
+      expect(AppMemoryPolicy.constrained.value, isFalse);
+      expect(cache.maximumSizeBytes, 3 << 20);
+      AppMemoryPolicy.sample(cache, 110000000);
+      expect(cache.maximumSizeBytes, 6 << 20);
+      AppMemoryPolicy.sample(cache, null, pressure: true);
+      expect(AppMemoryPolicy.constrained.value, isTrue);
+      expect(cache.maximumSize, 8);
+    },
+  );
 
   testWidgets(
     'a blurred wallpaper shares a smaller decode across zoom changes',
@@ -83,6 +109,16 @@ void main() {
                 expect(zoomed.width, first.width);
                 expect(zoomed.height, first.height);
                 expect(sharp.width, 2048);
+                final limited = WallpaperBackdrop.imageProvider(
+                  context,
+                  '/background.jpg',
+                  zoom: 2.5,
+                  constrained: true,
+                ) as ResizeImage;
+                expect(
+                  limited.width! * limited.height! * 4,
+                  lessThanOrEqualTo(4 << 20),
+                );
                 expect(
                   first.width! * first.height! * 4,
                   lessThan(sharp.width! * sharp.height! * 4),

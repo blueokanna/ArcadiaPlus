@@ -17,6 +17,10 @@ PAGE = 16384
 PT_LOAD = 1
 PT_GNU_RELRO = 0x6474E552
 JNI = "Java_com_blueokanna_arcadiaplus_"
+PROFILE_EXPORTS = {
+    "frbgen_arcadiaplus_wire__crate__api__" + method
+    for method in ("profile_scripts_available", "transform_profile", "generate_age_key", "preview_qx_resources")
+}
 # ELF class and e_machine from the Android NDK ELF ABI definitions.
 ABI_HEADERS = {"arm64-v8a": (2, 183), "armeabi-v7a": (1, 40), "x86_64": (2, 62)}
 REQUIRED_EXPORTS = {
@@ -24,11 +28,11 @@ REQUIRED_EXPORTS = {
     "librust_lib_arcadiaplus.so": {
         JNI + "ArcadiaPlusVpnService_native" + method for method in (
             "InitRustBridge", "ClearRustBridge", "StopProxy", "SaveSession", "RestoreSession",
-            "ResumePackets", "ForgetSession", "TrafficTotals", "StartRootTransparentProxy",
+            "StartPackets", "ForgetSession", "TrafficTotals", "StartRootTransparentProxy",
             "StopRootTransparentProxy", "StartRootDns", "StopRootDns", "ConfigFingerprint",
-            "ResolveProbeHost",
+            "ResolveProbeHost", "NetworkChanged",
         )
-    },
+    } | PROFILE_EXPORTS,
 }
 
 
@@ -77,6 +81,13 @@ def check_app_assets(archive, source_root=None):
     required = ["assets/Country.mmdb"]
     for font in ("GoogleSansCode", "GoogleSansFlex", "NotoSansSC"):
         required.extend([f"assets/fonts/{font}.ttf", f"assets/fonts/LICENSE-{font}.txt"])
+    required.append("assets/fonts/LICENSE-HarmonyOSSans.txt")
+    for family, weights in (
+        ("HarmonyOS_Sans", ("Regular", "Medium", "Bold")),
+        ("HarmonyOS_Sans_SC", ("Regular", "Bold")),
+        ("HarmonyOS_Sans_TC", ("Regular", "Bold")),
+    ):
+        required.extend(f"assets/fonts/{family}_{weight}.ttf" for weight in weights)
     for asset in required:
         if names.count(asset) != 1 or not archive.getinfo(prefix + asset).file_size:
             raise ValueError(f"Expected one nonempty app asset {asset}")
@@ -145,10 +156,10 @@ def check_bridge(archive, llvm_nm, classifier_dir=None):
             symbols = set(result.stdout.decode(errors="replace").splitlines())
             missing = required.difference(symbols)
             if missing:
-                raise ValueError(f"{name} lacks JNI exports: {', '.join(sorted(missing))}")
+                raise ValueError(f"{name} lacks native exports: {', '.join(sorted(missing))}")
             if library == "libarcadia_bpf.so" and symbols != required:
                 raise ValueError(f"Unexpected exports in privileged classifier {name}")
-        print(f"PASS {abi}: classifier and VPN service JNI exports verified")
+        print(f"PASS {abi}: classifier, VPN service JNI and profile script exports verified")
 
 
 def check_apk(path, llvm_nm=None, classifier_dir=None):
