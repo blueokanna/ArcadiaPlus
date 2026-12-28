@@ -108,8 +108,11 @@ pub(crate) fn stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine_profile::NETWORK_TEST_LOCK;
+
     #[test]
     fn stopped_probe_honors_hosts_and_rejects_plaintext_before_lookup() {
+        let _guard = NETWORK_TEST_LOCK.lock();
         let config = r#"{"enable":true,"nameservers":["tls://127.0.0.1:1#resolver.test"],"default_nameserver":["tls://127.0.0.1:1#resolver.test"],"hosts":{"checkip.com":"192.0.2.11"}}"#;
         assert_eq!(
             probe_addresses("checkip.com", config).as_deref(),
@@ -122,8 +125,10 @@ mod tests {
             assert_eq!(probe_addresses("checkip.com", &bad), None);
         }
     }
+
     #[test]
     fn root_dns_rejects_plaintext_and_shares_a_bound_port() {
+        let _guard = NETWORK_TEST_LOCK.lock();
         let profile = r#"{"rules":[],"dns":{"enable":true,"nameservers":["tls://127.0.0.1:1#resolver.test"],"default_nameserver":["tls://127.0.0.1:1#resolver.test"],"nameserver_policy":{"+.private.test":["tls://127.0.0.1:1#blocked.invalid"]}}}"#;
         let plain = profile.replace("tls://127.0.0.1:1#blocked.invalid", "192.168.1.1");
         assert!(bind(section(&plain).unwrap()).is_err());

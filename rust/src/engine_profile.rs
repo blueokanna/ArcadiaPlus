@@ -5,6 +5,11 @@ use parking_lot::Mutex;
 
 static LIFECYCLE: Mutex<()> = Mutex::new(());
 
+// A network change interrupts even a hosts lookup. Keep tests that depend on
+// a stable network or VPN profile isolated from tests that replace either.
+#[cfg(test)]
+pub(crate) static NETWORK_TEST_LOCK: Mutex<()> = Mutex::new(());
+
 /// Called on a platform worker in the process that owns the sockets. Legacy
 /// builds expose the same host ABI but lack the Corduit notification method.
 #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos", test))]
@@ -218,6 +223,7 @@ fn check_legacy_settings(json: &str) -> Result<(), CorduitError> {
 #[cfg(test)]
 #[test]
 fn physical_snapshot_can_be_replaced_and_cleared() {
+    let _guard = NETWORK_TEST_LOCK.lock();
     assert_eq!(
         physical_dns(
             "198.18.0.2,::ffff:198.18.0.2,fd7a:115c:a1e0::2,fd7a:115c:a1e0:1::2,::1,10.0.0.53,::ffff:10.0.0.53,fe80::1%3,2001:db8::1"

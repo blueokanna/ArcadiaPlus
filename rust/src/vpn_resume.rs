@@ -374,6 +374,7 @@ mod tests {
 
     #[test]
     fn restart_restores_engine_selection_and_explicit_stop_disarms_it() {
+        let _guard = crate::engine_profile::NETWORK_TEST_LOCK.lock();
         let path =
             std::env::temp_dir().join(format!("arcadia-live-resume-{}.json", std::process::id()));
         let port = std::net::TcpListener::bind("127.0.0.1:0")
