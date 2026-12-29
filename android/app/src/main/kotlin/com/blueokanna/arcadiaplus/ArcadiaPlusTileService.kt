@@ -74,7 +74,7 @@ class ArcadiaPlusTileService : TileService() {
             ArcadiaPlusVpnService.quickStop()
         } else if (AndroidRuntime.hasOtherVpn(this)) {
             return
-        } else if (!AndroidRuntime.usageAcknowledged) {
+        } else if (!AndroidRuntime.usageAcknowledged(this)) {
             openActivity(MainActivity::class.java)
         } else if (VpnService.prepare(this) == null) {
             ArcadiaPlusVpnService.quickStart(this)

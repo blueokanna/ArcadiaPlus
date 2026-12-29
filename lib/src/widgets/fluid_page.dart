@@ -10,11 +10,19 @@ import '../utils/app_lifecycle.dart';
 /// One finite timeline per page, shared by entrance and shape transitions.
 /// Rendering stays on Flutter's scheduler; no timer, polling or idle loop.
 class FluidPage extends StatefulWidget {
-  const FluidPage({super.key, required this.child});
+  const FluidPage({super.key, required this.child, this.routeOnly = false});
   final Widget child;
+  final bool routeOnly;
 
   static Animation<double>? animationOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_FluidScope>()?.animation;
+
+  static Animation<double>? sectionAnimationOf(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<_FluidScope>();
+    return scope?.routeOnly == true
+        ? const AlwaysStoppedAnimation(1)
+        : scope?.animation;
+  }
 
   static Widget share(Animation<double> progress, Widget child) =>
       _FluidScope(animation: progress, child: child);
@@ -53,11 +61,11 @@ class _FluidPageState extends State<FluidPage>
   @override
   void initState() {
     super.initState();
-    AppLifecycle.instance.active.addListener(_pause);
+    AppLifecycle.instance.visible.addListener(_pause);
   }
 
   void _pause() {
-    if (!AppLifecycle.instance.isActive) _controller?.value = 1;
+    if (!AppLifecycle.instance.isVisible) _controller?.value = 1;
   }
 
   @override
@@ -84,14 +92,14 @@ class _FluidPageState extends State<FluidPage>
     }
     // A Material route already owns the page transition. Share its timeline
     // with shape reveals instead of stacking another fade/slide over it.
-    if (_routeAnimation != null) {
+    if (_routeAnimation != null || widget.routeOnly) {
       _started = true;
       return;
     }
     _createEntrance();
     if (MediaQuery.disableAnimationsOf(context) ||
         !TickerMode.valuesOf(context).enabled ||
-        !AppLifecycle.instance.isActive) {
+        !AppLifecycle.instance.isVisible) {
       _controller!.value = 1;
       _started = true;
     } else if (!_started) {
@@ -102,7 +110,7 @@ class _FluidPageState extends State<FluidPage>
 
   @override
   void dispose() {
-    AppLifecycle.instance.active.removeListener(_pause);
+    AppLifecycle.instance.visible.removeListener(_pause);
     _curve?.dispose();
     _controller?.dispose();
     super.dispose();
@@ -110,10 +118,15 @@ class _FluidPageState extends State<FluidPage>
 
   @override
   Widget build(BuildContext context) => _FluidScope(
+    routeOnly: widget.routeOnly,
     animation: MediaQuery.disableAnimationsOf(context)
         ? const AlwaysStoppedAnimation(1.0)
-        : _parentAnimation ?? _routeAnimation ?? _curve!,
-    child: _parentAnimation != null || _routeAnimation != null
+        : _parentAnimation ??
+              _routeAnimation ??
+              _curve ??
+              const AlwaysStoppedAnimation(1),
+    child:
+        _parentAnimation != null || _routeAnimation != null || widget.routeOnly
         ? widget.child
         : FadeTransition(
             opacity: _opacity!,
@@ -123,11 +136,16 @@ class _FluidPageState extends State<FluidPage>
 }
 
 class _FluidScope extends InheritedWidget {
-  const _FluidScope({required this.animation, required super.child});
+  const _FluidScope({
+    required this.animation,
+    this.routeOnly = false,
+    required super.child,
+  });
   final Animation<double> animation;
+  final bool routeOnly;
   @override
   bool updateShouldNotify(_FluidScope oldWidget) =>
-      oldWidget.animation != animation;
+      oldWidget.animation != animation || oldWidget.routeOnly != routeOnly;
 }
 
 /// Spatial emphasis within a page or sheet, driven entirely by its parent.
@@ -139,7 +157,7 @@ class MotionSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final clock = FluidPage.animationOf(context);
+    final clock = FluidPage.sectionAnimationOf(context);
     if (clock == null || index >= 8 || !AppMotion.enabled(context)) {
       return MotionTranslation(
         position: const AlwaysStoppedAnimation(Offset.zero),

@@ -219,10 +219,17 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: FluidPage(child: Text('page'))),
     );
-    AppLifecycle.instance.active.value = false;
+    final lifecycle = AppLifecycle.instance;
+    addTearDown(
+      () => lifecycle.didChangeAppLifecycleState(AppLifecycleState.resumed),
+    );
+    lifecycle.didChangeAppLifecycleState(AppLifecycleState.inactive);
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(tester.binding.transientCallbackCount, 1);
+    lifecycle.didChangeAppLifecycleState(AppLifecycleState.hidden);
     await tester.pump();
     expect(tester.binding.transientCallbackCount, 0);
-    AppLifecycle.instance.active.value = true;
+    lifecycle.didChangeAppLifecycleState(AppLifecycleState.resumed);
     await tester.pump(const Duration(seconds: 1));
     expect(tester.binding.transientCallbackCount, 0);
   });

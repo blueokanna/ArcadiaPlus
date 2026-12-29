@@ -6,6 +6,7 @@ import '../widgets/expressive_shape.dart';
 import 'package:arcadiaplus/src/widgets/app_bottom_sheet.dart';
 
 import '../widgets/page_insets.dart';
+import '../widgets/page_menu.dart';
 
 import '../services/profile_document.dart';
 import '../services/profile_qr.dart';
@@ -14,6 +15,8 @@ import '../services/profile_policy.dart';
 import '../services/profile_worker.dart';
 import '../services/native_core_service.dart';
 import '../widgets/profile_webdav_dialog.dart';
+import '../widgets/profile_import_sheet.dart';
+import '../providers/layout_preferences.dart';
 import '../widgets/profile_copy_dialog.dart';
 import '../widgets/rule_import_menu.dart';
 import '../rust/api.dart' as native;
@@ -253,79 +256,59 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                       ],
                     ),
                   ),
-                  PopupMenuButton<String>(
-                    icon: Icon(
-                      Icons.more_vert,
-                      color: isActive
-                          ? colorScheme.onPrimaryContainer
-                          : colorScheme.onSurfaceVariant,
+                  PageMenu(
+                    builder: (context, toggle, _) => IconButton(
+                      onPressed: toggle,
+                      tooltip: MaterialLocalizations.of(context)
+                          .showMenuTooltip,
+                      icon: Icon(
+                        Icons.more_vert,
+                        color: isActive
+                            ? colorScheme.onPrimaryContainer
+                            : colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                    onSelected: (value) =>
-                        _handleProfileAction(profile, value, provider),
-                    itemBuilder: (context) => [
-                      PopupMenuItem(
-                        value: 'update',
-                        child: ListTile(
-                          leading: const Icon(Icons.refresh),
-                          title: Text(l10n?.updateProfile ?? 'Update'),
-                          contentPadding: EdgeInsets.zero,
-                          visualDensity: VisualDensity.compact,
+                    items: [
+                      for (final (action, icon, label) in [
+                        (
+                          'update',
+                          Icons.refresh,
+                          l10n?.updateProfile ?? 'Update',
                         ),
-                      ),
-                      PopupMenuItem(
-                        value: 'edit',
-                        child: ListTile(
-                          leading: const Icon(Icons.edit),
-                          title: Text(l10n?.editProfile ?? 'Edit'),
-                          contentPadding: EdgeInsets.zero,
-                          visualDensity: VisualDensity.compact,
+                        ('edit', Icons.edit, l10n?.editProfile ?? 'Edit'),
+                        (
+                          'local-rules',
+                          Icons.rule_outlined,
+                          _zh ? '自定义规则' : 'Custom rules',
                         ),
-                      ),
-                      PopupMenuItem(
-                        value: 'local-rules',
-                        child: ListTile(
-                          leading: const Icon(Icons.rule_outlined),
-                          title: Text(
-                            Localizations.localeOf(context).languageCode == 'zh'
-                                ? '自定义规则'
-                                : 'Custom rules',
+                        (
+                          'webdav',
+                          Icons.cloud_upload_outlined,
+                          _zh ? '备份到 WebDAV' : 'Back up to WebDAV',
+                        ),
+                        if (NativeCoreService.instance.isReady &&
+                            native.profileScriptsAvailable())
+                          (
+                            'wasm',
+                            Icons.code,
+                            _zh ? '用 WASM 生成副本' : 'Create copy with WASM',
                           ),
-                          contentPadding: EdgeInsets.zero,
-                          visualDensity: VisualDensity.compact,
+                      ])
+                        MenuItemButton(
+                          onPressed: () =>
+                              _handleProfileAction(profile, action, provider),
+                          leadingIcon: Icon(icon),
+                          child: Text(label),
                         ),
-                      ),
-                      PopupMenuItem(
-                        value: 'webdav',
-                        child: ListTile(
-                          leading: const Icon(Icons.cloud_upload_outlined),
-                          title: Text(_zh ? '备份到 WebDAV' : 'Back up to WebDAV'),
-                          contentPadding: EdgeInsets.zero,
+                      const Divider(),
+                      MenuItemButton(
+                        onPressed: () =>
+                            _handleProfileAction(profile, 'delete', provider),
+                        style: MenuItemButton.styleFrom(
+                          foregroundColor: colorScheme.error,
                         ),
-                      ),
-                      if (NativeCoreService.instance.isReady &&
-                          native.profileScriptsAvailable())
-                        PopupMenuItem(
-                          value: 'wasm',
-                          child: ListTile(
-                            leading: const Icon(Icons.code),
-                            title: Text(
-                              _zh ? '用 WASM 生成副本' : 'Create copy with WASM',
-                            ),
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
-                      const PopupMenuDivider(),
-                      PopupMenuItem(
-                        value: 'delete',
-                        child: ListTile(
-                          leading: Icon(Icons.delete, color: colorScheme.error),
-                          title: Text(
-                            l10n?.deleteProfile ?? 'Delete',
-                            style: TextStyle(color: colorScheme.error),
-                          ),
-                          contentPadding: EdgeInsets.zero,
-                          visualDensity: VisualDensity.compact,
-                        ),
+                        leadingIcon: const Icon(Icons.delete),
+                        child: Text(l10n?.deleteProfile ?? 'Delete'),
                       ),
                     ],
                   ),
@@ -447,154 +430,24 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     );
   }
 
-  void _showAddProfileDialog(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final colorScheme = Theme.of(context).colorScheme;
-
-    showAppBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (sheetContext) {
-        return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: colorScheme.onSurfaceVariant.withValues(
-                        alpha: 0.3,
-                      ),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  l10n?.addProfile ?? 'Add Profile',
-                  style: Theme.of(context).textTheme.headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 24),
-
-                // URL option
-                _buildAddOption(
-                  context,
-                  index: 0,
-                  icon: Icons.link,
-                  title: l10n?.importUrl ?? 'Import from URL',
-                  subtitle: l10n?.importUrlDesc ?? 'Enter subscription URL',
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _showUrlInputDialog(context);
-                  },
-                ),
-                const SizedBox(height: 12),
-
-                // File option
-                _buildAddOption(
-                  context,
-                  index: 1,
-                  icon: Icons.folder_open,
-                  title: l10n?.importFile ?? 'Import File',
-                  subtitle:
-                      l10n?.importFileDesc ??
-                      'Select configuration file from storage',
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _handleFileImport();
-                  },
-                ),
-                const SizedBox(height: 12),
-
-                // Clipboard option
-                _buildAddOption(
-                  context,
-                  index: 2,
-                  icon: Icons.content_paste,
-                  title: l10n?.importClipboard ?? 'Import from Clipboard',
-                  subtitle:
-                      l10n?.importClipboardDesc ??
-                      'Paste configuration from clipboard',
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _handleClipboardImport();
-                  },
-                ),
-                const SizedBox(height: 12),
-                _buildAddOption(
-                  context,
-                  index: 3,
-                  icon: Icons.qr_code_scanner_rounded,
-                  title: _zh ? '扫码导入' : 'Scan QR code',
-                  subtitle: _zh
-                      ? '从配置或订阅二维码导入'
-                      : 'Scan a profile or subscription QR code',
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _scanProfile();
-                  },
-                ),
-                const SizedBox(height: 12),
-                _buildAddOption(
-                  context,
-                  index: 4,
-                  icon: Icons.cloud_download_outlined,
-                  title: _zh ? '从 WebDAV 导入' : 'Import from WebDAV',
-                  subtitle: _zh
-                      ? '下载配置文件并保存为本地副本'
-                      : 'Download a local copy of a profile',
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _webDav();
-                  },
-                ),
-                const SizedBox(height: 16),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildAddOption(
-    BuildContext context, {
-    required int index,
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return MotionSection(
-      index: index,
-      child: Card(
-        elevation: 0,
-        color: colorScheme.surfaceContainerLow,
-        child: ListTile(
-          leading: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: colorScheme.primaryContainer,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: colorScheme.onPrimaryContainer),
-          ),
-          title: Text(title),
-          subtitle: Text(subtitle),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: onTap,
-        ),
-      ),
-    );
+  Future<void> _showAddProfileDialog(BuildContext context) async {
+    final layout =
+        context.read<LayoutPreferences?>()?.layout(LayoutPage.profileImport) ??
+        ViewLayout.automatic;
+    final method = await showProfileImportSheet(context, layout);
+    if (!context.mounted || method == null) return;
+    switch (method) {
+      case ProfileImportMethod.url:
+        _showUrlInputDialog(context);
+      case ProfileImportMethod.file:
+        _handleFileImport();
+      case ProfileImportMethod.clipboard:
+        _handleClipboardImport();
+      case ProfileImportMethod.qr:
+        await _scanProfile();
+      case ProfileImportMethod.webDav:
+        await _webDav();
+    }
   }
 
   void _showUrlInputDialog(BuildContext context) {
@@ -744,7 +597,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
 
   Future<void> _webDav([ProfileConfig? profile]) async {
     final provider = context.read<ProfilesProvider>();
-    final result = await showDialog<String>(
+    final result = await AdaptiveDialog.show<String>(
       context: context,
       barrierDismissible: false,
       builder: (_) => ProfileWebDavDialog(upload: profile),
@@ -876,6 +729,10 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
       ImportIssue.network => (
         '无法连接订阅服务器，请检查网络和 DNS',
         'Cannot reach the subscription server. Check your network and DNS.',
+      ),
+      ImportIssue.encryptedDns => (
+        '严格 DNS 无法解析订阅服务器，请检查加密上游。',
+        'Strict DNS could not resolve the subscription server. Check the encrypted resolvers.',
       ),
       ImportIssue.tls => (
         '订阅服务器 TLS 握手失败，请检查证书和系统时间',

@@ -1,4 +1,5 @@
 import 'package:arcadia_expressive/material.dart';
+import 'package:arcadiaplus/src/widgets/settings_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/providers/dns_settings_provider.dart';
@@ -62,7 +63,7 @@ void main() {
       dnsProvider: dns,
     );
     await tester.scrollUntilVisible(
-      find.byIcon(Icons.arrow_drop_down).hitTestable(),
+      find.widgetWithText(SettingsPicker, 'DNS Mode').hitTestable(),
       200,
       maxScrolls: 50,
       scrollable: find
@@ -74,34 +75,22 @@ void main() {
           .first,
     );
     expect(tester.takeException(), isNull);
-    final modePicker = find.byWidgetPredicate(
-      (widget) =>
-          widget is DropdownMenu<String> &&
-          widget.dropdownMenuEntries.any((entry) => entry.value == 'fake-ip'),
-    );
-    final arrow = find
-        .descendant(
-          of: modePicker,
-          matching: find.byIcon(Icons.arrow_drop_down),
-        )
-        .hitTestable();
-    expect(arrow, findsOneWidget);
-    await tester.tap(arrow);
+    final modePicker = find.widgetWithText(SettingsPicker, 'DNS Mode');
+    expect(modePicker.hitTestable(), findsOneWidget);
+    await tester.tap(modePicker);
     await tester.pumpAndSettle();
-    // The selected value also appears in the read-only text field. Match
-    // the actual menu item rather than counting both copies of its label.
     expect(
       find.widgetWithText(MenuItemButton, 'Fake-IP').hitTestable(),
       findsOneWidget,
     );
-    await tester.tap(
-      find.widgetWithText(MenuItemButton, 'Redir-Host').hitTestable(),
-    );
+    final redirHost = find.widgetWithText(MenuItemButton, 'Redir-Host');
+    expect(tester.getSize(redirHost).width, lessThan(280));
+    await tester.tap(redirHost.hitTestable());
     await tester.pumpAndSettle();
     expect(dns.dnsMode, 'redir-host');
     await tester.ensureVisible(modePicker);
     await tester.pumpAndSettle();
-    await tester.tap(arrow);
+    await tester.tap(modePicker);
     await tester.pumpAndSettle();
     await tester.tap(
       find.widgetWithText(MenuItemButton, 'Fake-IP').hitTestable(),

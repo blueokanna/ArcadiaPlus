@@ -71,6 +71,8 @@ The address field accepts `ss`, `vmess`, `vless`, `trojan`, `socks5`, `hy2`, `hy
 
 **Import from WebDAV** takes an HTTPS file URL. Enter a username and password or leave the username blank for a bearer token. Credentials apply to the current transfer only. **Back up to WebDAV** uploads the stored source profile, which can contain proxy passwords. Replacing a file requires a strong ETag and confirmation. Review the remote document again if it changes during the operation.
 
+On Android, subscription and rule downloads use system name resolution by default. HTTPS connections verify certificates against the original hostname. With strict DNS enabled, the importer identifies encrypted resolution failures. Startup distinguishes profile validation failures, missing rule sets and edits made while rules are being prepared.
+
 VLESS links accept `flow=xtls-rprx-vision`, `flow=xtls-rprx-vision-udp443` and `packetEncoding=xudp`. The native bridge checks transport compatibility offline using synthetic endpoints. Subscriptions use inline PEM for tunnel certificates and keys. SSH requires a pinned `host-key`. [Protocols and listeners](#protocols-and-listeners)
 
 Use the provider's subscription link. HTML login pages cannot be imported. REALITY Vision uses TCP (`raw` or `tcp`), a `pbk` public key and an optional `sid` with an even number of hex digits up to 16. Quote short IDs in Clash YAML to keep leading zeroes. The app preserves the boolean `reality-opts.support-x25519mlkem768` capability flag in the source. Corduit authenticates REALITY with X25519 and does not implement hybrid X25519MLKEM768.
@@ -96,11 +98,13 @@ function main(config) {
 }
 ```
 
-### Sniffing and age keys
+### Sniffing and Age keys
 
-**Settings → Sniffer Settings** controls the strategy, HTTP, TLS and QUIC ports, destination overrides and forced DNS mapping. Each field can inherit its subscription value independently. Destination overrides change where a connection goes and are off by default. Reading visible hostnames requires no root certificate.
+In **Settings → Sniffer Settings**, select a strategy and configure ports and destination overrides separately for HTTP, TLS and QUIC. Enter a comma-separated list of ports and ranges such as `80, 8080-8880`. Valid ports run from `1` through `65535`. Leave a port field blank or select **Use profile** to inherit the corresponding value. Save the settings and reload the profile to apply them.
 
-**Settings → Generate age key** supports X25519, MLKEM768-X25519 and OpenSSH Ed25519. The private key is unencrypted and hidden by default. Leaving the page or moving the app to the background clears the current key. Copies can remain on the system clipboard. Store the private key separately.
+The sniffer reads the HTTP `Host` header or the hostname exposed in a TLS or QUIC handshake without a root certificate. **Override destination** uses that hostname for the connection and preserves the original destination port. **Force DNS Mapping** is independent of the protocol overrides. The converter preserves hostnames and wildcards in `skip-domain`. Device names containing spaces are excluded from hostname matching.
+
+**Settings → Generate Age key** supports X25519, MLKEM768-X25519 and OpenSSH Ed25519. The private key is unencrypted and hidden by default. Leaving the page or moving the app to the background clears the current key. Copies can remain on the system clipboard. Store the private key separately.
 
 ### Domain filtering
 
@@ -130,7 +134,7 @@ With `REJECT` explicitly selected, the pinned ClashModule snapshot yielded 100,0
 
 ### Encrypted DNS
 
-Android defaults to **Block plaintext DNS (strict)** and respects saved choices. In strict mode the standard VPN captures IPv4, IPv6, LAN and ArcadiaPlus traffic. Corduit handles UDP and TCP port 53. Rule and Global modes reject connections bypassing the resolver on ports 53 and 853. Lookups and bootstrap use encrypted endpoints with certificate verification and return a DNS error on failure.
+**Block plaintext DNS (strict)** is off by default. Enable **Prefer encrypted DNS** to make the strict switch available. App updates preserve saved choices. In strict mode the standard Android VPN captures IPv4, IPv6, LAN and ArcadiaPlus traffic. Corduit handles UDP and TCP port 53. Rule and Global modes reject connections bypassing the resolver on ports 53 and 853. Lookups and bootstrap use encrypted endpoints with certificate verification and return a DNS error on failure.
 
 Strict mode upgrades known public resolvers to encrypted endpoints from the same operator and removes plaintext subscription bootstrap addresses `114.114.114.114` and `114.114.115.115`. Split DNS groups retain compatible upstreams. If a group has none, matching queries fail locally to keep private names out of public DNS. Replace incompatible primary, fallback or custom bootstrap servers in DNS settings.
 
@@ -142,7 +146,9 @@ Profiles without DNS settings and the default DNS override use AliDNS over IPv4 
 
 DoH, DoH3, DoT and DoQ can connect to an IP and verify a hostname, as in `https://223.5.5.5/dns-query#dns.alidns.com` or `tls://[2400:3200::1]:853#dns.alidns.com`. An IP certificate identity must match the destination address. In strict mode, configure an explicit encrypted IP bootstrap endpoint for hostname-only split DNS servers. This keeps private resolver names out of automatically selected public resolvers.
 
-Fake-IP uses an IPv4 address pool. With IPv6 enabled, use real-address mode or `fake-ip-filter` for real AAAA answers. Reconnect the VPN after changing the DNS mode or filter list so the tunnel applies the updated client DNS policy. If saving or migrating DNS settings fails, the application retains the previously saved encryption policy.
+ArcadiaPlus defaults to Fake-IP when the profile leaves the mode unspecified. Profiles can declare a mode, and **Override DNS** applies the local choice. Startup checks that the Fake-IP pool is an IPv4 `/16` through `/24` and that the tunnel captures the range. An unusable pool falls back to Redir-Host with the configured upstreams and encryption policy. Corduit accepts both `normal` and `redir-host` for the same real-address mode, displayed as Redir-Host in Settings.
+
+Fake-IP allocates IPv4 leases. With IPv6 enabled, use Redir-Host or a `fake-ip-filter` entry to obtain real AAAA records. Reconnect the VPN after changing the DNS mode or filters to apply the client DNS policy. The current Corduit release returns `SERVFAIL` when its active Fake-IP pool exhausts its leases. If saving or migrating DNS settings fails, the application retains the previously saved encryption policy.
 
 See the [Encrypted DNS directory](https://encrypteddns.pages.dev/) and the endpoint documentation from [AliDNS](https://www.alidns.com/), [Quad9](https://quad9.net/service/service-addresses-and-features/), [Control D](https://docs.controld.com/docs/free-dns), and [AdGuard DNS](https://adguard-dns.io/kb/general/dns-providers/).
 
@@ -249,6 +255,12 @@ A physical network change clears stale DNS entries and cancels pending dials whi
 
 The Debug and locally signed Release APKs started and stopped the VPN on an API 35 x86_64 emulator. An independent probe verified IPv4 and IPv6 routing and DNS over UDP and TCP before and after disabling Wi-Fi. The previously assigned Fake-IP address still routed after the change. [Emulator results](docs/benchmarks/2026-12-28-android-api35-corduit-0.5.1.json)
 
+To reproduce a preselected latency test, select a subscription or local profile, stop the VPN and relaunch the app. In **Proxies**, test a group and then touch and hold a probe-capable node. Use `adb shell dumpsys connectivity` to confirm that the probes run with the ArcadiaPlus VPN stopped. Use the loopback fixture and the independent device probe for DNS traffic checks. [Loopback fixture](scripts/android_vpn_fixture.py) · [Device probe](scripts/verify_android_device.py)
+
+The ARM64 Release test package on PLK110 (Android API 37) completed single-node and batch tests with Kitty while the VPN was stopped. A Windows native bridge regression reproduced stopped-service probing with a custom loopback profile and verified real-address fallback for an invalid Fake-IP pool. [PLK110 results](docs/benchmarks/2026-12-29-plk110-preselected-latency.json) · [Native regression test](test/configured_proxy_engine_test.dart)
+
+To rerun the native regression on Windows, set `FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR` to the Release output directory and run `flutter test test/configured_proxy_engine_test.dart`.
+
 **Settings → Network Settings → Network capture** shows the engine’s SolidTCP stack. Changing DNS interception reconnects a running VPN.
 
 | Mode | DNS handling | Allowed in strict mode |
@@ -260,7 +272,7 @@ The Debug and locally signed Release APKs started and stopped the VPN on an API 
 
 When the UI reattaches, ArcadiaPlus checks the VPN session, configuration fingerprint and routing mode. In Global mode the strict DNS rejection rules still take precedence over the `GLOBAL` outbound.
 
-The Android Quick Settings tile can disconnect the VPN, or connect the current profile after the disclaimer has been accepted for the current session. Before acknowledgment, the tile opens the app. The collapsed VPN notification shows upload and download rates. Expand it for tunnel byte totals and the underlying network’s IPv4 and IPv6 addresses. ColorOS Fluid Cloud presentation depends on the ROM and system settings.
+After the initial acknowledgment, the Android Quick Settings tile connects the active profile or disconnects the VPN. Before acknowledgment, the tile opens the app. The collapsed VPN notification shows upload and download rates. Expand it for tunnel byte totals and the underlying network’s IPv4 and IPv6 addresses. ColorOS Fluid Cloud presentation depends on the ROM and system settings.
 
 ### Android Root capture and Tailscale
 
@@ -291,7 +303,7 @@ Package availability depends on each release's build and signing configuration. 
 
 ## Profile updates and routing diagnostics
 
-The app checks for due subscriptions at launch and while running, using each subscription’s saved interval. It checks for due rules every 15 minutes. Android also schedules a network-connected rule update job every 24 hours, which can run during an acknowledged app session. Changed rules trigger a live reload. The client checks cached file contents against their digests on offline startup, after a download failure and after a `304` response. It reports an error if a required set has no valid copy.
+ArcadiaPlus checks for subscription updates at launch and while running, using each subscription’s saved interval. It checks for rule updates every 15 minutes. After the initial acknowledgment, Android schedules a background rule update every 24 hours, subject to network availability. Changed rules trigger a live reload. The client checks cached file contents against their digests on offline startup, after a download failure and after a `304` response. It reports an error if a required set has no valid copy.
 
 When stopped, the dashboard contacts [CheckIP](https://checkip.com/) directly to check the current public address. Strict mode on Android also encrypts these DNS lookups. Running checks use the active HTTP listener and pause if the listener is unavailable or capture state is uncertain. Lookup services see the request’s exit address. Additional address checks may contact IPQuery, ipify and IP.SB. Different destinations can use different exits.
 
@@ -305,13 +317,19 @@ On import, the application checks that routing rules reference declared outbound
 
 ### Protocols and listeners
 
+**About → Supported Protocols** lists the outbound protocols and variants available in the running core. The directory groups entries by initial and sorts each group alphabetically.
+
 | Corduit 0.5.1 | Configuration support |
 | --- | --- |
-| Proxy outbounds | Shadowsocks 2017 and 2022, ShadowsocksR, Snell v3–v6, VMess, VLESS, Trojan, AnyTLS, ShadowTLS v1–v3, GOST Relay, Mieru, Sudoku, SSH, TUIC v4/v5, Hysteria v1/v2 and ShadowQUIC |
-| HTTP and SOCKS outbounds | HTTP/HTTPS CONNECT, SOCKS4/4a/5, NaiveProxy over HTTP/2 or HTTP/3, MASQUE CONNECT-UDP and CONNECT-IP |
-| VPN and mesh outbounds | WireGuard, AmneziaWG, IKEv2, SSTP, OpenVPN, AnyConnect CSTP, GlobalProtect GPST, Tailscale and EasyTier |
+| Proxy outbounds | AnyTLS, GOST Relay, Hysteria v1/v2, Mieru, ShadowQUIC, Shadowsocks 2017 and 2022, ShadowsocksR, ShadowTLS v1–v3, Snell v3–v6, SSH, Sudoku, TCP relay, Trojan, TUIC v4/v5, VLESS with Vision and XUDP, VMess |
+| HTTP and SOCKS outbounds | HTTP/HTTPS CONNECT, MASQUE CONNECT-IP and CONNECT-UDP, NaiveProxy over HTTP/2 or HTTP/3, SOCKS4/4a/5 |
+| VPN and mesh outbounds | AmneziaWG, AnyConnect CSTP, EasyTier, GlobalProtect GPST, IKEv2, OpenVPN, SSTP, Tailscale, WireGuard |
 | Routing | `DIRECT`, `REJECT`, `rematch`, manual selection, URL test, fallback, load balance, smart and ordered relay |
-| Local listeners | HTTP, SOCKS5, mixed, Trojan, VLESS, GOST Relay, Shadowsocks, Snell and TLS inspection. REDIRECT and TPROXY require Linux or Android |
+| Local listeners | GOST Relay, HTTP, mixed, Shadowsocks, Snell, SOCKS5, TLS inspection, Trojan, VLESS. REDIRECT and TPROXY require Linux or Android |
+
+**External controller.** To connect a dashboard, set the address (for example, `127.0.0.1:9090`) and secret together under **Settings → Basic Config → External Control**, or define `external-controller` and `secret` in the same Clash profile. All addresses require a nonempty secret consisting of visible ASCII characters from `0x21` through `0x7E`. Quote all-numeric secrets in YAML. A bare port or `:port` binds to all IPv4 interfaces.
+
+When a local controller address is set, ArcadiaPlus uses only the local secret. If the address is invalid or the secret is missing or malformed, the client reports a conversion warning and disables the controller. HTTP, SOCKS and mixed listeners can still start. Stop and start the proxy service after changing the controller address or secret.
 
 Declare explicit listeners under `listeners` or `inbounds` in a file imported through the local document picker. Each entry has a `type`, a unique `tag` or `name`, an IP `listen` address and a `port`. The default address is `127.0.0.1`. Keep protocol options at the entry level. LAN bindings require Allow LAN. HTTP, SOCKS5, mixed and TLS inspection listeners also require proxy credentials on LAN bindings. REDIRECT and TPROXY need host routing and the corresponding kernel privileges. The platform capture controls own TUN activation. [Corduit configuration](https://github.com/blueokanna/Corduit/blob/6a6464fc7d6f2bbe58316390e46103cf1616bf79/wiki/Configuration.md)
 
@@ -350,15 +368,29 @@ For HLS downloads, inspect both playlist and media-segment domains. Fake-IP help
 
 Open **Dashboard layout** and drag a card by its handle. On phones, press and hold the handle before moving the card. You can hide optional cards or switch to compact spacing. The connection control stays available. Phones and large text use a single column, and wide windows use two columns. The device saves the order, visibility and spacing. The editor and section transitions use Material 3 Expressive motion and follow the system's reduced-motion preference.
 
-Windows primary navigation keeps only the active page mounted and preserves scroll offsets separately. The runner requests a high-performance GPU from the Flutter engine. Adapter selection depends on Windows and the graphics driver. The proxy browser builds nodes and policy groups on demand and renders flags from bundled assets. Haptic feedback controls are available on Android and iOS.
+Windows primary navigation keeps only the active page mounted and preserves scroll offsets separately. The runner requests a high-performance GPU from the Flutter engine. Adapter selection depends on Windows and the graphics driver. The proxy browser builds nodes and policy groups on demand and renders flags from bundled assets.
 
-The navigation capsule clips Gaussian blur to its rounded outline and adds an Aero-style translucent gradient and specular highlights. When the renderer supports `ImageFilter.shader`, the selected indicator samples the live backdrop each frame. Its curved surface displaces those samples to create Liquid Glass-style refraction. If the shader is unavailable, the blur and gradient remain. High contrast disables both filters and uses an opaque surface.
+In **Settings**, choose Automatic, List or Grid independently for **Add Profile layout** and **Node layout**. The compact import panel accepts URLs, files, clipboard contents, QR codes and WebDAV. The sniffer form and **Generate Age key** page adapt to the available width and text size. Menus, selection states and button presses use Material 3 Expressive shapes, colour roles and spring motion with support for reduced motion.
 
-Dragging starts at the indicator’s current position. The gesture uses the actual cell width and reverses direction in right-to-left layouts. Only the painted position is clamped, so the indicator stays aligned when the pointer moves back from beyond an edge. Releasing snaps to the nearest item. Cancelling keeps the current route.
+Test nodes from subscriptions or local profiles as soon as a profile is selected. The latency button tests the selected group, and touching and holding a node tests it individually. Probes use the configured HTTP or HTTPS target and run up to four at a time. Results show milliseconds, icons and colours for fast, moderate, slow and failed probes. Relay groups show end-to-end latency.
+
+**Settings → Theme Style** contains preset themes, a custom hexadecimal seed colour and dynamic colour. Dynamic colour can use system colours, the desktop wallpaper or an equal blend of their seeds. With dynamic colour enabled, the panel remains accessible and disables applying presets or custom colours. Android reads its wallpaper palette from the system. Windows, macOS and GNOME sample the desktop image, with the in-app wallpaper as a fallback. Image sampling uses a thumbnail with a maximum edge of 32 pixels.
+
+The default background draws a continuously morphing Material 3 petal shape on a solid surface. Wallpaper mode applies a palette-aware contrast scrim and uses opaque menus and modal surfaces. Image import and decoding limit source files to 16 MiB, approximately 16.8 million pixels and an 8,192-pixel edge. If an existing image exceeds these limits, the app uses a solid background and the image can be replaced in wallpaper settings. The app stores a single frame with a maximum edge of 1,536 pixels. Blurred and memory-constrained rendering use 1,024- and 768-pixel limits, respectively.
+
+The navigation indicator follows the pointer, highlighting the destinations it passes. Release snaps to the nearest item and performs the same navigation as a tap. Cancelling returns the indicator to the current route. The capsule clips blur to its rounded outline and applies refraction to the stationary indicator on renderers with shader support. Wallpaper and high-contrast modes use opaque navigation surfaces. Secondary pages use the route’s transition timeline. Anchored choice menus close with their page.
+
+On Android and iOS, presses, selection and active scrolling use system haptic feedback. Traffic statistics keep updating while the app is visible without input focus, including under a picture-in-picture window. UI sampling and animation pause when the window is hidden, and traffic sampling resumes as soon as it becomes visible. The native proxy continues processing traffic. Android notification statistics update independently while the screen is on.
 
 Flutter limits its decoded image cache to 6 MiB and 32 entries on mobile or 12 MiB and 64 entries on desktop. It samples process RSS every five seconds in the foreground. At 135 MiB it reduces the image cache budget. In the background the app releases the wallpaper and retained images and suspends memory sampling. The Release benchmark checks lifetime peak RSS against 300,000,000 bytes.
 
-Heavily blurred wallpapers decode at up to 1,024 pixels on the longer side. Text rule providers normalize into a reusable 64 KiB output buffer. Large domain providers compile to SRS in bounded blocks and reuse the key buffer while writing each matcher. On Windows and HarmonyOS, rollback snapshots are hashed and compressed in a single UTF-8 pass.
+The isolated Windows x64 Release benchmark loaded 150,001 rules and recorded 16 requests and 16 rule hits per run. Median peak RSS was 158.71 MiB, 0.52 MiB above the previous run series with the same workload. All three runs met the memory budget. With wallpaper enabled, ten transitions across five secondary pages produced 289 frames. Build and raster P95 were 2.614 ms and 3.484 ms, respectively. Four frames exceeded 16.67 ms in at least one phase. [Build command and measurements](docs/benchmarks/2026-12-29-wallpaper-navigation.json)
+
+The full Windows Flutter suite passed 718 tests with five skipped. A native loopback test covered traffic sampling while visible without focus, while hidden and after the window became visible again. The Android ARM64 and x64 test APKs passed signature, JNI export, 16 KiB alignment and asset checks. The targeted HarmonyOS suite passed 137 tests with one skipped. The unsigned ARM64 HAP passed document channel, VPN extension, Rust bridge and asset checks.
+
+The Android 15 x64 emulator verified wallpaper import through the system picker, the dynamic colour lock, custom colour persistence across restart and menu dismissal when leaving a page. While video played in picture-in-picture, the dashboard download total rose from 1.7 MB to 3.6 MB. After pressing Home, the tunnel download total in the notification rose from 5.0 kB to 6.5 kB. The dashboard showed 8.0 MB when the app returned to the foreground. [Build checksums and verification scope](docs/benchmarks/2026-12-29-wallpaper-navigation.json)
+
+Text rule providers normalize into a reusable 64 KiB output buffer. Large domain providers compile to SRS in bounded blocks and reuse the key buffer while writing each matcher. On Windows and HarmonyOS, rollback snapshots are hashed and compressed in a single UTF-8 pass.
 
 A background isolate hashes each incoming MRS or SRS file. On a cache miss, the bridge passes the staged path to a native worker, which reads at most 32 MiB and validates the format, behavior and count. The rule service caches up to 64 validated counts keyed by digest, format and behavior. Cache publication verifies the destination before replacing a damaged copy.
 
@@ -487,6 +519,7 @@ $dir = 'build/windows/x64/runner/Release'
 1..3 | ForEach-Object { & "$dir/arcadiaplus.exe" | Out-Host }
 & "$dir/arcadiaplus.exe" --glass | Out-Host
 & "$dir/arcadiaplus.exe" --frames | Out-Host
+& "$dir/arcadiaplus.exe" --wallpaper-frames | Out-Host
 & "$dir/arcadiaplus.exe" --write-global | Out-Host
 & "$dir/arcadiaplus.exe" --verify-global | Out-Host
 python scripts/benchmark_proxy_latency.py "$dir/rust_lib_arcadiaplus.dll" $mihomo --baseline-dll $baseline --samples first.json
@@ -621,7 +654,7 @@ Core dependencies include Flutter, Rust, Flutter Rust Bridge, Corduit and Recurs
 
 ### Additional Term Adopted by the Licensor
 
-The app displays the following disclaimer in the system font on every cold launch. Choose **I understand the risks** to continue or **Exit** to close the app.
+On first launch, ArcadiaPlus displays the following disclaimer in the system font. The notice follows the device’s primary language and uses the script or region to select Simplified or Traditional Chinese. It falls back to English for unsupported languages. **I understand the risks** saves the acknowledgment on the device. Subsequent launches open the main screen directly. **Exit** closes the app and leaves the notice pending. Clearing the app’s data resets the acknowledgment.
 
 The section below is an addition by the licensor named in the Required Notice in [LICENSE](LICENSE). It is not part of the official PolyForm Noncommercial License 1.0.0 text, and it neither widens nor replaces any license granted under that license.
 

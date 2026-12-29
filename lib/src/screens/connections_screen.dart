@@ -55,14 +55,14 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
     }
     if (!_observingLifecycle) {
       _observingLifecycle = true;
-      AppLifecycle.instance.active.addListener(_syncTimer);
+      AppLifecycle.instance.visible.addListener(_syncTimer);
     }
     _syncTimer();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
           _onTop &&
           _visibleDestination &&
-          AppLifecycle.instance.isActive) {
+          AppLifecycle.instance.isVisible) {
         context.read<AppStateProvider>().refreshConnections();
       }
     });
@@ -72,7 +72,7 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
   void dispose() {
     routeObserver.unsubscribe(this);
     if (_observingLifecycle) {
-      AppLifecycle.instance.active.removeListener(_syncTimer);
+      AppLifecycle.instance.visible.removeListener(_syncTimer);
       _observingLifecycle = false;
     }
     _listTimer?.cancel();
@@ -84,7 +84,7 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
     if (_onTop == onTop) return;
     _onTop = onTop;
     _syncTimer();
-    if (onTop && _visibleDestination) {
+    if (onTop && _visibleDestination && AppLifecycle.instance.isVisible) {
       context.read<AppStateProvider>().refreshConnections();
     }
   }
@@ -105,7 +105,7 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
     if (_onTop &&
         _visibleDestination &&
         !_dns &&
-        AppLifecycle.instance.isActive) {
+        AppLifecycle.instance.isVisible) {
       _listTimer ??= Timer.periodic(_listInterval, (_) {
         if (mounted) context.read<AppStateProvider>().refreshConnections();
       });
@@ -423,20 +423,12 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
     final cardPadding = ResponsiveUtils.getCardPadding(context);
     final spacing = ResponsiveUtils.getSpacing(context);
 
-    Color protocolColor;
-    switch (connection.protocol.toUpperCase()) {
-      case 'HTTPS':
-        protocolColor = Colors.green;
-        break;
-      case 'HTTP':
-        protocolColor = Colors.orange;
-        break;
-      case 'SOCKS5':
-        protocolColor = Colors.blue;
-        break;
-      default:
-        protocolColor = colorScheme.primary;
-    }
+    final protocolColor = switch (connection.protocol.toUpperCase()) {
+      'HTTPS' => colorScheme.secondary,
+      'HTTP' => colorScheme.tertiary,
+      'SOCKS5' => colorScheme.primary,
+      _ => colorScheme.onSurfaceVariant,
+    };
 
     return Card(
       elevation: 0,

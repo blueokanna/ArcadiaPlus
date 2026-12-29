@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:arcadiaplus/src/providers/proxies_provider.dart';
+import 'package:arcadiaplus/src/rust/api.dart' as core;
+import 'package:arcadiaplus/src/rust/frb_generated.dart';
+import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/proxy_engine_service.dart';
 import 'package:arcadiaplus/src/services/proxy_selection_service.dart';
 
@@ -15,6 +19,13 @@ class _SessionEngine extends FakeEngine {
   @override
   Future<T> transaction<T>(Future<T> Function(ProxyEngine engine) action) =>
       action(target);
+}
+
+class _ReadyNativeEngine extends NativeProxyEngine {
+  const _ReadyNativeEngine();
+
+  @override
+  bool get isReady => true;
 }
 
 Future<void> flush() async {
@@ -183,4 +194,72 @@ ${config()}
     }
     expect(provider.error, isNull);
   });
+
+  test(
+    'the native core probes a local profile before starting listeners',
+    () async {
+      await RustLib.init();
+      addTearDown(RustLib.dispose);
+      addTearDown(core.stopCorduit);
+      final peer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => peer.close(force: true));
+      final methods = <String>[];
+      peer.listen((request) async {
+        methods.add(request.method);
+        final socket = await request.response.detachSocket(writeHeaders: false);
+        try {
+          socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+          await socket.flush();
+          await for (final _ in socket) {
+            socket.write(
+              'HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n',
+            );
+            await socket.flush();
+            break;
+          }
+        } finally {
+          socket.destroy();
+        }
+      });
+      final profile =
+          '''
+dns: {enable: false, fake-ip-range: 'fd00::/64'}
+proxies:
+  - {name: local-node, type: http, server: 127.0.0.1, port: ${peer.port}}
+proxy-groups:
+  - {name: local-group, type: select, proxies: [local-node], url: 'http://latency.fixture.invalid/probe'}
+rules: ['MATCH,DIRECT']
+''';
+      final configured = ConfiguredProxyEngine(const _ReadyNativeEngine());
+      addTearDown(configured.dispose);
+      final provider = ProxiesProvider(
+        engine: configured,
+        prepareEngine: (id) => configured.configure(
+          id,
+          (_) => core.initializeCorduit(
+            configJson: ConfigConverter.convertClashYamlToJson(
+              profile,
+              requireCompleteRules: true,
+            ),
+          ),
+        ),
+      )..loadFromYaml(profile);
+      addTearDown(provider.dispose);
+      expect(provider.canTestLatency, isFalse);
+      await provider.testLatency('local-node');
+      expect(
+        provider.getLatency('local-node')?.isSuccess,
+        isTrue,
+        reason: provider.error ?? provider.getLatency('local-node')?.error,
+      );
+      expect(methods, ['CONNECT']);
+      expect(await core.isProxyRunning(), isFalse);
+      expect((await core.getDnsConfig()).enhancedMode, 'normal');
+    },
+    skip:
+        Platform.environment['FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR'] ==
+            null
+        ? 'Point the native loader at a built ArcadiaPlus bridge'
+        : false,
+  );
 }

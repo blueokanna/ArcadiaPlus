@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:http/http.dart' show ClientException;
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import 'page_menu.dart';
 import '../services/module_routing.dart';
 import '../services/profile_document.dart';
 import '../services/profile_download.dart';
@@ -466,26 +467,28 @@ class _RuleImportMenuState extends State<RuleImportMenu> {
         child: CircularProgressIndicator(strokeWidth: 2),
       );
     }
-    PopupMenuItem<String> item(String id, String name) =>
-        PopupMenuItem(value: id, child: Text(name));
-    return PopupMenuButton<String>(
-      icon: const Icon(Icons.playlist_add),
-      tooltip: zh ? '导入规则和预设' : 'Import rules and presets',
+    MenuItemButton item(String id, String name) =>
+        MenuItemButton(onPressed: () => _import(id), child: Text(name));
+    return PageMenu(
+      builder: (context, toggle, _) => IconButton(
+        onPressed: toggle,
+        icon: const Icon(Icons.playlist_add),
+        tooltip: zh ? '导入规则和预设' : 'Import rules and presets',
+      ),
       enabled: widget.enabled,
-      onSelected: _import,
-      itemBuilder: (_) => [
+      items: [
         item('file', zh ? '从文件导入' : 'Import file'),
         item('url', zh ? '从链接导入' : 'Import URL'),
         if (PlatformUtils.isOHOS || Platform.isAndroid || Platform.isIOS)
           item('scan', zh ? '扫描二维码' : 'Scan QR code'),
         item('input', zh ? '解析当前输入' : 'Parse current text'),
-        const PopupMenuDivider(),
+        const Divider(),
         item(RuleResource.surge, 'Surge Modules'),
         item(RuleResource.rules, zh ? 'Surge 规则集' : 'Surge rules'),
         item(RuleResource.clash, 'ClashModule'),
-        const PopupMenuDivider(),
+        const Divider(),
         for (final name in RuleDocument.dns.keys) item(name, 'DNS · $name'),
-        const PopupMenuDivider(),
+        const Divider(),
         for (final name in RuleDocument.presets.keys)
           item(name, 'MetaCubeX · $name'),
       ],

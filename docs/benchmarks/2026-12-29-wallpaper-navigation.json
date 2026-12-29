@@ -1,0 +1,103 @@
+{
+  "platform": "Windows x64",
+  "measuredAtUtc": "2026-12-28T19:47:23.567239+00:00",
+  "flutter": "3.50.4",
+  "core": "Corduit 0.5.1",
+  "build": "flutter build windows --release --target scripts/verify_memory_budget.dart",
+  "baseline": "2026-12-29-windows-expressive-memory.json",
+  "regressions": {
+    "wallpaperLimitsAndContrast": ["test/app_memory_policy_test.dart", "test/app_theme_test.dart"],
+    "dragAndPageOverlays": ["test/adaptive_navigation_test.dart", "test/page_transition_test.dart", "test/screens_smoke_test.dart"],
+    "themePersistence": ["test/mobile_controls_test.dart"],
+    "nativeTrafficVisibility": ["test/routing_mode_persistence_test.dart"]
+  },
+  "validation": {
+    "windows": {
+      "analysis": "passed",
+      "flutterTestsPassed": 718,
+      "flutterTestsSkipped": 5,
+      "releaseExeSha256": "7d6eb42717ba131c3c534773dd741c14a9411fd005ec63e30efd88b21f7c2970",
+      "releaseDartAotSha256": "e2b5c24475a3f0fc4c693e4ee2535b4b2c9d4c9e4158d69f2b3b15ea53afa4f9",
+      "profileAssets": "passed"
+    },
+    "androidArm64": {
+      "build": "signed test APK",
+      "applicationId": "com.blueokanna.arcadiaplus.devtest",
+      "sha256": "06dcb84dc5928686a9425e9ef2efc1ae3060853801ddec958a502326771393a0",
+      "checks": ["signature", "JNI exports", "16 KiB alignment", "profile assets"]
+    },
+    "androidX64": {
+      "build": "signed test APK",
+      "applicationId": "com.blueokanna.arcadiaplus.devtest",
+      "sha256": "ec4b17d0ef2e86ffd4818cf8852073c20c8bdae537f6f309cdec5ebc89759f42",
+      "checks": ["signature", "JNI exports", "16 KiB alignment", "profile assets"],
+      "emulator": {
+        "apiLevel": 35,
+        "wallpaperImport": {"format": "PNG", "widthPx": 960, "heightPx": 540, "enabled": true},
+        "dynamicColorLocksPresetsAndCustomColor": true,
+        "customColorAfterColdRestart": "#19A873",
+        "menuClosedAfterDestinationChange": true,
+        "traffic": {
+          "workload": "Local HTTP CONNECT stream through the mixed listener",
+          "pictureInPicture": "Looping video in a separate Activity",
+          "dashboardDownloadBeforeStream": "0.0 B",
+          "dashboardDownloadWhilePinned": ["1.7 MB", "3.6 MB"],
+          "vpnActiveWhileHidden": true,
+          "notificationTunnelDownloadWhileHidden": ["5.0 kB", "6.5 kB"],
+          "dashboardDownloadAfterReturning": "8.0 MB"
+        }
+      }
+    },
+    "harmonyOS": {
+      "flutter": "3.41.10-ohos-1.0.0",
+      "analysis": "passed",
+      "targetedTestsPassed": 137,
+      "targetedTestsSkipped": 1,
+      "build": "unsigned ARM64 HAP",
+      "sha256": "71c4a6d2e24077cf1d849eac09c5d7f1866cf4307f62a5158696eaecbe64e2e2",
+      "checks": ["document channel", "VPN extension", "Rust bridge", "profile assets"]
+    },
+    "apple": {
+      "swiftSyntax": "passed",
+      "infoPlists": "passed",
+      "xcodeBuild": "pending"
+    },
+    "unverified": [
+      "PLK110 wallpaper, physical haptic feedback, custom configuration and DNS data-plane retests",
+      "HarmonyOS physical-device VPN authorization, tunnel and routing",
+      "Apple platform builds and physical haptic feedback",
+      "Hosted GitHub Actions for the current working tree"
+    ]
+  },
+  "memory": {
+    "ruleEntriesPerRun": 150001,
+    "requestsPerRun": 16,
+    "ruleHitsPerRun": 16,
+    "budgetBytes": 300000000,
+    "peakRssBytes": [166420480, 162820096, 167747584],
+    "medianPeakRssBytes": 166420480
+  },
+  "wallpaperNavigation": {
+    "argument": "--wallpaper-frames",
+    "wallpaperWidthPx": 1080,
+    "wallpaperHeightPx": 720,
+    "windowWidthPx": 1184,
+    "windowHeightPx": 761,
+    "refreshHz": 60,
+    "wallpaperPages": ["/basic-config", "/dns-settings", "/about", "/wallpaper", "/sniffer-settings"],
+    "transitions": 10,
+    "frames": 289,
+    "buildP95Us": 2614,
+    "rasterP95Us": 3484,
+    "framesOverBudget": 4,
+    "peakRssBytes": 192704512
+  },
+  "glass": {
+    "argument": "--glass",
+    "shaderSupported": true,
+    "blur": true,
+    "lens": true,
+    "displacedRimPixels": 527,
+    "redMinusBlue": [-59, 46]
+  }
+}

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show HandshakeException;
 
+import 'package:arcadiaplus/src/services/android_probe_dns.dart';
 import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/profile_download.dart';
 import 'package:arcadiaplus/src/services/subscription_content.dart';
@@ -19,6 +20,7 @@ import 'package:arcadia_expressive/material.dart';
 enum ImportIssue {
   address,
   network,
+  encryptedDns,
   tls,
   timeout,
   size,
@@ -54,6 +56,9 @@ final class _ImportFailure implements Exception {
         SubscriptionStatus() => _ImportFailure(
           ImportIssue.network,
           status: error.status,
+        ),
+        MaintenanceDnsFailure() => const _ImportFailure(
+          ImportIssue.encryptedDns,
         ),
         TimeoutException() => const _ImportFailure(ImportIssue.timeout),
         HandshakeException() => const _ImportFailure(ImportIssue.tls),

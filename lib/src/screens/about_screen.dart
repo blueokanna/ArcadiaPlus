@@ -8,7 +8,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/update_provider.dart';
-import 'package:arcadiaplus/src/services/config_converter.dart';
+import 'package:arcadiaplus/src/widgets/protocol_directory.dart';
 import 'package:arcadiaplus/src/services/update_service.dart';
 import 'package:arcadiaplus/src/utils/navigation.dart';
 import 'package:arcadiaplus/src/utils/release_version.dart';
@@ -113,40 +113,7 @@ class _AboutScreenState extends State<AboutScreen> {
             l10n?.supportedProtocols ?? 'Supported Protocols',
             Icons.swap_horiz_outlined,
           ),
-          _card(
-            context,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final protocol in ConfigConverter.protocolsFor(
-                      engineVersion,
-                    ))
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Text(
-                          protocol,
-                          style: textTheme.labelMedium?.copyWith(
-                            color: colorScheme.onPrimaryContainer,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          ProtocolDirectory(engineVersion: engineVersion),
           SizedBox(height: ResponsiveUtils.getSpacing(context) * 3),
 
           _sectionHeader(
@@ -194,36 +161,6 @@ class _AboutScreenState extends State<AboutScreen> {
                     : 'Bundled typeface',
                 value: 'HarmonyOS Sans © Huawei Device Co., Ltd.',
               )),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.info_outline,
-                        size: 20,
-                        color: colorScheme.primary,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          l10n?.aboutLicenseNotice ?? '',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                            height: 1.5,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
               Padding(
                 padding: const EdgeInsets.all(8),
                 child: Align(

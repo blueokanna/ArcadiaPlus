@@ -7,6 +7,11 @@ import 'package:arcadiaplus/src/services/proxy_engine_service.dart';
 class FakeEngine extends ChangeNotifier implements ProxyEngine {
   @override
   bool isReady = false;
+  void becomeReady() {
+    isReady = true;
+    notifyListeners();
+  }
+
   @override
   bool supportsProfile(String? profileId) => true;
   @override
@@ -19,6 +24,7 @@ class FakeEngine extends ChangeNotifier implements ProxyEngine {
   final selections = <String, String>{};
   final calls = <String>[];
   final measures = <String, Completer<int>>{};
+  final probeUrls = <String, String>{};
   Completer<bool>? selectGate;
   bool reject = false;
   Future<bool> Function(String group, String proxy)? onSelect;
@@ -42,6 +48,7 @@ class FakeEngine extends ChangeNotifier implements ProxyEngine {
       onSelected != null ? await onSelected!(group) : selections[group];
   @override
   Future<int> measure(String proxy, String url) async {
+    probeUrls[proxy] = url;
     active++;
     if (active > peak) peak = active;
     try {

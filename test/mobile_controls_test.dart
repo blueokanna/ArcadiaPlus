@@ -5,10 +5,12 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:arcadia_expressive/material.dart';
+import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:arcadiaplus/src/providers/layout_preferences.dart';
 import 'package:arcadiaplus/src/providers/proxies_provider.dart';
 import 'package:arcadiaplus/src/providers/theme_provider.dart';
 import 'package:arcadiaplus/src/screens/logs_screen.dart';
@@ -55,6 +57,119 @@ void main() {
     await loadAppFonts();
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('mixed colours use equal seeds and persist the source', (
+    tester,
+  ) async {
+    const system = Color(0xff336699);
+    const wallpaper = Color(0xffcc8844);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      DynamicColorPlugin.channel,
+      (call) async => call.method == DynamicColorPlugin.accentColorMethodName
+          ? system.toARGB32()
+          : null,
+    );
+    addTearDown(
+      () =>
+          messenger.setMockMethodCallHandler(DynamicColorPlugin.channel, null),
+    );
+    final provider = ThemeProvider(readWallpaper: (_) async => wallpaper);
+    addTearDown(provider.dispose);
+    await tester.pump();
+    provider.setUseDynamicColors(true);
+    provider.setColorSource(DynamicColorSource.mixed);
+    await tester.pumpAndSettle();
+    final expected = ColorScheme.fromSeed(
+      seedColor: Color.lerp(system, wallpaper, .5)!,
+      dynamicSchemeVariant: DynamicSchemeVariant.expressive,
+    );
+    expect(provider.dynamicSchemes().$1, expected);
+    expect(
+      (await SharedPreferences.getInstance()).getString('dynamic_color_source'),
+      'mixed',
+    );
+    provider.setColorSource(DynamicColorSource.wallpaper);
+    await tester.pumpAndSettle();
+    expect(
+      provider.dynamicSchemes().$1,
+      ColorScheme.fromSeed(
+        seedColor: wallpaper,
+        dynamicSchemeVariant: DynamicSchemeVariant.expressive,
+      ),
+    );
+  });
+
+  testWidgets(
+    'dynamic colour locks both theme choices and preserves a custom seed',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({'use_dynamic_colors': true});
+      final provider = ThemeProvider();
+      addTearDown(provider.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                return TextButton(
+                  onPressed: () => showThemePicker(context, provider),
+                  child: const Text('Open theme style'),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open theme style'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ThemePicker), findsOneWidget);
+      final presets = find.descendant(
+        of: find.byType(ThemePicker),
+        matching: find.byType(FilledButton),
+      );
+      expect(presets, findsWidgets);
+      expect(
+        tester
+            .widgetList<FilledButton>(presets)
+            .every((button) => button.onPressed == null),
+        isTrue,
+      );
+      await tester.tap(find.text('Custom colour'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      provider.setCustomColor(const Color(0xff123456));
+      provider.setTheme(AppTheme.sunsetTheme);
+      expect(provider.customColor, isNull);
+      expect(provider.selectedTheme, AppTheme.defaultTheme);
+
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Custom colour'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '#19A873');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ThemePicker), findsNothing);
+      const seed = Color(0xff19a873);
+      expect(provider.customColor, seed);
+      expect(provider.selectedTheme, ThemeProvider.customTheme);
+
+      final reopened = ThemeProvider();
+      addTearDown(reopened.dispose);
+      await tester.pumpAndSettle();
+      expect(reopened.customColor, seed);
+      final expected = ColorScheme.fromSeed(
+        seedColor: seed,
+        brightness: Brightness.dark,
+        dynamicSchemeVariant: DynamicSchemeVariant.expressive,
+      );
+      expect(
+        reopened.getCurrentTheme(Brightness.dark).colorScheme,
+        AppTheme.createDynamicTheme(expected, Brightness.dark).colorScheme,
+      );
+    },
+  );
 
   testWidgets('reported domain appears above the actual destination IP', (
     tester,
@@ -231,11 +346,14 @@ void main() {
       final engine = FakeEngine();
       final provider = LayoutProxies(engine)..loadFromYaml(config(4));
       final boundary = GlobalKey();
-      Widget screen(Key key) => ChangeNotifierProvider<ProxiesProvider>.value(
-        value: provider,
+      Widget screen(Key key) => MultiProvider(
+        key: key,
+        providers: [
+          ChangeNotifierProvider<ProxiesProvider>.value(value: provider),
+          ChangeNotifierProvider(create: (_) => LayoutPreferences()),
+        ],
         child: MaterialApp(
           theme: AppTheme.createTheme(AppTheme.defaultTheme, Brightness.dark),
-          key: key,
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context)
                 .copyWith(textScaler: TextScaler.linear(scale)),
@@ -248,7 +366,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Node layout'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Two columns'));
+      await tester.tap(find.text('Grid'));
       await tester.pumpAndSettle();
       final tiles = find.byType(ProxyNodeTile);
       expect(
@@ -326,6 +444,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Forest Green'), 180);
       expect(find.text('Forest Green'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await capture(tester, boundary, 'theme-picker-$scale');

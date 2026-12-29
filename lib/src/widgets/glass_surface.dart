@@ -26,10 +26,12 @@ class GlassSurface extends StatelessWidget {
   final EdgeInsets padding;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: AppMemoryPolicy.constrained,
-    builder: (context, constrained, _) => _surface(context, constrained),
-  );
+  Widget build(BuildContext context) => blur <= 0
+      ? _surface(context, true)
+      : ValueListenableBuilder<bool>(
+          valueListenable: AppMemoryPolicy.constrained,
+          builder: (context, constrained, _) => _surface(context, constrained),
+        );
 
   Widget _surface(BuildContext context, bool constrained) {
     final colors = Theme.of(context).colorScheme;
@@ -102,7 +104,10 @@ class GlassSurface extends StatelessWidget {
 
 /// Refracts only the selected cell. The surrounding bar owns the Gaussian pass.
 class LiquidIndicator extends StatefulWidget {
-  const LiquidIndicator({super.key});
+  const LiquidIndicator({super.key, this.refract = true, this.solid = false});
+
+  final bool refract;
+  final bool solid;
 
   @override
   State<LiquidIndicator> createState() => _LiquidIndicatorState();
@@ -116,7 +121,22 @@ class _LiquidIndicatorState extends State<LiquidIndicator> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_requested &&
+    _prepareLens();
+  }
+
+  @override
+  void didUpdateWidget(LiquidIndicator oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refract != widget.refract ||
+        oldWidget.solid != widget.solid) {
+      _prepareLens();
+    }
+  }
+
+  void _prepareLens() {
+    if (widget.refract &&
+        !widget.solid &&
+        !_requested &&
         !MediaQuery.highContrastOf(context) &&
         ui.ImageFilter.isShaderFilterSupported) {
       _requested = true;
@@ -150,6 +170,7 @@ class _LiquidIndicatorState extends State<LiquidIndicator> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final contrast = MediaQuery.highContrastOf(context);
+    final solid = contrast || widget.solid;
     final dark = colors.brightness == Brightness.dark;
     final lens = _lens;
     final fill = colors.secondaryContainer;
@@ -162,8 +183,8 @@ class _LiquidIndicatorState extends State<LiquidIndicator> {
                 : Colors.white.withValues(alpha: dark ? .32 : .88),
           ),
         ),
-        color: contrast ? fill : null,
-        gradient: contrast
+        color: solid ? fill : null,
+        gradient: solid
             ? null
             : LinearGradient(
                 begin: Alignment.topLeft,
@@ -181,7 +202,7 @@ class _LiquidIndicatorState extends State<LiquidIndicator> {
               ),
       ),
     );
-    if (contrast || lens == null) return surface;
+    if (solid || !widget.refract || lens == null) return surface;
     return ValueListenableBuilder<bool>(
       valueListenable: AppMemoryPolicy.constrained,
       child: surface,

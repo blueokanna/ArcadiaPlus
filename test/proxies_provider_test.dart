@@ -371,6 +371,43 @@ rules: ["MATCH,route"]
     expect(provider.latencyResults.length, 16);
     expect(provider.latencyResults.values.every((r) => r.isSuccess), isTrue);
   });
+
+  test(
+    'a preselected profile prepares once for single and group probes',
+    () async {
+      final ready = Completer<void>();
+      var prepares = 0;
+      provider.dispose();
+      provider =
+          ProxiesProvider(
+            engine: engine,
+            prepareEngine: (_) async {
+              prepares++;
+              await ready.future;
+              engine.becomeReady();
+            },
+          )..loadFromYaml('''
+proxies:
+  - {name: node0, type: socks5, server: 127.0.0.1, port: 1080}
+proxy-groups:
+  - {name: route, type: select, proxies: [node0], url: 'https://probe.example/test'}
+''');
+      expect(provider.canRequestLatency, isTrue);
+      expect(provider.canTestLatency, isFalse);
+      final single = provider.testLatency('node0');
+      final batch = provider.testAllLatencies();
+      await flush();
+      expect(prepares, 1);
+      expect(engine.measures, isEmpty);
+      ready.complete();
+      await flush();
+      expect(engine.probeUrls, {'node0': 'https://probe.example/test'});
+      expect(engine.peak, 1);
+      engine.measures['node0']!.complete(37);
+      await Future.wait([single, batch]);
+      expect(provider.getLatency('node0')?.latencyMs, 37);
+    },
+  );
   test('cleared results cannot be repopulated by an older probe', () async {
     await flush();
     engine.isReady = true;

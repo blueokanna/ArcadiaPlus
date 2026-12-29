@@ -1,8 +1,12 @@
 import '../widgets/page_insets.dart';
 import '../widgets/fluid_page.dart';
 import '../widgets/region_flag.dart';
+import '../widgets/material_press.dart';
+import '../widgets/layout_picker.dart';
+import '../providers/layout_preferences.dart';
+import '../theme/app_shapes.dart';
+import '../utils/animation_utils.dart';
 
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:arcadia_expressive/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -19,48 +23,15 @@ class ProxiesScreen extends StatefulWidget {
 }
 
 class _ProxiesScreenState extends State<ProxiesScreen> {
-  int _columns = 0;
   final _searchController = TextEditingController();
   String get _query => _searchController.text.trim().toLowerCase();
-  int _layoutRevision = 0;
   ProxiesProvider? _pageState;
-
-  Future<void> _loadLayout() async {
-    final revision = _layoutRevision;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getInt('proxy_node_columns') ?? 0;
-      if (mounted && revision == _layoutRevision && saved >= 0 && saved <= 2) {
-        setState(() => _columns = saved);
-      }
-    } catch (_) {
-      // A missing preference does not prevent access to the node list.
-    }
-  }
-
-  Future<void> _setColumns(int columns) async {
-    final revision = ++_layoutRevision;
-    setState(() => _columns = columns);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (revision != _layoutRevision) return;
-      if (!await prefs.setInt('proxy_node_columns', columns)) {
-        throw StateError('Could not save node layout');
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error.toString())));
-      }
-    }
-  }
 
   @override
   void initState() {
     super.initState();
     _pageState = context.read<ProxiesProvider>();
     _searchController.text = _pageState!.searchQuery;
-    _loadLayout();
     _openGroup();
   }
 
@@ -101,6 +72,10 @@ class _ProxiesScreenState extends State<ProxiesScreen> {
     final l10n = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
     final group = provider.selectedGroup;
+    final layout = context.select<LayoutPreferences?, ViewLayout>(
+      (preferences) =>
+          preferences?.layout(LayoutPage.proxies) ?? ViewLayout.automatic,
+    );
     return Scaffold(
       body: SafeArea(
         child: Align(
@@ -127,49 +102,9 @@ class _ProxiesScreenState extends State<ProxiesScreen> {
                               ),
                             ),
                             if (group != null && !group.isRelay)
-                              MenuAnchor(
-                                menuChildren: [
-                                  for (final value in [0, 1, 2])
-                                    MenuItemButton(
-                                      onPressed: () => _setColumns(value),
-                                      leadingIcon: _columns == value
-                                          ? const Icon(Icons.check)
-                                          : const SizedBox.square(
-                                              dimension: 24,
-                                            ),
-                                      child: Text(
-                                        Localizations.localeOf(context)
-                                                    .languageCode ==
-                                                'zh'
-                                            ? [
-                                                '\u81ea\u52a8',
-                                                '\u4e00\u5217',
-                                                '\u4e24\u5217',
-                                              ][value]
-                                            : [
-                                                'Automatic',
-                                                'One column',
-                                                'Two columns',
-                                              ][value],
-                                      ),
-                                    ),
-                                ],
-                                builder: (context, controller, _) => IconButton(
-                                  tooltip:
-                                      Localizations.localeOf(context)
-                                              .languageCode ==
-                                          'zh'
-                                      ? '\u8282\u70b9\u5e03\u5c40'
-                                      : 'Node layout',
-                                  onPressed: () => controller.isOpen
-                                      ? controller.close()
-                                      : controller.open(),
-                                  icon: Icon(
-                                    _columns == 1
-                                        ? Icons.view_list_rounded
-                                        : Icons.grid_view_rounded,
-                                  ),
-                                ),
+                              const LayoutPicker(
+                                page: LayoutPage.proxies,
+                                toolbar: true,
                               ),
                             IconButton(
                               tooltip: l10n?.refresh ?? 'Refresh',
@@ -236,8 +171,11 @@ class _ProxiesScreenState extends State<ProxiesScreen> {
                                       _groupIcon(candidate.type),
                                       size: 18,
                                     ),
-                                    onSelected: (_) =>
-                                        provider.selectGroup(candidate.name),
+                                    onSelected: (selected) {
+                                      if (!selected) return;
+                                      AnimationUtils.selectionHaptic();
+                                      provider.selectGroup(candidate.name);
+                                    },
                                   ),
                                 );
                               },
@@ -291,11 +229,7 @@ class _ProxiesScreenState extends State<ProxiesScreen> {
                             ),
                           ),
                         ),
-                        _NodeGrid(
-                          group: group,
-                          preferredColumns: _columns,
-                          query: _query,
-                        ),
+                        _NodeGrid(group: group, layout: layout, query: _query),
                       ],
                     ] else if (!state.$3)
                       SliverFillRemaining(
@@ -362,18 +296,22 @@ class _RelayResult extends StatelessWidget {
     final zh = Localizations.localeOf(context).languageCode == 'zh';
     final count = group.proxies.length;
     final label = zh ? 'TCP 代理链 · $count 跳' : 'TCP relay · $count hops';
-    final value = result == null
-        ? ''
-        : result.isSuccess
-        ? ' · ${result.latencyMs} ms'
-        : zh
-        ? ' · 测试失败'
-        : ' · Failed';
     return Semantics(
       liveRegion: true,
-      child: Text(
-        '$label$value',
-        style: Theme.of(context).textTheme.titleMedium,
+      child: Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.titleMedium),
+          if (result != null)
+            LatencyBadge(
+              text: result.isSuccess
+                  ? '${result.latencyMs} ms'
+                  : (zh ? '失败' : 'Failed'),
+              milliseconds: result.latencyMs,
+              failed: !result.isSuccess,
+            ),
+        ],
       ),
     );
   }
@@ -383,24 +321,30 @@ class _TestButton extends StatelessWidget {
   const _TestButton();
   @override
   Widget build(BuildContext context) {
-    final (testing, ready) = context.select<ProxiesProvider, (bool, bool)>(
-      (p) => (p.isTesting, p.canTestLatency),
+    final (testing, available) = context.select<ProxiesProvider, (bool, bool)>(
+      (p) => (p.isTesting, p.canRequestLatency),
     );
     final l10n = AppLocalizations.of(context);
-    return FilledButton.tonalIcon(
-      onPressed: testing || !ready
-          ? null
-          : context.read<ProxiesProvider>().testAllLatencies,
-      icon: testing && !MediaQuery.disableAnimationsOf(context)
-          ? const SizedBox.square(
-              dimension: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : Icon(testing ? Icons.hourglass_top_rounded : Icons.speed_rounded),
-      label: Text(
-        testing
-            ? (l10n?.loading ?? 'Testing…')
-            : (l10n?.latencyTest ?? 'Latency test'),
+    final enabled = !testing && available;
+    return MaterialPress(
+      enabled: enabled,
+      builder: (states, _) => FilledButton.tonalIcon(
+        statesController: states,
+        style: FilledButton.styleFrom(shape: AppShapes.largeControl),
+        onPressed: enabled
+            ? context.read<ProxiesProvider>().testAllLatencies
+            : null,
+        icon: testing && !MediaQuery.disableAnimationsOf(context)
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Icon(testing ? Icons.hourglass_top_rounded : Icons.speed_rounded),
+        label: Text(
+          testing
+              ? (l10n?.loading ?? 'Testing…')
+              : (l10n?.latencyTest ?? 'Latency test'),
+        ),
       ),
     );
   }
@@ -409,11 +353,11 @@ class _TestButton extends StatelessWidget {
 class _NodeGrid extends StatelessWidget {
   const _NodeGrid({
     required this.group,
-    required this.preferredColumns,
+    required this.layout,
     required this.query,
   });
   final String query;
-  final int preferredColumns;
+  final ViewLayout layout;
   final ParsedProxyGroup group;
 
   @override
@@ -441,11 +385,12 @@ class _NodeGrid extends StatelessWidget {
       sliver: SliverLayoutBuilder(
         builder: (context, constraints) {
           final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-          final capacity =
-              (constraints.crossAxisExtent / (250 * scale.clamp(1, 2)))
-                  .floor()
-                  .clamp(1, 4);
-          final columns = preferredColumns == 0 ? capacity : preferredColumns;
+          final width = constraints.crossAxisExtent;
+          final minCell = layout == ViewLayout.grid
+              ? 140 * scale.clamp(1, 1.12)
+              : 188 * scale.clamp(1, 2);
+          final capacity = ((width + 12) / (minCell + 12)).floor().clamp(1, 4);
+          final columns = layout == ViewLayout.list ? 1 : capacity;
           Widget itemBuilder(BuildContext context, int index) {
             final name = names[index];
             if (group.isRelay) {
@@ -508,7 +453,7 @@ class _NodeGrid extends StatelessWidget {
               crossAxisCount: columns,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              mainAxisExtent: 72 + 100 * scale,
+              mainAxisExtent: 66 + 83 * scale,
             ),
           );
         },
@@ -538,9 +483,14 @@ class _NodeItem extends StatelessWidget {
     );
     final l10n = AppLocalizations.of(context);
     final latency = state.$3;
-    final measurable = context.select<ProxiesProvider, bool>(
-      (provider) => provider.supportsProbe(name),
-    );
+    final (measurable, canRequest, probing) = context
+        .select<ProxiesProvider, (bool, bool, bool)>(
+          (provider) => (
+            provider.supportsProbe(name),
+            provider.canRequestLatency,
+            provider.isProbing(name),
+          ),
+        );
     final subtitle = switch (item) {
       ParsedProxy p => p.displayType,
       ParsedProxyGroup g => '${g.proxies.length} ${l10n?.nodes ?? 'nodes'}',
@@ -574,9 +524,17 @@ class _NodeItem extends StatelessWidget {
           : () =>
                 context.read<ProxiesProvider>().selectProxyInGroup(group, name),
       icon: icon,
-      failed: latency != null && !latency.isSuccess,
+      onLongPress: measurable && canRequest && !probing
+          ? () => context.read<ProxiesProvider>().testLatency(name)
+          : null,
+      testActionLabel: l10n?.latencyTest ?? 'Latency test',
+      probing: probing,
+      milliseconds: probing ? null : latency?.latencyMs,
+      failed: !probing && latency != null && !latency.isSuccess,
       latency: !measurable
           ? null
+          : probing
+          ? l10n?.loading ?? 'Testing…'
           : latency == null
           ? l10n?.notTested ?? 'Not tested'
           : latency.isSuccess
@@ -590,10 +548,11 @@ class _EngineNotice extends StatelessWidget {
   const _EngineNotice();
   @override
   Widget build(BuildContext context) {
-    final ready = context.select<ProxiesProvider, bool>(
-      (p) => p.canTestLatency,
+    final (ready, available) = context.select<ProxiesProvider, (bool, bool)>(
+      (p) => (p.canTestLatency, p.canRequestLatency && p.hasProbeTargets),
     );
-    if (ready) return const SizedBox.shrink();
+    if (ready || !available) return const SizedBox.shrink();
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
     final colors = Theme.of(context).colorScheme;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -606,7 +565,7 @@ class _EngineNotice extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: Text(
-            AppLocalizations.of(context)?.proxyPreviewNotice ?? 'Selections are saved for the next connection. Load the profile into the engine to test latency.',
+            zh ? '可在服务停止时测速。长按单个节点可单独测试。' : 'Latency tests work while the service is stopped. Touch and hold a node to test it individually.',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: colors.onSurfaceVariant,
               fontWeight: FontWeight.w500,
@@ -664,8 +623,12 @@ class _GroupPanel extends StatelessWidget {
                 subtitle: Text(
                   '${group.proxies.length} ${AppLocalizations.of(context)?.nodes ?? 'nodes'}',
                 ),
-                onTap: () =>
-                    context.read<ProxiesProvider>().selectGroup(group.name),
+                onTap: group.name == selected
+                    ? null
+                    : () {
+                        AnimationUtils.selectionHaptic();
+                        context.read<ProxiesProvider>().selectGroup(group.name);
+                      },
               ),
             );
           },

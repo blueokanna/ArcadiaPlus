@@ -25,13 +25,33 @@ class MainActivity : FlutterActivity() {
         private const val TAG = "ArcadiaPlusMainActivity"
         private const val VPN_REQUEST_CODE = 1001
         private const val NOTIFICATION_PERMISSION_CODE = 1002
+        private const val WALLPAPER_REQUEST_CODE = 1003
     }
 
     private var pendingConsent: ((Boolean) -> Unit)? = null
+    private var pendingWallpaper: MethodChannel.Result? = null
 
-    internal fun onUsageAcknowledged() {
+    internal fun pickWallpaper(result: MethodChannel.Result) {
+        if (pendingWallpaper != null || isFinishing || isDestroyed) {
+            result.error("busy", "Wallpaper picker is unavailable", null)
+            return
+        }
+        pendingWallpaper = result
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+            }
+            @Suppress("DEPRECATION") startActivityForResult(intent, WALLPAPER_REQUEST_CODE)
+        } catch (error: RuntimeException) {
+            pendingWallpaper = null
+            result.error("picker", error.message, null)
+        }
+    }
+
+    internal fun onUsageAcknowledged(requestNotifications: Boolean) {
         RuleUpdateJob.schedule(this)
-        requestNotificationPermission()
+        if (requestNotifications) requestNotificationPermission()
     }
 
     private fun requestNotificationPermission() {
@@ -245,6 +265,13 @@ class MainActivity : FlutterActivity() {
         super.onActivityResult(requestCode, resultCode, data)
 
         if (requestCode == VPN_REQUEST_CODE) finishVpnConsent(resultCode == Activity.RESULT_OK)
+        if (requestCode == WALLPAPER_REQUEST_CODE) {
+            val result = pendingWallpaper ?: return
+            pendingWallpaper = null
+            val uri = data?.data?.takeIf { resultCode == Activity.RESULT_OK }
+            if (uri == null) result.success(null)
+            else AndroidRuntime.copyWallpaper(applicationContext, uri, result)
+        }
     }
 
     override fun onResume() {
@@ -254,6 +281,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         finishVpnConsent(false)
+        pendingWallpaper?.success(null)
+        pendingWallpaper = null
         AndroidRuntime.detach(this)
         super.onDestroy()
     }

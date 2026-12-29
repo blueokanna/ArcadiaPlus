@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show AppLifecycleState;
 
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/dns_settings_provider.dart';
@@ -14,6 +15,7 @@ import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/services/profile_selections.dart';
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
+import 'package:arcadiaplus/src/utils/app_lifecycle.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -228,16 +230,23 @@ void main() {
       final profile =
           '''
 dns: {enable: false}
+external-controller: 127.0.0.1:9090
 authentication: ["tester:loopback"]
+sniffer:
+  enable: true
+  skip-domain: ['Local Device', '+.protected.example']
 proxies:
   - {name: ignored, type: ssr, server: 127.0.0.1, port: 1080}
   - {name: local, tag: legacy, type: socks5, server: 127.0.0.1, port: 1081}
 proxy-groups: [{name: GLOBAL, type: select, proxies: [REJECT, DIRECT]}]
+rule-providers:
+  blocked: {type: inline, behavior: domain, payload: ['+.blocked.example']}
 rules:
   - IN-PORT,$initialPort,DIRECT
   - IN-USER,unassigned,REJECT
   - IN-NAME,other,REJECT
   - IN-TYPE,unassigned,REJECT
+  - RULE-SET,blocked,REJECT
   - MATCH,REJECT
 ''';
       await storage.addProfile(
@@ -295,8 +304,54 @@ rules:
       await profiles.loadProfiles();
       try {
         expect(await first.startService(), isTrue, reason: first.serviceError);
+        expect((await core.getExternalControllerStatus()).running, isFalse);
         expect(first.probeListener?.port, initialPort);
         expect(await fetch(initialPort), 'local-origin');
+
+        final lifecycle = AppLifecycle.instance;
+        Future<void> waitForTraffic(BigInt previous) async {
+          final updated = Completer<void>();
+          void check() {
+            if (!updated.isCompleted &&
+                (first.trafficStats?.download ?? BigInt.zero) > previous) {
+              updated.complete();
+            }
+          }
+
+          first.addListener(check);
+          try {
+            check();
+            await updated.future.timeout(const Duration(seconds: 4));
+          } finally {
+            first.removeListener(check);
+          }
+        }
+
+        lifecycle.didChangeAppLifecycleState(AppLifecycleState.inactive);
+        first.retainLiveStats();
+        try {
+          await waitForTraffic(BigInt.zero);
+          final inactiveTotal = first.trafficStats!.download;
+          expect(await fetch(initialPort), 'local-origin');
+          await waitForTraffic(inactiveTotal);
+
+          lifecycle.didChangeAppLifecycleState(AppLifecycleState.hidden);
+          final hiddenTotal = first.trafficStats!.download;
+          expect(await fetch(initialPort), 'local-origin');
+          await Future<void>.delayed(const Duration(milliseconds: 1200));
+          expect(first.trafficStats!.download, hiddenTotal);
+          expect(
+            (await core.getTrafficStats()).download,
+            greaterThan(hiddenTotal),
+          );
+
+          lifecycle.didChangeAppLifecycleState(AppLifecycleState.inactive);
+          await waitForTraffic(hiddenTotal);
+        } finally {
+          first.releaseLiveStats();
+          lifecycle.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        }
+
         const blockLoopback = '''
 rule-providers:
   local-networks: {type: inline, behavior: ipcidr, payload: ['127.0.0.1/32']}
@@ -344,13 +399,24 @@ rules: ['RULE-SET,local-networks,REJECT']''';
           isTrue,
         );
         expect(await fetch(initialPort), 'local-origin');
-        final invalid = ConfigConverter.convertClashYamlToJson(
-          profile.replaceFirst(
-            'proxies: [REJECT, DIRECT]',
-            'proxies: [GLOBAL]',
+        final cycle = profile.replaceFirst(
+          'proxies: [REJECT, DIRECT]',
+          'proxies: [GLOBAL]',
+        );
+        final settingsBeforeReload = await storage.getGeneralSettings();
+        expect(
+          () => ConfigConverter.convertClashYamlToJson(
+            cycle,
+            generalSettings: settingsBeforeReload,
+            requireCompleteRules: true,
           ),
-          generalSettings: await storage.getGeneralSettings(),
-          requireCompleteRules: true,
+          throwsFormatException,
+        );
+        // The import guard catches the cycle before FFI. Exercise the core's
+        // independent reload guard with the same document in preview mode.
+        final invalid = ConfigConverter.convertClashYamlToJson(
+          cycle,
+          generalSettings: settingsBeforeReload,
         );
         expect(await first.testConfiguration(invalid), isFalse);
         await expectLater(
@@ -363,7 +429,7 @@ rules: ['RULE-SET,local-networks,REJECT']''';
         expect(await fetch(initialPort), 'local-origin');
         for (final condition in [
           'IN-TYPE,http',
-          'IN-NAME,mixed',
+          'IN-NAME,mixed-in',
           'IN-USER,tester',
         ]) {
           await storage.saveProfileConfig(
@@ -414,6 +480,7 @@ rules: ['RULE-SET,local-networks,REJECT']''';
           reason: restarted.serviceError,
         );
         expect(restarted.proxyMode, ProxyMode.global);
+        expect((await core.getExternalControllerStatus()).running, isFalse);
         expect(
           await core.getSelectedProxyInGroup(groupName: 'GLOBAL'),
           'DIRECT',

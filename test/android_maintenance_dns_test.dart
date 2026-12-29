@@ -44,16 +44,7 @@ void main() {
         null,
         null,
       );
-      await expectLater(
-        task.socket,
-        throwsA(
-          isA<SocketException>().having(
-            (error) => error.message,
-            'message',
-            'Missing DNS profile',
-          ),
-        ),
-      );
+      await expectLater(task.socket, throwsA(isA<MaintenanceDnsFailure>()));
     },
   );
 
@@ -70,16 +61,7 @@ void main() {
         null,
         null,
       );
-      await expectLater(
-        task.socket,
-        throwsA(
-          isA<SocketException>().having(
-            (error) => error.message,
-            'message',
-            'Encrypted DNS unavailable',
-          ),
-        ),
-      );
+      await expectLater(task.socket, throwsA(isA<MaintenanceDnsFailure>()));
     }
     expect(hosts, ['api.github.com', 'localhost']);
   });
@@ -98,24 +80,28 @@ dns:
   fallback-filter: {geoip: $enabled}
 ''');
       final uri = Uri.https('localhost', '/');
-      for (final open in [
-        AndroidProbeDns().connect,
-        AndroidProbeDns.connectMaintenance,
-      ]) {
-        final task = await open(uri, null, null);
-        await expectLater(
-          task.socket,
-          throwsA(
-            isA<SocketException>().having(
-              (e) => e.message,
-              'message',
-              enabled
-                  ? 'DNS country filter unavailable'
-                  : 'Encrypted DNS unavailable',
-            ),
+      final dashboardTask = await AndroidProbeDns().connect(uri, null, null);
+      await expectLater(
+        dashboardTask.socket,
+        throwsA(
+          isA<SocketException>().having(
+            (e) => e.message,
+            'message',
+            enabled
+                ? 'DNS country filter unavailable'
+                : 'Encrypted DNS unavailable',
           ),
-        );
-      }
+        ),
+      );
+      final downloadTask = await AndroidProbeDns.connectMaintenance(
+        uri,
+        null,
+        null,
+      );
+      await expectLater(
+        downloadTask.socket,
+        throwsA(isA<MaintenanceDnsFailure>()),
+      );
       expect(requests, enabled ? 0 : 2);
     }
   });
@@ -140,8 +126,8 @@ dns:
 
       await storage.saveProfileConfig('policy', '[]');
       await Future.wait([
-        for (final probe in [true, false])
-          request(probe, isA<FormatException>()),
+        request(true, isA<FormatException>()),
+        request(false, isA<MaintenanceDnsFailure>()),
       ]);
       expect(observed, isEmpty);
       for (final ip in ['192.0.2.1', '192.0.2.2']) {
@@ -152,8 +138,8 @@ dns:
         );
         observed.clear();
         await Future.wait([
-          for (final probe in [true, false])
-            request(probe, isA<SocketException>()),
+          request(true, isA<SocketException>()),
+          request(false, isA<MaintenanceDnsFailure>()),
         ]);
         expect(observed, {
           'resolveProbeHost': [server],
@@ -167,7 +153,7 @@ dns:
           nameservers: ['https://192.0.2.3/dns-query'],
         ),
       );
-      await request(false, isA<SocketException>());
+      await request(false, isA<MaintenanceDnsFailure>());
       expect(observed['resolveMaintenanceHost'], [
         'https://192.0.2.3/dns-query',
       ]);
@@ -238,4 +224,40 @@ dns:
     (await accepted).destroy();
     expect(socket.address, InternetAddress.loopbackIPv4);
   });
+
+  test(
+    'standard subscription DNS uses the system and strict failures stay typed',
+    () => HttpOverrides.runWithHttpOverrides(() async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      var requests = 0;
+      server.listen((request) async {
+        requests++;
+        request.response.write('rules: ["MATCH,DIRECT"]');
+        await request.response.close();
+      });
+      final dnsRequests = <String>[];
+      messenger.setMockMethodCallHandler(platform, (call) async {
+        dnsRequests.add(call.arguments['host'] as String);
+        return null;
+      });
+      Future<void> download() async {
+        await ProfileDownload.get(
+          Uri.http('localhost:${server.port}', '/subscription'),
+          clientFactory: () => IOClient(
+            HttpClient()
+              ..connectionFactory = AndroidProbeDns.connectMaintenance,
+          ),
+        );
+      }
+
+      await expectLater(download(), throwsA(isA<MaintenanceDnsFailure>()));
+      expect(dnsRequests, ['localhost']);
+      expect(requests, 0);
+      await storage.saveDnsSettings(DnsSettings());
+      await download();
+      expect(dnsRequests, ['localhost']);
+      expect(requests, 1);
+    }, _Loopback()),
+  );
 }

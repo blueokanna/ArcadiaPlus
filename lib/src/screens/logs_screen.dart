@@ -3,6 +3,7 @@ import 'package:arcadiaplus/src/theme/app_typography.dart';
 import 'dart:async';
 
 import '../widgets/page_insets.dart';
+import '../widgets/page_menu.dart';
 import '../theme/app_motion.dart';
 
 import 'dart:io';
@@ -214,7 +215,7 @@ class _LogsScreenState extends State<LogsScreen> {
     if (upperLog.contains('[ERROR]') || upperLog.contains('ERROR')) {
       return colorScheme.error;
     } else if (upperLog.contains('[WARN]') || upperLog.contains('WARN')) {
-      return Colors.orange;
+      return colorScheme.tertiary;
     } else if (upperLog.contains('[INFO]') || upperLog.contains('INFO')) {
       return colorScheme.primary;
     } else if (upperLog.contains('[DEBUG]') || upperLog.contains('DEBUG')) {
@@ -240,59 +241,34 @@ class _LogsScreenState extends State<LogsScreen> {
         ),
         actions: [
           // Filter dropdown
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.filter_list),
-            tooltip: '过滤日志',
-            onSelected: (value) {
-              setState(() {
-                _filterLevel = value;
-              });
-            },
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: 'all',
-                child: Row(
-                  children: [
-                    if (_filterLevel == 'all')
-                      const Icon(Icons.check, size: 18),
-                    const SizedBox(width: 8),
-                    const Text('All'),
-                  ],
+          PageMenu(
+            builder: (context, toggle, _) => IconButton(
+              onPressed: toggle,
+              icon: const Icon(Icons.filter_list),
+              tooltip: Localizations.localeOf(context).languageCode == 'zh'
+                  ? '过滤日志'
+                  : 'Filter logs',
+            ),
+            items: [
+              for (final (value, label, color) in [
+                ('all', 'All', colorScheme.onSurface),
+                ('error', 'ERROR', colorScheme.error),
+                ('warn', 'WARN+', colorScheme.tertiary),
+                ('info', 'INFO+', colorScheme.primary),
+              ])
+                Semantics(
+                  selected: _filterLevel == value,
+                  child: MenuItemButton(
+                    onPressed: () => setState(() => _filterLevel = value),
+                    leadingIcon: SizedBox(
+                      width: 18,
+                      child: _filterLevel == value
+                          ? const Icon(Icons.check, size: 18)
+                          : null,
+                    ),
+                    child: Text(label, style: TextStyle(color: color)),
+                  ),
                 ),
-              ),
-              PopupMenuItem(
-                value: 'error',
-                child: Row(
-                  children: [
-                    if (_filterLevel == 'error')
-                      const Icon(Icons.check, size: 18),
-                    const SizedBox(width: 8),
-                    Text('ERROR', style: TextStyle(color: colorScheme.error)),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: 'warn',
-                child: Row(
-                  children: [
-                    if (_filterLevel == 'warn')
-                      const Icon(Icons.check, size: 18),
-                    const SizedBox(width: 8),
-                    const Text('WARN+', style: TextStyle(color: Colors.orange)),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: 'info',
-                child: Row(
-                  children: [
-                    if (_filterLevel == 'info')
-                      const Icon(Icons.check, size: 18),
-                    const SizedBox(width: 8),
-                    Text('INFO+', style: TextStyle(color: colorScheme.primary)),
-                  ],
-                ),
-              ),
             ],
           ),
           // Auto refresh toggle
@@ -340,7 +316,7 @@ class _LogsScreenState extends State<LogsScreen> {
                             : Icons.pause_circle_outline,
                         size: 12,
                         color: _autoRefresh
-                            ? Colors.green
+                            ? colorScheme.primary
                             : colorScheme.onSurfaceVariant,
                       ),
                       const SizedBox(width: 8),

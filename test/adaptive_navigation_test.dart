@@ -7,6 +7,46 @@ import 'package:arcadiaplus/src/widgets/adaptive_scaffold.dart';
 
 void main() {
   testWidgets(
+    'releasing over Settings from a secondary page navigates like a tap',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final router = GoRouter(
+        initialLocation: '/rules',
+        routes: [
+          ShellRoute(
+            builder: (_, _, child) => AdaptiveScaffold(body: child),
+            routes: [
+              for (final path in ['/settings', '/rules'])
+                GoRoute(
+                  path: path,
+                  builder: (_, _) => Center(child: Text(path)),
+                ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+      final settings = tester.getCenter(
+        find.byKey(const ValueKey('nav-/settings')),
+      );
+      final gesture = await tester.startGesture(settings);
+      await gesture.moveBy(const Offset(-32, 0));
+      await tester.pump();
+      await gesture.moveTo(settings);
+      await tester.pump();
+      expect(find.text('/rules'), findsOneWidget);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.text('/settings'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'Windows unmounts the previous destination and restores its scroll offset',
     (tester) async {
       final router = GoRouter(
@@ -200,10 +240,13 @@ void main() {
       await reverse.moveTo(proxies);
       await tester.pump();
       expect(tester.getCenter(lens).dx, closeTo(proxies.dx, .1));
+      expect(find.byIcon(Icons.public_rounded), findsOneWidget);
+      expect(find.text('page:/'), findsOneWidget);
       await reverse.cancel();
       await tester.pumpAndSettle();
       expect(tester.getCenter(lens).dx, closeTo(home.dx, .1));
       expect(tester.state(lens), same(original));
+      expect(find.byIcon(Icons.space_dashboard_rounded), findsOneWidget);
       final gesture = await tester.startGesture(home);
       await gesture.moveTo(Offset(halfway, home.dy));
       await tester.pump();
@@ -215,6 +258,7 @@ void main() {
       expect(find.text('page:/'), findsOneWidget);
       await gesture.moveTo(proxies - Offset(sign * 10, 0));
       await tester.pump();
+      expect(find.byIcon(Icons.public_rounded), findsOneWidget);
       await gesture.up();
       await tester.pumpAndSettle();
       expect(
@@ -222,6 +266,7 @@ void main() {
         closeTo(proxies.dx, 0.1),
       );
       expect(find.text('page:/proxies'), findsOneWidget);
+      expect(find.byIcon(Icons.public_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });

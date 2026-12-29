@@ -27,6 +27,7 @@ Page<void> buildAppPage(
       state.pageKey == ValueKey<String>(state.matchedLocation)) {
     return MaterialPage<void>(
       key: const ValueKey('primary-destinations'),
+      allowSnapshotting: false,
       // Keep the Windows destination on a single surface while the rail
       // animates selection. PageStorage keeps offsets after the page unmounts.
       child: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows
@@ -45,9 +46,10 @@ Page<void> buildAppPage(
   }
   return MaterialPage<void>(
     key: state.pageKey,
+    allowSnapshotting: false,
     child: PageStorage(
       bucket: RoutePageState.forPath(state.uri.path),
-      child: FluidPage(child: child),
+      child: FluidPage(routeOnly: true, child: child),
     ),
   );
 }

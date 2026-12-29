@@ -26,7 +26,7 @@ class RuleUpdateJob : JobService() {
     private var active: JobParameters? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
-        if (!AndroidRuntime.usageAcknowledged) return false
+        if (!AndroidRuntime.usageAcknowledged(this)) return false
         active = params
         AndroidRuntime.run(this, "refreshRules") { success ->
             if (active === params) {

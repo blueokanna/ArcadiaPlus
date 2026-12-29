@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -46,6 +47,7 @@ class SpringMotion extends StatefulWidget {
     this.initialValue,
     this.spring = AppMotion.spatialSpring,
     this.onSettled,
+    this.tracking,
   });
 
   final double target;
@@ -54,6 +56,10 @@ class SpringMotion extends StatefulWidget {
   final Widget Function(Animation<double> position, Widget child) builder;
   final Widget child;
   final VoidCallback? onSettled;
+
+  /// While supplied, this value directly drives the position. Releasing it
+  /// resumes the spring from the most recent tracked position.
+  final ValueListenable<double>? tracking;
 
   @override
   State<SpringMotion> createState() => _SpringMotionState();
@@ -70,20 +76,50 @@ class _SpringMotionState extends State<SpringMotion> {
   bool _enabled = true;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.tracking != null) _startTracking();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _enabled = AppMotion.enabled(context);
-    if (!_enabled || _simulation == null) _retarget();
+    if (widget.tracking == null && (!_enabled || _simulation == null)) {
+      _retarget();
+    }
   }
 
   @override
   void didUpdateWidget(SpringMotion oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.target != oldWidget.target ||
+    final trackingChanged = oldWidget.tracking != widget.tracking;
+    if (trackingChanged) {
+      oldWidget.tracking?.removeListener(_track);
+      if (widget.tracking != null) _startTracking();
+    }
+    if (widget.tracking != null) return;
+    if (trackingChanged ||
+        widget.target != oldWidget.target ||
         widget.spring != oldWidget.spring) {
       _retarget();
     }
   }
+
+  void _startTracking() {
+    _stop();
+    widget.tracking!.addListener(_track);
+    _track();
+  }
+
+  ValueNotifier<double> _writablePosition() {
+    if (_value case final value?) return value;
+    final value = _value = ValueNotifier(_position.value);
+    _position = Animation.fromValueListenable(value);
+    return value;
+  }
+
+  void _track() => _writablePosition().value = widget.tracking!.value;
 
   void _retarget() {
     if (!_enabled || (_position.value == widget.target && _velocity == 0)) {
@@ -104,10 +140,7 @@ class _SpringMotionState extends State<SpringMotion> {
       return;
     }
     final position = _position.value;
-    if (_value == null) {
-      final value = _value = ValueNotifier(position);
-      _position = Animation.fromValueListenable(value);
-    }
+    _writablePosition();
     _simulation = SpringSimulation(
       widget.spring,
       position,
@@ -142,6 +175,7 @@ class _SpringMotionState extends State<SpringMotion> {
 
   @override
   void dispose() {
+    widget.tracking?.removeListener(_track);
     _stop();
     _value?.dispose();
     super.dispose();

@@ -14,6 +14,9 @@ abstract final class AppShapes {
   static const RoundedRectangleBorder control = RoundedRectangleBorder(
     borderRadius: medium,
   );
+  static const RoundedRectangleBorder largeControl = RoundedRectangleBorder(
+    borderRadius: large,
+  );
   static const RoundedRectangleBorder floatingAction = RoundedRectangleBorder(
     borderRadius: large,
   );

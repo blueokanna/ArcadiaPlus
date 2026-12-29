@@ -2,23 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-/// Process-wide view of whether the app is on screen and therefore allowed to
-/// spend CPU.
-///
-/// Every timer in the app used to start when its widget or provider was
-/// constructed and keep running until it was disposed. On Android that means a
-/// backgrounded ArcadiaPlus still woke the CPU once a second to poll a proxy the
-/// user cannot see, refreshed the system information every five seconds, and
-/// kept the resolver alive — the phone gets warm while nothing is happening.
-/// Anything that repeats on a timer should consult [active] (or follow [when])
-/// instead of assuming that being alive means being wanted.
-///
-/// This is deliberately a notifier rather than a bare getter: a timer can
-/// listen and stop itself, and an animation can hook the same signal.
-///
-/// Only `resumed` counts as active. `inactive` covers an incoming call, the
-/// app switcher, and a desktop window that has lost focus — none of which the
-/// user is watching, and all of which should stop costing power.
+/// [active] follows input focus. [visible] includes unfocused windows that
+/// Flutter can still present, including an Android window under picture-in-picture.
+/// UI polling uses visibility; input feedback requires focus.
 class AppLifecycle with WidgetsBindingObserver {
   AppLifecycle._();
 
@@ -27,6 +13,7 @@ class AppLifecycle with WidgetsBindingObserver {
   final ValueNotifier<bool> visible = ValueNotifier<bool>(true);
 
   bool get isActive => active.value;
+  bool get isVisible => visible.value;
   bool _observing = false;
 
   /// Begin observing the platform's lifecycle. Safe to call more than once;

@@ -7,6 +7,8 @@ import '../utils/settings_feedback.dart';
 import '../widgets/adaptive_dialog.dart';
 import '../widgets/font_settings_tile.dart';
 import '../widgets/region_flag.dart';
+import '../widgets/layout_picker.dart';
+import '../providers/layout_preferences.dart';
 
 import 'package:arcadiaplus/src/widgets/theme_picker.dart';
 import 'package:arcadia_expressive/material.dart';
@@ -21,7 +23,7 @@ import 'package:arcadiaplus/src/utils/update_error_messages.dart';
 import 'package:arcadiaplus/src/widgets/update_prompt.dart';
 import 'package:arcadiaplus/src/providers/wallpaper_provider.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_list_tile.dart';
-import 'package:arcadiaplus/src/widgets/settings_choice_tile.dart';
+import 'package:arcadiaplus/src/widgets/settings_picker.dart';
 import 'package:arcadiaplus/src/widgets/license_viewer.dart';
 import 'package:arcadiaplus/src/utils/platform_utils.dart';
 import 'package:arcadiaplus/src/utils/animation_utils.dart';
@@ -102,39 +104,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   color: colorScheme.surfaceContainerLow,
                   child: Column(
                     children: [
-                      SettingsChoiceTile(
-                        title: Text(l10n?.themeMode ?? 'Theme Mode'),
-                        subtitle: Text(_getThemeModeText(themeMode, l10n)),
-                        leading: Icon(
-                          themeMode == ThemeMode.dark
-                              ? Icons.dark_mode_outlined
-                              : themeMode == ThemeMode.light
-                              ? Icons.light_mode_outlined
-                              : Icons.brightness_auto_outlined,
-                          color: colorScheme.primary,
-                        ),
-                        trailing: DropdownMenu<ThemeMode>(
-                          initialSelection: themeMode,
-                          width: 170,
-                          requestFocusOnTap: false,
-
-                          dropdownMenuEntries: [
-                            DropdownMenuEntry(
-                              value: ThemeMode.system,
-                              label: l10n?.system ?? 'Follow System',
-                            ),
-                            DropdownMenuEntry(
-                              value: ThemeMode.light,
-                              label: l10n?.light ?? 'Light',
-                            ),
-                            DropdownMenuEntry(
-                              value: ThemeMode.dark,
-                              label: l10n?.dark ?? 'Dark',
-                            ),
-                          ],
-                          onSelected: (value) {
-                            if (value != null) appState.setThemeMode(value);
-                          },
+                      SettingsPicker(
+                        label: l10n?.themeMode ?? 'Theme Mode',
+                        value: themeMode.name,
+                        leading: switch (themeMode) {
+                          ThemeMode.dark => Icons.dark_mode_outlined,
+                          ThemeMode.light => Icons.light_mode_outlined,
+                          ThemeMode.system => Icons.brightness_auto_outlined,
+                        },
+                        options: {
+                          for (final mode in ThemeMode.values)
+                            mode.name: _getThemeModeText(mode, l10n),
+                        },
+                        onChanged: (value) => appState.setThemeMode(
+                          ThemeMode.values.byName(value),
                         ),
                       ),
                       const Divider(height: 1, indent: 16, endIndent: 16),
@@ -145,7 +128,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             Flexible(
                               child: Text(
                                 themeProvider.useDynamicColors
-                                    ? (l10n?.dynamicColors ?? 'DynamicColors')
+                                    ? (l10n?.dynamicColors ?? 'Dynamic Colors')
+                                    : themeProvider.selectedTheme ==
+                                          ThemeProvider.customTheme
+                                    ? (l10n?.customThemeColor ??
+                                          'Custom colour')
                                     : (l10n?.paletteName(
                                             themeProvider.selectedTheme,
                                           ) ??
@@ -156,13 +143,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                             ),
                             const SizedBox(width: 10),
-                            _PaletteStrip(
-                              scheme: themeProvider.getThemePreviewScheme(
-                                themeProvider.selectedTheme,
-                                Theme.of(context).brightness,
-                              ),
-                              size: 12,
-                            ),
+                            _PaletteStrip(scheme: colorScheme, size: 12),
                           ],
                         ),
                         leading: Container(
@@ -170,24 +151,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           height: 24,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: themeProvider.useDynamicColors
-                                ? colorScheme.primary
-                                : _getThemePreviewColor(
-                                    themeProvider.selectedTheme,
-                                    context,
-                                  ),
+                            color: colorScheme.primary,
                           ),
                         ),
-                        trailing: themeProvider.useDynamicColors
-                            ? Icon(
-                                Icons.lock_outline,
-                                color: colorScheme.onSurfaceVariant,
-                              )
-                            : const Icon(Icons.chevron_right),
-                        onTap: themeProvider.useDynamicColors
-                            ? null
-                            : () => showThemePicker(context, themeProvider),
-                        enabled: !themeProvider.useDynamicColors,
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => showThemePicker(context, themeProvider),
                       ),
                       const Divider(height: 1, indent: 16, endIndent: 16),
                       const FontSettingsTile(),
@@ -213,29 +181,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         const Divider(height: 1, indent: 16, endIndent: 16),
                       ],
-                      AdaptiveListTile(
-                        title: Text(l10n?.dynamicColors ?? 'Dynamic Colors'),
-                        subtitle: Text(
-                          themeProvider.dynamicColorAvailable == false
-                              ? (l10n?.dynamicColorUnavailable ??
-                                    'Dynamic colours are not available on this '
-                                        'platform')
-                              : (l10n?.useSystemAccentColors ??
-                                    'Use system accent colors'),
-                        ),
-                        leading: Icon(
-                          Icons.color_lens_outlined,
-                          color: colorScheme.primary,
-                        ),
-                        trailing: Switch(
-                          value: themeProvider.useDynamicColors,
-                          onChanged:
-                              themeProvider.dynamicColorAvailable == false
-                              ? null
-                              : (value) =>
-                                    themeProvider.setUseDynamicColors(value),
-                        ),
-                      ),
+                      const LayoutPicker(page: LayoutPage.profileImport),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      const LayoutPicker(page: LayoutPage.proxies),
                       const Divider(height: 1, indent: 16, endIndent: 16),
                       Consumer<LocaleProvider>(
                         builder: (context, localeProvider, child) {
@@ -366,7 +314,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const Divider(height: 1, indent: 16, endIndent: 16),
                       AdaptiveListTile(
-                        title: Text(zh ? '生成 age 密钥' : 'Generate age key'),
+                        title: Text(zh ? '生成Age密钥' : 'Generate Age key'),
                         subtitle: const Text(
                           'X25519 · MLKEM768-X25519 · Ed25519',
                         ),
@@ -706,10 +654,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       case ThemeMode.dark:
         return l10n?.dark ?? 'Dark';
     }
-  }
-
-  Color _getThemePreviewColor(String themeName, BuildContext context) {
-    return context.read<ThemeProvider>().getThemeSeedColor(themeName);
   }
 
   void _showDisclaimerDialog(BuildContext context) {

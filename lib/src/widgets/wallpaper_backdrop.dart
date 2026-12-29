@@ -1,82 +1,97 @@
-import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:arcadia_expressive/material.dart';
 import 'package:provider/provider.dart';
-import 'package:arcadiaplus/src/providers/wallpaper_provider.dart';
-import 'package:arcadiaplus/src/services/storage_service.dart';
 
+import '../providers/wallpaper_provider.dart';
+import '../services/storage_service.dart';
+import '../services/wallpaper_image.dart';
+import '../theme/app_motion.dart';
 import '../utils/app_lifecycle.dart';
 import '../utils/app_memory_policy.dart';
+import 'expressive_shape.dart';
 
-/// Draws the wallpaper behind [child], blurred and dimmed.
-///
-/// The blur is an [ui.ImageFilter] on the picture itself rather than a
-/// [BackdropFilter] over it. Blurring what is behind a full-screen layer means
-/// compositing the whole screen into an offscreen buffer every frame; blurring
-/// the picture once is the same picture at a fraction of the cost, because the
-/// only thing behind the interface here is the picture.
-///
-/// The layer is wrapped in a [RepaintBoundary] so scrolling a list on top of it
-/// does not re-run the filter, and the picture is decoded at screen resolution
-/// rather than at its own: a 12-megapixel photo is tens of megabytes of bitmap
-/// for a background that is blurred anyway.
-///
-/// The user's framing — where the picture sits and how far it is magnified —
-/// is applied here and by the settings preview through the same arithmetic, so
-/// the preview is the result rather than an approximation of it.
 class WallpaperBackdrop extends StatelessWidget {
   const WallpaperBackdrop({super.key, required this.child});
 
-  /// The interface the wallpaper sits behind.
   final Widget child;
-
-  /// Widest bitmap decoded for the background, in pixels.
-  ///
-  /// Above roughly this size the extra pixels are not visible after a blur of
-  /// any reasonable radius, and the memory they cost is.
-  static const int maxDecodeWidth = 2048;
-  static const int maxBlurredDecodeExtent = 1024;
+  static final _contrastFloors = Expando<double>('wallpaper contrast');
 
   @override
   Widget build(BuildContext context) {
-    final wallpaper = context.select(
+    final settings = context.select(
       (WallpaperProvider value) => value.settings,
     );
+    final scheme = Theme.of(context).colorScheme;
     return ValueListenableBuilder<bool>(
       valueListenable: AppLifecycle.instance.visible,
       child: child,
-      builder: (context, visible, child) => Stack(
-        fit: StackFit.expand,
-        children: [
-          if (visible && wallpaper.isVisible) _background(context, wallpaper),
-          child!,
-        ],
+      builder: (context, visible, child) => ColoredBox(
+        color: scheme.surface,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (visible)
+              IgnorePointer(
+                child: settings.isVisible
+                    ? RepaintBoundary(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            picture(settings),
+                            ColoredBox(color: scrim(scheme, settings.dim)),
+                          ],
+                        ),
+                      )
+                    : const _PetalBackdrop(),
+              ),
+            child!,
+          ],
+        ),
       ),
     );
   }
 
-  static Widget _background(BuildContext context, WallpaperSettings wallpaper) {
-    final scheme = Theme.of(context).colorScheme;
-    final scrim =
-        (Theme.of(context).brightness == Brightness.dark
-                ? Colors.black
-                : scheme.surface)
-            .withValues(alpha: wallpaper.dim);
-
-    return RepaintBoundary(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          picture(context, wallpaper),
-          ColoredBox(color: scrim),
-        ],
-      ),
-    );
+  static Color scrim(ColorScheme scheme, double dim) {
+    final floor = _contrastFloors[scheme] ??= _contrastFloor(scheme);
+    return scheme.surface.withValues(alpha: floor + (1 - floor) * dim);
   }
 
+  static double _contrastFloor(ColorScheme scheme) {
+    final extreme = scheme.brightness == Brightness.light
+        ? Colors.black
+        : Colors.white;
+    final foregrounds = [
+      scheme.onSurface,
+      scheme.onSurfaceVariant,
+      scheme.primary,
+      scheme.secondary,
+      scheme.tertiary,
+      scheme.error,
+    ].map((color) => color.computeLuminance()).toList(growable: false);
+    // Mixing towards the surface bounds the luminance of every wallpaper
+    // pixel. Evaluate that bound for the ordinary foreground roles.
+    for (var percent = 60; percent < 100; percent++) {
+      final alpha = percent / 100;
+      final lightness = Color.alphaBlend(
+        scheme.surface.withValues(alpha: alpha),
+        extreme,
+      ).computeLuminance();
+      if (foregrounds.every(
+        (luminance) =>
+            (math.max(luminance, lightness) + .05) /
+                (math.min(luminance, lightness) + .05) >=
+            4.5,
+      )) {
+        return alpha;
+      }
+    }
+    return 1;
+  }
+
+  /// The preview and the full backdrop use the same framing and cache key.
   static Widget picture(
-    BuildContext context,
     WallpaperSettings wallpaper, {
     Color errorColor = Colors.transparent,
   }) {
@@ -84,10 +99,9 @@ class WallpaperBackdrop extends StatelessWidget {
     Widget picture = ValueListenableBuilder<bool>(
       valueListenable: AppMemoryPolicy.constrained,
       builder: (context, constrained, _) => Image(
+        key: ValueKey(wallpaper.imagePath),
         image: imageProvider(
-          context,
           wallpaper.imagePath!,
-          zoom: wallpaper.zoom,
           blur: wallpaper.blur,
           constrained: constrained,
         ),
@@ -95,33 +109,27 @@ class WallpaperBackdrop extends StatelessWidget {
         alignment: alignment,
         filterQuality: FilterQuality.low,
         gaplessPlayback: !constrained,
-        errorBuilder: (context, error, stackTrace) {
-          debugPrint('Failed to draw the wallpaper: $error');
-          return ColoredBox(color: errorColor);
-        },
+        excludeFromSemantics: true,
+        errorBuilder: (context, error, stackTrace) =>
+            ColoredBox(color: errorColor),
       ),
     );
 
-    final zoom = wallpaper.zoom;
-    if (zoom > WallpaperSettings.minZoom) {
+    if (wallpaper.zoom > WallpaperSettings.minZoom) {
       picture = ClipRect(
         child: Transform.scale(
-          scale: zoom,
+          scale: wallpaper.zoom,
           alignment: alignment,
           child: picture,
         ),
       );
     }
 
-    final blur = wallpaper.blur;
-    if (blur > 0) {
+    if (wallpaper.blur > 0) {
       picture = ImageFiltered(
         imageFilter: ui.ImageFilter.blur(
-          sigmaX: blur,
-          sigmaY: blur,
-          // Sampling beyond the edge instead of fading it out: a blurred
-          // picture whose border goes transparent would leave a visible frame
-          // of whatever is behind it.
+          sigmaX: wallpaper.blur,
+          sigmaY: wallpaper.blur,
           tileMode: ui.TileMode.clamp,
         ),
         child: picture,
@@ -130,35 +138,81 @@ class WallpaperBackdrop extends StatelessWidget {
     return picture;
   }
 
-  /// Both dimensions are bounded: a width-only decode can allocate an
-  /// arbitrarily tall bitmap for a panoramic or stitched image. Preview and
-  /// backdrop share the same key and keep the source aspect ratio.
-  static ImageProvider imageProvider(
-    BuildContext context,
+  static WallpaperImage imageProvider(
     String path, {
-    double zoom = 1,
     double blur = 0,
     bool constrained = false,
-  }) {
-    final mediaQuery = MediaQuery.maybeOf(context);
-    // A visible blur suppresses the detail that zoomed decoding would add.
-    // Keep one decode target while framing that image in the editor.
-    final blurred = blur >= 8;
-    final limit = constrained
-        ? (blurred ? 768 : 1024)
-        : (blurred ? maxBlurredDecodeExtent : maxDecodeWidth);
-    final physical =
-        (mediaQuery?.size.longestSide ?? 0) *
-        (mediaQuery?.devicePixelRatio ?? 1) *
-        (blurred || zoom < 1 ? 1 : zoom);
-    final extent = physical.isFinite && physical > 0
-        ? ((physical / 256).ceil() * 256).clamp(256, limit)
-        : limit;
-    return ResizeImage(
-      FileImage(File(path)),
-      width: extent,
-      height: extent,
-      policy: ResizeImagePolicy.fit,
+  }) => WallpaperImage(
+    path,
+    constrained
+        ? WallpaperImage.smallExtent
+        : blur >= 8
+        ? WallpaperImage.blurredExtent
+        : WallpaperImage.sharpExtent,
+  );
+}
+
+class _PetalBackdrop extends StatefulWidget {
+  const _PetalBackdrop();
+
+  @override
+  State<_PetalBackdrop> createState() => _PetalBackdropState();
+}
+
+class _PetalBackdropState extends State<_PetalBackdrop>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _motion;
+  Animation<double>? _progress;
+
+  @override
+  void initState() {
+    super.initState();
+    AppMemoryPolicy.constrained.addListener(_pressureChanged);
+  }
+
+  void _pressureChanged() => setState(() => _sync(AppMotion.enabled(context)));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync(AppMotion.enabled(context));
+  }
+
+  void _sync(bool enabled) {
+    if (!enabled || AppMemoryPolicy.constrained.value) {
+      _motion?.stop();
+      return;
+    }
+    final motion = _motion ??= AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 7),
+    );
+    _progress ??= motion.drive(CurveTween(curve: Curves.easeInOutSine));
+    if (!motion.isAnimating) motion.repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    AppMemoryPolicy.constrained.removeListener(_pressureChanged);
+    _motion?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final size = math.min(MediaQuery.sizeOf(context).shortestSide * .7, 320.0);
+    return Align(
+      alignment: const AlignmentDirectional(.58, -.16),
+      child: ExpressiveShape(
+        key: const ValueKey('wallpaper-petals'),
+        progress: _progress ?? const AlwaysStoppedAnimation(0),
+        pair: ExpressiveShapePair.petals,
+        child: SizedBox.square(
+          dimension: size,
+          child: ColoredBox(color: scheme.primary.withValues(alpha: .10)),
+        ),
+      ),
     );
   }
 }

@@ -23,7 +23,9 @@ void main() {
       );
       addTearDown(() {
         running.dispose();
-        AppLifecycle.instance.active.value = true;
+        AppLifecycle.instance.didChangeAppLifecycleState(
+          AppLifecycleState.resumed,
+        );
       });
       await tester.pumpWidget(
         MaterialApp(
@@ -55,11 +57,15 @@ void main() {
         afterChange,
         reason: 'animation must not rebuild its static content',
       );
-      AppLifecycle.instance.active.value = false;
+      AppLifecycle.instance.didChangeAppLifecycleState(
+        AppLifecycleState.hidden,
+      );
       await tester.pump();
       await tester.pump();
       expect(tester.binding.transientCallbackCount, 0);
-      AppLifecycle.instance.active.value = true;
+      AppLifecycle.instance.didChangeAppLifecycleState(
+        AppLifecycleState.resumed,
+      );
       await tester.pumpAndSettle();
       expect(tester.binding.transientCallbackCount, 0);
       expect(tester.takeException(), isNull);

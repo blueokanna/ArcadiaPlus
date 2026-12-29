@@ -4,6 +4,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:arcadia_expressive/material.dart';
+import 'package:arcadiaplus/src/l10n/app_localizations.dart';
+import 'package:arcadiaplus/src/theme/app_theme.dart';
+import 'package:arcadiaplus/src/widgets/protocol_directory.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalWidgetsLocalizations;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show ExternalLibrary;
 import 'package:arcadiaplus/src/rust/frb_generated.dart';
@@ -15,7 +20,129 @@ import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/sniffer_settings.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 
+import 'support/capture_ui.dart';
+import 'support/test_fonts.dart';
+
 void main() {
+  group('adaptive settings and protocol directory', () {
+    setUpAll(loadAppFonts);
+    for (final (width, scale, locale, mode) in [
+      (320.0, 2.0, const Locale('en'), Brightness.dark),
+      (360.0, 1.5, const Locale('zh', 'CN'), Brightness.light),
+      (412.0, 1.0, const Locale('zh', 'CN'), Brightness.dark),
+      (960.0, 1.0, const Locale('en'), Brightness.light),
+    ]) {
+      testWidgets('ports, validation and overrides at $width / $scale', (
+        tester,
+      ) async {
+        final capture = GlobalKey();
+        final zh = locale.languageCode == 'zh';
+        await tester.binding.setSurfaceSize(Size(width, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.createTheme(AppTheme.defaultTheme, mode),
+            locale: locale,
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: RepaintBoundary(key: capture, child: child!),
+            ),
+            home: Scaffold(
+              body: SnifferForm(
+                initial: const SnifferSettings(
+                  ports: {'HTTP': '80, 8080-8880'},
+                ),
+                onSave: (value) async =>
+                    fail('Invalid range must prevent saving'),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await captureTestUi(tester, capture, 'sniffer-$width-$scale');
+        for (final p in SnifferSettings.protocols) {
+          await tester.enterText(
+            find.byKey(ValueKey('sniffer-$p-ports')),
+            '65536',
+          );
+        }
+        final save = find.text(zh ? '保存' : 'Save');
+        await tester.ensureVisible(save);
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        final errors = find.text(
+          zh ? '请输入 1–65535 内的端口或范围' : 'Enter ports or ranges within 1–65535',
+        );
+        final labels = find.text(zh ? '覆盖目标地址' : 'Override destination');
+        expect(errors, findsNWidgets(3));
+        expect(labels, findsNWidgets(3));
+        for (var i = 0; i < 3; i++) {
+          final error = tester.getRect(errors.at(i));
+          final label = tester.getRect(labels.at(i));
+          expect(error.overlaps(label), isFalse);
+          if (width < 400) {
+            expect(label.top - error.bottom, greaterThanOrEqualTo(12));
+          } else {
+            expect(label.left - error.right, greaterThanOrEqualTo(12));
+          }
+        }
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('complete alphabetical groups at $width / $scale', (
+        tester,
+      ) async {
+        final capture = GlobalKey();
+        await tester.binding.setSurfaceSize(Size(width, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.createTheme(AppTheme.defaultTheme, mode),
+            home: Scaffold(
+              body: MediaQuery(
+                data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: RepaintBoundary(
+                    key: capture,
+                    child: const ProtocolDirectory(engineVersion: '0.5.1'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final labels = tester
+            .widgetList<Text>(
+              find.descendant(
+                of: find.byType(ProtocolDirectory),
+                matching: find.byType(Text),
+              ),
+            )
+            .map((text) => text.data!)
+            .toList();
+        final names = ConfigConverter.protocolsFor('0.5.1');
+        expect(labels.where((label) => label.length > 1), orderedEquals(names));
+        expect(
+          labels.where((label) => label.length == 1),
+          orderedEquals(names.map((name) => name[0]).toSet()),
+        );
+        expect(tester.takeException(), isNull);
+        await captureTestUi(tester, capture, 'protocols-$width-$scale');
+      });
+    }
+  });
+
   final library = Platform.environment['ARCADIA_AGE_LIBRARY'];
   test(
     'native bridge accepts the converted profile and returns all three identities',
@@ -91,17 +218,31 @@ rules: ['MATCH,DIRECT']
 mixed-port: 7891
 sniffer:
   enable: false
-  skip-domain: ['+.skip.test']
+  skip-domain: ['Local Device', '+.skip.test']
   sniff:
     http: {ports: [80], override-destination: false}
     TLS: {ports: [443, 8443]}
 rules: ['MATCH,DIRECT']
 ''';
+    final warnings = <String>[];
     Map convert(GeneralSettings settings) => jsonDecode(
-      ConfigConverter.convertClashYamlToJson(yaml, generalSettings: settings),
+      ConfigConverter.convertClashYamlToJson(
+        yaml,
+        generalSettings: settings,
+        onWarning: warnings.add,
+      ),
     )['general']['sniffer'];
     final original = convert(GeneralSettings());
     expect(original['enable'], false);
+    expect(original['skip-domain'], ['+.skip.test']);
+    expect(warnings.single, contains('non-hostname device exclusions'));
+    expect(warnings.single, isNot(contains('Local Device')));
+    expect(
+      () => const SnifferSettings().apply({
+        'skip-domain': ['a**.test'],
+      }),
+      throwsFormatException,
+    );
     const changes = SnifferSettings(
       strategy: 'on',
       forceDnsMapping: false,

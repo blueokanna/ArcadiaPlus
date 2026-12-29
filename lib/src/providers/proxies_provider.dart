@@ -41,7 +41,7 @@ class ProxiesProvider extends ChangeNotifier {
   }
 
   final ProxyEngine _engine;
-  final Future<void> Function()? prepareEngine;
+  final Future<void> Function(String? profileId)? prepareEngine;
   final Future<SharedPreferences> Function() _preferences;
   late final _selection = ProxySelectionService(_engine);
   final _operations = SerialTaskQueue();
@@ -55,11 +55,14 @@ class ProxiesProvider extends ChangeNotifier {
   final Map<String, ParsedProxy> _proxiesByName = {};
   final Map<String, ParsedProxyGroup> _groupsByName = {};
   final Map<String, int> _pendingSelections = {};
+  final Map<String, (int, int)> _pendingProbes = {};
   final Map<String, Future<void>> _probes = {};
+  (int, Future<void>)? _preparingEngine;
   final Queue<Completer<void>> _probeWaiters = Queue();
   int _activeProbes = 0;
   int _generation = 0;
   int _measurementGeneration = 0;
+  int _testRevision = 0;
   bool _disposed = false;
   bool _isLoading = false;
   bool _isTesting = false;
@@ -77,6 +80,10 @@ class ProxiesProvider extends ChangeNotifier {
   bool get isTesting => _isTesting;
   bool get canTestLatency =>
       _engine.isReady && _engine.supportsProfile(_profileId);
+  bool get canRequestLatency =>
+      !_isLoading &&
+      _config != null &&
+      (canTestLatency || prepareEngine != null);
   String? get error => _error;
   List<ParsedProxyGroup> get proxyGroups => _config?.proxyGroups ?? const [];
   List<ParsedProxy> get proxies => _config?.proxies ?? const [];
@@ -145,7 +152,6 @@ class ProxiesProvider extends ChangeNotifier {
     _error = null;
     _notify();
     try {
-      await prepareEngine?.call();
       final id = await StorageService.instance.getActiveProfileId();
       final yaml = id == null
           ? null
@@ -247,6 +253,9 @@ class ProxiesProvider extends ChangeNotifier {
         groupName == _selectedGroupName) {
       return;
     }
+    _testRevision++;
+    _measurementGeneration++;
+    _latencyResults.clear();
     _selectedGroupName = groupName;
     unawaited(_saveSelections());
     _notify();
@@ -375,9 +384,14 @@ class ProxiesProvider extends ChangeNotifier {
   String? getSelectedProxyForGroup(String groupName) =>
       _selectedProxies[groupName];
   LatencyResult? getLatency(String proxyName) => _latencyResults[proxyName];
+  bool isProbing(String name) =>
+      _pendingProbes[name] == (_generation, _testRevision);
 
   Future<void> testAllLatencies() async {
-    if (_disposed || _isTesting || !canTestLatency || selectedGroup == null) {
+    if (_disposed ||
+        _isTesting ||
+        !canRequestLatency ||
+        selectedGroup == null) {
       return;
     }
     final group = selectedGroup!;
@@ -386,50 +400,137 @@ class ProxiesProvider extends ChangeNotifier {
         : group.proxies.where(supportsProbe).toSet().toList();
     if (names.isEmpty) return;
     final generation = _generation;
-    final measurementGeneration = _measurementGeneration;
+    final testRevision = _testRevision;
+    _error = null;
     _isTesting = true;
     _notify();
-    var next = 0;
-    Future<void> worker() async {
-      while (_current(generation) &&
-          measurementGeneration == _measurementGeneration &&
-          next < names.length) {
-        final name = names[next++];
-        await _measure(name, group.url);
-      }
-    }
-
     try {
+      if (!await _ensureTestEngine(generation, testRevision)) return;
+      final measurementGeneration = _measurementGeneration;
+      if (testRevision != _testRevision ||
+          selectedGroup != group ||
+          !canTestLatency) {
+        return;
+      }
+      final url = _testUrl(group.url);
+      var next = 0;
+      Future<void> worker() async {
+        while (_current(generation) &&
+            measurementGeneration == _measurementGeneration &&
+            next < names.length) {
+          await _measure(names[next++], url);
+        }
+      }
+
       await Future.wait(
         List.generate(
           names.length.clamp(0, maxConcurrentProbes),
           (_) => worker(),
         ),
       );
+    } on FormatException catch (error) {
+      if (_current(generation) && testRevision == _testRevision) {
+        _error = error.message;
+      }
     } finally {
       _isTesting = false;
       _notify();
     }
   }
 
-  Future<void> testLatency(String proxyName) {
+  Future<void> testLatency(String proxyName) async {
+    if (_disposed || !canRequestLatency) return;
     final group = selectedGroup;
-    if (group != null &&
-        group.isRelay &&
-        (group.proxies.contains(proxyName) || group.name == proxyName)) {
-      if (_disposed || !canTestLatency) return Future.value();
-      return _measure(group.name, group.url);
+    final target =
+        group != null &&
+            group.isRelay &&
+            (group.proxies.contains(proxyName) || group.name == proxyName)
+        ? group.name
+        : proxyName;
+    final generation = _generation;
+    final testRevision = _testRevision;
+    if (!supportsProbe(target) || isProbing(target)) return;
+    final request = (generation, testRevision);
+    _pendingProbes[target] = request;
+    _notify();
+    try {
+      if (!await _ensureTestEngine(generation, testRevision)) return;
+      if (_current(generation) &&
+          testRevision == _testRevision &&
+          selectedGroup == group &&
+          canTestLatency) {
+        final url = _testUrl(group?.url);
+        if (_error != null) {
+          _error = null;
+          _notify();
+        }
+        await _measure(target, url);
+      }
+    } on FormatException catch (error) {
+      if (_current(generation) && testRevision == _testRevision) {
+        _error = error.message;
+      }
+    } finally {
+      if (_pendingProbes[target] == request) _pendingProbes.remove(target);
+      _notify();
     }
-    if (_disposed || !canTestLatency || !supportsProbe(proxyName)) {
-      return Future.value();
-    }
-    return _measure(proxyName, selectedGroup?.url);
   }
 
-  Future<void> _measure(String name, String? url) {
+  Future<bool> _ensureTestEngine(int generation, int testRevision) async {
+    if (canTestLatency) return true;
+    final prepare = prepareEngine;
+    if (prepare == null) return false;
+    try {
+      if (_preparingEngine?.$1 != generation) {
+        final id = _profileId;
+        _preparingEngine = (
+          generation,
+          Future<void>.sync(() => prepare(id)).whenComplete(() {
+            if (_preparingEngine?.$1 == generation) _preparingEngine = null;
+          }),
+        );
+      }
+      await _preparingEngine!.$2;
+      if (!_current(generation) || testRevision != _testRevision) return false;
+      if (canTestLatency) return true;
+      throw const FormatException(
+        'The selected profile is not ready for latency tests.',
+      );
+    } catch (error) {
+      if (_current(generation) && testRevision == _testRevision) {
+        _error = error is FormatException
+            ? error.message
+            : 'Could not prepare the selected profile for latency tests.';
+        _notify();
+      }
+      return false;
+    }
+  }
+
+  static String _testUrl(String? groupUrl) {
+    final configured = StorageService
+        .instance
+        .generalSettings
+        .value
+        ?.speedTestUrl
+        .trim();
+    final declared = groupUrl?.trim();
+    if (configured != null &&
+        configured.isNotEmpty &&
+        configured != GeneralSettings.defaultSpeedTestUrl) {
+      return GeneralSettings.checkedSpeedTestUrl(configured);
+    }
+    return GeneralSettings.checkedSpeedTestUrl(
+      declared == null || declared.isEmpty
+          ? GeneralSettings.defaultSpeedTestUrl
+          : declared,
+    );
+  }
+
+  Future<void> _measure(String name, String url) {
     final generation = _generation;
     final measurementGeneration = _measurementGeneration;
-    final key = '$generation:$measurementGeneration:$name:${url ?? ''}';
+    final key = '$generation:$measurementGeneration:$name:$url';
     return _probes.putIfAbsent(key, () {
       final operation = _runProbe(name, url, generation, measurementGeneration);
       return operation.whenComplete(() {
@@ -440,7 +541,7 @@ class ProxiesProvider extends ChangeNotifier {
 
   Future<void> _runProbe(
     String name,
-    String? url,
+    String url,
     int generation,
     int measurementGeneration,
   ) async {
@@ -459,12 +560,7 @@ class ProxiesProvider extends ChangeNotifier {
       LatencyResult result;
       try {
         if (!canTestLatency) throw StateError('Proxy core is not ready');
-        final ms = await _engine.measure(
-          name,
-          url?.isNotEmpty == true
-              ? url!
-              : 'http://www.gstatic.com/generate_204',
-        );
+        final ms = await _engine.measure(name, url);
         result = LatencyResult(proxyName: name, latencyMs: ms, isSuccess: true);
       } catch (error) {
         result = LatencyResult(proxyName: name, error: error.toString());
@@ -484,6 +580,7 @@ class ProxiesProvider extends ChangeNotifier {
   }
 
   void clearLatencies() {
+    _testRevision++;
     _measurementGeneration++;
     _latencyResults.clear();
     _notify();

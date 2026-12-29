@@ -27,6 +27,11 @@ Future<String> _preparePolicy((String, bool) policy) async {
   return policy.$1;
 }
 
+/// The configured encrypted resolver could not produce a download address.
+final class MaintenanceDnsFailure implements Exception {
+  const MaintenanceDnsFailure();
+}
+
 /// A dashboard lookup owns one cache. Long-lived download clients instead
 /// read the committed policy for every new connection.
 final class AndroidProbeDns {
@@ -115,10 +120,20 @@ final class AndroidProbeDns {
         ? uri
         : Uri(scheme: 'http', host: proxyHost, port: proxyPort);
     final dns = AndroidProbeDns();
-    return connectProbe(
-      endpoint,
-      (host) => dns._lookup(host, 'resolveMaintenanceHost'),
-    );
+    if (!(await dns._settings).requireEncryptedDns) {
+      // Use the platform resolver and the standard dual-stack connection path.
+      // HTTPS still authenticates the subscription host before any request.
+      return endpoint.scheme == 'https'
+          ? SecureSocket.startConnect(endpoint.host, endpoint.port)
+          : Socket.startConnect(endpoint.host, endpoint.port);
+    }
+    return connectProbe(endpoint, (host) async {
+      try {
+        return await dns._lookup(host, 'resolveMaintenanceHost');
+      } on Exception {
+        throw const MaintenanceDnsFailure();
+      }
+    });
   }
 }
 

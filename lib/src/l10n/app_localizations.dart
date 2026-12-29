@@ -28,6 +28,23 @@ class AppLocalizations {
     Locale('zh', 'TW'),
   ];
 
+  /// Match the primary device locale. Flutter's default fallback is the first
+  /// item in supportedLocales, which is ordered by the language selector.
+  static Locale resolveLocale(Locale? device, Iterable<Locale> supported) {
+    if (device?.languageCode == 'zh') {
+      final traditional = switch (device!.scriptCode) {
+        'Hant' => true,
+        'Hans' => false,
+        _ => const {'TW', 'HK', 'MO'}.contains(device.countryCode),
+      };
+      return traditional ? const Locale('zh', 'TW') : const Locale('zh', 'CN');
+    }
+    return supported.firstWhere(
+      (locale) => locale.languageCode == device?.languageCode,
+      orElse: () => const Locale('en'),
+    );
+  }
+
   static final Map<String, Map<String, String>> _localizedValues = {
     'de': {
       ..._deStrings,
@@ -317,6 +334,30 @@ class AppLocalizations {
   String get appearance => _getLocalizedString('appearance');
   String get themeMode => _getLocalizedString('themeMode');
   String get themeStyle => _getLocalizedString('themeStyle');
+  String get customThemeColor => switch (locale.languageCode) {
+    'de' => 'Benutzerdefinierte Farbe',
+    'es' => 'Color personalizado',
+    'fr' => 'Couleur personnalisée',
+    'it' => 'Colore personalizzato',
+    'ja' => 'カスタムカラー',
+    'ko' => '사용자 지정 색상',
+    'pt' => 'Cor personalizada',
+    'ru' => 'Свой цвет',
+    'zh' => locale.countryCode == 'TW' ? '自訂色彩' : '自定义色彩',
+    _ => 'Custom colour',
+  };
+  String get themeHexColor => switch (locale.languageCode) {
+    'de' => 'Hex-Farbwert',
+    'es' => 'Color hexadecimal',
+    'fr' => 'Couleur hexadécimale',
+    'it' => 'Colore esadecimale',
+    'ja' => '16 進数のカラーコード',
+    'ko' => '16진수 색상 코드',
+    'pt' => 'Cor hexadecimal',
+    'ru' => 'Цвет в формате HEX',
+    'zh' => locale.countryCode == 'TW' ? '十六進位色碼' : '十六进制色值',
+    _ => 'Hex colour',
+  };
   String get dynamicColors => _getLocalizedString('dynamicColors');
   String get useSystemAccentColors =>
       _getLocalizedString('useSystemAccentColors');
@@ -466,7 +507,6 @@ class AppLocalizations {
       _getLocalizedString('aboutFeatureSubscription');
   String get aboutCopyrightHolder =>
       _getLocalizedString('aboutCopyrightHolder');
-  String get aboutLicenseNotice => _getLocalizedString('aboutLicenseNotice');
   String get aboutViewLicense => _getLocalizedString('aboutViewLicense');
   String get aboutLinks => _getLocalizedString('aboutLinks');
   String get aboutRepository => _getLocalizedString('aboutRepository');
@@ -556,6 +596,14 @@ class AppLocalizations {
   String get bindAddress => _getLocalizedString('bindAddress');
   String get externalControl => _getLocalizedString('externalControl');
   String get externalController => _getLocalizedString('externalController');
+  String get controllerAddressHelp =>
+      _getLocalizedString('controllerAddressHelp');
+  String get controllerInvalidAddress =>
+      _getLocalizedString('controllerInvalidAddress');
+  String get controllerNeedsSecret =>
+      _getLocalizedString('controllerNeedsSecret');
+  String get controllerSecretFormat =>
+      _getLocalizedString('controllerSecretFormat');
   String get notSet => _getLocalizedString('notSet');
   String get externalUi => _getLocalizedString('externalUi');
   String get secret => _getLocalizedString('secret');
@@ -1169,7 +1217,6 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Clash-Abos: YAML wird in die Engine-Konfiguration übersetzt, '
         'Regelsätze liegen lokal und werden regelmäßig erneuert',
     'aboutCopyrightHolder': 'Urheberrecht',
-    'aboutLicenseNotice': 'PolyForm Noncommercial 1.0.0 erlaubt die Nutzung zu nichtkommerziellen und weiteren im Lizenztext genannten Zwecken. F?r ?nderungen und Weitergabe gilt der vollst?ndige Lizenztext.',
     'aboutViewLicense': 'Vollständige Lizenz lesen',
     'aboutLinks': 'Links',
     'aboutRepository': 'Quellcode',
@@ -1210,7 +1257,6 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Clash subscriptions: YAML converted into engine configuration, rule '
         'sets cached locally and refreshed on a schedule',
     'aboutCopyrightHolder': 'Copyright',
-    'aboutLicenseNotice': 'PolyForm Noncommercial 1.0.0 permits noncommercial use and the other uses specified in the license. See the full terms for modification and redistribution.',
     'aboutViewLicense': 'Read the full licence',
     'aboutLinks': 'Links',
     'aboutRepository': 'Source code',
@@ -1252,7 +1298,6 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Suscripciones Clash: el YAML se convierte en configuración del motor y '
         'los conjuntos de reglas se guardan en caché y se actualizan solos',
     'aboutCopyrightHolder': 'Derechos de autor',
-    'aboutLicenseNotice': 'PolyForm Noncommercial 1.0.0 permite el uso no comercial y los dem?s usos previstos en la licencia. Consulte el texto completo para conocer las condiciones de modificaci?n y redistribuci?n.',
     'aboutViewLicense': 'Leer la licencia completa',
     'aboutLinks': 'Enlaces',
     'aboutRepository': 'Código fuente',
@@ -1294,7 +1339,6 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Abonnements Clash : le YAML est converti en configuration du moteur, '
         'les jeux de règles sont mis en cache et rafraîchis automatiquement',
     'aboutCopyrightHolder': 'Droits d\'auteur',
-    'aboutLicenseNotice': 'PolyForm Noncommercial 1.0.0 autorise les usages non commerciaux et les autres usages pr?vus par la licence. Le texte int?gral pr?cise les conditions de modification et de redistribution.',
     'aboutViewLicense': 'Lire la licence complète',
     'aboutLinks': 'Liens',
     'aboutRepository': 'Code source',
@@ -1336,7 +1380,6 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Abbonamenti Clash: lo YAML diventa configurazione del motore, i set di '
         'regole restano in cache e si aggiornano da soli',
     'aboutCopyrightHolder': 'Copyright',
-    'aboutLicenseNotice': 'PolyForm Noncommercial 1.0.0 consente l?uso non commerciale e gli altri usi previsti dalla licenza. Il testo integrale precisa le condizioni di modifica e ridistribuzione.',
     'aboutViewLicense': 'Leggi la licenza completa',
     'aboutLinks': 'Collegamenti',
     'aboutRepository': 'Codice sorgente',
@@ -1375,7 +1418,6 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Clash 購読: YAML をエンジン設定に変換し、ルールセットをローカルに'
         '保管して定期的に更新します',
     'aboutCopyrightHolder': '著作権',
-    'aboutLicenseNotice': 'PolyForm Noncommercial 1.0.0 ??????????????????????????????????????????????????????????',
     'aboutViewLicense': 'ライセンス全文を表示',
     'aboutLinks': 'リンク',
     'aboutRepository': 'ソースコード',
@@ -1407,7 +1449,6 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Clash 구독: YAML을 엔진 설정으로 변환하고 규칙 세트를 로컬에 캐시해 '
         '주기적으로 갱신합니다',
     'aboutCopyrightHolder': '저작권',
-    'aboutLicenseNotice': 'PolyForm Noncommercial 1.0.0? ???? ??? ????? ??? ? ?? ??? ?????. ?? ? ??? ??? ??? ??????.',
     'aboutViewLicense': '라이선스 전문 보기',
     'aboutLinks': '링크',
     'aboutRepository': '소스 코드',
@@ -1441,7 +1482,6 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Assinaturas Clash: o YAML vira configuração do motor, os conjuntos de '
         'regras ficam em cache local e são atualizados periodicamente',
     'aboutCopyrightHolder': 'Direitos autorais',
-    'aboutLicenseNotice': 'A PolyForm Noncommercial 1.0.0 permite o uso n?o comercial e os demais usos previstos na licen?a. O texto integral estabelece as condi??es de modifica??o e redistribui??o.',
     'aboutViewLicense': 'Ler a licença completa',
     'aboutLinks': 'Links',
     'aboutRepository': 'Código-fonte',
@@ -1481,7 +1521,6 @@ const Map<String, Map<String, String>> _aboutStrings = {
         'Подписки Clash: YAML преобразуется в конфигурацию ядра, наборы правил '
         'хранятся локально и обновляются по расписанию',
     'aboutCopyrightHolder': 'Авторские права',
-    'aboutLicenseNotice': 'PolyForm Noncommercial 1.0.0 ????????? ?????????????? ????????????? ? ?????? ????? ??????????????? ????????? ??????? ?????????????. ??????? ????????? ? ??????????????? ????????? ? ?????? ??????.',
     'aboutViewLicense': 'Читать полную лицензию',
     'aboutLinks': 'Ссылки',
     'aboutRepository': 'Исходный код',
@@ -1520,8 +1559,6 @@ const Map<String, Map<String, String>> _aboutStrings = {
     'aboutFeatureTun': '两条接管流量的路径：系统代理与 TUN 虚拟网卡，按平台选择',
     'aboutFeatureSubscription': 'Clash 订阅：YAML 转换为引擎配置，规则集本地缓存并按周期自动更新',
     'aboutCopyrightHolder': '版权',
-    'aboutLicenseNotice':
-        'PolyForm Noncommercial 1.0.0 ?????????????????????????????????',
     'aboutViewLicense': '查看完整许可证',
     'aboutLinks': '相关链接',
     'aboutRepository': '源码仓库',
@@ -1551,8 +1588,6 @@ const Map<String, Map<String, String>> _aboutStrings = {
     'aboutFeatureTun': '兩種接管流量的方式：系統代理與 TUN 虛擬網卡，依平台選擇',
     'aboutFeatureSubscription': 'Clash 訂閱：YAML 轉換為引擎設定，規則集快取於本機並依週期自動更新',
     'aboutCopyrightHolder': '版權',
-    'aboutLicenseNotice':
-        'PolyForm Noncommercial 1.0.0 ???????????????????????????????????',
     'aboutViewLicense': '檢視完整授權條款',
     'aboutLinks': '相關連結',
     'aboutRepository': '原始碼倉庫',
@@ -1792,6 +1827,12 @@ const Map<String, String> _deStrings = {
   'bindAddress': 'Bind-Adresse',
   'externalControl': 'Externe Steuerung',
   'externalController': 'Externer Controller',
+  'controllerAddressHelp':
+      'Beispiel: 127.0.0.1:9090. Jede Adresse erfordert einen Schlüssel.',
+  'controllerInvalidAddress': 'Gültige IP-Adresse und Port eingeben',
+  'controllerNeedsSecret': 'Deaktiviert · Gültiger Schlüssel erforderlich',
+  'controllerSecretFormat':
+      'Sichtbare ASCII-Zeichen ohne Leerzeichen verwenden',
   'notSet': 'Nicht gesetzt',
   'externalUi': 'Externe UI',
   'secret': 'Geheimnis',
@@ -2079,6 +2120,11 @@ const Map<String, String> _enStrings = {
   'bindAddress': 'Bind Address',
   'externalControl': 'External Control',
   'externalController': 'External Controller',
+  'controllerAddressHelp':
+      'Example: 127.0.0.1:9090. Every address requires a secret.',
+  'controllerInvalidAddress': 'Enter an IP address and a valid port',
+  'controllerNeedsSecret': 'Disabled · A valid secret is required',
+  'controllerSecretFormat': 'Use visible ASCII characters without spaces',
   'notSet': 'Not set',
   'externalUi': 'External UI',
   'secret': 'Secret',
@@ -2405,6 +2451,11 @@ const Map<String, String> _esStrings = {
   'bindAddress': 'Dirección de enlace',
   'externalControl': 'Control externo',
   'externalController': 'Controlador externo',
+  'controllerAddressHelp':
+      'Ejemplo: 127.0.0.1:9090. Cada dirección requiere una clave.',
+  'controllerInvalidAddress': 'Introduzca una dirección IP y un puerto válidos',
+  'controllerNeedsSecret': 'Desactivado · Se requiere una clave válida',
+  'controllerSecretFormat': 'Use caracteres ASCII visibles sin espacios',
   'notSet': 'No configurado',
   'externalUi': 'UI externa',
   'secret': 'Secreto',
@@ -2698,6 +2749,12 @@ const Map<String, String> _frStrings = {
   'bindAddress': 'Adresse de liaison',
   'externalControl': 'Contrôle externe',
   'externalController': 'Contrôleur externe',
+  'controllerAddressHelp':
+      'Exemple : 127.0.0.1:9090. Chaque adresse exige une clé.',
+  'controllerInvalidAddress': 'Saisissez une adresse IP et un port valides',
+  'controllerNeedsSecret': 'Désactivé · Clé valide requise',
+  'controllerSecretFormat':
+      'Utilisez des caractères ASCII visibles sans espaces',
   'notSet': 'Non défini',
   'externalUi': 'UI externe',
   'secret': 'Secret',
@@ -2988,6 +3045,11 @@ const Map<String, String> _itStrings = {
   'bindAddress': 'Indirizzo di binding',
   'externalControl': 'Controllo esterno',
   'externalController': 'Controller esterno',
+  'controllerAddressHelp':
+      'Esempio: 127.0.0.1:9090. Ogni indirizzo richiede una chiave.',
+  'controllerInvalidAddress': 'Inserire un indirizzo IP e una porta validi',
+  'controllerNeedsSecret': 'Disattivato · Chiave valida richiesta',
+  'controllerSecretFormat': 'Usare caratteri ASCII visibili senza spazi',
   'notSet': 'Non impostato',
   'externalUi': 'UI esterna',
   'secret': 'Segreto',
@@ -3269,6 +3331,10 @@ const Map<String, String> _jaStrings = {
   'bindAddress': 'バインドアドレス',
   'externalControl': '外部制御',
   'externalController': '外部コントローラー',
+  'controllerAddressHelp': '例：127.0.0.1:9090。すべてのアドレスでシークレットが必要です。',
+  'controllerInvalidAddress': '有効な IP アドレスとポートを入力してください',
+  'controllerNeedsSecret': '無効 · 有効なシークレットが必要です',
+  'controllerSecretFormat': '空白を除く表示可能な ASCII 文字を使用してください',
   'notSet': '未設定',
   'externalUi': '外部UI',
   'secret': 'シークレット',
@@ -3548,6 +3614,10 @@ const Map<String, String> _koStrings = {
   'bindAddress': '바인드 주소',
   'externalControl': '외부 제어',
   'externalController': '외부 컨트롤러',
+  'controllerAddressHelp': '예: 127.0.0.1:9090. 모든 주소에 비밀 키가 필요합니다.',
+  'controllerInvalidAddress': '올바른 IP 주소와 포트를 입력하세요',
+  'controllerNeedsSecret': '사용 중지됨 · 유효한 비밀 키가 필요합니다',
+  'controllerSecretFormat': '공백 없이 표시 가능한 ASCII 문자를 사용하세요',
   'notSet': '설정되지 않음',
   'externalUi': '외부 UI',
   'secret': '비밀',
@@ -3838,6 +3908,11 @@ const Map<String, String> _ptStrings = {
   'bindAddress': 'Endereço de ligação',
   'externalControl': 'Controle externo',
   'externalController': 'Controlador externo',
+  'controllerAddressHelp':
+      'Exemplo: 127.0.0.1:9090. Cada endereço exige uma chave.',
+  'controllerInvalidAddress': 'Insira um endereço IP e uma porta válidos',
+  'controllerNeedsSecret': 'Desativado · É necessária uma chave válida',
+  'controllerSecretFormat': 'Use caracteres ASCII visíveis sem espaços',
   'notSet': 'Não definido',
   'externalUi': 'UI externa',
   'secret': 'Segredo',
@@ -4128,6 +4203,11 @@ const Map<String, String> _ruStrings = {
   'bindAddress': 'Адрес привязки',
   'externalControl': 'Внешнее управление',
   'externalController': 'Внешний контроллер',
+  'controllerAddressHelp':
+      'Пример: 127.0.0.1:9090. Для любого адреса нужен ключ.',
+  'controllerInvalidAddress': 'Введите корректный IP-адрес и порт',
+  'controllerNeedsSecret': 'Отключено · Требуется действительный ключ',
+  'controllerSecretFormat': 'Используйте видимые символы ASCII без пробелов',
   'notSet': 'Не задано',
   'externalUi': 'Внешний UI',
   'secret': 'Секрет',
@@ -4408,6 +4488,10 @@ const Map<String, String> _zhCNStrings = {
   'bindAddress': '绑定地址',
   'externalControl': '外部控制',
   'externalController': '外部控制器',
+  'controllerAddressHelp': '例如 127.0.0.1:9090。所有地址都需要密钥。',
+  'controllerInvalidAddress': '请输入有效的 IP 地址和端口',
+  'controllerNeedsSecret': '已停用 · 请设置有效密钥',
+  'controllerSecretFormat': '密钥仅支持可见 ASCII 字符，不含空格',
   'notSet': '未设置',
   'externalUi': '外部 UI',
   'secret': '密钥',
@@ -4721,6 +4805,10 @@ const Map<String, String> _zhTWStrings = {
   'bindAddress': '繫結位址',
   'externalControl': '外部控制',
   'externalController': '外部控制器',
+  'controllerAddressHelp': '例如 127.0.0.1:9090。所有位址都需要金鑰。',
+  'controllerInvalidAddress': '請輸入有效的 IP 位址和連接埠',
+  'controllerNeedsSecret': '已停用 · 請設定有效金鑰',
+  'controllerSecretFormat': '金鑰僅支援可見 ASCII 字元，不含空格',
   'notSet': '未設定',
   'externalUi': '外部 UI',
   'secret': '金鑰',

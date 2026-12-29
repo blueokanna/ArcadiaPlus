@@ -3,6 +3,11 @@
 class SnifferSettings {
   static const protocols = ['HTTP', 'TLS', 'QUIC'];
   static const strategies = ['auto', 'on', 'off'];
+  static final _hostLabel = RegExp(
+    r'^[a-zA-Z0-9*?](?:[a-zA-Z0-9*?-]{0,61}[a-zA-Z0-9*?])?$',
+  );
+  static final _wildcards = RegExp(r'[*?]');
+  static final _deviceName = RegExp(r'^[a-zA-Z0-9-]+(?: +[a-zA-Z0-9-]+)+$');
   final String? strategy;
   final bool? forceDnsMapping;
   final Map<String, String> ports;
@@ -72,7 +77,61 @@ class SnifferSettings {
     return result;
   }
 
-  Map<String, dynamic>? apply(Object? subscription) {
+  static void _normaliseDomains(
+    Map<String, dynamic> settings,
+    String field,
+    void Function(String)? onWarning,
+  ) {
+    final alias = field.replaceAll('-', '_');
+    if (!settings.containsKey(field) && !settings.containsKey(alias)) return;
+    if (settings.containsKey(field) && settings.containsKey(alias)) {
+      throw FormatException('Duplicate sniffer.$field');
+    }
+    final entries = settings.remove(alias) ?? settings[field];
+    if (entries is! List || entries.length > 256) {
+      throw FormatException('Expected up to 256 entries in sniffer.$field');
+    }
+    final patterns = <String>[];
+    var deviceNames = 0;
+    for (final (index, entry) in entries.indexed) {
+      final pattern = entry is String ? entry.trim() : '';
+      // Some Mihomo subscriptions exclude device names used as non-DNS SNI.
+      // Corduit already discards those names when extracting a hostname.
+      if (field == 'skip-domain' && _deviceName.hasMatch(pattern)) {
+        deviceNames++;
+        continue;
+      }
+      final prefixLength = pattern.startsWith('+.')
+          ? 2
+          : pattern.startsWith('.')
+          ? 1
+          : 0;
+      final host = pattern
+          .substring(prefixLength)
+          .replaceFirst(RegExp(r'\.$'), '');
+      final glob = prefixLength == 0 ? host : '*.$host';
+      if (glob.length > 253 ||
+          glob.contains('**') ||
+          _wildcards.allMatches(glob).length > 16 ||
+          !host.split('.').every(_hostLabel.hasMatch)) {
+        throw FormatException(
+          'Invalid hostname pattern in sniffer.$field[$index]',
+        );
+      }
+      patterns.add(pattern);
+    }
+    settings[field] = patterns;
+    if (deviceNames > 0) {
+      onWarning?.call(
+        'Ignored $deviceNames non-hostname device exclusions in sniffer.$field.',
+      );
+    }
+  }
+
+  Map<String, dynamic>? apply(
+    Object? subscription, {
+    void Function(String message)? onWarning,
+  }) {
     if (subscription == null && isEmpty) return null;
     if (subscription != null && subscription is! Map) {
       throw const FormatException('Expected a sniffer object');
@@ -80,6 +139,9 @@ class SnifferSettings {
     final result = <String, dynamic>{
       if (subscription is Map) ...Map<String, dynamic>.from(subscription),
     };
+    for (final field in const ['skip-domain', 'force-domain']) {
+      _normaliseDomains(result, field, onWarning);
+    }
     if (strategy != null) {
       result.remove('enable');
       result['strategy'] = strategy;

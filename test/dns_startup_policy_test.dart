@@ -239,7 +239,10 @@ rules: ['MATCH,DIRECT']
   );
   test('fresh and legacy preferences honor subscriptions; explicit protection survives', () {
     expect(DnsSettings().requireEncryptedDns, false);
+    expect(DnsSettings().dnsMode, 'fake-ip');
     expect(DnsSettings.fromJson({}).requireEncryptedDns, false);
+    expect(DnsSettings.fromJson({}).dnsMode, 'fake-ip');
+    expect(DnsSettings.fromJson({'dnsMode': 'normal'}).dnsMode, 'normal');
     for (final selected in [true, false]) {
       expect(
         DnsSettings.fromJson(
@@ -248,6 +251,7 @@ rules: ['MATCH,DIRECT']
         selected,
       );
     }
+    expect(DnsSettings.fromJson({'dnsMode': 'fake-ip'}).dnsMode, 'fake-ip');
   });
 
   test(

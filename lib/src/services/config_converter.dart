@@ -3,6 +3,7 @@ import 'dart:io' show InternetAddress, InternetAddressType, Platform;
 
 import 'package:yaml/yaml.dart';
 import 'package:arcadiaplus/src/services/domain_filter_settings.dart';
+import 'package:arcadiaplus/src/services/external_controller.dart';
 import 'package:arcadiaplus/src/services/encrypted_dns_policy.dart';
 import 'package:arcadiaplus/src/services/dns_transport_compatibility.dart';
 import 'package:arcadiaplus/src/services/module_resolvers.dart';
@@ -255,6 +256,9 @@ class ConfigConverter {
     final listenerGeneral = ProfileListeners.declared(config)
         ? _extractGeneralConfig(config)
         : null;
+    if (listenerGeneral == null) {
+      const SnifferSettings().apply(config['sniffer']);
+    }
     final listeners = listenerGeneral == null
         ? null
         : _extractInbounds(
@@ -719,16 +723,24 @@ class ConfigConverter {
       final tun = _desktopTun(clash['tun'], onWarning: onWarning);
       if (tun != null) general['tun'] = tun;
     }
+    final dns = _extractDnsConfig(
+      clash,
+      strict: requireCompleteRules,
+      dnsSettings: dnsSettings,
+      recursiveDnsAddress: recursiveDnsAddress,
+      systemDnsServers: systemDnsServers,
+      onWarning: onWarning,
+    );
+    _checkFakeIpCapture(
+      dns,
+      general,
+      androidVpn: androidVpn,
+      protectAndroidDns: protectAndroidDns,
+      onWarning: onWarning,
+    );
     final config = <String, dynamic>{
       'general': general,
-      'dns': _extractDnsConfig(
-        clash,
-        strict: requireCompleteRules,
-        dnsSettings: dnsSettings,
-        recursiveDnsAddress: recursiveDnsAddress,
-        systemDnsServers: systemDnsServers,
-        onWarning: onWarning,
-      ),
+      'dns': dns,
       'inbounds': _extractInbounds(
         clash,
         general,
@@ -972,6 +984,7 @@ class ConfigConverter {
 
     final sniffer = (generalSettings?.sniffer ?? const SnifferSettings()).apply(
       clash['sniffer'],
+      onWarning: onWarning,
     );
     return {
       'socks_port': socksPort,
@@ -989,10 +1002,36 @@ class ConfigConverter {
       'tcp_concurrent': tcpConcurrent,
       'tcp_idle_timeout_secs': ?clash['tcp-idle-timeout-secs'],
       'udp_idle_timeout_secs': ?clash['udp-idle-timeout-secs'],
-      'external_controller':
-          generalSettings?.externalController ?? clash['external-controller'],
-      'external_ui': generalSettings?.externalUi ?? clash['external-ui'],
-      'secret': generalSettings?.secret ?? clash['secret'],
+      ..._controllerOptions(clash, generalSettings, onWarning),
+    };
+  }
+
+  static Map<String, dynamic> _controllerOptions(
+    Map<String, dynamic> profile,
+    GeneralSettings? settings,
+    void Function(String)? onWarning,
+  ) {
+    // A subscription must never choose where to expose a locally stored secret
+    // or supply credentials for an address the user configured separately.
+    final local = settings?.externalController != null;
+    final raw = local
+        ? settings!.externalController
+        : profile['external-controller'];
+    if (raw == null || (raw is String && raw.trim().isEmpty)) return const {};
+    final address = ExternalController.address(raw);
+    final secret = local ? settings!.secret : profile['secret'];
+    if (address == null || !ExternalController.validSecret(secret)) {
+      onWarning?.call(
+        'External controller disabled. Configure a valid address and a secret '
+        'using visible ASCII without spaces in the same settings or profile.',
+      );
+      return const {};
+    }
+    final ui = local ? settings!.externalUi : profile['external-ui'];
+    return {
+      'external_controller': address,
+      'secret': secret,
+      if (ui is String && ui.trim().isNotEmpty) 'external_ui': ui,
     };
   }
 
@@ -1232,7 +1271,24 @@ class ConfigConverter {
       if (!defaultNameserver.contains(entry)) defaultNameserver.add(entry);
     }
     final fallbackFilter = _extractFallbackFilter(dns['fallback-filter']);
-    final fakeIpRange = dns['fake-ip-range'];
+    final rawFakeIpRange = dns['fake-ip-range'] ?? dns['fake_ip_range'];
+    final pool = _ipv4Prefix(rawFakeIpRange);
+    final fakeIpRange = pool != null && pool.prefix >= 16 && pool.prefix <= 24
+        ? '${pool.address.address}/${pool.prefix}'
+        : null;
+    var mode = _normaliseDnsMode(
+      override
+          ? dnsSettings.dnsMode
+          : dns['enhanced-mode'] ?? dns['enhanced_mode'],
+      onWarning: onWarning,
+    );
+    if (mode == 'fake-ip' && rawFakeIpRange != null && fakeIpRange == null) {
+      mode = 'normal';
+      onWarning?.call(
+        'Fake-IP requires an IPv4 pool with a /16 through /24 prefix. '
+        'This configuration will use Redir-Host.',
+      );
+    }
     final fakeIpFilter = _toStringList(dns['fake-ip-filter']);
     final fakeIpTtl = _toPositiveInt(dns['fake-ip-ttl']);
     final cacheSize = _toPositiveInt(dns['cache-size']);
@@ -1265,13 +1321,9 @@ class ConfigConverter {
       'fallback': fallback,
       if (defaultNameserver.isNotEmpty) 'default_nameserver': defaultNameserver,
       'fallback_filter': ?fallbackFilter,
-      'enhanced_mode': _normaliseDnsMode(
-        override ? dnsSettings.dnsMode : dns['enhanced-mode'],
-        onWarning: onWarning,
-      ),
+      'enhanced_mode': mode,
       'nameserver_policy': policy,
-      if (fakeIpRange is String && fakeIpRange.trim().isNotEmpty)
-        'fake_ip_range': fakeIpRange.trim(),
+      'fake_ip_range': ?fakeIpRange,
       if (fakeIpFilter.isNotEmpty || emptyAnswers.isNotEmpty)
         'fake_ip_filter': {...fakeIpFilter, ...emptyAnswers}.toList(),
       'fake_ip_ttl': ?fakeIpTtl,
@@ -1340,6 +1392,86 @@ class ConfigConverter {
       }
     }
     return items.join(',');
+  }
+
+  static ({InternetAddress address, int prefix, int bits})? _ipv4Prefix(
+    Object? range,
+  ) {
+    if (range is! String) return null;
+    final parts = range.trim().split('/');
+    if (parts.length != 2) return null;
+    final address = InternetAddress.tryParse(parts.first);
+    final prefix = int.tryParse(parts.last, radix: 10);
+    if (address == null ||
+        address.type != InternetAddressType.IPv4 ||
+        prefix == null ||
+        prefix < 0 ||
+        prefix > 32) {
+      return null;
+    }
+    final bits = address.rawAddress.fold(
+      0,
+      (value, byte) => (value << 8) | byte,
+    );
+    return (address: address, prefix: prefix, bits: bits);
+  }
+
+  static void _checkFakeIpCapture(
+    Map<String, dynamic> dns,
+    Map<String, dynamic> general, {
+    required bool androidVpn,
+    required bool protectAndroidDns,
+    void Function(String)? onWarning,
+  }) {
+    if (dns['enhanced_mode'] != 'fake-ip') return;
+    final tun = general['tun'] as Map?;
+    final mode = (tun?['dns_mode'] ?? tun?['dns-mode'])
+        ?.toString()
+        .trim()
+        .toLowerCase();
+    if (mode == 'disabled') return;
+    if (mode == 'native') {
+      dns['enhanced_mode'] = 'normal';
+      return;
+    }
+    final pool = _ipv4Prefix(dns['fake_ip_range'] ?? '198.18.0.0/16')!;
+    // Keep synthetic answers inside the tunnel's IPv4 routes. Desktop
+    // exclusions include Corduit's automatic system bypass prefixes.
+    final excluded = androidVpn
+        ? <Object?>[
+            if (!protectAndroidDns && general['allow_lan'] != true) ...const [
+              '10.0.0.0/8',
+              '169.254.0.0/16',
+              '172.16.0.0/12',
+              '192.168.0.0/16',
+            ],
+          ]
+        : <Object?>[
+            if ((tun?['auto-route'] ?? true) == true) ...const [
+              '0.0.0.0/8',
+              '10.0.0.0/8',
+              '100.64.0.0/10',
+              '127.0.0.0/8',
+              '169.254.0.0/16',
+              '172.16.0.0/12',
+              '192.168.0.0/16',
+              '224.0.0.0/3',
+            ],
+            if (tun?['route-exclude-address'] case final List routes) ...routes,
+          ];
+    final blocked = excluded.whereType<String>().where((range) {
+      final route = _ipv4Prefix(range);
+      if (route == null) return false;
+      final shift =
+          32 - (pool.prefix < route.prefix ? pool.prefix : route.prefix);
+      return pool.bits >> shift == route.bits >> shift;
+    }).firstOrNull;
+    if (blocked != null) {
+      dns['enhanced_mode'] = 'normal';
+      onWarning?.call(
+        'The Fake-IP pool overlaps excluded route $blocked. Using Redir-Host.',
+      );
+    }
   }
 
   /// The engine's spelling of a routing mode.
@@ -1412,11 +1544,8 @@ class ConfigConverter {
   /// Three vocabularies name two behaviours: mihomo writes `redir-host` (and
   /// accepts `normal` for the same thing), this app's own settings offer both
   /// spellings, and the engine knows `normal` and `fake-ip`. Everything that
-  /// means "answer with real addresses" becomes `normal`, everything that
-  /// means "answer with addresses from the fake pool" becomes `fake-ip`, and a
-  /// value that means neither is reported and left to the engine's default —
-  /// an unreadable value here fails the whole config, which is how a working
-  /// profile would otherwise stop starting.
+  /// Corduit uses `normal` for both real-address spellings. An omitted mode
+  /// follows the app default, while an unknown mode uses real addresses.
   static String _normaliseDnsMode(
     Object? raw, {
     void Function(String message)? onWarning,
@@ -3447,7 +3576,7 @@ class ConfigConverter {
   static List<String> get supportedProtocols =>
       _outboundDisplayNames.values.toList();
 
-  static List<String> protocolsFor(String version) => [
+  static List<String> protocolsFor(String version) => <String>[
     ...supportedProtocols,
     if (supportsCorduit048(version)) ...[
       'WireGuard',
@@ -3488,7 +3617,7 @@ class ConfigConverter {
       'AnyConnect (CSTP)',
       'GlobalProtect (GPST)',
     ],
-  ];
+  ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
   /// Maps a Clash proxy type onto a corduit outbound type.
   ///

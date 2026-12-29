@@ -8,13 +8,14 @@ import '../widgets/adaptive_dialog.dart';
 import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
+import 'package:arcadiaplus/src/services/external_controller.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/utils/navigation.dart';
 
 import '../utils/settings_feedback.dart';
 
 import 'package:arcadiaplus/src/widgets/adaptive_list_tile.dart';
-import 'package:arcadiaplus/src/widgets/settings_choice_tile.dart';
+import 'package:arcadiaplus/src/widgets/settings_picker.dart';
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 
 class BasicConfigScreen extends StatefulWidget {
@@ -26,8 +27,6 @@ class BasicConfigScreen extends StatefulWidget {
 
 class _BasicConfigScreenState extends State<BasicConfigScreen> {
   bool _savingMode = false;
-  int _modeReset = 0;
-  int _logReset = 0;
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -39,6 +38,16 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
 
     return Consumer<GeneralSettingsProvider>(
       builder: (context, settings, child) {
+        final strings = l10n ?? AppLocalizations(const Locale('en'));
+        final address = settings.externalController;
+        final controllerStatus = switch (address) {
+          null => strings.notSet,
+          _ when ExternalController.address(address) == null =>
+            strings.controllerInvalidAddress,
+          _ when !ExternalController.validSecret(settings.secret) =>
+            strings.controllerNeedsSecret,
+          _ => address,
+        };
         return Scaffold(
           appBar: AppBar(
             title: Text(l10n?.basicConfig ?? 'Basic Config'),
@@ -125,136 +134,72 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
                 color: colorScheme.surfaceContainerLow,
                 child: Column(
                   children: [
-                    SettingsChoiceTile(
-                      compact: true,
-                      title: Text(l10n?.mode ?? 'Mode'),
-                      subtitle: Text(_getModeText(mode.name, l10n)),
-                      leading: Icon(
-                        Icons.swap_horiz_outlined,
-                        color: colorScheme.primary,
-                      ),
-                      trailing: DropdownMenu<String>(
-                        key: ValueKey(('mode', _modeReset)),
-                        enabled: !_savingMode,
-                        initialSelection: mode.name,
-                        width: 120,
-                        inputDecorationTheme: InputDecorationTheme(
-                          isDense: true,
-                          filled: true,
-                          fillColor: colorScheme.surfaceContainerHighest,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                          ),
-                          constraints: const BoxConstraints(minHeight: 48),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                        requestFocusOnTap: false,
-
-                        dropdownMenuEntries: [
-                          DropdownMenuEntry(
-                            value: 'rule',
-                            label: l10n?.ruleMode ?? 'Rule',
-                          ),
-                          DropdownMenuEntry(
-                            value: 'global',
-                            label: l10n?.globalProxy ?? 'Global',
-                          ),
-                          if (RoutingModes.available().contains(
-                            ProxyMode.direct,
-                          ))
-                            DropdownMenuEntry(
-                              value: 'direct',
-                              label: l10n?.direct ?? 'Direct',
-                            ),
-                        ],
-                        onSelected: (value) async {
-                          if (value == null || _savingMode) return;
-                          final messenger = ScaffoldMessenger.of(context);
-                          final mode = ProxyMode.values.byName(value);
-                          setState(() => _savingMode = true);
-                          final applied = await appState.setProxyMode(mode);
-                          if (!mounted) return;
-                          setState(() {
-                            _savingMode = false;
-                            if (!applied) _modeReset++;
-                          });
-                          if (!applied) {
-                            messenger.showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  '${l10n?.failed ?? 'Failed'}: '
-                                  '${l10n?.mode ?? 'Mode'} $value',
-                                ),
-                                behavior: SnackBarBehavior.floating,
-                                backgroundColor: colorScheme.error,
-                              ),
-                            );
-                          }
-                        },
-                      ),
+                    SettingsPicker(
+                      label: l10n?.mode ?? 'Mode',
+                      value: mode.name,
+                      leading: Icons.swap_horiz_outlined,
+                      options: {
+                        for (final item in RoutingModes.available())
+                          item.name: _getModeText(item.name, l10n),
+                      },
+                      onChanged: _savingMode
+                          ? null
+                          : (value) async {
+                              if (_savingMode) return;
+                              final messenger = ScaffoldMessenger.of(context);
+                              setState(() => _savingMode = true);
+                              final applied = await appState.setProxyMode(
+                                ProxyMode.values.byName(value),
+                              );
+                              if (!mounted) return;
+                              setState(() => _savingMode = false);
+                              if (!applied) {
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      '${l10n?.failed ?? 'Failed'}: '
+                                      '${l10n?.mode ?? 'Mode'} $value',
+                                    ),
+                                    behavior: SnackBarBehavior.floating,
+                                    backgroundColor: colorScheme.error,
+                                  ),
+                                );
+                              }
+                            },
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
-                    SettingsChoiceTile(
-                      compact: true,
-                      title: Text(l10n?.logLevel ?? 'Log Level'),
-                      subtitle: Text(settings.logLevel.toUpperCase()),
-                      leading: Icon(
-                        Icons.description_outlined,
-                        color: colorScheme.primary,
-                      ),
-                      trailing: DropdownMenu<String>(
-                        key: ValueKey(('log', _logReset)),
-                        initialSelection: settings.logLevel,
-                        width: 120,
-                        inputDecorationTheme: InputDecorationTheme(
-                          isDense: true,
-                          filled: true,
-                          fillColor: colorScheme.surfaceContainerHighest,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                          ),
-                          constraints: const BoxConstraints(minHeight: 48),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                        requestFocusOnTap: false,
-
-                        dropdownMenuEntries: const [
-                          DropdownMenuEntry(value: 'silent', label: 'SILENT'),
-                          DropdownMenuEntry(value: 'error', label: 'ERROR'),
-                          DropdownMenuEntry(value: 'warn', label: 'WARN'),
-                          DropdownMenuEntry(value: 'info', label: 'INFO'),
-                          DropdownMenuEntry(value: 'debug', label: 'DEBUG'),
-                          DropdownMenuEntry(value: 'trace', label: 'TRACE'),
-                        ],
-                        onSelected: (v) async {
-                          if (v == null) return;
-                          final messenger = ScaffoldMessenger.of(context);
-                          if (!await saveSetting(
-                            context,
-                            settings.setLogLevel(v),
-                          )) {
-                            if (mounted) setState(() => _logReset++);
-                            return;
-                          }
-                          if (await appState.applyLogLevel(v)) return;
-                          messenger.showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                '${l10n?.failed ?? 'Failed'}: '
-                                '${l10n?.logLevel ?? 'Log Level'} $v',
-                              ),
-                              behavior: SnackBarBehavior.floating,
-                              backgroundColor: colorScheme.error,
+                    SettingsPicker(
+                      label: l10n?.logLevel ?? 'Log Level',
+                      value: settings.logLevel,
+                      leading: Icons.description_outlined,
+                      options: const {
+                        'silent': 'SILENT',
+                        'error': 'ERROR',
+                        'warn': 'WARN',
+                        'info': 'INFO',
+                        'debug': 'DEBUG',
+                        'trace': 'TRACE',
+                      },
+                      onChanged: (v) async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        if (!await saveSetting(
+                          context,
+                          settings.setLogLevel(v),
+                        )) {
+                          return;
+                        }
+                        if (await appState.applyLogLevel(v)) return;
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              '${l10n?.failed ?? 'Failed'}: '
+                              '${l10n?.logLevel ?? 'Log Level'} $v',
                             ),
-                          );
-                        },
-                      ),
+                            behavior: SnackBarBehavior.floating,
+                            backgroundColor: colorScheme.error,
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),
@@ -348,10 +293,7 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
                       title: Text(
                         l10n?.externalController ?? 'External Controller',
                       ),
-                      subtitle: Text(
-                        settings.externalController ??
-                            (l10n?.notSet ?? 'Not set'),
-                      ),
+                      subtitle: Text(controllerStatus),
                       leading: Icon(
                         Icons.settings_remote_outlined,
                         color: colorScheme.primary,
@@ -362,8 +304,14 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
                         l10n?.externalController ?? 'External Controller',
                         settings.externalController ?? '',
                         (v) => settings.setExternalController(
-                          v.isEmpty ? null : v,
+                          v.trim().isEmpty ? null : v.trim(),
                         ),
+                        helper: strings.controllerAddressHelp,
+                        validator: (value) =>
+                            value.trim().isEmpty ||
+                                ExternalController.address(value) != null
+                            ? null
+                            : strings.controllerInvalidAddress,
                       ),
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
@@ -388,7 +336,7 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
                     AdaptiveListTile(
                       title: Text(l10n?.secret ?? 'Secret'),
                       subtitle: Text(
-                        settings.secret != null
+                        ExternalController.validSecret(settings.secret)
                             ? '••••••••'
                             : (l10n?.notSet ?? 'Not set'),
                       ),
@@ -403,6 +351,12 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
                         settings.secret ?? '',
                         (v) => settings.setSecret(v.isEmpty ? null : v),
                         obscure: true,
+                        helper: strings.controllerSecretFormat,
+                        validator: (value) =>
+                            value.isEmpty ||
+                                ExternalController.validSecret(value)
+                            ? null
+                            : strings.controllerSecretFormat,
                       ),
                     ),
                   ],
@@ -718,8 +672,11 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
     String currentValue,
     Future<void> Function(String) onSave, {
     bool obscure = false,
+    String? helper,
+    String? Function(String)? validator,
   }) {
-    final controller = TextEditingController(text: currentValue);
+    final form = GlobalKey<FormState>();
+    var draft = currentValue;
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
 
@@ -727,15 +684,28 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: TextField(
-          controller: controller,
-          obscureText: obscure,
-          decoration: InputDecoration(
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            filled: true,
-            fillColor: colorScheme.surfaceContainerHighest,
+        scrollable: true,
+        content: Form(
+          key: form,
+          child: TextFormField(
+            initialValue: currentValue,
+            obscureText: obscure,
+            autocorrect: false,
+            enableSuggestions: !obscure,
+            validator: (value) => validator?.call(value ?? ''),
+            onChanged: (value) => draft = value,
+            decoration: InputDecoration(
+              helperText: helper,
+              helperMaxLines: 6,
+              errorMaxLines: 4,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              filled: true,
+              fillColor: colorScheme.surfaceContainerHighest,
+            ),
+            autofocus: true,
           ),
-          autofocus: true,
         ),
         actions: [
           TextButton(
@@ -744,7 +714,8 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
           ),
           FilledButton(
             onPressed: () async {
-              if (await saveSetting(context, onSave(controller.text)) &&
+              if (!form.currentState!.validate()) return;
+              if (await saveSetting(context, onSave(draft)) &&
                   context.mounted &&
                   ModalRoute.isCurrentOf(context) == true) {
                 Navigator.pop(context);

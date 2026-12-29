@@ -12,6 +12,8 @@ import 'package:arcadiaplus/src/widgets/dns_status_card.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:arcadia_expressive/material.dart';
 
+import '../utils/animation_utils.dart';
+
 import '../widgets/adaptive_dialog.dart';
 
 import 'package:provider/provider.dart';
@@ -21,28 +23,8 @@ import 'package:arcadiaplus/src/services/dns_upstreams.dart';
 import 'package:arcadiaplus/src/services/system_dns_service.dart';
 import 'package:arcadiaplus/src/utils/navigation.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_list_tile.dart';
-import 'package:arcadiaplus/src/widgets/settings_choice_tile.dart';
+import 'package:arcadiaplus/src/widgets/settings_picker.dart';
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
-
-/// Display name for a `dns.enhanced_mode` value.
-///
-/// `redir-host` and `normal` are one behaviour under two names — the spelling
-/// mihomo profiles use, and the one this engine canonicalises to — so both stay
-/// visible instead of one being quietly renamed out from under the profiles
-/// that already say it.
-String _modeLabel(String mode) => switch (mode) {
-  'redir-host' => 'Redir-Host',
-  'fake-ip' => 'Fake-IP',
-  'normal' => 'Normal',
-  _ => mode,
-};
-
-/// What the selected mode actually does, rather than a second copy of its name:
-/// the two spellings of one behaviour look like two behaviours otherwise.
-String _modeDescription(String mode, AppLocalizations? l10n) =>
-    mode == 'fake-ip'
-    ? (l10n?.fakeIpMode ?? 'Fake-IP')
-    : (l10n?.normalMode ?? 'Normal');
 
 String _presetTagLabel(AppLocalizations? l10n, DnsPresetTag tag) =>
     switch (tag) {
@@ -110,7 +92,9 @@ class DnsSettingsScreen extends StatelessWidget {
                       leading: _leadingIcon(context, Icons.dns_outlined),
                       trailing: Switch(
                         value: dnsSettings.overrideDns,
-                        onChanged: dnsSettings.setOverrideDns,
+                        onChanged: AnimationUtils.withSelectionFeedback(
+                          dnsSettings.setOverrideDns,
+                        ),
                       ),
                     ),
                     _divider(),
@@ -131,7 +115,9 @@ class DnsSettingsScreen extends StatelessWidget {
                       ),
                       trailing: Switch(
                         value: dnsSettings.enable,
-                        onChanged: dnsSettings.setEnable,
+                        onChanged: AnimationUtils.withSelectionFeedback(
+                          dnsSettings.setEnable,
+                        ),
                       ),
                     ),
                     _divider(),
@@ -194,6 +180,7 @@ class DnsSettingsScreen extends StatelessWidget {
                           dnsSettings.isSaving || (app?.isLoading ?? false)
                           ? null
                           : (value) async {
+                              AnimationUtils.selectionHaptic();
                               await dnsSettings.setPreferEncryptedDns(value);
                               if (Platform.isAndroid &&
                                   dnsSettings.saveError == null &&
@@ -222,11 +209,14 @@ class DnsSettingsScreen extends StatelessWidget {
                         onChanged:
                             dnsSettings.isSaving || (app?.isLoading ?? false)
                             ? null
-                            : (value) => _setStrictProtection(
-                                context,
-                                dnsSettings,
-                                value,
-                              ),
+                            : (value) {
+                                AnimationUtils.selectionHaptic();
+                                _setStrictProtection(
+                                  context,
+                                  dnsSettings,
+                                  value,
+                                );
+                              },
                       ),
                     if (!dnsSettings.requireEncryptedDns)
                       const _AppendSystemDnsTile(),
@@ -245,7 +235,9 @@ class DnsSettingsScreen extends StatelessWidget {
                         value: dnsSettings.useRecursiveResolver,
                         onChanged: dnsSettings.requireEncryptedDns
                             ? null
-                            : dnsSettings.setUseRecursiveResolver,
+                            : AnimationUtils.withSelectionFeedback(
+                                dnsSettings.setUseRecursiveResolver,
+                              ),
                       ),
                     ),
                     DnsApplyCard(
@@ -279,19 +271,19 @@ class DnsSettingsScreen extends StatelessWidget {
                       startupError: app?.recursiveDnsWarning,
                     ),
                     _divider(),
-                    SettingsChoiceTile(
-                      title: Text(l10n?.dnsMode ?? 'DNS Mode'),
-                      subtitle: Text(
-                        _modeDescription(dnsSettings.dnsMode, l10n),
-                      ),
-                      leading: _leadingIcon(
-                        context,
-                        Icons.settings_input_component_outlined,
-                      ),
-                      trailing: _ModePicker(
-                        value: dnsSettings.dnsMode,
-                        onChanged: dnsSettings.setDnsMode,
-                      ),
+                    SettingsPicker(
+                      label: l10n?.dnsMode ?? 'DNS Mode',
+                      leading: Icons.settings_input_component_outlined,
+                      value: dnsSettings.dnsMode == 'fake-ip'
+                          ? 'fake-ip'
+                          : 'redir-host',
+                      options: const {
+                        'fake-ip': 'Fake-IP',
+                        'redir-host': 'Redir-Host',
+                      },
+                      onChanged: dnsSettings.isLoading || dnsSettings.isSaving
+                          ? null
+                          : dnsSettings.setDnsMode,
                     ),
                   ],
                 ),
@@ -462,39 +454,6 @@ class _AppendSystemDnsTile extends StatelessWidget {
 /// Its items come from the store's vocabulary rather than a second copy of it:
 /// a picker whose items drift from the values the store accepts offers a choice
 /// that does nothing when it is taken.
-class _ModePicker extends StatelessWidget {
-  const _ModePicker({required this.value, required this.onChanged});
-
-  final String value;
-  final void Function(String) onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: DropdownMenu<String>(
-        initialSelection: value,
-        width: 170,
-        requestFocusOnTap: false,
-
-        dropdownMenuEntries: [
-          for (final mode in DnsSettingsProvider.modes)
-            DropdownMenuEntry(value: mode, label: _modeLabel(mode)),
-        ],
-        onSelected: (next) {
-          if (next != null) onChanged(next);
-        },
-      ),
-    );
-  }
-}
-
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({required this.title, required this.icon});
 

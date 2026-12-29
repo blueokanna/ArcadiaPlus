@@ -22,6 +22,7 @@ class WallpaperProvider extends ChangeNotifier {
   bool _isPicking = false;
   Object? _lastError;
   Timer? _pendingSave;
+  late final Future<void> _initialization;
 
   WallpaperSettings get settings => _settings;
 
@@ -59,7 +60,7 @@ class WallpaperProvider extends ChangeNotifier {
   String? get imagePath => _settings.imagePath;
 
   WallpaperProvider() {
-    _load();
+    _initialization = _load();
   }
 
   bool _disposed = false;
@@ -114,8 +115,15 @@ class WallpaperProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final path = await WallpaperService.instance.pickAndStore();
-      if (path == null || _disposed) return false;
+      await _initialization;
+      if (_disposed) return false;
+      final service = WallpaperService.instance;
+      final path = await service.pickAndStore();
+      if (path == null) return false;
+      if (_disposed) {
+        await service.discard(path);
+        return false;
+      }
 
       final previous = _settings.imagePath;
       final next = _settings.copyWith(
@@ -125,12 +133,14 @@ class WallpaperProvider extends ChangeNotifier {
         alignmentY: 0,
         zoom: WallpaperSettings.minZoom,
       );
-      _pendingSave?.cancel();
-      _pendingSave = null;
-      await StorageService.instance.saveWallpaperSettings(next);
-      _settings = next;
+      try {
+        await _commit(next);
+      } catch (_) {
+        await service.discard(path);
+        rethrow;
+      }
       if (previous != null && previous != path) {
-        await WallpaperService.forgetImage(previous);
+        await service.discard(previous);
       }
       return true;
     } catch (error) {
@@ -144,18 +154,21 @@ class WallpaperProvider extends ChangeNotifier {
   }
 
   void setEnabled(bool value) {
+    if (_isPicking) return;
     _settings = _settings.copyWith(enabled: value);
     notifyListeners();
     _scheduleSave();
   }
 
   void setBlur(double value) {
+    if (_isPicking) return;
     _settings = _settings.copyWith(blur: value);
     notifyListeners();
     _scheduleSave();
   }
 
   void setDim(double value) {
+    if (_isPicking) return;
     _settings = _settings.copyWith(dim: value);
     notifyListeners();
     _scheduleSave();
@@ -172,6 +185,7 @@ class WallpaperProvider extends ChangeNotifier {
     required double alignmentY,
     required double zoom,
   }) {
+    if (_isPicking) return;
     final next = _settings.copyWith(
       alignmentX: alignmentX,
       alignmentY: alignmentY,
@@ -204,18 +218,36 @@ class WallpaperProvider extends ChangeNotifier {
 
   /// Forgets the picture and deletes the app's copy of it.
   Future<void> clearImage() async {
+    if (_isPicking || _disposed) return;
     final previous = _settings.imagePath;
-    _settings = _settings.copyWith(imagePath: null);
+    if (previous == null) return;
+    _isPicking = true;
     _lastError = null;
     notifyListeners();
 
+    try {
+      await _commit(_settings.copyWith(imagePath: null));
+      await WallpaperService.instance.discard(previous);
+    } catch (error) {
+      debugPrint('Failed to remove the wallpaper: $error');
+      _lastError = error;
+    } finally {
+      _isPicking = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _commit(WallpaperSettings next) async {
+    final hadPendingSave = _pendingSave != null;
     _pendingSave?.cancel();
     _pendingSave = null;
-    await StorageService.instance.saveWallpaperSettings(_settings);
-    if (previous != null) {
-      await WallpaperService.forgetImage(previous);
+    try {
+      await StorageService.instance.saveWallpaperSettings(next);
+      _settings = next;
+    } catch (_) {
+      if (hadPendingSave && !_disposed) _scheduleSave();
+      rethrow;
     }
-    await WallpaperService.instance.deleteStored();
   }
 
   /// Coalesces the writes a slider drag would otherwise make: one write per

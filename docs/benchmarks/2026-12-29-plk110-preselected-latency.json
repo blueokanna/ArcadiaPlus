@@ -1,0 +1,13 @@
+{
+  "device": "PLK110",
+  "androidApi": 37,
+  "abi": "arm64-v8a",
+  "package": "com.blueokanna.arcadiaplus.devtest",
+  "apkSha256": "8825da0fed8b46a8a4c88e72d4d1128c9ed5b96649adf22c059afdb2b5acc949",
+  "installVerifiedAtUtc": "2026-12-28T19:05:04.020290+00:00",
+  "profile": "Kitty",
+  "vpnConnectedDuringLatencyTests": false,
+  "batchVisibleLatencyMs": [765, 765, 766, 764],
+  "singleNodeLatencyMs": 825,
+  "lastAdbEvent": "Device disconnected during local profile file selection"
+}

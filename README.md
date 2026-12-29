@@ -73,6 +73,8 @@ HTTP(S) 订阅默认开启自动更新，间隔为 120 分钟，可在单项订�
 
 「从 WebDAV 导入」接受 HTTPS 文件地址。用用户名和密码登录，使用 Bearer 令牌时留空用户名。凭据仅用于本次操作。「备份到 WebDAV」上传已保存的源配置，可能包含节点密码。覆盖已有文件需要服务器返回强 ETag，并由用户确认。远端版本变化时请先核对文件内容。
 
+Android 默认通过系统解析订阅和规则下载所需的域名，HTTPS 连接按原始主机名校验证书。启用严格 DNS 后，订阅导入会单独报告加密解析失败。启动时，配置校验失败、规则集缺失和准备期间的配置变更会分别提示。
+
 VLESS 分享链接支持 REALITY、`flow=xtls-rprx-vision`、`flow=xtls-rprx-vision-udp443` 和 `packetEncoding=xudp`。Vision 使用原始 TCP，接受 `type=tcp` 和 `type=raw`。REALITY 的 `pbk` 为公钥，`sid` 为最多 16 位的偶数长度十六进制短 ID，允许留空。Clash 配置可使用 `reality-opts`，建议给短 ID 加引号，例如 `short-id: '0012'`。导入完整配置会保留原策略组与规则。
 
 `reality-opts.support-x25519mlkem768` 接受布尔值。ArcadiaPlus 在订阅原文中保留这个可选能力标记。当前 Corduit 使用 X25519 并验证 REALITY 服务端身份，尚不提供 X25519MLKEM768 混合密钥交换。
@@ -100,11 +102,13 @@ function main(config) {
 }
 ```
 
-### 嗅探与 age 密钥
+### 嗅探与 Age 密钥
 
-「设置 → 嗅探设置」可分别选择嗅探策略、HTTP、TLS 和 QUIC 的端口与目标覆盖，以及强制 DNS 映射。每一项都可独立保留订阅值。目标覆盖会改变连接目的地，默认关闭。嗅探读取可见的主机名，无需安装根证书。
+在「设置 → 嗅探设置」中选择嗅探策略，分别为 HTTP、TLS 和 QUIC 指定端口及目标地址覆盖方式。端口支持逗号分隔的单个端口和闭区间，例如 `80, 8080-8880`，有效范围为 `1–65535`。端口留空或开关选择「沿用配置」时，该项使用当前配置的值。保存后重新加载配置即可生效。
 
-「设置 → 生成 age 密钥」支持 X25519、MLKEM768-X25519 和 OpenSSH Ed25519。私钥未经加密，默认隐藏。页面关闭或应用离开前台时会清除当前密钥，已复制的内容仍可能留在系统剪贴板。请单独保管私钥。
+嗅探从 HTTP `Host` 请求头或 TLS、QUIC 握手中读取可见的主机名，无需安装根证书。启用「覆盖目标地址」后，内核使用该主机名建立连接，保留原目标端口。「强制嗅探 DNS 映射」可单独启用。转换时保留 `skip-domain` 中的主机名和通配模式，带空格的设备名称不参与匹配。
+
+「设置 → 生成Age密钥」支持 X25519、MLKEM768-X25519 和 OpenSSH Ed25519。私钥未经加密，默认隐藏。页面关闭或应用离开前台时会清除当前密钥，已复制的内容仍可能留在系统剪贴板。请单独保管私钥。
 
 ### 域名过滤
 
@@ -134,7 +138,7 @@ DNS 预设包括 Cloudflare、Google、Quad9、AliDNS、DNSPod 和 AdGuard。Met
 
 ### 加密 DNS
 
-Android 首次使用时默认开启「禁止明文 DNS（严格）」，保留已保存的选择。普通 VPN 在严格模式下同时接管双栈、局域网和应用自身流量。UDP/TCP 53 交给 Corduit，规则与全局模式均拒绝绕过解析器的 53 和 853 端口连接。解析和引导只使用经过证书校验的加密端点，失败时返回解析错误。
+「禁止明文 DNS（严格）」默认关闭，可在启用「优先加密 DNS」后单独开启。更新应用时保留已保存的选择。普通 VPN 在严格模式下同时接管双栈、局域网和应用自身流量。UDP/TCP 53 交给 Corduit，规则与全局模式均拒绝绕过解析器的 53 和 853 端口连接。解析和引导只使用经过证书校验的加密端点，失败时返回解析错误。
 
 严格模式会将已知公共解析器升级到同一运营方的加密端点，移除订阅中的 `114.114.114.114` 和 `114.114.115.115` 明文引导。分域组只保留兼容的上游。没有可用上游的分域查询在本机失败，避免私有域名进入公共解析器。若主解析器、备用解析器或自定义引导仍不兼容，请在 DNS 设置中指定加密端点。
 
@@ -146,7 +150,9 @@ Android 首次使用时默认开启「禁止明文 DNS（严格）」，保留�
 
 DoH、DoH3、DoT 和 DoQ 均支持指定连接 IP 和证书域名，如 `https://223.5.5.5/dns-query#dns.alidns.com` 或 `tls://[2400:3200::1]:853#dns.alidns.com`。使用 IP 作为证书标识时，它必须与连接地址一致。严格模式下，若分域解析器只提供主机名，请显式配置带 IP 的加密引导，以免私有解析器名称交给自动选择的公共上游。
 
-Fake-IP 使用 IPv4 地址池。启用 IPv6 后，可通过真实地址模式或 `fake-ip-filter` 查询真实 AAAA 记录。在 VPN 运行期间更改 DNS 模式或过滤列表后，需要重新连接以应用客户端 DNS 策略。保存或迁移 DNS 设置失败时，应用沿用已保存的加密策略。
+未指定模式时，ArcadiaPlus 优先使用 Fake-IP。启用「覆盖 DNS」时应用本机模式，否则沿用配置显式声明的模式。启动准备阶段检查 Fake-IP 的 IPv4 地址池是否在 `/16` 至 `/24` 范围内，以及是否与隧道排除路由重叠。地址池不可用时自动采用 Redir-Host，继续使用配置中的上游与加密策略。Corduit 将旧配置中的 `normal` 和 `redir-host` 解析为同一种真实地址模式，设置中统一显示为 Redir-Host。
+
+Fake-IP 使用 IPv4 地址池。启用 IPv6 后，可用 Redir-Host 或通过 `fake-ip-filter` 为指定域名查询真实 AAAA 记录。在 VPN 运行期间更改 DNS 模式或过滤列表后，需重新连接以应用客户端 DNS 策略。当前 Corduit 版本在运行中耗尽 Fake-IP 租约时会返回 `SERVFAIL`。保存或迁移 DNS 设置失败时，应用沿用已保存的加密策略。
 
 端点资料见 [Encrypted DNS 目录](https://encrypteddns.pages.dev/)、[阿里云公网 DNS](https://www.alidns.com/)、[Quad9](https://quad9.net/service/service-addresses-and-features/)、[Control D](https://docs.controld.com/docs/free-dns) 和 [AdGuard DNS](https://adguard-dns.io/kb/general/dns-providers/)。
 
@@ -253,6 +259,12 @@ Android 普通 VPN 无需 Root，随代理自动启停。首页依次显示加�
 
 Debug 和本地签名的 Release APK 均在 API 35 x86_64 模拟器上完成 VPN 启停。独立探针在关闭 Wi-Fi 前后均通过 IPv4、IPv6 和 UDP/TCP DNS 测试，并验证已有 Fake-IP 仍可访问。[模拟器实测记录](docs/benchmarks/2026-12-28-android-api35-corduit-0.5.1.json)
 
+复测预选测速时，先启用一个订阅或本地配置，停止 VPN 并重新打开应用。在「代理」页运行一次组测速，再长按可探测的单个节点。可用 `adb shell dumpsys connectivity` 确认测速期间没有建立 ArcadiaPlus VPN。DNS 数据面可用独立回环配置和设备探针验证。[回环配置](scripts/android_vpn_fixture.py) · [设备探针](scripts/verify_android_device.py)
+
+PLK110（Android API 37）的 ARM64 Release 测试包在 VPN 停止时完成了 Kitty 单节点和批量测速。本地文件配置的原生回环测速及无效 Fake-IP 池回退由 Windows 桥接库复核。[PLK110 测速记录](docs/benchmarks/2026-12-29-plk110-preselected-latency.json) · [原生回归](test/configured_proxy_engine_test.dart)
+
+复测 Windows 原生路径时，将 `FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR` 指向 Windows Release 输出目录，再运行 `flutter test test/configured_proxy_engine_test.dart`。
+
 「设置 → 网络设置 → 网络接管」显示当前内核提供的 SolidTCP 堆栈。更改 DNS 接管模式会重连运行中的 VPN。
 
 | 模式 | DNS 处理 | 允许严格模式 |
@@ -264,7 +276,7 @@ Debug 和本地签名的 Release APK 均在 API 35 x86_64 模拟器上完成 VPN
 
 重新打开界面时，应用核对 VPN 会话、配置指纹与路由模式。切换到全局模式时，严格 DNS 的拒绝规则仍优先于 `GLOBAL` 出口。
 
-Android 用户可通过快捷设置磁贴断开 VPN，或在本次应用启动确认免责条款后连接当前配置。尚未确认时，磁贴会打开应用。VPN 通知折叠时显示实时上下行速率，展开后显示本次隧道的累计流量及底层网络的 IPv4、IPv6 地址。ColorOS 流体云的呈现取决于 ROM 与系统设置。
+首次确认免责条款后，Android 快捷设置磁贴可直接连接当前配置或断开 VPN。首次确认前，磁贴会打开应用。VPN 通知折叠时显示实时上下行速率，展开后显示本次隧道的累计流量及底层网络的 IPv4、IPv6 地址。ColorOS 流体云的呈现取决于 ROM 与系统设置。
 
 ### Android Root 与 Tailscale
 
@@ -295,7 +307,7 @@ TCP 重定向排除本机、局域网、`100.64.0.0/10`、ArcadiaPlus 和可识�
 
 ## 配置更新与出口诊断
 
-应用在启动和运行期间检查订阅是否到期，按各订阅保存的刷新间隔更新。运行期间每 15 分钟检查到期规则。Android 还登记每 24 小时一次的联网规则更新作业，并在当前应用会话已确认免责条款时执行。规则内容变化后，运行中的服务热重载。离线启动、下载失败或服务器返回 `304` 时，应用会核对缓存文件的内容摘要。缺少有效的必需规则时显示错误。
+应用在启动和运行期间按各订阅的刷新间隔检查更新，运行期间每 15 分钟检查一次到期规则。首次确认免责条款后，Android 会登记周期为 24 小时的后台规则更新任务，由系统在网络可用时调度。规则内容变化后，运行中的服务热重载。离线启动、下载失败或服务器返回 `304` 时，应用会核对缓存文件的内容摘要。缺少有效的必需规则时显示错误。
 
 首页停机时直连 [CheckIP](https://checkip.com/) 检测当前公网地址，Android 严格模式下也使用加密解析。运行时检测经过实际 HTTP 监听器，监听器不可用或接管状态不明时暂停。检测服务可看到请求的出口地址，补充地址查询可能使用 IPQuery、ipify 和 IP.SB。分流下各目标可能使用不同出口。
 
@@ -309,13 +321,19 @@ Android VPN 断开后，系统恢复正常路由。Corduit 0.4.8 在发往 HTTP 
 
 ### 协议与监听
 
+「关于 → 支持的协议」按当前内核版本列出可用的出站协议及其变体，按名称首字母分组，组内按字母顺序排列。
+
 | Corduit 0.5.1 | 配置支持 |
 | --- | --- |
-| 代理出站 | Shadowsocks 2017 与 2022、ShadowsocksR、Snell v3–v6、VMess、VLESS、Trojan、AnyTLS、ShadowTLS v1–v3、GOST Relay、Mieru、Sudoku、SSH、TUIC v4/v5、Hysteria v1/v2、ShadowQUIC |
-| HTTP 与 SOCKS 出站 | HTTP/HTTPS CONNECT、SOCKS4/4a/5、NaiveProxy HTTP/2 与 HTTP/3、MASQUE CONNECT-UDP 与 CONNECT-IP |
-| VPN 与组网出站 | WireGuard、AmneziaWG、IKEv2、SSTP、OpenVPN、AnyConnect CSTP、GlobalProtect GPST、Tailscale、EasyTier |
+| 代理出站 | AnyTLS、GOST Relay、Hysteria v1/v2、Mieru、ShadowQUIC、Shadowsocks 2017 与 2022、ShadowsocksR、ShadowTLS v1–v3、Snell v3–v6、SSH、Sudoku、TCP Relay、Trojan、TUIC v4/v5、VLESS（含 Vision 与 XUDP）、VMess |
+| HTTP 与 SOCKS 出站 | HTTP/HTTPS CONNECT、MASQUE CONNECT-IP 与 CONNECT-UDP、NaiveProxy HTTP/2 与 HTTP/3、SOCKS4/4a/5 |
+| VPN 与组网出站 | AmneziaWG、AnyConnect CSTP、EasyTier、GlobalProtect GPST、IKEv2、OpenVPN、SSTP、Tailscale、WireGuard |
 | 路由 | `DIRECT`、`REJECT`、`rematch`、手动选择、URL 测试、故障转移、负载均衡、智能选择与有序多跳 |
-| 本地监听 | HTTP、SOCKS5、混合代理、Trojan、VLESS、GOST Relay、Shadowsocks、Snell 与 TLS 检查。REDIRECT 和 TPROXY 适用于 Linux 与 Android |
+| 本地监听 | GOST Relay、HTTP、混合代理、Shadowsocks、Snell、SOCKS5、TLS 检查、Trojan、VLESS。REDIRECT 和 TPROXY 适用于 Linux 与 Android |
+
+**外部控制器**用于管理代理。使用控制面板时，在「设置 → 基本配置 → 外部控制」中同时设置监听地址（例如 `127.0.0.1:9090`）和密钥，或在同一份 Clash 配置中声明 `external-controller` 与 `secret`。密钥应为非空字符串，仅允许 `0x21` 至 `0x7E` 的可见 ASCII 字符。纯数字密钥在 YAML 中需加引号。仅填写端口或使用 `:端口` 会监听所有 IPv4 接口。
+
+本地设置指定控制器地址后，应用只读取同一处的密钥。地址无效、密钥缺失或格式错误时，应用会在转换警告中标明控制器已停用，HTTP、SOCKS 和混合代理仍按配置启动。修改控制器地址或密钥后，请停止并重新启动代理服务。
 
 通过本地文件选择器导入含 `listeners` 或 `inbounds` 的配置。每个监听项声明 `type`、唯一的 `tag` 或 `name`、`listen` 地址与 `port`，默认监听 `127.0.0.1`。协议选项直接写在监听项内。非回环绑定需要启用「允许局域网连接」。HTTP、SOCKS5、混合代理和 TLS 检查的局域网绑定还需要入站凭据。REDIRECT 与 TPROXY 依赖宿主转发规则和内核权限。TUN 由系统接管入口启动。[Corduit 配置规范](https://github.com/blueokanna/Corduit/blob/6a6464fc7d6f2bbe58316390e46103cf1616bf79/wiki/Configuration.md)
 
@@ -354,15 +372,29 @@ HLS 下载应分别检查播放列表与媒体分片域名。Fake-IP 有助于�
 
 在「首页布局」中拖动卡片手柄可调整顺序。手机上先长按手柄，再移动卡片。可隐藏可选卡片或切换紧凑间距，连接控制始终可用。手机和大字体模式采用单列，宽窗口采用双列。顺序、可见性和间距保存在本机。编辑器和卡片过渡使用统一的 Material 3 Expressive 动效与系统的减少动态效果设置。
 
-Windows 主导航切换时只挂载当前页面，滚动位置单独保存。启动时向 Flutter 引擎请求高性能 GPU，实际选用的适配器取决于 Windows 和显卡驱动。节点和策略组按需构建，旗帜由本地图形资源渲染。震动反馈设置仅在 Android 和 iOS 显示。
+Windows 主导航切换时只挂载当前页面，滚动位置单独保存。启动时向 Flutter 引擎请求高性能 GPU，实际选用的适配器取决于 Windows 和显卡驱动。节点和策略组按需构建，旗帜由本地图形资源渲染。
 
-胶囊导航将 `BackdropFilter` 的高斯模糊限制在圆角边界内，叠加 Aero 风格的半透明渐变和镜面高光。支持 `ImageFilter.shader` 时，选中指示器逐帧采样背景纹理，按曲面法线偏移采样点，形成 Liquid Glass 风格的折射。着色器不可用时保留模糊和渐变。高对比度模式关闭背景过滤，改用不透明底色。
+「设置」中的「添加配置布局」和「节点布局」可分别选择自动、列表或网格。添加配置面板可导入 URL、文件、剪贴板、二维码及 WebDAV。嗅探表单与「生成Age密钥」页根据窗口尺寸和字号重排。菜单、选择状态及按钮按压采用 Material 3 Expressive 形状、状态色和弹簧动画，并遵循系统的减少动态效果设置。
 
-拖动以按下时的指示器位置为起点，用实际单元格宽度换算相对位移。只有绘制位置受边界限制，越界后回拉仍与手指对齐。布局从右向左时位移方向相反。松手后吸附到最近项，系统取消手势时保留原路由。
+订阅和本地自定义配置的节点在预选后即可测速。点按测速按钮可测试当前组，长按节点可单独测试，无需先连接 VPN。探测使用配置或设置指定的 HTTP/HTTPS 地址，同时最多测试四个节点。结果用毫秒值、图标和配色区分快速、一般、较慢及失败，代理链显示端到端延迟。
+
+「设置 → 主题风格」集中提供预置主题、自定义十六进制基色与动态配色。动态配色支持系统色、桌面壁纸色和各占 50% 的混合色。开启动态配色后仍可进入主题风格面板，预置主题与自定义色的应用操作会停用。Android 读取系统提供的壁纸色，Windows、macOS 和 GNOME 从桌面图片取色，应用内壁纸可作为后备来源。图片取色使用长边不超过 32 像素的缩略图。
+
+默认界面在纯色表面上绘制持续变形的 Material 3 花瓣。显示壁纸时，界面根据配色叠加对比度保护层，菜单和模态面板使用实色表面。导入与解码的源图上限为 16 MiB、约 1,678 万像素及 8,192 像素长边。已有壁纸超过上限时，界面使用纯色背景，可在壁纸设置中替换图片。应用保存长边不超过 1,536 像素的单帧图像，模糊显示和内存受限时分别使用 1,024 和 768 像素的解码尺寸。
+
+导航指示器沿拖动路径移动，依次照亮经过的项目。松手后吸附到最近项并执行与点按相同的导航操作。取消手势时指示器回到当前页面。胶囊导航将模糊限制在圆角边界内，在设备支持着色器时为静止指示器渲染折射。壁纸与高对比度模式使用实色导航表面。二级页面共享路由过渡时间线，选择菜单随所属页面关闭。
+
+Android 和 iOS 的按压、选项切换及主动滚动反馈交由系统触感接口处理。应用失去焦点但仍可见时，包括视频小窗覆盖场景，当前页面的流量统计持续刷新。窗口不可见时暂停界面采样和动画，重新可见时立即恢复流量采样。原生代理继续处理流量，Android 通知栏在屏幕亮起时独立刷新。
 
 Flutter 解码图片缓存上限为移动端 6 MiB、32 项，桌面端 12 MiB、64 项。应用在前台每 5 秒采样进程 RSS，达到 135 MiB 时缩小缓存预算。进入后台后释放壁纸图层和缓存图片，并暂停内存采样。Release 基准以 300,000,000 字节检查进程生命周期内的 RSS 峰值。
 
-强模糊壁纸的解码长边限制为 1,024 像素。文本规则集使用复用的 64 KiB 缓冲区规范化。大型域名表分块编译为 SRS，写入匹配器时复用键缓冲区。Windows 与 HarmonyOS 在一次 UTF-8 编码过程中计算回滚快照的摘要并压缩内容。
+本轮 Windows x64 Release 使用隔离基准入口，三轮分别加载 150,001 条规则并完成 16 次请求和 16 次规则命中。峰值 RSS 中位数为 158.71 MiB，较同负载的上一轮高 0.52 MiB，三轮均符合预算。启用壁纸后，五个二级页面的十次过渡共记录 289 帧，构建与栅格化 P95 分别为 2.614 ms 和 3.484 ms，4 帧至少有一项超过 16.67 ms。[构建命令与测量记录](docs/benchmarks/2026-12-29-wallpaper-navigation.json)
+
+Windows 全量 Flutter 回归 718 项通过、5 项跳过。原生回环测试验证了失焦可见、隐藏和恢复可见时的流量采样行为。Android ARM64 和 x64 测试 APK 均通过签名、JNI 导出、16 KiB 页对齐和资源检查。HarmonyOS 定向回归 137 项通过、1 项跳过，未签名 ARM64 HAP 通过文档通道、VPN 扩展、Rust 桥接与资源检查。
+
+Android 15 x64 模拟器通过了系统文件选择器导入壁纸、动态配色锁定、自定义色重启保留和切换页面后关闭菜单的验证。视频画中画覆盖期间，首页下载总量由 1.7 MB 增至 3.6 MB。按 Home 后，通知栏的隧道下载总量由 5.0 kB 增至 6.5 kB，返回应用时首页显示 8.0 MB。[构建校验值与验证范围](docs/benchmarks/2026-12-29-wallpaper-navigation.json)
+
+文本规则集使用复用的 64 KiB 缓冲区规范化。大型域名表分块编译为 SRS，写入匹配器时复用键缓冲区。Windows 与 HarmonyOS 在一次 UTF-8 编码过程中计算回滚快照的摘要并压缩内容。
 
 后台隔离区为 MRS 和 SRS 暂存文件计算摘要。缓存未命中时，桥接层交付文件路径，由原生工作线程读取最多 32 MiB 并校验格式、行为类型和条目数。规则服务按摘要、格式和行为类型缓存最多 64 个已经验证的条目数。发布前校验目标文件，损坏的副本由已验证的内容替换。
 
@@ -491,6 +523,7 @@ $dir = 'build/windows/x64/runner/Release'
 1..3 | ForEach-Object { & "$dir/arcadiaplus.exe" | Out-Host }
 & "$dir/arcadiaplus.exe" --glass | Out-Host
 & "$dir/arcadiaplus.exe" --frames | Out-Host
+& "$dir/arcadiaplus.exe" --wallpaper-frames | Out-Host
 & "$dir/arcadiaplus.exe" --write-global | Out-Host
 & "$dir/arcadiaplus.exe" --verify-global | Out-Host
 python scripts/benchmark_proxy_latency.py "$dir/rust_lib_arcadiaplus.dll" $mihomo --baseline-dll $baseline --samples first.json
@@ -625,7 +658,7 @@ scripts/                     构建检查、图标生成与设备验证
 
 ### 许可方附加条款
 
-应用每次冷启动时以系统字体展示以下免责条款。选择「已知风险，继续」方可进入应用，选择「退出」关闭应用。
+首次启动时，应用以系统字体显示以下免责条款。提示页使用设备的首选语言，中文根据系统指定的文字或地区显示简体或繁体。系统首选语言超出支持范围时，提示页使用英文。选择「已知风险，继续」后，应用在本机保存确认记录，以后启动时直接进入主界面。选择「退出」会关闭应用，下次启动时再次显示条款。清除应用数据后需重新确认。
 
 本节由 [LICENSE](LICENSE) 中 Required Notice 所列的许可方制定，独立于 PolyForm Noncommercial License 1.0.0 的官方文本。其效力不扩张或取代该许可证授予的任何权利。
 

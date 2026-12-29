@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import 'animation_utils.dart';
+
 enum AppDestination {
   home('/'),
   proxies('/proxies'),
@@ -31,6 +33,7 @@ enum AppDestination {
 /// underneath was gone before the animation ran and the back gesture had
 /// nowhere to go.
 void popOrGoSettings(BuildContext context) {
+  AnimationUtils.selectionHaptic();
   if (context.canPop()) {
     context.pop();
   } else {

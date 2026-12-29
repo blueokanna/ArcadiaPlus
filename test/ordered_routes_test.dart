@@ -286,11 +286,13 @@ Future<void> exerciseReload(String version, Map<String, String> paths) async {
   final reservation = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
   final port = reservation.port;
   await reservation.close();
-  String document(String condition, String outbound) =>
+  String document(String condition, String outbound, {String secret = ''}) =>
       ConfigConverter.convertClashYamlToJson(
         '''
 mixed-port: $port
 bind-address: 127.0.0.1
+external-controller: 127.0.0.1:0
+secret: '$secret'
 dns: {enable: false}
 proxies:
   - {name: first, type: http, server: 127.0.0.1, port: ${first.port}}
@@ -348,9 +350,23 @@ rules:
       expect(outbounds, containsPair('shadow', 'shadowtls'));
     }
     await core.startCorduit();
+    expect((await core.getExternalControllerStatus()).running, isFalse);
     expect(await via('example.org', 443), 'first');
     expect(await via('missing.invalid', 443), 'second');
+    final authenticated = document(
+      'DST-PORT,443',
+      'first',
+      secret: 'local-test-token',
+    );
+    expect(await core.testConfig(configJson: authenticated), isTrue);
+    await core.reloadCorduit(configJson: authenticated);
+    final controller = await core.getExternalControllerStatus();
+    expect(controller.running, isTrue);
+    expect(controller.secretRequired, isTrue);
+    expect(controller.addr, startsWith('127.0.0.1:'));
+    expect(await via('example.org', 443), 'first');
     await core.reloadCorduit(configJson: document('DST-PORT,443', 'second'));
+    expect((await core.getExternalControllerStatus()).running, isFalse);
     expect(await via('example.org', 443), 'second');
     final script = document('WASM,$port443', 'first');
     if (hasNewProtocols) {

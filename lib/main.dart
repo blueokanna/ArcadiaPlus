@@ -19,6 +19,7 @@ import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/theme_provider.dart';
+import 'package:arcadiaplus/src/providers/layout_preferences.dart';
 import 'package:arcadiaplus/src/providers/font_settings_provider.dart';
 import 'package:arcadiaplus/src/providers/profiles_provider.dart';
 import 'package:arcadiaplus/src/providers/network_settings_provider.dart';
@@ -58,7 +59,6 @@ import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:arcadiaplus/src/screens/profiles_screen.dart';
 import 'package:arcadiaplus/src/screens/usage_notice_screen.dart';
 import 'package:go_router/go_router.dart';
-import 'package:dynamic_color/dynamic_color.dart';
 
 bool _errorDialogShown = false;
 
@@ -72,7 +72,7 @@ void main() {
 }
 
 // The Android runtime can attach an Activity to a headless engine. Commands
-// that use profiles require acknowledgment from the UI on that engine.
+// that use profiles require the same saved acknowledgment as a foreground launch.
 @pragma('vm:entry-point')
 void androidServiceMain() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -94,7 +94,9 @@ void _registerAndroidCommands() {
       _showUi();
       return true;
     }
-    if (!_usageAcknowledged) return false;
+    if (!_usageAcknowledged && !await UsageNoticeGate.hasAcknowledgment()) {
+      return false;
+    }
     await _storageReady;
     if (!await NativeCoreService.instance.initialize()) return false;
     return switch (call.method) {
@@ -144,7 +146,7 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
     }
   }
 
-  void _accept() {
+  void _accept({required bool restored}) {
     if (_accepted || _exiting) return;
     setState(() => _accepted = true);
     _usageAcknowledged = true;
@@ -153,7 +155,10 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
     if (Platform.isAndroid) {
       unawaited(
         _guarded('Android consent', () async {
-          await _androidCommands.invokeMethod<void>('acknowledgeUsage');
+          await _androidCommands.invokeMethod<void>(
+            'acknowledgeUsage',
+            !restored,
+          );
         }),
       );
     }
@@ -223,21 +228,9 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
   @override
   Widget build(BuildContext context) {
     if (!_accepted) {
-      return MaterialApp(
-        title: 'ArcadiaPlus',
-        debugShowCheckedModeBanner: false,
-        theme: UsageNoticeScreen.theme(Brightness.light),
-        darkTheme: UsageNoticeScreen.theme(Brightness.dark),
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: UsageNoticeScreen(
-          onAccept: _accept,
-          onExit: () => unawaited(_exit()),
-        ),
+      return UsageNoticeGate(
+        onAccepted: _accept,
+        onExit: () => unawaited(_exit()),
       );
     }
     if (_ready) return ArcadiaPlusApp(fonts: _fonts);
@@ -332,7 +325,13 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
           ChangeNotifierProvider.value(value: _androidState)
         else
           ChangeNotifierProvider(create: (_) => AppStateProvider()),
-        ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => WallpaperProvider()),
+        ChangeNotifierProvider(create: (_) => LayoutPreferences()),
+        ChangeNotifierProxyProvider<WallpaperProvider, ThemeProvider>(
+          create: (_) => ThemeProvider(),
+          update: (_, wallpaper, theme) =>
+              theme!..setWallpaperPath(wallpaper.imagePath),
+        ),
         ChangeNotifierProvider.value(value: widget.fonts),
         ChangeNotifierProvider(
           lazy: false,
@@ -351,7 +350,9 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
         ChangeNotifierProvider(create: (_) => LocaleProvider()),
         ChangeNotifierProxyProvider<AppStateProvider, ProxiesProvider>(
           create: (context) => ProxiesProvider(
-            prepareEngine: context.read<AppStateProvider>().prepareEngine,
+            prepareEngine: context
+                .read<AppStateProvider>()
+                .prepareLatencyEngine,
           ),
           update: (_, state, provider) =>
               provider!..setCoreVersion(state.version),
@@ -360,100 +361,58 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
         ChangeNotifierProvider(create: (_) => GeneralSettingsProvider()),
         ChangeNotifierProvider(create: (_) => ExitIpController()),
         ChangeNotifierProvider(create: (_) => UpdateProvider()),
-        ChangeNotifierProvider(create: (_) => WallpaperProvider()),
       ],
-      child: DynamicColorBuilder(
-        builder: (lightColorScheme, darkColorScheme) {
-          return Consumer3<ThemeProvider, LocaleProvider, FontSettingsProvider>(
-            builder:
-                (context, themeProvider, localeProvider, fontSettings, child) {
-                  final typography = fontSettings.typography(
-                    localeProvider.currentLocale ??
-                        WidgetsBinding.instance.platformDispatcher.locale,
-                  );
-                  final dynamicAvailable =
-                      lightColorScheme != null || darkColorScheme != null;
-                  if (themeProvider.dynamicColorAvailable != dynamicAvailable) {
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      themeProvider.setDynamicColorAvailable(dynamicAvailable);
-                    });
-                  }
-
-                  final lightDynamic = AppTheme.harmonizedDynamic(
-                    lightColorScheme,
-                  );
-                  final darkDynamic = AppTheme.harmonizedDynamic(
-                    darkColorScheme,
-                  );
-
-                  final lightTheme =
-                      themeProvider.useDynamicColors && lightDynamic != null
-                      ? AppTheme.createDynamicTheme(
-                          lightDynamic,
-                          Brightness.light,
-                          typography: typography,
-                        )
-                      : AppTheme.createTheme(
-                          themeProvider.selectedTheme,
-                          Brightness.light,
-                          typography: typography,
-                        );
-
-                  final darkTheme =
-                      themeProvider.useDynamicColors && darkDynamic != null
-                      ? AppTheme.createDynamicTheme(
-                          darkDynamic,
-                          Brightness.dark,
-                          typography: typography,
-                        )
-                      : AppTheme.createTheme(
-                          themeProvider.selectedTheme,
-                          Brightness.dark,
-                          typography: typography,
-                        );
-                  return Selector<WallpaperProvider, bool>(
-                    selector: (_, wallpaper) => wallpaper.isVisible,
-                    builder: (context, wallpaperVisible, child) =>
-                        Selector<AppStateProvider, ThemeMode>(
-                          selector: (_, appState) => appState.themeMode,
-                          builder: (context, themeMode, child) =>
-                              MaterialApp.router(
-                                title: 'ArcadiaPlus',
-                                debugShowCheckedModeBanner: false,
-                                theme: wallpaperVisible
-                                    ? AppTheme.withTranslucentSurfaces(
-                                        lightTheme,
-                                      )
-                                    : lightTheme,
-                                darkTheme: wallpaperVisible
-                                    ? AppTheme.withTranslucentSurfaces(
-                                        darkTheme,
-                                      )
-                                    : darkTheme,
-                                themeMode: themeMode,
-                                themeAnimationDuration: AppMotion.duration(
-                                  context,
-                                ),
-                                themeAnimationCurve: AppMotion.curve,
-                                locale: localeProvider.currentLocale,
-                                localizationsDelegates: const [
-                                  AppLocalizations.delegate,
-                                  GlobalMaterialLocalizations.delegate,
-                                  GlobalWidgetsLocalizations.delegate,
-                                  GlobalCupertinoLocalizations.delegate,
-                                ],
-                                supportedLocales:
-                                    AppLocalizations.supportedLocales,
-                                routerConfig: _router,
-                                builder: (context, child) => AppMotionScope(
-                                  child: WallpaperBackdrop(
-                                    child: child ?? const SizedBox.shrink(),
-                                  ),
-                                ),
-                              ),
-                        ),
-                  );
-                },
+      child: Consumer3<ThemeProvider, LocaleProvider, FontSettingsProvider>(
+        builder: (context, themeProvider, localeProvider, fontSettings, child) {
+          final typography = fontSettings.typography(
+            AppLocalizations.resolveLocale(
+              localeProvider.currentLocale ??
+                  WidgetsBinding.instance.platformDispatcher.locale,
+              AppLocalizations.supportedLocales,
+            ),
+          );
+          final lightTheme = themeProvider.getCurrentTheme(
+            Brightness.light,
+            typography: typography,
+          );
+          final darkTheme = themeProvider.getCurrentTheme(
+            Brightness.dark,
+            typography: typography,
+          );
+          return Selector<WallpaperProvider, bool>(
+            selector: (_, wallpaper) => wallpaper.isVisible,
+            builder: (context, wallpaperVisible, child) =>
+                Selector<AppStateProvider, ThemeMode>(
+                  selector: (_, appState) => appState.themeMode,
+                  builder: (context, themeMode, child) => MaterialApp.router(
+                    title: 'ArcadiaPlus',
+                    debugShowCheckedModeBanner: false,
+                    theme: wallpaperVisible
+                        ? AppTheme.withTranslucentSurfaces(lightTheme)
+                        : AppTheme.withPetalBackdrop(lightTheme),
+                    darkTheme: wallpaperVisible
+                        ? AppTheme.withTranslucentSurfaces(darkTheme)
+                        : AppTheme.withPetalBackdrop(darkTheme),
+                    themeMode: themeMode,
+                    themeAnimationDuration: AppMotion.duration(context),
+                    themeAnimationCurve: AppMotion.curve,
+                    locale: localeProvider.currentLocale,
+                    localeResolutionCallback: AppLocalizations.resolveLocale,
+                    localizationsDelegates: const [
+                      AppLocalizations.delegate,
+                      GlobalMaterialLocalizations.delegate,
+                      GlobalWidgetsLocalizations.delegate,
+                      GlobalCupertinoLocalizations.delegate,
+                    ],
+                    supportedLocales: AppLocalizations.supportedLocales,
+                    routerConfig: _router,
+                    builder: (context, child) => AppMotionScope(
+                      child: WallpaperBackdrop(
+                        child: child ?? const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+                ),
           );
         },
       ),

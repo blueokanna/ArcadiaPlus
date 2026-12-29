@@ -156,6 +156,11 @@ class AppTheme {
     'harmonized dynamic schemes',
   );
 
+  static final _petalThemes = Expando<ThemeData>('petal backgrounds');
+
+  static ThemeData withPetalBackdrop(ThemeData base) => _petalThemes[base] ??=
+      base.copyWith(scaffoldBackgroundColor: Colors.transparent);
+
   /// Returns [base] with its background layers made translucent, so a wallpaper
   /// drawn behind the app shows through.
   ///
@@ -182,23 +187,12 @@ class AppTheme {
 
     return base.copyWith(
       scaffoldBackgroundColor: Colors.transparent,
-      canvasColor: Colors.transparent,
       appBarTheme: base.appBarTheme.copyWith(
-        backgroundColor: Colors.transparent,
+        backgroundColor: veil(scheme.surface),
         surfaceTintColor: Colors.transparent,
       ),
       cardTheme: base.cardTheme.copyWith(
         color: veil(scheme.surfaceContainerLow),
-      ),
-      dialogTheme: base.dialogTheme.copyWith(
-        backgroundColor: veil(scheme.surfaceContainerHigh),
-      ),
-      bottomSheetTheme: base.bottomSheetTheme.copyWith(
-        backgroundColor: veil(scheme.surfaceContainerLow),
-        modalBackgroundColor: veil(scheme.surfaceContainerLow),
-      ),
-      popupMenuTheme: base.popupMenuTheme.copyWith(
-        color: veil(scheme.surfaceContainerHigh),
       ),
       navigationBarTheme: base.navigationBarTheme.copyWith(
         backgroundColor: Colors.transparent,
@@ -311,10 +305,16 @@ class _AppThemeBuilder {
   static PageTransitionsTheme _createPageTransitionsTheme() {
     return const PageTransitionsTheme(
       builders: {
-        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
-        TargetPlatform.fuchsia: FadeForwardsPageTransitionsBuilder(),
-        TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
-        TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.android: arcadiaPredictiveBackTransitions,
+        TargetPlatform.fuchsia: FadeForwardsPageTransitionsBuilder(
+          backgroundColor: Colors.transparent,
+        ),
+        TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(
+          backgroundColor: Colors.transparent,
+        ),
+        TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(
+          backgroundColor: Colors.transparent,
+        ),
       },
     );
   }

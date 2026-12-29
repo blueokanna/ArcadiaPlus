@@ -2,9 +2,11 @@ import 'package:arcadia_expressive/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/utils/navigation.dart';
 import 'package:arcadiaplus/src/utils/page_transitions.dart';
 import 'package:arcadiaplus/src/widgets/fluid_page.dart';
+import 'package:arcadiaplus/src/widgets/settings_picker.dart';
 
 /// A miniature of the app's router: one shell, destination routes that replace
 /// each other, and a sub-page that is pushed from them.
@@ -35,7 +37,7 @@ GoRouter _testRouter() {
             path: '/settings',
             pageBuilder: (context, state) => buildAppPage(
               state,
-              const Text('SETTINGS'),
+              const _PickerPage('SETTINGS'),
               transition: AppPageTransition.destination,
             ),
           ),
@@ -43,7 +45,7 @@ GoRouter _testRouter() {
             path: '/rules',
             pageBuilder: (context, state) => buildAppPage(
               state,
-              const Text('RULES'),
+              const _PickerPage('RULES'),
               transition: AppPageTransition.hierarchical,
             ),
           ),
@@ -53,7 +55,81 @@ GoRouter _testRouter() {
   );
 }
 
+class _PickerPage extends StatelessWidget {
+  const _PickerPage(this.name);
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(name)),
+    body: MotionSection(
+      index: 1,
+      child: SettingsPicker(
+        label: 'Directory',
+        value: 'a',
+        options: const {'a': 'Active directory', 'b': 'Other directory'},
+        leading: Icons.folder_outlined,
+        onChanged: (_) {},
+      ),
+    ),
+  );
+}
+
 void main() {
+  testWidgets(
+    'the first frame of a pushed wallpaper page has its final vertical layout',
+    (tester) async {
+      final router = _testRouter();
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: AppTheme.withTranslucentSurfaces(AppTheme.lightTheme),
+          routerConfig: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+      router.push('/rules');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final trigger = find.text('Directory');
+      final firstY = tester.getTopLeft(trigger).dy;
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(tester.getTopLeft(trigger).dy, closeTo(firstY, .01));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(trigger).dy, closeTo(firstY, .01));
+    },
+  );
+
+  testWidgets('system back and destination replacement remove page menus', (
+    tester,
+  ) async {
+    final router = _testRouter();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+    router.push('/rules');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Directory'));
+    await tester.pumpAndSettle();
+    expect(find.text('Other directory'), findsOneWidget);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pump();
+    expect(find.text('Other directory'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('HOME'), findsOneWidget);
+
+    router.go('/settings');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Directory'));
+    await tester.pumpAndSettle();
+    expect(find.text('Other directory'), findsOneWidget);
+    router.go('/proxies');
+    await tester.pump();
+    expect(find.text('Other directory'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('PROXIES'), findsOneWidget);
+  });
+
   testWidgets('a tab reverses in place when selected again during its exit', (
     tester,
   ) async {

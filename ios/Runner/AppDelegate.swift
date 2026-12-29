@@ -5,12 +5,33 @@ import UIKit
 @main
 @objc class AppDelegate: FlutterAppDelegate {
   private let paths = AppNetworkObserver()
+  private lazy var selectionFeedback = UISelectionFeedbackGenerator()
+  private lazy var actionFeedback = UIImpactFeedbackGenerator(style: .medium)
+  private lazy var scrollFeedback = UIImpactFeedbackGenerator(style: .soft)
 
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
+    if let messenger = registrar(forPlugin: "ArcadiaAppearance")?.messenger() {
+      FlutterMethodChannel(name: "com.arcadiaplus/appearance", binaryMessenger: messenger)
+        .setMethodCallHandler { [weak self] call, result in
+          guard call.method == "feedback" else {
+            result(FlutterMethodNotImplemented)
+            return
+          }
+          if UIApplication.shared.applicationState == .active, let self = self {
+            switch call.arguments as? String {
+            case "selection": self.selectionFeedback.selectionChanged()
+            case "action": self.actionFeedback.impactOccurred()
+            case "scroll": self.scrollFeedback.impactOccurred()
+            default: break
+            }
+          }
+          result(nil)
+        }
+    }
     paths.start()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }

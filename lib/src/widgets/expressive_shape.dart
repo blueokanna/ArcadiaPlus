@@ -4,7 +4,7 @@ import 'package:material_new_shapes/material_new_shapes.dart';
 import 'spring_motion.dart';
 
 /// A bounded catalogue keeps polygon matching out of the frame callback.
-enum ExpressiveShapePair { status, selection, empty, activity }
+enum ExpressiveShapePair { status, selection, empty, activity, petals }
 
 final _morphs = <ExpressiveShapePair, Morph>{};
 Morph _morphFor(ExpressiveShapePair pair) => _morphs.putIfAbsent(
@@ -25,6 +25,10 @@ Morph _morphFor(ExpressiveShapePair pair) => _morphs.putIfAbsent(
     ExpressiveShapePair.activity => Morph(
       MaterialShapes.diamond,
       MaterialShapes.softBurst,
+    ),
+    ExpressiveShapePair.petals => Morph(
+      MaterialShapes.flower,
+      MaterialShapes.clover8Leaf,
     ),
   },
 );

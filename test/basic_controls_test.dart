@@ -4,6 +4,7 @@ import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
 import 'package:arcadiaplus/src/screens/basic_config_screen.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/theme/app_theme.dart';
+import 'package:arcadiaplus/src/widgets/settings_picker.dart';
 import 'package:arcadia_expressive/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
@@ -24,7 +25,7 @@ class _State extends ChangeNotifier implements AppStateProvider {
 void main() {
   setUpAll(loadAppFonts);
   for (final scale in [1.0, 2.0]) {
-    testWidgets('Chinese mode and log pickers stay compact at scale $scale', (
+    testWidgets('Chinese mode and log pickers fit and open at scale $scale', (
       tester,
     ) async {
       SharedPreferences.setMockInitialValues({});
@@ -67,20 +68,17 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.byType(DropdownMenu<String>).first,
+        find.byType(SettingsPicker).first,
         150,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      final field = find.descendant(
-        of: find.byType(DropdownMenu<String>).first,
-        matching: find.byType(TextField),
-      );
-      expect(tester.getSize(field).width, 120);
-      if (scale == 1) {
-        expect(tester.getSize(field).height, lessThanOrEqualTo(56));
-      }
+      final picker = find.byType(SettingsPicker).first;
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      expect(find.byType(MenuItemButton), findsAtLeastNWidgets(2));
+      expect(tester.takeException(), isNull);
       await captureTestUi(tester, boundary, 'basic-controls-$scale');
       await tester.pumpWidget(const SizedBox.shrink());
     });

@@ -3,7 +3,6 @@ import '../widgets/fluid_page.dart';
 
 import 'package:go_router/go_router.dart';
 
-import 'package:arcadiaplus/src/widgets/theme_picker.dart';
 import 'package:arcadiaplus/src/widgets/exit_identity.dart';
 import 'package:arcadiaplus/src/widgets/ip_assessment_card.dart';
 import 'package:arcadiaplus/src/widgets/memory_info_card.dart';
@@ -20,7 +19,6 @@ import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/network_settings_provider.dart';
 import 'package:arcadiaplus/src/providers/profiles_provider.dart';
-import 'package:arcadiaplus/src/providers/theme_provider.dart';
 import 'package:arcadiaplus/src/widgets/traffic_chart.dart';
 import 'package:arcadiaplus/src/widgets/status_card.dart';
 import 'package:arcadiaplus/src/widgets/quick_actions.dart';
@@ -206,12 +204,6 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
           ),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.palette_outlined),
-            onPressed: () =>
-                showThemePicker(context, context.read<ThemeProvider>()),
-            tooltip: l10n?.changeTheme ?? 'Change theme',
-          ),
           IconButton(
             icon: const Icon(Icons.dashboard_customize_outlined),
             onPressed: () => showDashboardLayoutEditor(context),

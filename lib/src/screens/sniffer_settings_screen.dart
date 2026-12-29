@@ -1,11 +1,14 @@
 import 'package:arcadia_expressive/material.dart';
 import 'package:provider/provider.dart';
+import 'package:arcadiaplus/src/theme/app_shapes.dart';
 
 import '../providers/general_settings_provider.dart';
 import '../services/sniffer_settings.dart';
 import '../utils/navigation.dart';
 import '../utils/settings_feedback.dart';
+import '../widgets/adaptive_button.dart';
 import '../widgets/page_insets.dart';
+import '../widgets/settings_picker.dart';
 
 class SnifferSettingsScreen extends StatelessWidget {
   const SnifferSettingsScreen({super.key});
@@ -52,7 +55,6 @@ class _SnifferFormState extends State<SnifferForm> {
   late bool? _force = widget.initial.forceDnsMapping;
   bool _saving = false;
   bool _saved = false;
-  int _revision = 0;
 
   @override
   void dispose() {
@@ -86,7 +88,9 @@ class _SnifferFormState extends State<SnifferForm> {
   @override
   Widget build(BuildContext context) {
     final zh = Localizations.localeOf(context).languageCode == 'zh';
-    final inherit = zh ? '保持不变' : 'Do not modify';
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final inherit = zh ? '沿用配置' : 'Use profile';
     final choices = {
       '': inherit,
       'on': zh ? '开启' : 'On',
@@ -97,19 +101,18 @@ class _SnifferFormState extends State<SnifferForm> {
       String? value,
       ValueChanged<String?> update, {
       bool strategy = false,
-    }) => DropdownButtonFormField<String>(
-      key: ValueKey((title, _revision)),
-      isExpanded: true,
-      decoration: InputDecoration(labelText: title),
-      initialValue: value ?? '',
-      items: [
-        for (final item in {
-          ...choices,
-          if (strategy) 'auto': zh ? '按规则自动判断' : 'Automatic',
-        }.entries)
-          DropdownMenuItem(value: item.key, child: Text(item.value)),
-      ],
-      onChanged: (s) => setState(() => update(s == '' ? null : s)),
+    }) => _Field(
+      label: title,
+      child: SettingsPicker(
+        label: title,
+        value: value ?? '',
+        stretch: true,
+        options: {...choices, if (strategy) 'auto': zh ? '自动' : 'Automatic'},
+        onChanged: (next) => setState(() {
+          update(next.isEmpty ? null : next);
+          _saved = false;
+        }),
+      ),
     );
     String? state(bool? value) => value == null
         ? null
@@ -125,38 +128,67 @@ class _SnifferFormState extends State<SnifferForm> {
         },
         child: SingleChildScrollView(
           padding: PageInsets.scroll(context, const EdgeInsets.all(16)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                zh ? '保持不变时沿用订阅设置。覆盖目标会使用 HTTP Host 或 TLS、QUIC 握手里的域名连接，端口不变。' : 'Unchanged fields follow the profile. Destination override connects to the HTTP Host or the name in the TLS or QUIC handshake on the original port.',
-              ),
-              const SizedBox(height: 12),
-              choice(
-                zh ? '策略' : 'Strategy',
-                _strategy,
-                (v) => _strategy = v,
-                strategy: true,
-              ),
-              for (final p in SnifferSettings.protocols) ...[
-                const SizedBox(height: 16),
-                Card(
-                  elevation: 0,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(p, style: Theme.of(context).textTheme.titleMedium),
-                        TextFormField(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 840),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Material(
+                    shape: AppShapes.card,
+                    color: colors.surfaceContainerLow,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: _SnifferFields(
+                        minimumWidth: 360,
+                        fields: [
+                          choice(
+                            zh ? '嗅探策略' : 'Sniffing strategy',
+                            _strategy,
+                            (v) => _strategy = v,
+                            strategy: true,
+                          ),
+                          choice(
+                            zh ? '强制嗅探 DNS 映射' : 'Force DNS Mapping',
+                            state(_force),
+                            (v) => _force = v == null ? null : v == 'on',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      zh ? '协议与端口' : 'Protocols and ports',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    zh
+                        ? '端口留空时沿用配置，多个端口或范围用逗号分隔，如 80, 8080-8880。覆盖目标地址时使用嗅探到的域名，保留原端口。'
+                        : 'Leave ports blank to use the profile, or enter a list such as 80, 8080-8880. Overrides use the detected hostname and keep the original port.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  for (final p in SnifferSettings.protocols) ...[
+                    _ProtocolSection(
+                      protocol: p,
+                      ports: _Field(
+                        label: zh ? '嗅探端口' : 'Ports',
+                        child: TextFormField(
                           key: ValueKey('sniffer-$p-ports'),
                           controller: _ports[p],
                           decoration: InputDecoration(
-                            labelText: zh ? '嗅探端口' : 'Sniff $p Ports',
                             hintText: inherit,
-                            helperText: zh
-                                ? '留空保持不变，例如 80, 8080-8880'
-                                : 'Leave blank to inherit, e.g. 80, 8080-8880',
+                            isDense: true,
+                            constraints: const BoxConstraints(minHeight: 48),
+                            errorMaxLines: 8,
                           ),
                           autocorrect: false,
                           enableSuggestions: false,
@@ -167,60 +199,167 @@ class _SnifferFormState extends State<SnifferForm> {
                                     : 'Enter ports or ranges within 1–65535')
                               : null,
                         ),
-                        choice(
-                          zh ? '覆盖目标地址' : 'Override Destination',
-                          state(_override[p]),
-                          (v) {
-                            if (v == null) {
-                              _override.remove(p);
-                            } else {
-                              _override[p] = v == 'on';
-                            }
-                          },
-                        ),
-                      ],
+                      ),
+                      destination: choice(
+                        zh ? '覆盖目标地址' : 'Override destination',
+                        state(_override[p]),
+                        (v) {
+                          if (v == null) {
+                            _override.remove(p);
+                          } else {
+                            _override[p] = v == 'on';
+                          }
+                        },
+                      ),
                     ),
+                    const SizedBox(height: 4),
+                  ],
+                  const SizedBox(height: 12),
+                  if (_saved)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        zh
+                            ? '已保存，重新加载配置后生效。'
+                            : 'Saved. Reload the profile to apply changes.',
+                      ),
+                    ),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      AdaptiveTextButton(
+                        onPressed: _saving
+                            ? null
+                            : () => setState(() {
+                                _form.currentState?.reset();
+                                for (final field in _ports.values) {
+                                  field.clear();
+                                }
+                                _override.clear();
+                                _saved = false;
+                                _force = null;
+                                _strategy = null;
+                              }),
+                        child: Text(
+                          zh ? '全部恢复为配置默认值' : 'Reset all to profile defaults',
+                        ),
+                      ),
+                      AdaptiveButton(
+                        onPressed: _saving ? null : _save,
+                        child: Text(zh ? '保存' : 'Save'),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-              const SizedBox(height: 12),
-              choice(
-                zh ? '强制嗅探 DNS 映射' : 'Force DNS Mapping',
-                state(_force),
-                (v) => _force = v == null ? null : v == 'on',
+                ],
               ),
-              const SizedBox(height: 20),
-              if (_saved)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    zh
-                        ? '已保存，重新加载配置后生效。'
-                        : 'Saved. Reload the profile to apply changes.',
-                  ),
-                ),
-              FilledButton(
-                onPressed: _saving ? null : _save,
-                child: Text(zh ? '保存' : 'Save'),
-              ),
-              TextButton(
-                onPressed: () => setState(() {
-                  _form.currentState?.reset();
-                  for (final field in _ports.values) {
-                    field.clear();
-                  }
-                  _override.clear();
-                  _saved = false;
-                  _force = null;
-                  _strategy = null;
-                  _revision++;
-                }),
-                child: Text(zh ? '全部恢复为保持不变' : 'Reset all to profile defaults'),
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+class _ProtocolSection extends StatelessWidget {
+  const _ProtocolSection({
+    required this.protocol,
+    required this.ports,
+    required this.destination,
+  });
+
+  final String protocol;
+  final Widget ports;
+  final Widget destination;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Material(
+      color: colors.surfaceContainerLow,
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(
+          protocol == SnifferSettings.protocols.first ? 28 : 6,
+        ),
+        bottom: Radius.circular(
+          protocol == SnifferSettings.protocols.last ? 28 : 6,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: [
+            Semantics(
+              header: true,
+              child: Container(
+                decoration: ShapeDecoration(
+                  color: colors.secondaryContainer,
+                  shape: AppShapes.pill,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                child: Text(
+                  protocol,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: colors.onSecondaryContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            _SnifferFields(minimumWidth: 276, fields: [ports, destination]),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SnifferFields extends StatelessWidget {
+  const _SnifferFields({required this.minimumWidth, required this.fields});
+
+  final double minimumWidth;
+  final List<Widget> fields;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final width = constraints.maxWidth;
+      const spacing = 12.0;
+      final cell = width >= minimumWidth * scale
+          ? (width - spacing) / 2
+          : width;
+      return Wrap(
+        spacing: spacing,
+        runSpacing: spacing,
+        children: [
+          for (final field in fields) SizedBox(width: cell, child: field),
+        ],
+      );
+    },
+  );
+}
+
+class _Field extends StatelessWidget {
+  const _Field({required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(label, style: Theme.of(context).textTheme.labelLarge),
+      const SizedBox(height: 4),
+      child,
+    ],
+  );
 }

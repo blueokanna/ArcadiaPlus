@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:arcadiaplus/src/theme/app_motion.dart';
 
 import '../widgets/fluid_page.dart';
+import 'app_lifecycle.dart';
 import 'platform_utils.dart';
 
 /// Shared motion tokens and optional platform feedback. Press physics lives in
@@ -15,24 +16,43 @@ abstract final class AnimationUtils {
   static const stateChangeCurve = AppMotion.standardCurve;
   static const durationMedium2 = AppMotion.standard;
   static bool _hapticEnabled = false;
+  static const _appearance = MethodChannel('com.arcadiaplus/appearance');
+  static final _feedbackClock = Stopwatch()..start();
+  static int _lastFeedback = -1000;
 
   static void setHapticEnabled(bool enabled) => _hapticEnabled = enabled;
+  static bool get hapticsEnabled =>
+      _hapticEnabled && PlatformUtils.supportsHaptics;
 
-  static void lightHaptic() => _feedback(HapticFeedback.lightImpact);
-  static void mediumHaptic() => _feedback(HapticFeedback.mediumImpact);
-  static void selectionHaptic() => _feedback(HapticFeedback.selectionClick);
+  static void lightHaptic() => _feedback('selection');
+  static void mediumHaptic() => _feedback('action');
+  static void selectionHaptic() => _feedback('selection');
+  static void scrollHaptic() => _feedback('scroll');
 
-  static void _feedback(Future<void> Function() feedback) {
-    if (!_hapticEnabled || !PlatformUtils.supportsHaptics) {
-      return;
+  static ValueChanged<T>? withSelectionFeedback<T>(ValueChanged<T>? change) {
+    if (change == null) return null;
+    return (value) {
+      selectionHaptic();
+      change(value);
+    };
+  }
+
+  static void _feedback(String kind) {
+    if (!hapticsEnabled || !AppLifecycle.instance.isActive) return;
+    final now = _feedbackClock.elapsedMilliseconds;
+    if (now - _lastFeedback < (kind == 'scroll' ? 95 : 55)) return;
+    _lastFeedback = now;
+    unawaited(_sendFeedback(kind));
+  }
+
+  static Future<void> _sendFeedback(String kind) async {
+    try {
+      await _appearance.invokeMethod<void>('feedback', kind);
+    } on MissingPluginException {
+      // The platform host has no haptics channel.
+    } on PlatformException {
+      // Input stays responsive even if the device declines the effect.
     }
-    // Feedback is optional; an unsupported platform channel must not fail the
-    // navigation or proxy action that requested it.
-    unawaited(
-      feedback().catchError((Object error) {
-        debugPrint('Haptic feedback unavailable: $error');
-      }),
-    );
   }
 }
 
@@ -91,7 +111,7 @@ class _StaggeredListItemState extends State<StaggeredListItem>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _shared = FluidPage.animationOf(context);
+    _shared = FluidPage.sectionAnimationOf(context);
     _enabled = AppMotion.enabled(context);
     _sync();
   }

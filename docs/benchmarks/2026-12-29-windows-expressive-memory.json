@@ -1,0 +1,12 @@
+{
+  "platform": "Windows x64",
+  "flutter": "3.50.4",
+  "core": "Corduit 0.5.1",
+  "build": "flutter build windows --release --target scripts/verify_memory_budget.dart",
+  "ruleEntriesPerRun": 150001,
+  "requestsPerRun": 16,
+  "ruleHitsPerRun": 16,
+  "budgetBytes": 300000000,
+  "peakRssBytes": [166391808, 162553856, 165875712],
+  "medianPeakRssBytes": 165875712
+}

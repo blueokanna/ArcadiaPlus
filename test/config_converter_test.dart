@@ -29,6 +29,150 @@ Map<String, dynamic> optionsOf(Object? raw) =>
     jsonDecode(raw! as String) as Map<String, dynamic>;
 
 void main() {
+  group('external controller', () {
+    const listener = 'mixed-port: 7897\nrules: [MATCH,DIRECT]\n';
+    Map general(
+      String options, {
+      GeneralSettings? settings,
+      List<String>? warnings,
+    }) =>
+        ConfigConverter.convertClashYaml(
+              '$listener$options',
+              generalSettings: settings,
+              onWarning: warnings?.add,
+            )['general']
+            as Map;
+
+    test('invalid controller credentials leave the proxy listener usable', () {
+      for (final address in [
+        '127.0.0.1:9090',
+        '0.0.0.0:9090',
+        '[::1]:9090',
+        ':9090',
+        '9090',
+      ]) {
+        for (final field in [
+          '',
+          'secret: null',
+          "secret: ''",
+          'secret: 1234',
+          'secret: [token]',
+          'secret: "a b"',
+          'secret: "非 ASCII"',
+          r'secret: "a\tb"',
+        ]) {
+          final warnings = <String>[];
+          final output = general(
+            'external-controller: "$address"\nexternal-ui: dashboard\n$field',
+            warnings: warnings,
+          );
+          expect(output['mixed_port'], 7897);
+          expect(output, isNot(contains('external_controller')));
+          expect(output, isNot(contains('external_ui')));
+          expect(output, isNot(contains('secret')));
+          expect(warnings, contains(contains('External controller disabled')));
+          expect(warnings.join(), isNot(contains('token')));
+        }
+      }
+    });
+
+    test('addresses and credentials travel together across settings overrides', () {
+      const profile =
+          'external-controller: 0.0.0.0:9090\nsecret: remote-only\nexternal-ui: from-profile';
+      final local = GeneralSettings(
+        externalController: 'localhost:9123',
+        secret: 'local-only',
+      );
+      final output = general(profile, settings: local);
+      expect(output['external_controller'], '127.0.0.1:9123');
+      expect(output['secret'], 'local-only');
+      expect(output, isNot(contains('external_ui')));
+      expect(
+        general(profile, settings: local.copyWith(secret: null)),
+        isNot(contains('external_controller')),
+      );
+      final tokenOnly = local.copyWith(externalController: null);
+      final subscription = general(profile, settings: tokenOnly);
+      expect(subscription['external_controller'], '0.0.0.0:9090');
+      expect(subscription['secret'], 'remote-only');
+      expect(
+        general('external-controller: 0.0.0.0:9090', settings: tokenOnly),
+        isNot(contains('secret')),
+      );
+      expect(general('', settings: tokenOnly), isNot(contains('secret')));
+      expect(
+        general('', settings: local.copyWith(secret: 'old bad value')),
+        isNot(contains('external_controller')),
+      );
+      expect(
+        general(profile, settings: local.copyWith(externalController: '')),
+        isNot(contains('external_controller')),
+      );
+    });
+
+    test('address parsing accepts socket literals and optional bare ports', () {
+      for (final raw in ['[::1]:9090', '127.0.0.1:0', ':443', '9090']) {
+        final output = general(
+          'external-controller: "$raw"\nsecret: "!valid~"',
+        );
+        expect(output['external_controller'], raw);
+        expect(output['secret'], '!valid~');
+      }
+      expect(
+        general(
+          'external-controller: 9090\nsecret: valid',
+        )['external_controller'],
+        '9090',
+      );
+      for (final raw in [
+        '',
+        'invalid',
+        '::1:9090',
+        '127.0.0.1:65536',
+        '127.0.0.1:-1',
+        '127.0.0.1:',
+        '127.0.0.1:80/',
+      ]) {
+        final output = general('external-controller: "$raw"\nsecret: private');
+        expect(output, isNot(contains('external_controller')));
+        expect(output, isNot(contains('secret')));
+      }
+    });
+  });
+
+  test(
+    'the protocol directory sorts each runtime capability set exactly once',
+    () {
+      for (final version in [
+        '',
+        '0.4.7',
+        '0.4.8',
+        '0.4.9',
+        '0.5.0',
+        'Corduit v0.5.1',
+      ]) {
+        final names = ConfigConverter.protocolsFor(version);
+        final folded = names.map((name) => name.toLowerCase()).toList();
+        expect(folded, orderedEquals(folded.toList()..sort()));
+        expect(folded.toSet(), hasLength(names.length));
+        expect(names, containsAll(ConfigConverter.supportedProtocols));
+      }
+      final latest = ConfigConverter.protocolsFor('0.5.1');
+      expect(
+        latest,
+        containsAll([
+          'AnyConnect (CSTP)',
+          'GlobalProtect (GPST)',
+          'Shadowsocks 2022',
+        ]),
+      );
+      expect(
+        ConfigConverter.protocolsFor('0.5.0'),
+        isNot(contains('AnyConnect (CSTP)')),
+      );
+    },
+  );
+
   test('desktop TUN preserves capture parameters without activating it', () {
     const source = '''
 tun:
@@ -1186,22 +1330,49 @@ rules: []
     expect((convert(yaml)['dns'] as Map).containsKey('cache_size'), isFalse);
   });
 
-  test('a nonsense fake-ip range is still forwarded for the engine to judge', () {
-    const yaml = '''
-dns:
-  fake-ip-range: not-a-cidr
-proxies: []
-proxy-groups: []
-rules: []
-''';
+  test(
+    'an unsupported Fake-IP pool uses real answers and keeps strict DNS',
+    () {
+      for (final range in ['not-a-cidr', '198.18.0.0/25', 'fd00::/16']) {
+        final warnings = <String>[];
+        final dns =
+            convert(
+                  "dns: {fake-ip-range: '$range', nameserver: [1.1.1.1]}",
+                  dnsSettings: DnsSettings(requireEncryptedDns: true),
+                  onWarning: warnings.add,
+                )['dns']
+                as Map;
+        expect(dns['fake_ip_range'], isNull);
+        expect(dns['enhanced_mode'], 'normal');
+        expect(dns['nameservers'], ['https://1.1.1.1/dns-query']);
+        expect(
+          warnings.any((warning) => warning.contains('use Redir-Host')),
+          isTrue,
+        );
+      }
+    },
+  );
 
-    // This layer does not decide CIDR validity: the engine validates the pool
-    // and reports the offending value, and duplicating that rule here would let
-    // the two drift apart.
-    expect((convert(yaml)['dns'] as Map)['fake_ip_range'], 'not-a-cidr');
+  test('Fake-IP falls back when the tunnel excludes its pool', () {
+    final desktop = ConfigConverter.convertClashYaml('''
+tun: {auto-route: true, route-exclude-address: [198.18.1.0/24]}
+dns: {fake-ip-range: '198.18.0.1/16'}
+''', androidVpn: false);
+    expect(desktop['dns']['enhanced_mode'], 'normal');
+    final android = ConfigConverter.convertClashYaml(
+      "dns: {fake-ip-range: '192.168.10.1/24'}",
+      androidVpn: true,
+    );
+    expect(android['dns']['enhanced_mode'], 'normal');
+    final captured = ConfigConverter.convertClashYaml(
+      "dns: {fake-ip-range: '192.168.10.1/24'}",
+      androidVpn: true,
+      dnsSettings: DnsSettings(requireEncryptedDns: true),
+    );
+    expect(captured['dns']['enhanced_mode'], 'fake-ip');
   });
 
-  test("a profile that names no mode preserves CDN domains with fake-ip", () {
+  test('a profile without a DNS mode defaults to Fake-IP', () {
     const yaml = '''
 dns:
   nameserver: [1.1.1.1]

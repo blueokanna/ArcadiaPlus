@@ -32,8 +32,6 @@ internal object AndroidRuntime {
     @Volatile private var activity: MainActivity? = null
     private var rootClose: Job? = null
     private var ready = false
-    var usageAcknowledged = false
-        private set
     private var jobs = 0
     private val queued = mutableListOf<() -> Unit>()
     private var connectivity: ConnectivityManager? = null
@@ -44,6 +42,16 @@ internal object AndroidRuntime {
             main.post { if (ready) platform?.invokeMethod("networkChanged", null) }
         }
     }
+
+    // The tile and scheduled job can start before there is a Flutter engine.
+    // SharedPreferences.getInstance() uses the flutter. prefix on Android.
+    fun usageAcknowledged(context: Context): Boolean =
+        try {
+            context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                .getBoolean("flutter.usageNoticeAcknowledged", false)
+        } catch (_: ClassCastException) {
+            false
+        }
 
     fun attach(host: MainActivity): FlutterEngine {
         activity = host
@@ -126,6 +134,27 @@ internal object AndroidRuntime {
         platform = MethodChannel(messenger, "com.arcadiaplus/proxy").also { channel ->
             channel.setMethodCallHandler { call, result -> handle(app, call, result) }
         }
+        MethodChannel(messenger, "com.arcadiaplus/appearance").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "wallpaperColor" -> scope.launch {
+                    result.success(withContext(Dispatchers.IO) { DeviceAppearance.wallpaperColor(app) })
+                }
+                "pickWallpaper" -> activity?.pickWallpaper(result) ?: result.success(null)
+                "feedback" -> {
+                    when (val kind = call.arguments as? String) {
+                        "selection", "action", "scroll" -> {
+                            try {
+                                activity?.let { DeviceAppearance.feedback(it, kind) }
+                            } catch (_: RuntimeException) {
+                                // Feedback can be unavailable on an OEM device.
+                            }
+                        }
+                    }
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         commands = MethodChannel(messenger, "com.arcadiaplus/runtime").also { channel ->
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -135,9 +164,8 @@ internal object AndroidRuntime {
                         queued.toList().also { queued.clear() }.forEach { it() }
                     }
                     "acknowledgeUsage" -> {
-                        if (!usageAcknowledged) {
-                            usageAcknowledged = true
-                            activity?.onUsageAcknowledged()
+                        if (usageAcknowledged(app)) {
+                            activity?.onUsageAcknowledged(requestNotifications = call.arguments == true)
                         }
                         result.success(null)
                     }
@@ -152,6 +180,17 @@ internal object AndroidRuntime {
         return next
     }
 
+    fun copyWallpaper(context: Context, uri: android.net.Uri, result: MethodChannel.Result) {
+        scope.launch {
+            try {
+                val path = withContext(Dispatchers.IO) { DeviceAppearance.copyWallpaper(context, uri) }
+                result.success(path)
+            } catch (error: Exception) {
+                result.error("read", error.message, null)
+            }
+        }
+    }
+
     private fun releaseIfIdle() {
         // FlutterActivity must detach its view and plugins before engine destruction.
         main.post {
@@ -163,7 +202,6 @@ internal object AndroidRuntime {
                 platform = null
                 commands = null
                 ready = false
-                usageAcknowledged = false
                 engine?.destroy()
                 engine = null
             }

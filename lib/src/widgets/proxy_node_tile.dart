@@ -1,4 +1,5 @@
 import 'package:arcadia_expressive/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:arcadiaplus/src/theme/app_motion.dart';
 import 'package:arcadiaplus/src/theme/app_shapes.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_button.dart';
@@ -20,6 +21,10 @@ class ProxyNodeTile extends StatelessWidget {
     this.icon = Icons.public_rounded,
     this.countryCode,
     this.selectable = true,
+    this.milliseconds,
+    this.onLongPress,
+    this.testActionLabel,
+    this.probing = false,
   });
 
   final String name;
@@ -31,6 +36,10 @@ class ProxyNodeTile extends StatelessWidget {
   final IconData icon;
   final String? countryCode;
   final bool selectable;
+  final int? milliseconds;
+  final VoidCallback? onLongPress;
+  final String? testActionLabel;
+  final bool probing;
 
   @override
   Widget build(BuildContext context) {
@@ -41,11 +50,16 @@ class ProxyNodeTile extends StatelessWidget {
         : colors.onSurface;
     return Semantics(
       selected: selected,
+      customSemanticsActions: {
+        if (onLongPress != null && testActionLabel != null)
+          CustomSemanticsAction(label: testActionLabel!): onLongPress!,
+      },
       child: AdaptiveButton(
         onPressed: onPressed,
+        onLongPress: onLongPress,
         style: ButtonStyle(
           animationDuration: AppMotion.duration(context, AppMotion.short),
-          padding: const WidgetStatePropertyAll(EdgeInsets.all(16)),
+          padding: const WidgetStatePropertyAll(EdgeInsets.all(12)),
           minimumSize: const WidgetStatePropertyAll(Size(48, 96)),
           alignment: Alignment.centerLeft,
           shape: const WidgetStatePropertyAll(
@@ -124,10 +138,11 @@ class ProxyNodeTile extends StatelessWidget {
                   ],
                 ),
                 if (compact) ...[const SizedBox(height: 8), nameLabel],
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 Wrap(
-                  spacing: 12,
+                  spacing: 8,
                   runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       subtitle,
@@ -140,14 +155,11 @@ class ProxyNodeTile extends StatelessWidget {
                       ),
                     ),
                     if (latency != null)
-                      Text(
-                        latency!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.labelMedium?.copyWith(
-                          color: failed ? colors.error : foreground,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                      LatencyBadge(
+                        text: latency!,
+                        milliseconds: milliseconds,
+                        failed: failed,
+                        probing: probing,
                       ),
                   ],
                 ),
@@ -155,6 +167,82 @@ class ProxyNodeTile extends StatelessWidget {
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+class LatencyBadge extends StatelessWidget {
+  const LatencyBadge({
+    super.key,
+    required this.text,
+    this.milliseconds,
+    this.failed = false,
+    this.probing = false,
+  });
+
+  final String text;
+  final int? milliseconds;
+  final bool failed;
+  final bool probing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final (background, foreground, icon) = switch ((
+      probing,
+      failed,
+      milliseconds,
+    )) {
+      (true, _, _) => (
+        colors.secondaryContainer,
+        colors.onSecondaryContainer,
+        Icons.more_horiz_rounded,
+      ),
+      (_, true, _) => (
+        colors.errorContainer,
+        colors.onErrorContainer,
+        Icons.error_outline_rounded,
+      ),
+      (_, _, null) => (
+        colors.surfaceContainerHighest,
+        colors.onSurfaceVariant,
+        Icons.speed_rounded,
+      ),
+      (_, _, int ms) when ms < 250 => (
+        colors.primaryContainer,
+        colors.onPrimaryContainer,
+        Icons.bolt_rounded,
+      ),
+      (_, _, int ms) when ms < 600 => (
+        colors.tertiaryContainer,
+        colors.onTertiaryContainer,
+        Icons.speed_rounded,
+      ),
+      _ => (colors.tertiary, colors.onTertiary, Icons.hourglass_bottom_rounded),
+    };
+    return AnimatedContainer(
+      duration: AppMotion.duration(context, AppMotion.short),
+      curve: AppMotion.standardCurve,
+      decoration: ShapeDecoration(color: background, shape: AppShapes.pill),
+      padding: const EdgeInsetsDirectional.fromSTEB(7, 3, 8, 3),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: [
+          Icon(icon, size: 13, color: foreground),
+          Flexible(
+            child: Text(
+              text,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: foreground,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

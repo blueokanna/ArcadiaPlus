@@ -58,8 +58,10 @@ class GeneralSettingsProvider extends ChangeNotifier {
   Future<void> setTcpKeepAliveInterval(int value) => _storage
       .updateGeneralSettings((s) => s.copyWith(tcpKeepAliveInterval: value));
 
-  Future<void> setSpeedTestUrl(String value) =>
-      _storage.updateGeneralSettings((s) => s.copyWith(speedTestUrl: value));
+  Future<void> setSpeedTestUrl(String value) async {
+    final url = GeneralSettings.checkedSpeedTestUrl(value);
+    await _storage.updateGeneralSettings((s) => s.copyWith(speedTestUrl: url));
+  }
 
   Future<void> setHttpPort(int value) =>
       _storage.updateGeneralSettings((s) => s.copyWith(httpPort: value));

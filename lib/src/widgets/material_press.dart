@@ -2,6 +2,8 @@ import 'package:arcadia_expressive/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:arcadiaplus/src/widgets/spring_press.dart';
 
+import '../utils/animation_utils.dart';
+
 typedef MaterialInteraction = ({bool pressed, bool focused, bool hovered});
 
 /// Native Material buttons own gestures and semantics; this decorator observes
@@ -71,6 +73,9 @@ class _MaterialPressState extends State<MaterialPress> {
         });
       }
       return;
+    }
+    if (interaction.pressed && !_interaction.pressed) {
+      AnimationUtils.selectionHaptic();
     }
     setState(() => _interaction = interaction);
   }

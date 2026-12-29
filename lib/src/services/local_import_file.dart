@@ -10,7 +10,9 @@ abstract final class LocalImportFile {
   static const documents = MethodChannel('com.arcadiaplus/profile_documents');
   static const maxBytes = 16 << 20;
 
-  static Future<ImmutableBuffer?> pickPhoto() async {
+  static Future<ImmutableBuffer?> pickPhoto({
+    bool preserveEncoding = false,
+  }) async {
     if (PlatformUtils.isOHOS) {
       final photo = await pick(
         type: FileType.image,
@@ -18,7 +20,14 @@ abstract final class LocalImportFile {
       );
       return photo == null ? null : ImmutableBuffer.fromUint8List(photo.bytes);
     }
-    final file = await FilePicker.pickFile(type: FileType.image);
+    final file = await FilePicker.pickFile(
+      type: FileType.image,
+      darwinOptions: preserveEncoding
+          ? const DarwinOptions(
+              assetRepresentationMode: DarwinAssetRepresentationMode.current,
+            )
+          : const DarwinOptions(),
+    );
     if (file == null) return null;
     final length = await file.length();
     if (length != null && length > maxBytes) {

@@ -78,7 +78,8 @@ proxy-groups:
       expect(engine.measures.keys, ['Chain']);
       engine.measures['Chain']!.complete(42);
       await tester.pumpAndSettle();
-      expect(find.text('TCP relay · 2 hops · 42 ms'), findsOneWidget);
+      expect(find.text('TCP relay · 2 hops'), findsOneWidget);
+      expect(find.widgetWithText(LatencyBadge, '42 ms'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Remote');
       await tester.pumpAndSettle();
       expect(find.text('Gateway'), findsNothing);

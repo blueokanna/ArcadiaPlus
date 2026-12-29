@@ -151,6 +151,7 @@ rules: ["MATCH,DIRECT"]
 
   AppStateProvider() {
     AppLifecycle.instance.active.addListener(_onLifecycleChanged);
+    AppLifecycle.instance.visible.addListener(_onVisibilityChanged);
     _initialization = _loadSettings();
     if (PlatformUtils.isDesktop) {
       _desktopExitListener = AppLifecycleListener(
@@ -186,7 +187,11 @@ rules: ["MATCH,DIRECT"]
     String source,
   ) => _operations.run(() async {
     if (_disposed || profileId != _activeProfileId) return;
-    if (contentChanged && !_isServiceRunning) _isInitialized = false;
+    if (contentChanged && !_isServiceRunning) {
+      _isInitialized = false;
+      final engine = ConfiguredProxyEngine.instance;
+      if (engine.supportsProfile(profileId)) await engine.stop(stopCorduit);
+    }
     if (_isServiceRunning &&
         (contentChanged ||
             _reloadPending ||
@@ -219,6 +224,7 @@ rules: ["MATCH,DIRECT"]
     _disposed = true;
     PlatformProxyService.instance.onVpnStatusChanged = null;
     AppLifecycle.instance.active.removeListener(_onLifecycleChanged);
+    AppLifecycle.instance.visible.removeListener(_onVisibilityChanged);
     _systemInfoTimer?.cancel();
     _statusTimer?.cancel();
     _desktopExitListener?.dispose();
@@ -267,13 +273,14 @@ rules: ["MATCH,DIRECT"]
   }
 
   void _onLifecycleChanged() {
-    _syncTimers(refreshOnReturn: true);
     if (AppLifecycle.instance.isActive &&
         (!_isServiceRunning ||
             (PlatformUtils.isOHOS && _liveStatsClaims == 0))) {
       unawaited(_operations.run(_adoptMobileVpn));
     }
   }
+
+  void _onVisibilityChanged() => _syncTimers();
 
   Future<void> _adoptMobileVpn() async {
     if (PlatformUtils.isOHOS) {
@@ -379,22 +386,25 @@ rules: ["MATCH,DIRECT"]
   }
 
   /// Bring the set of running timers in line with what is actually being watched
-  void _syncTimers({bool refreshOnReturn = false}) {
-    final isActive = AppLifecycle.instance.isActive;
+  void _syncTimers() {
     if (_disposed) return;
 
-    final wantsStatus = isActive && _isServiceRunning && _liveStatsClaims > 0;
-    if (wantsStatus) {
-      _statusTimer ??= Timer.periodic(
-        _liveStatsInterval,
-        (_) => _refreshStatus(),
-      );
+    final watching = AppLifecycle.instance.isVisible && _liveStatsClaims > 0;
+    if (watching && _isServiceRunning) {
+      if (_statusTimer == null) {
+        _statusTicks = _slowPollEveryTicks - 1;
+        final timer = _statusTimer = Timer.periodic(
+          _liveStatsInterval,
+          (timer) => _refreshStatus(visiblePoll: timer),
+        );
+        scheduleMicrotask(() => _refreshStatus(visiblePoll: timer));
+      }
     } else {
       _statusTimer?.cancel();
       _statusTimer = null;
     }
 
-    if (isActive && _liveStatsClaims > 0) {
+    if (watching) {
       _systemInfoTimer ??= Timer.periodic(
         _systemInfoInterval,
         (_) => _loadSystemInfo(),
@@ -402,10 +412,6 @@ rules: ["MATCH,DIRECT"]
     } else {
       _systemInfoTimer?.cancel();
       _systemInfoTimer = null;
-    }
-    if (refreshOnReturn && isActive) {
-      if (wantsStatus) unawaited(_refreshStatus());
-      if (_liveStatsClaims > 0) unawaited(_loadSystemInfo());
     }
   }
 
@@ -416,6 +422,7 @@ rules: ["MATCH,DIRECT"]
   /// the startup path leaves it alone.
   Future<void> _initializeFromActiveProfile({
     bool startResolver = false,
+    bool preferCachedRules = false,
   }) async {
     _initializationError = null;
     if (!NativeCoreService.instance.isReady) {
@@ -459,7 +466,7 @@ rules: ["MATCH,DIRECT"]
         configContent,
         generalSettings.copyWith(mode: _proxyMode.name),
         dnsSettings: dnsSettings,
-        preferCachedRules: startResolver,
+        preferCachedRules: startResolver || preferCachedRules,
       );
 
       await _prepareGeoIp(next);
@@ -497,9 +504,14 @@ rules: ["MATCH,DIRECT"]
       );
       notifyListeners();
     } catch (e, stackTrace) {
-      _initializationError = e.toString();
+      final message = switch (e) {
+        FormatException() => e.message,
+        StateError() => e.message,
+        _ => e.toString(),
+      };
+      _initializationError = message;
       debugPrint('Failed to initialize from active profile: $e');
-      _configWarnings = List.unmodifiable([..._configWarnings, e.toString()]);
+      _configWarnings = List.unmodifiable([..._configWarnings, message]);
       debugPrint('Stack trace: $stackTrace');
       _isInitialized = false;
     }
@@ -509,7 +521,25 @@ rules: ["MATCH,DIRECT"]
   /// Serialization also prevents a page visit from racing a service start.
   Future<void> prepareEngine() => _operations.run(_prepareEngine);
 
-  Future<void> _prepareEngine() async {
+  Future<void> prepareLatencyEngine(String? profileId) =>
+      _operations.run(() async {
+        final storage = StorageService.instance;
+        if (profileId != await storage.getActiveProfileId()) {
+          throw const FormatException(
+            'The active profile changed. Refresh the node list.',
+          );
+        }
+        await _prepareEngine(preferCachedRules: true);
+        if (!ConfiguredProxyEngine.instance.supportsProfile(profileId) ||
+            profileId != await storage.getActiveProfileId()) {
+          throw FormatException(
+            _initializationError ??
+                'The selected profile could not be prepared for testing.',
+          );
+        }
+      });
+
+  Future<void> _prepareEngine({bool preferCachedRules = false}) async {
     await _initialization;
     if (_disposed) return;
     if (_isServiceRunning) {
@@ -519,7 +549,7 @@ rules: ["MATCH,DIRECT"]
     final profile = await StorageService.instance.getActiveProfileId();
     if (!_isInitialized ||
         !ConfiguredProxyEngine.instance.supportsProfile(profile)) {
-      await _initializeFromActiveProfile();
+      await _initializeFromActiveProfile(preferCachedRules: preferCachedRules);
     }
   }
 
@@ -611,11 +641,11 @@ rules: ["MATCH,DIRECT"]
                 validateUpdatesOnly: true,
                 validate: (candidate) async {
                   final converted = await convert(candidate);
-                  if (!await testConfiguration(converted.$1) ||
-                      await storage.getEffectiveProfileConfig(profileId) !=
-                          configContent) {
-                    throw StateError('Rule update rejected or profile changed');
-                  }
+                  await _validateRuleUpdate(
+                    profileId,
+                    configContent,
+                    converted.$1,
+                  );
                   checked = converted;
                 },
               ));
@@ -636,6 +666,21 @@ rules: ["MATCH,DIRECT"]
   /// Called by the scheduler and by the UI's "update rule sets" action.
   Future<bool> refreshRuleSets({bool force = false}) =>
       _operations.run(() => _refreshRuleSets(force: force));
+
+  Future<void> _validateRuleUpdate(
+    String id,
+    String source,
+    String config,
+  ) async {
+    if (!await testConfiguration(config)) {
+      throw const FormatException(
+        'The engine rejected the profile or its rule sets.',
+      );
+    }
+    if (await StorageService.instance.getEffectiveProfileConfig(id) != source) {
+      throw StateError('The profile changed while preparing rule sets.');
+    }
+  }
 
   Future<bool> refreshStoredRuleSets() async {
     await _initialization;
@@ -662,10 +707,7 @@ rules: ["MATCH,DIRECT"]
               candidate.paths,
               profile.localListeners,
             ));
-            if (!await testConfiguration(config) ||
-                await storage.getEffectiveProfileConfig(profile.id) != source) {
-              throw StateError('Rule update rejected or profile changed');
-            }
+            await _validateRuleUpdate(profile.id, source, config);
           },
         );
       } catch (_) {
@@ -1695,19 +1737,24 @@ rules: ["MATCH,DIRECT"]
   /// * **Only speak up when something changed.** An idle proxy produces the
   ///   same zero speeds every tick; notifying on those rebuilds the home
   ///   screen once a second for no visible difference.
-  Future<void> _refreshStatus() async {
+  Future<void> _refreshStatus({Timer? visiblePoll}) async {
+    bool canPublish() =>
+        !_disposed &&
+        (visiblePoll == null || identical(visiblePoll, _statusTimer));
     // A listener being up does not mean the VPN startup transaction committed.
-    if (_isLoading || _disposed) return;
+    if (_isLoading || !canPublish()) return;
     if (PlatformUtils.isOHOS) {
       if (_isRefreshing || _isRefreshingRuleSets) return;
       _isRefreshing = true;
       try {
         final sample = await PlatformProxyService.instance.sampleOhosVpn();
-        if (!_isLoading && !_isRefreshingRuleSets) {
+        if (canPublish() && !_isLoading && !_isRefreshingRuleSets) {
           await _acceptOhosSnapshot(sample);
         }
       } catch (error) {
-        if (!_isLoading && !_isRefreshingRuleSets) _markVpnUnavailable();
+        if (canPublish() && !_isLoading && !_isRefreshingRuleSets) {
+          _markVpnUnavailable();
+        }
         debugPrint('Cannot sample the VPN extension: $error');
       } finally {
         _isRefreshing = false;
@@ -1728,9 +1775,12 @@ rules: ["MATCH,DIRECT"]
       var changed = false;
       _statusTicks++;
       final sampleSlow = _statusTicks % _slowPollEveryTicks == 0;
+      final status = sampleSlow ? await getCorduitStatus() : null;
+      if (!canPublish()) return;
+      final traffic = await getTrafficStats();
+      if (!canPublish()) return;
 
-      if (sampleSlow) {
-        final status = await getCorduitStatus();
+      if (status != null) {
         if (status != _proxyStatus) {
           _proxyStatus = status;
           changed = true;
@@ -1756,7 +1806,6 @@ rules: ["MATCH,DIRECT"]
         }
       }
 
-      final traffic = await getTrafficStats();
       if (traffic != _trafficStats) {
         _trafficStats = traffic;
         changed = true;

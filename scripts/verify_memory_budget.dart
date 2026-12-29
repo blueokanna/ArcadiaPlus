@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show FrameTiming, ImageFilter;
+import 'dart:ui'
+    show FrameTiming, ImageFilter, PictureRecorder, ImageByteFormat;
 
 import 'package:arcadiaplus/main.dart' as app;
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
@@ -14,6 +15,7 @@ import 'package:arcadiaplus/src/services/profile_selections.dart';
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
+import 'package:arcadiaplus/src/widgets/wallpaper_backdrop.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -38,6 +40,23 @@ Future<void> main(List<String> arguments) async {
   }
   late final int noticePeak;
   late final int firstDashboardPeak;
+  final wallpaperFrames = arguments.contains('--wallpaper-frames');
+  final prefs = await SharedPreferences.getInstance();
+  final savedWallpaper = wallpaperFrames
+      ? prefs.getString('wallpaperSettings')
+      : null;
+  File? wallpaperFixture;
+  Future<void> restoreWallpaper() async {
+    final fixture = wallpaperFixture;
+    if (fixture == null) return;
+    if (savedWallpaper == null) {
+      await prefs.remove('wallpaperSettings');
+    } else {
+      await prefs.setString('wallpaperSettings', savedWallpaper);
+    }
+    await fixture.delete();
+  }
+
   try {
     if (Platform.isWindows &&
         (arguments.contains('--write-global') ||
@@ -50,9 +69,23 @@ Future<void> main(List<String> arguments) async {
       debugPrint('ARCADIA_GLASS ${jsonEncode(sample)}');
       exit(0);
     }
+
+    // Exercise the same first-run path even when benchmark storage is reused.
+    if (prefs.containsKey(UsageNoticeGate.preferenceKey) &&
+        !await prefs.remove(UsageNoticeGate.preferenceKey)) {
+      throw StateError('Could not reset the isolated startup workload');
+    }
+    if (wallpaperFrames) {
+      final fixture = wallpaperFixture = await _writeWallpaperFixture(support);
+      final settings = WallpaperSettings(imagePath: fixture.path);
+      if (!await prefs.setString(
+        'wallpaperSettings',
+        jsonEncode(settings.toJson()),
+      )) {
+        throw StateError('Could not enable the wallpaper fixture');
+      }
+    }
     app.main();
-    // This entry point owns isolated benchmark storage. Paint the startup
-    // notice once, then invoke the same callback as its confirmation button.
     await WidgetsBinding.instance.endOfFrame;
     UsageNoticeScreen? notice;
     void findNotice(Element element) {
@@ -96,12 +129,24 @@ Future<void> main(List<String> arguments) async {
     }
     debugPrint('ARCADIA_RENDERER ${jsonEncode(graphics)}');
     if (await core.isProxyRunning()) throw StateError('Engine already active');
-    if (arguments.contains('--frames')) {
-      final timings = await _measureNavigation();
+    if (arguments.contains('--frames') || wallpaperFrames) {
+      if (wallpaperFixture case final file?) {
+        Object? failure;
+        await precacheImage(
+          WallpaperBackdrop.imageProvider(file.path, blur: 18),
+          app.navigatorKey.currentContext!,
+          onError: (error, _) => failure = error,
+        );
+        if (failure != null) {
+          throw StateError('Could not decode wallpaper: $failure');
+        }
+      }
+      final timings = await _measureNavigation(wallpaper: wallpaperFrames);
       final peak = ProcessInfo.maxRss;
       timings['peakRssBytes'] = peak;
       timings['budgetBytes'] = AppMemoryPolicy.processBudgetBytes;
       debugPrint('ARCADIA_FRAMES ${jsonEncode(timings)}');
+      await restoreWallpaper();
       exit(peak > 0 && peak <= AppMemoryPolicy.processBudgetBytes ? 0 : 1);
     }
     firstDashboardPeak = ProcessInfo.maxRss;
@@ -111,6 +156,7 @@ Future<void> main(List<String> arguments) async {
     }
   } catch (error, stack) {
     debugPrint('ARCADIA_BENCHMARK failed: $error\n$stack');
+    await restoreWallpaper();
     exit(1);
   }
   final directory = await Directory.systemTemp.createTemp('arcadia-memory-');
@@ -327,7 +373,7 @@ rules: ["MATCH,REJECT"]
   }
 }
 
-Future<Map<String, Object>> _measureNavigation() async {
+Future<Map<String, Object>> _measureNavigation({bool wallpaper = false}) async {
   final binding = WidgetsBinding.instance;
   final context = app.navigatorKey.currentContext!;
   final view = View.of(context);
@@ -335,25 +381,38 @@ Future<Map<String, Object>> _measureNavigation() async {
   if (MediaQuery.disableAnimationsOf(context)) {
     throw StateError('Navigation measurement requires active animations');
   }
-  Future<void> navigate(String path) async {
-    router.go(path);
+  Future<void> navigate(String path, VoidCallback change) async {
+    change();
     await binding.endOfFrame;
     await Future<void>.delayed(const Duration(milliseconds: 600));
-    if (router.routerDelegate.currentConfiguration.uri.path != path) {
+    if (router.routerDelegate.currentConfiguration.last.matchedLocation !=
+        path) {
       throw StateError('Navigation did not reach $path');
     }
   }
 
-  await navigate('/settings');
-  await navigate('/');
+  final sections = [
+    '/basic-config',
+    '/dns-settings',
+    '/about',
+    '/wallpaper',
+    '/sniffer-settings',
+  ];
+  await navigate('/settings', () => router.go('/settings'));
+  if (!wallpaper) await navigate('/', () => router.go('/'));
   final frames = <FrameTiming>[];
   final collect = frames.addAll;
   final start = binding.platformDispatcher.frameData.frameNumber;
   binding.addTimingsCallback(collect);
   try {
-    for (var i = 0; i < 5; i++) {
-      await navigate('/settings');
-      await navigate('/');
+    for (final section in sections) {
+      if (wallpaper) {
+        await navigate(section, () => router.push(section));
+        await navigate('/settings', router.pop);
+      } else {
+        await navigate('/settings', () => router.go('/settings'));
+        await navigate('/', () => router.go('/'));
+      }
     }
     final last = binding.platformDispatcher.frameData.frameNumber;
     // Release batches frame timings. Keep the callback until the last frame
@@ -381,6 +440,7 @@ Future<Map<String, Object>> _measureNavigation() async {
   final budgetUs = Duration.microsecondsPerSecond / hz;
   return {
     'transitions': 10,
+    if (wallpaper) 'wallpaperPages': sections,
     'frames': frames.length,
     'refreshHz': hz,
     'widthPx': view.physicalSize.width,
@@ -395,4 +455,35 @@ Future<Map<String, Object>> _measureNavigation() async {
         )
         .length,
   };
+}
+
+Future<File> _writeWallpaperFixture(Directory directory) async {
+  await directory.create(recursive: true);
+  final recorder = PictureRecorder();
+  final canvas = Canvas(recorder)
+    ..drawColor(const Color(0xff06242f), BlendMode.src);
+  final paint = Paint()..color = const Color(0xfffefefe);
+  for (var y = 0; y < 720; y += 120) {
+    for (var x = y % 240; x < 1080; x += 240) {
+      canvas.drawRect(
+        Rect.fromLTWH(x.toDouble(), y.toDouble(), 120, 120),
+        paint,
+      );
+    }
+  }
+  final picture = recorder.endRecording();
+  try {
+    final image = await picture.toImage(1080, 720);
+    try {
+      final bytes = (await image.toByteData(format: ImageByteFormat.png))!;
+      return await File('${directory.path}/navigation-wallpaper.png')
+          .writeAsBytes(
+            bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+          );
+    } finally {
+      image.dispose();
+    }
+  } finally {
+    picture.dispose();
+  }
 }

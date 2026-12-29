@@ -88,6 +88,7 @@ class _RulesScreenState extends State<_RuleTable> {
   final TextEditingController _searchController = TextEditingController();
   Timer? _searchDebounce;
   Timer? _topPageTimer;
+  bool _pageVisible = false;
 
   List<RuleDto> _rules = const [];
   int _total = 0;
@@ -111,13 +112,37 @@ class _RulesScreenState extends State<_RuleTable> {
     super.initState();
     _scrollController.addListener(_onScroll);
     _loadFirstPage(refresh: false);
-    _topPageTimer = Timer.periodic(_topPageRefresh, (_) => _refreshTopPage());
+    AppLifecycle.instance.visible.addListener(_syncTopPageTimer);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _pageVisible =
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
+    _syncTopPageTimer();
+  }
+
+  bool get _pollingVisible => _pageVisible && AppLifecycle.instance.isVisible;
+
+  void _syncTopPageTimer() {
+    if (_pollingVisible) {
+      _topPageTimer ??= Timer.periodic(
+        _topPageRefresh,
+        (_) => _refreshTopPage(),
+      );
+    } else {
+      _topPageTimer?.cancel();
+      _topPageTimer = null;
+    }
   }
 
   @override
   void dispose() {
     _searchDebounce?.cancel();
     _topPageTimer?.cancel();
+    AppLifecycle.instance.visible.removeListener(_syncTopPageTimer);
     _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -155,7 +180,7 @@ class _RulesScreenState extends State<_RuleTable> {
   /// what is there. Failures are logged rather than surfaced — the next
   /// visible action (scrolling, refreshing, searching) reports them properly.
   Future<void> _refreshTopPage() async {
-    if (!mounted || !AppLifecycle.instance.isActive) return;
+    if (!mounted || !_pollingVisible) return;
     if (_query.isNotEmpty ||
         _loading ||
         _loadingMore ||
@@ -167,7 +192,12 @@ class _RulesScreenState extends State<_RuleTable> {
     _refreshingHead = true;
     try {
       final window = await _window(offset: 0, refresh: false);
-      if (!mounted || generation != _generation || _query.isNotEmpty) return;
+      if (!mounted ||
+          !_pollingVisible ||
+          generation != _generation ||
+          _query.isNotEmpty) {
+        return;
+      }
       setState(() {
         final tableChanged = _total != window.total;
         _total = window.total;

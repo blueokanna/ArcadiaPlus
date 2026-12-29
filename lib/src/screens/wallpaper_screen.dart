@@ -4,6 +4,8 @@ import 'package:arcadiaplus/src/theme/app_typography.dart';
 
 import 'package:arcadia_expressive/material.dart';
 
+import '../utils/animation_utils.dart';
+
 import '../widgets/adaptive_dialog.dart';
 
 import 'package:provider/provider.dart';
@@ -91,7 +93,9 @@ class WallpaperScreen extends StatelessWidget {
                         leading: _icon(context, Icons.wallpaper_outlined),
                         trailing: Switch(
                           value: wallpaper.settings.enabled,
-                          onChanged: wallpaper.setEnabled,
+                          onChanged: AnimationUtils.withSelectionFeedback(
+                            wallpaper.setEnabled,
+                          ),
                         ),
                       ),
                       const Divider(height: 1, indent: 16, endIndent: 16),
@@ -197,7 +201,7 @@ class WallpaperScreen extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
 
     await wallpaper.pickImage();
-    if (wallpaper.lastError == null) return;
+    if (!context.mounted || wallpaper.lastError == null) return;
 
     messenger.showSnackBar(
       SnackBar(
@@ -317,16 +321,11 @@ class _FramingPreviewState extends State<_FramingPreview> {
                     fit: StackFit.expand,
                     children: [
                       WallpaperBackdrop.picture(
-                        context,
                         wallpaper.settings,
                         errorColor: scheme.surfaceContainerHighest,
                       ),
                       ColoredBox(
-                        color:
-                            (theme.brightness == Brightness.dark
-                                    ? Colors.black
-                                    : scheme.surface)
-                                .withValues(alpha: wallpaper.dim),
+                        color: WallpaperBackdrop.scrim(scheme, wallpaper.dim),
                       ),
                       _previewCard(context),
                       Positioned(
@@ -461,6 +460,12 @@ class _Slider extends StatelessWidget {
             value: value,
             min: min,
             max: max,
+            onChangeStart: enabled
+                ? (_) => AnimationUtils.selectionHaptic()
+                : null,
+            onChangeEnd: enabled
+                ? (_) => AnimationUtils.selectionHaptic()
+                : null,
             onChanged: enabled ? onChanged : null,
           ),
         ],

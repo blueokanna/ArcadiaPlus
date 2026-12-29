@@ -2,6 +2,7 @@ import 'package:arcadia_expressive/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:arcadiaplus/src/theme/app_shapes.dart';
 import 'package:arcadiaplus/src/theme/app_theme.dart';
+import 'package:arcadiaplus/src/widgets/wallpaper_backdrop.dart';
 
 void main() {
   test('application theme uses Material 3 and bundled Google Sans Flex', () {
@@ -35,6 +36,36 @@ void main() {
   });
 
   group('wallpaper surfaces', () {
+    test('wallpaper preserves foreground contrast at minimum dimming', () {
+      for (final brightness in Brightness.values) {
+        final extreme = brightness == Brightness.light
+            ? Colors.black
+            : Colors.white;
+        for (final name in AppTheme.allThemes) {
+          final colors = AppTheme.createTheme(name, brightness).colorScheme;
+          final veil = WallpaperBackdrop.scrim(colors, 0);
+          final back = Color.alphaBlend(veil, extreme).computeLuminance();
+          for (final foreground in [
+            colors.onSurface,
+            colors.onSurfaceVariant,
+            colors.primary,
+            colors.error,
+          ]) {
+            final front = foreground.computeLuminance();
+            final contrast = front > back
+                ? (front + .05) / (back + .05)
+                : (back + .05) / (front + .05);
+            expect(
+              contrast,
+              greaterThanOrEqualTo(4.5),
+              reason: '$name $brightness $foreground',
+            );
+          }
+          expect(WallpaperBackdrop.scrim(colors, .8).a, greaterThan(veil.a));
+        }
+      }
+    });
+
     test('background layers become veils and the base theme stays intact', () {
       final base = AppTheme.createTheme(
         AppTheme.defaultTheme,

@@ -34,16 +34,13 @@ class DnsSettings {
   /// The engine accepts all three: `normal` and `redir-host` are two spellings
   /// of one behaviour (it answers with the real address and routes on the
   /// resolved IP), and `fake-ip` answers from a reserved pool instead. The
-  /// vocabulary lives here because the settings store, the settings provider
-  /// and the picker all have to agree on it, and they drift the moment one of
-  /// them keeps its own copy.
-  static const List<String> modes = ['redir-host', 'fake-ip', 'normal'];
+  /// `normal` remains valid for profiles and saved settings.
+  static const List<String> modes = ['fake-ip', 'redir-host', 'normal'];
 
   /// What a profile that names no mode gets, and what a stored value that is
   /// not in [modes] falls back to.
   ///
-  /// Fake IP preserves the destination name even when CDN domains share an IP.
-  /// Explicit profile modes and existing user settings still take precedence.
+  /// Preserve the destination hostname for filtered traffic when possible.
   static const String defaultMode = 'fake-ip';
 
   /// The upstreams a fresh install starts with.
@@ -232,6 +229,23 @@ class DnsSettings {
 
 /// General settings model
 class GeneralSettings {
+  static const defaultSpeedTestUrl = 'https://www.gstatic.com/generate_204';
+
+  static String checkedSpeedTestUrl(String input) {
+    final text = input.trim();
+    final uri = Uri.tryParse(text);
+    if (uri == null ||
+        (uri.scheme != 'https' && uri.scheme != 'http') ||
+        uri.host.isEmpty ||
+        uri.authority.contains('@') ||
+        uri.hasFragment ||
+        (uri.hasPort && (uri.port < 1 || uri.port > 65535)) ||
+        RegExp(r'[\x00-\x20\x7f]').hasMatch(text)) {
+      throw const FormatException('Enter an HTTP or HTTPS latency test URL.');
+    }
+    return uri.toString();
+  }
+
   final SnifferSettings sniffer;
   final int tcpKeepAliveInterval;
   final String speedTestUrl;
@@ -255,7 +269,7 @@ class GeneralSettings {
   GeneralSettings({
     this.sniffer = const SnifferSettings(),
     this.tcpKeepAliveInterval = 30,
-    this.speedTestUrl = 'http://www.gstatic.com/generate_204',
+    this.speedTestUrl = defaultSpeedTestUrl,
     this.httpPort = 7890,
     this.socksPort = 7891,
     this.mixedPort = 7897,
@@ -313,9 +327,7 @@ class GeneralSettings {
     return GeneralSettings(
       sniffer: SnifferSettings.fromJson(json['sniffer']),
       tcpKeepAliveInterval: json['tcpKeepAliveInterval'] as int? ?? 30,
-      speedTestUrl:
-          json['speedTestUrl'] as String? ??
-          'http://www.gstatic.com/generate_204',
+      speedTestUrl: json['speedTestUrl'] as String? ?? defaultSpeedTestUrl,
       httpPort: json['httpPort'] as int? ?? 7890,
       socksPort: json['socksPort'] as int? ?? 7891,
       mixedPort: json['mixedPort'] as int? ?? 7897,
@@ -701,6 +713,7 @@ class StorageService {
   String? _dataDir;
   final _generalChanges = SerialTaskQueue();
   final _dnsChanges = SerialTaskQueue();
+  final _wallpaperChanges = SerialTaskQueue();
   static const _dashboardKey = 'dashboardLayout';
   final _dashboardChanges = SerialTaskQueue();
   final _dashboardLayout = ValueNotifier(const DashboardLayout.defaults());
@@ -998,22 +1011,16 @@ class StorageService {
   // Startup and live reload must never see a pending SharedPreferences value.
   Future<DnsSettings> getDnsSettings() => _dnsChanges.run(() async {
     final json = _prefs?.getString('dnsSettings');
-    if (json == null) {
-      return DnsSettings(requireEncryptedDns: Platform.isAndroid);
-    }
+    if (json == null) return DnsSettings();
 
     final DnsSettings settings;
     final DnsSettings migrated;
     try {
-      final saved = jsonDecode(json) as Map<String, dynamic>;
-      settings = DnsSettings.fromJson({
-        if (Platform.isAndroid) 'requireEncryptedDns': true,
-        ...saved,
-      });
+      settings = DnsSettings.fromJson(jsonDecode(json) as Map<String, dynamic>);
       migrated = settings.withCurrentNameserverDefaults();
     } catch (_) {
       debugPrint('Failed to decode DNS settings');
-      return DnsSettings(requireEncryptedDns: Platform.isAndroid);
+      return DnsSettings();
     }
     if (identical(migrated, settings)) return settings;
     try {
@@ -1078,9 +1085,16 @@ class StorageService {
     }
   }
 
-  Future<void> saveWallpaperSettings(WallpaperSettings settings) async {
-    await _prefs?.setString('wallpaperSettings', jsonEncode(settings.toJson()));
-  }
+  Future<void> saveWallpaperSettings(WallpaperSettings settings) =>
+      _wallpaperChanges.run(() async {
+        final saved = await _prefs?.setString(
+          'wallpaperSettings',
+          jsonEncode(settings.toJson()),
+        );
+        if (saved != true) {
+          throw StateError('Wallpaper settings were not saved');
+        }
+      });
 
   // ==================== Data Directory ====================
 

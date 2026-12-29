@@ -1,8 +1,13 @@
 import 'package:arcadia_expressive/material.dart';
 
+import '../services/android_probe_dns.dart';
 import '../services/profile_download.dart';
 import '../services/profile_webdav.dart';
 import '../services/storage_service.dart';
+import '../theme/app_motion.dart';
+import '../theme/app_shapes.dart';
+import 'adaptive_button.dart';
+import 'adaptive_dialog.dart';
 
 /// A download returns a local snapshot. Uploads require explicit confirmation
 /// before replacing the exact remote version read in this dialog.
@@ -33,6 +38,7 @@ class _ProfileWebDavDialogState extends State<ProfileWebDavDialog> {
 
   Future<void> _transfer(bool zh) async {
     if (_busy) return;
+    FocusScope.of(context).unfocus();
     final existing = _conflict;
     setState(() {
       _busy = true;
@@ -82,6 +88,8 @@ class _ProfileWebDavDialogState extends State<ProfileWebDavDialog> {
       _error = zh
           ? '请检查 HTTPS 文件地址、凭据和配置格式。'
           : 'Check the HTTPS file URL, credentials and profile format.';
+    } on MaintenanceDnsFailure {
+      _error = zh ? '严格 DNS 无法解析 WebDAV 服务器，请检查加密上游。' : 'Strict DNS could not resolve the WebDAV server. Check the encrypted resolvers.';
     } catch (_) {
       _error = zh
           ? '操作失败，请检查连接和服务器证书。'
@@ -96,72 +104,115 @@ class _ProfileWebDavDialogState extends State<ProfileWebDavDialog> {
     final zh = Localizations.localeOf(context).languageCode == 'zh';
     final upload = widget.upload;
     final locked = _busy || _conflict != null;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    Widget field(
+      String label,
+      TextEditingController controller, {
+      String? hint,
+      TextInputType? keyboardType,
+      bool secret = false,
+    }) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Text(label, style: theme.textTheme.labelLarge),
+        Semantics(
+          label: label,
+          child: TextField(
+            controller: controller,
+            enabled: !locked,
+            keyboardType: keyboardType,
+            textInputAction: secret
+                ? TextInputAction.done
+                : TextInputAction.next,
+            obscureText: secret,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(hintText: hint),
+          ),
+        ),
+      ],
+    );
+
     return PopScope(
       canPop: !_busy,
-      child: AlertDialog(
+      child: AdaptiveDialog(
         scrollable: true,
         title: Text(
           upload == null
               ? (zh ? '从 WebDAV 导入' : 'Import from WebDAV')
               : (zh ? '备份到 WebDAV' : 'Back up to WebDAV'),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              upload == null
-                  ? (zh
-                        ? '保存为本地副本。登录凭据仅用于本次操作。'
-                        : 'Save a local copy. Credentials are used for this transfer only.')
-                  : (zh
-                        ? '将上传「${upload.name}」的原始配置，可能含节点密码。仅使用可信服务器。'
-                        : 'The source profile “${upload.name}” may contain proxy passwords. Use a trusted server.'),
-            ),
-            TextField(
-              controller: _url,
-              enabled: !locked,
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(
-                labelText: zh ? 'HTTPS 文件地址' : 'HTTPS file URL',
-                hintText: 'https://host/dav/profile.yaml',
-              ),
-            ),
-            TextField(
-              controller: _user,
-              enabled: !locked,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(
-                labelText: zh ? '用户名（令牌登录时留空）' : 'Username (blank for token)',
-              ),
-            ),
-            TextField(
-              controller: _secret,
-              enabled: !locked,
-              obscureText: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(
-                labelText: zh ? '密码或 Bearer 令牌' : 'Password or bearer token',
-              ),
-            ),
-            if (_busy) const LinearProgressIndicator(),
-            if (_error != null)
+        content: SizedBox(
+          width: 448,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 16,
+            children: [
               Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                upload == null
+                    ? (zh
+                          ? '将配置保存为本地副本。使用 Bearer 令牌时留空用户名。'
+                          : 'Saves a local copy. Leave the username blank when using a bearer token.')
+                    : (zh
+                          ? '原始配置「${upload.name}」可能含节点密码。使用 Bearer 令牌时留空用户名。'
+                          : 'The source profile “${upload.name}” may contain proxy passwords. Leave the username blank for a bearer token.'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  height: 1.5,
+                ),
               ),
-          ],
+              field(
+                zh ? 'HTTPS 文件地址' : 'HTTPS file URL',
+                _url,
+                keyboardType: TextInputType.url,
+                hint: 'https://host/dav/profile.yaml',
+              ),
+              field(zh ? '用户名' : 'Username', _user),
+              field(
+                zh ? '密码或 Bearer 令牌' : 'Password or bearer token',
+                _secret,
+                secret: true,
+              ),
+              if (_busy || _error != null)
+                AppMotion.resize(
+                  context,
+                  alignment: Alignment.topCenter,
+                  child: _busy
+                      ? const LinearProgressIndicator()
+                      : Semantics(
+                          liveRegion: true,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: _conflict == null
+                                  ? colors.errorContainer
+                                  : colors.tertiaryContainer,
+                              borderRadius: AppShapes.medium,
+                            ),
+                            padding: const EdgeInsets.all(12),
+                            child: Text(
+                              _error!,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: _conflict == null
+                                    ? colors.onErrorContainer
+                                    : colors.onTertiaryContainer,
+                              ),
+                            ),
+                          ),
+                        ),
+                ),
+            ],
+          ),
         ),
         actions: [
-          TextButton(
+          AdaptiveTextButton(
             onPressed: _busy ? null : () => Navigator.pop(context),
             child: Text(zh ? '取消' : 'Cancel'),
           ),
-          FilledButton(
+          AdaptiveButton(
             onPressed: _busy ? null : () => _transfer(zh),
             child: Text(
               _conflict != null

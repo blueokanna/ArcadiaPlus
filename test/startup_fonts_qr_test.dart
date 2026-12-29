@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:arcadia_expressive/material.dart';
 import 'package:arcadiaplus/main.dart';
+import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:arcadiaplus/src/providers/font_settings_provider.dart';
 import 'package:arcadiaplus/src/screens/profile_qr_screen.dart';
 import 'package:arcadiaplus/src/screens/usage_notice_screen.dart';
@@ -15,17 +16,148 @@ import 'package:arcadiaplus/src/theme/app_typography.dart';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:zxing_lib/qrcode.dart';
 import 'package:zxing_lib/zxing.dart';
 
 import 'support/capture_ui.dart';
 
+class _UnwritablePreferences extends InMemorySharedPreferencesStore {
+  _UnwritablePreferences() : super.empty();
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async =>
+      false;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'only explicit confirmation survives a restart and language change',
+    (tester) async {
+      final dispatcher = tester.binding.platformDispatcher;
+      addTearDown(dispatcher.clearLocalesTestValue);
+      SharedPreferences.setMockInitialValues({});
+      final entries = <bool>[];
+      var exits = 0;
+      Future<void> launch(Locale locale) async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        dispatcher.localesTestValue = [locale, const Locale('de')];
+        await tester.pumpWidget(
+          UsageNoticeGate(
+            onAccepted: ({required restored}) => entries.add(restored),
+            onExit: () => exits++,
+          ),
+        );
+        expect(find.byType(UsageNoticeScreen), findsNothing);
+        await tester.pumpAndSettle();
+      }
+
+      await launch(const Locale('zh', 'CN'));
+      expect(find.text('已知风险，继续'), findsOneWidget);
+      await tester.ensureVisible(find.text('退出'));
+      await tester.tap(find.text('退出'));
+      expect(exits, 1);
+      expect(entries, isEmpty);
+      expect(await UsageNoticeGate.hasAcknowledgment(), isFalse);
+
+      await launch(const Locale('zh', 'HK'));
+      expect(find.text('已知風險，繼續'), findsOneWidget);
+      await launch(
+        const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+      );
+      expect(find.text('已知風險，繼續'), findsOneWidget);
+      await launch(const Locale('fi', 'FI'));
+      final confirm = find.text('I understand the risks');
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(entries, [false]);
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getBool(UsageNoticeGate.preferenceKey);
+      expect(saved, isTrue);
+      SharedPreferences.setMockInitialValues({
+        UsageNoticeGate.preferenceKey: saved!,
+      });
+      await launch(const Locale('zh', 'CN'));
+      expect(find.byType(UsageNoticeScreen), findsNothing);
+      expect(entries, [false, true]);
+      SharedPreferences.setMockInitialValues({});
+      await launch(const Locale('en'));
+      expect(find.byType(UsageNoticeScreen), findsOneWidget);
+      expect(entries, [false, true]);
+    },
+  );
+
+  testWidgets('every supported device language has its own notice', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final dispatcher = tester.binding.platformDispatcher;
+    addTearDown(dispatcher.clearLocalesTestValue);
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    dispatcher.textScaleFactorTestValue = 2;
+    addTearDown(dispatcher.clearTextScaleFactorTestValue);
+    final titles = <String>{};
+    for (final locale in AppLocalizations.supportedLocales) {
+      dispatcher.localesTestValue = [locale];
+      await tester.pumpWidget(
+        UsageNoticeGate(
+          onAccepted: ({required restored}) => fail('Unexpected confirmation'),
+          onExit: () {},
+        ),
+      );
+      await tester.pumpAndSettle();
+      final notice = find.byType(UsageNoticeScreen);
+      expect(Localizations.localeOf(tester.element(notice)), locale);
+      final heading = find
+          .descendant(of: notice, matching: find.byType(Text))
+          .first;
+      expect(
+        titles.add(tester.widget<Text>(heading).data!),
+        isTrue,
+        reason: locale.toString(),
+      );
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('a failed write leaves the notice open and permits retry', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    SharedPreferencesStorePlatform.instance = _UnwritablePreferences();
+    addTearDown(() => SharedPreferences.setMockInitialValues({}));
+    var accepted = false;
+    await tester.pumpWidget(
+      UsageNoticeGate(
+        onAccepted: ({required restored}) => accepted = true,
+        onExit: () {},
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final button = find.byType(FilledButton);
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(accepted, isFalse);
+      expect(await UsageNoticeGate.hasAcknowledgment(), isFalse);
+      expect(
+        tester
+            .widget<UsageNoticeScreen>(find.byType(UsageNoticeScreen))
+            .saveFailed,
+        isTrue,
+      );
+    }
+  });
 
   testWidgets('back cannot dismiss the notice or mount the application', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const ArcadiaPlusBootstrap());
     await tester.pumpAndSettle();
     expect(find.byType(UsageNoticeScreen), findsOneWidget);
