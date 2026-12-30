@@ -55,20 +55,25 @@ class WindowsBlockingEcho(socketserver.BaseRequestHandler):
         self.request.sendall(read_exact(self.request, len(PAYLOAD)))
 
 
+def connect_socks5(client, destination):
+    """Open a SOCKS5 tunnel to the loopback echo server on an existing socket."""
+    client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    client.sendall(b'\x05\x01\x00')
+    if read_exact(client, 2) != b'\x05\x00':
+        raise ValueError('SOCKS5 greeting failed')
+    client.sendall(b'\x05\x01\x00\x01' + socket.inet_aton(HOST) + struct.pack('!H', destination))
+    version, status, _, kind = read_exact(client, 4)
+    if (version, status) != (5, 0):
+        raise ValueError(f'SOCKS5 CONNECT failed ({version}, {status})')
+    address_size = read_exact(client, 1)[0] if kind == 3 else {1: 4, 4: 16}[kind]
+    read_exact(client, address_size + 2)
+
+
 def proxy_round_trip(port, destination, *, blocking_windows_io=False):
     with socket.create_connection((HOST, port), timeout=None if blocking_windows_io else 5) as client:
         if blocking_windows_io:
             windows_io_timeout(client)
-        client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        client.sendall(b'\x05\x01\x00')
-        if read_exact(client, 2) != b'\x05\x00':
-            raise ValueError('SOCKS5 greeting failed')
-        client.sendall(b'\x05\x01\x00\x01' + socket.inet_aton(HOST) + struct.pack('!H', destination))
-        version, status, _, kind = read_exact(client, 4)
-        if (version, status) != (5, 0):
-            raise ValueError(f'SOCKS5 CONNECT failed ({version}, {status})')
-        address_size = read_exact(client, 1)[0] if kind == 3 else {1: 4, 4: 16}[kind]
-        read_exact(client, address_size + 2)
+        connect_socks5(client, destination)
         client.sendall(PAYLOAD)
         if read_exact(client, len(PAYLOAD)) != PAYLOAD:
             raise ValueError('Unexpected echo payload')
