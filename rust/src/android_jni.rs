@@ -54,11 +54,9 @@ pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nat
         let stats = processor.stats().snapshot();
         match env
             .with_env(|env| {
-                let array = env.new_long_array(2)?;
                 let totals = [stats.bytes_received, stats.bytes_sent]
                     .map(|n| i64::try_from(n).unwrap_or(i64::MAX));
-                array.set_region(env, 0, &totals)?;
-                Ok::<_, jni::errors::Error>(array.into_raw())
+                traffic_array(env, &totals)
             })
             .into_outcome()
         {
@@ -69,6 +67,28 @@ pub extern "system" fn Java_com_blueokanna_arcadiaplus_ArcadiaPlusVpnService_nat
     .ok()
     .flatten()
     .unwrap_or(std::ptr::null_mut())
+}
+
+// Android defines jboolean as a byte. On ARM64 the optimized jni-sys bool
+// check can read nonzero upper bits after a successful array operation.
+// Query the actual pending throwable and keep the notification optional.
+fn traffic_array(env: &mut jni::Env, totals: &[i64; 2]) -> jni::errors::Result<jlongArray> {
+    if env.exception_occurred().is_some() {
+        return Err(jni::errors::Error::JavaException);
+    }
+    let raw = env.get_raw();
+    // SAFETY: This is the calling thread's JNI frame. The returned array is
+    // a local reference handed directly back to the Java caller.
+    let array = unsafe { ((**raw).v1_1.NewLongArray)(raw, 2) };
+    if !array.is_null() && env.exception_occurred().is_none() {
+        // SAFETY: Both the source and the new long[] contain two jlongs.
+        unsafe { ((**raw).v1_1.SetLongArrayRegion)(raw, array, 0, 2, totals.as_ptr()) };
+        if env.exception_occurred().is_none() {
+            return Ok(array);
+        }
+    }
+    env.exception_clear();
+    Err(jni::errors::Error::JavaException)
 }
 
 #[unsafe(no_mangle)]
