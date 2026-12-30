@@ -252,7 +252,11 @@ def main():
     parser.add_argument('--samples', type=Path, help='Write all timed round trips in microseconds to JSON')
     parser.add_argument('--match-last', action='store_true',
                         help='Place the matching rule after 10,000 unrelated IPv4 prefixes')
+    parser.add_argument('--blocking-io', action='store_true',
+                        help='Use Winsock I/O deadlines on blocking client and origin sockets')
     options = parser.parse_args()
+    if options.blocking_io and os.name != 'nt':
+        parser.error('Winsock I/O deadlines require Windows')
     dll, executable = options.dll.resolve(strict=True), options.mihomo.resolve(strict=True)
     libraries = {'ArcadiaPlus/Corduit': dll}
     if options.baseline_dll:
@@ -269,8 +273,10 @@ def main():
                 running.enter_context(corduit(path, ports[name], networks))
             running.enter_context(mihomo(executable, ports['Mihomo'], networks, Path(temp)))
             with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context('spawn')) as client:
-                samples = client.submit(measure, list(ports.items())).result()
+                samples = client.submit(measure, list(ports.items()),
+                                        blocking_windows_io=options.blocking_io).result()
     report = {'round_trip': summarize(samples), 'matched_rule': match_index + 1, 'mihomo_version': version,
+              'socket_io': 'Winsock blocking with I/O deadlines' if options.blocking_io else 'Python timeout sockets',
               'dll_sha256': file_digest(dll), 'mihomo_sha256': file_digest(executable)}
     if options.baseline_dll:
         report['baseline_sha256'] = file_digest(baseline)
