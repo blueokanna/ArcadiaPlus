@@ -5,6 +5,7 @@ import 'dart:io' show HandshakeException;
 import 'package:arcadiaplus/src/services/android_probe_dns.dart';
 import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/profile_download.dart';
+import 'package:arcadiaplus/src/services/openvpn_import.dart';
 import 'package:arcadiaplus/src/services/subscription_content.dart';
 import 'package:arcadiaplus/src/services/subscription_transports.dart';
 import 'package:arcadiaplus/src/services/profile_rule_overrides.dart';
@@ -26,6 +27,7 @@ enum ImportIssue {
   size,
   encoding,
   webPage,
+  openVpn,
   vless,
   profile,
   routing,
@@ -36,6 +38,9 @@ enum ImportIssue {
 }
 
 typedef ReviewPartialImport = Future<bool> Function(PartialImport summary);
+typedef RequestVpnLogin = Future<(String, String)?> Function(
+  List<String> servers,
+);
 
 // Keep parser input, credentials and response bodies out of diagnostics, even
 // when a manual refresh joins a download started by the maintenance timer.
@@ -58,6 +63,11 @@ final class _ImportFailure implements Exception {
         _StaleProfileEdit() => const _ImportFailure(ImportIssue.changed),
         SubscriptionTooLarge() => const _ImportFailure(ImportIssue.size),
         SubscriptionWebPage() => const _ImportFailure(ImportIssue.webPage),
+        OpenVpnOptionError() => _ImportFailure(
+          ImportIssue.openVpn,
+          nodeNumber: error.line,
+        ),
+        OpenVpnLoginRequired() => const _ImportFailure(ImportIssue.openVpn),
         InvalidVlessNode() => _ImportFailure(
           ImportIssue.vless,
           nodeNumber: error.number,
@@ -236,11 +246,28 @@ class ProfilesProvider extends ChangeNotifier {
     String source, {
     bool localListeners = false,
     ReviewPartialImport? review,
+    RequestVpnLogin? login,
   }) async {
-    final (prepared, partial) = await compute(
-      SubscriptionContent.prepareCandidate,
-      (source, localListeners, review != null),
-    );
+    final PreparedSubscription prepared;
+    final PartialImport? partial;
+    try {
+      (prepared, partial) = await compute(
+        SubscriptionContent.prepareCandidate,
+        (source, localListeners, review != null),
+      );
+    } on OpenVpnLoginRequired catch (challenge) {
+      // Refreshes cannot borrow credentials from an earlier revision.
+      if (login == null || _disposed) rethrow;
+      final credentials = await login(challenge.servers);
+      if (credentials == null || _disposed) {
+        throw const _ImportFailure(ImportIssue.cancelled);
+      }
+      final profile = await compute(SubscriptionContent.withOpenVpnLogin, (
+        source,
+        credentials,
+      ));
+      return _prepareImport(profile, localListeners: localListeners);
+    }
     final check = prepared.routeCheck;
     final validate = validateConfig;
     final transport = prepared.transportCheck;
@@ -252,6 +279,16 @@ class ProfilesProvider extends ChangeNotifier {
         // Some engine versions throw on an unrecognized transport option.
       }
       if (!supported) throw const _ImportFailure(ImportIssue.engine);
+    }
+    if (prepared.vpnCheck case final String vpn) {
+      try {
+        if (validate == null || !await validate(vpn)) {
+          throw const _ImportFailure(ImportIssue.engine);
+        }
+      } catch (_) {
+        // The offline constructor may reject or quote inline client material.
+        throw const _ImportFailure(ImportIssue.engine);
+      }
     }
     if (check != null && validate != null) {
       try {
@@ -271,6 +308,7 @@ class ProfilesProvider extends ChangeNotifier {
   Future<({Uri address, String content, String? usage})> _fetchSubscription(
     String source, {
     ReviewPartialImport? review,
+    RequestVpnLogin? login,
   }) async {
     var stage = ImportIssue.address;
     try {
@@ -282,7 +320,7 @@ class ProfilesProvider extends ChangeNotifier {
       stage = ImportIssue.profile;
       return (
         address: address,
-        content: await _prepareImport(content, review: review),
+        content: await _prepareImport(content, review: review, login: login),
         usage: response.headers['subscription-userinfo'],
       );
     } catch (error) {
@@ -302,6 +340,7 @@ class ProfilesProvider extends ChangeNotifier {
     String name,
     String url, {
     ReviewPartialImport? review,
+    RequestVpnLogin? login,
   }) async {
     url = url.trim();
     if (SubscriptionContent.isNode(url)) {
@@ -312,7 +351,11 @@ class ProfilesProvider extends ChangeNotifier {
     _failure = null;
     notifyListeners();
     try {
-      final document = await _fetchSubscription(url, review: review);
+      final document = await _fetchSubscription(
+        url,
+        review: review,
+        login: login,
+      );
       final id = DateTime.now().microsecondsSinceEpoch.toString();
       final usage = _subscriptionUsage(document.usage);
 
@@ -350,6 +393,7 @@ class ProfilesProvider extends ChangeNotifier {
     String content, {
     bool localListeners = false,
     ReviewPartialImport? review,
+    RequestVpnLogin? login,
   }) async {
     _isLoading = true;
     _error = null;
@@ -362,6 +406,7 @@ class ProfilesProvider extends ChangeNotifier {
         content,
         localListeners: localListeners,
         review: review,
+        login: login,
       );
       final id = DateTime.now().microsecondsSinceEpoch.toString();
 
@@ -386,13 +431,14 @@ class ProfilesProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> updateProfile(String id) =>
-      _updateProfile(id, automatic: false, forceRules: true);
+  Future<bool> updateProfile(String id, {RequestVpnLogin? login}) =>
+      _updateProfile(id, automatic: false, forceRules: true, login: login);
 
   Future<bool> _updateProfile(
     String id, {
     required bool automatic,
     required bool forceRules,
+    RequestVpnLogin? login,
   }) async {
     if (!automatic) {
       _isLoading = true;
@@ -403,8 +449,13 @@ class ProfilesProvider extends ChangeNotifier {
     try {
       final report = await _downloads.putIfAbsent(
         id,
-        () => _downloadProfile(id, automatic: automatic, forceRules: forceRules)
-            .whenComplete(() {
+        () =>
+            _downloadProfile(
+              id,
+              automatic: automatic,
+              forceRules: forceRules,
+              login: login,
+            ).whenComplete(() {
               _downloads.remove(id);
             }),
       );
@@ -432,12 +483,13 @@ class ProfilesProvider extends ChangeNotifier {
     String id, {
     required bool automatic,
     required bool forceRules,
+    RequestVpnLogin? login,
   }) async {
     final profile = _profiles.where((profile) => profile.id == id).firstOrNull;
     if (profile == null || profile.type != 'url') {
       throw const _ImportFailure(ImportIssue.address);
     }
-    final document = await _fetchSubscription(profile.source);
+    final document = await _fetchSubscription(profile.source, login: login);
     final configContent = document.content;
     if (_disposed) throw const _StaleProfileEdit();
     final bool changed;

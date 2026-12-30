@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:yaml/yaml.dart';
 
 import 'config_converter.dart';
+import 'openvpn_import.dart';
 import 'profile_download.dart';
 import 'profile_yaml.dart';
 import 'subscription_transports.dart';
@@ -17,6 +18,7 @@ typedef PreparedSubscription = ({
   String content,
   String? routeCheck,
   String? transportCheck,
+  String? vpnCheck,
 });
 
 /// Convert share links into a self-contained Clash profile before storing them.
@@ -29,6 +31,19 @@ abstract final class SubscriptionContent {
 
   static bool isNode(String text) =>
       _link.hasMatch(text) && !_http.hasMatch(text);
+
+  static String withOpenVpnLogin((String, (String, String)) input) {
+    final (source, (username, password)) = input;
+    final decoded = _unpack(source).trim();
+    if (!OpenVpnImport.matches(decoded)) {
+      throw const FormatException('Expected an OpenVPN client profile');
+    }
+    return OpenVpnImport.convert(
+      decoded,
+      username: username,
+      password: password,
+    );
+  }
 
   static (PreparedSubscription, PartialImport?) prepareCandidate(
     (String, bool, bool) input,
@@ -59,6 +74,7 @@ abstract final class SubscriptionContent {
             content: generated,
             routeCheck: routes,
             transportCheck: transports,
+            vpnCheck: null,
           );
         } else {
           final document =
@@ -74,6 +90,8 @@ abstract final class SubscriptionContent {
         return (prepared, (kept: kept, skipped: skipped, first: first));
       } on FormatException {
         throw first;
+      } on TypeError {
+        throw first;
       }
     }
   }
@@ -84,13 +102,20 @@ abstract final class SubscriptionContent {
   }) {
     String? routes;
     String? transports;
+    String? vpn;
     final prepared = prepare(
       content,
       allowLocalListeners: allowLocalListeners,
       onRouteCheck: (value) => routes = value,
       onTransportCheck: (value) => transports = value,
+      onVpnCheck: (value) => vpn = value,
     );
-    return (content: prepared, routeCheck: routes, transportCheck: transports);
+    return (
+      content: prepared,
+      routeCheck: routes,
+      transportCheck: transports,
+      vpnCheck: vpn,
+    );
   }
 
   static String prepare(
@@ -98,6 +123,7 @@ abstract final class SubscriptionContent {
     bool allowLocalListeners = false,
     void Function(String)? onRouteCheck,
     void Function(String)? onTransportCheck,
+    void Function(String)? onVpnCheck,
   }) {
     if (content.length > ProfileDownload.maxBytes ||
         _utf8Length(content) > ProfileDownload.maxBytes) {
@@ -105,7 +131,14 @@ abstract final class SubscriptionContent {
     }
     content = _unpack(content);
     final text = content.trim();
-    if (text.startsWith('<')) throw const SubscriptionWebPage();
+    if (OpenVpnImport.matches(text)) {
+      content = OpenVpnImport.convert(text);
+    } else if (text.startsWith('[') ||
+        text.startsWith('- ') && text.contains('type:')) {
+      content = nodeList(profileYamlValue(loadYaml(text)));
+    } else if (text.startsWith('<')) {
+      throw const SubscriptionWebPage();
+    }
     if (text.isEmpty) {
       throw const FormatException('Expected subscription content');
     }
@@ -121,15 +154,95 @@ abstract final class SubscriptionContent {
       allowLocalListeners: allowLocalListeners,
       onRouteCheck: onRouteCheck,
       onTransportCheck: onTransportCheck,
+      onVpnCheck: onVpnCheck,
     );
     return content;
   }
 
   static String _unpack(String content) {
     final text = content.trim();
-    return !text.contains(':') && !text.startsWith('{') && !text.startsWith('<')
+    return !text.contains(':') &&
+            !text.startsWith('{') &&
+            !text.startsWith('[') &&
+            !text.startsWith('<') &&
+            !OpenVpnImport.matches(text)
         ? _decode(text).trim()
         : content;
+  }
+
+  /// Accept a single Clash node or a list of nodes from the manual editor.
+  /// Keep group names local and preserve the order of the supplied endpoints.
+  static String customNodes(String text, String label) {
+    final source = text.trim();
+    if (source.isEmpty ||
+        source.length > ProfileDownload.maxBytes ||
+        _utf8Length(source) > ProfileDownload.maxBytes) {
+      throw const FormatException('Invalid custom node document');
+    }
+    if (_isLinkList(source) ||
+        OpenVpnImport.matches(source) ||
+        !source.contains(':') && !source.startsWith('{')) {
+      return source;
+    }
+    final value = profileYamlValue(loadYaml(source));
+    if (value is Map<String, dynamic> && value.containsKey('proxies')) {
+      if (value.length != 1) {
+        throw const FormatException('Expected nodes without routing');
+      }
+      return nodeList(value['proxies']);
+    }
+    if (value is List) return nodeList(value);
+    if (value is! Map<String, dynamic>) {
+      throw const FormatException('Expected a proxy');
+    }
+    value.putIfAbsent('name', () => label);
+    return nodeList([value]);
+  }
+
+  static String nodeList(Object? input) {
+    if (input is! List || input.isEmpty || input.length > 10000) {
+      throw const FormatException('Expected a list of nodes');
+    }
+    final names = <String>{'DIRECT', 'REJECT', 'GLOBAL', 'Proxy'};
+    final nodes = <Map<String, dynamic>>[];
+    for (final (index, raw) in input.indexed) {
+      if (raw is! Map<String, dynamic> || raw['type'] is! String) {
+        throw const FormatException('Invalid node');
+      }
+      final label = raw['name'] ?? '${raw['type']} ${index + 1}';
+      if (label is! String ||
+          label.trim().isEmpty ||
+          label.length > 512 ||
+          _invalid.hasMatch(label)) {
+        throw const FormatException('Invalid node name');
+      }
+      var name = label.trim();
+      while (!names.add(name)) {
+        name = '$name (${index + 1})';
+        if (name.length > 512) {
+          throw const FormatException('Duplicate node label');
+        }
+      }
+      raw['name'] = name;
+      nodes.add(raw);
+    }
+    final doc = <String, dynamic>{
+      'proxies': nodes,
+      'proxy-groups': [
+        {
+          'name': 'Proxy',
+          'type': 'select',
+          'proxies': [for (final node in nodes) node['name']],
+        },
+      ],
+      'rules': ['MATCH,Proxy'],
+    };
+    ConfigConverter.validateSubscriptionDocument(doc, requireEveryNode: true);
+    final result = jsonEncode(doc);
+    if (_utf8Length(result) > ProfileDownload.maxBytes) {
+      throw const SubscriptionTooLarge();
+    }
+    return result;
   }
 
   static bool _isLinkList(String text) => isNode(
@@ -296,6 +409,7 @@ abstract final class SubscriptionContent {
           'none',
           'chrome',
           'chromium',
+          'ios',
           'randomized',
           'random',
         }.contains(node['fingerprint'])) {
@@ -460,6 +574,9 @@ abstract final class SubscriptionContent {
       link =
           'ss://$auth${decoded.substring(at)}${split < 0 ? '' : raw.substring(split)}';
     }
+    if (scheme == 'socks' || scheme == 'socks5') {
+      link = TransportImport.socks(raw);
+    }
     final uri = Uri.parse(link);
     final allowsQuery = const {
       'vless',
@@ -509,7 +626,7 @@ abstract final class SubscriptionContent {
     final user = Uri.decodeComponent(uri.userInfo);
     final node = <String, dynamic>{
       'name': Uri.decodeComponent(uri.fragment),
-      'type': scheme,
+      'type': scheme == 'socks' ? 'socks5' : scheme,
       'server': uri.host,
       'port': uri.port,
     };
@@ -522,6 +639,7 @@ abstract final class SubscriptionContent {
         }
         node['cipher'] = auth.substring(0, colon);
         node['password'] = _required(auth.substring(colon + 1));
+      case 'socks':
       case 'socks5':
         if (user.isNotEmpty) {
           final colon = uri.userInfo.indexOf(':');

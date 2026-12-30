@@ -18,6 +18,7 @@ import '../services/profile_worker.dart';
 import '../services/native_core_service.dart';
 import '../widgets/profile_webdav_dialog.dart';
 import '../widgets/profile_import_sheet.dart';
+import '../widgets/custom_node_editor.dart';
 import '../providers/layout_preferences.dart';
 import '../widgets/profile_copy_dialog.dart';
 import '../widgets/rule_import_menu.dart';
@@ -441,6 +442,21 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     switch (method) {
       case ProfileImportMethod.url:
         _showUrlInputDialog(context);
+      case ProfileImportMethod.custom:
+        final provider = context.read<ProfilesProvider>();
+        final entry = await AdaptiveDialog.show<LocalNodeInput>(
+          context: context,
+          builder: (_) => const CustomNodeEditor(),
+        );
+        if (!mounted || entry == null) return;
+        final saved = await provider.addProfileFromFile(
+          entry.title,
+          'manual',
+          entry.text,
+          review: _reviewPartial,
+          login: _vpnLogin,
+        );
+        if (mounted) _importResult(provider, saved);
       case ProfileImportMethod.file:
         _handleFileImport();
       case ProfileImportMethod.clipboard:
@@ -451,6 +467,9 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         await _webDav();
     }
   }
+
+  Future<(String, String)?> _vpnLogin(List<String> servers) async =>
+      mounted ? requestOpenVpnLogin(context, servers) : null;
 
   void _showUrlInputDialog(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -514,6 +533,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                     name,
                     url,
                     review: _reviewPartial,
+                    login: _vpnLogin,
                   );
                   if (!mounted) return;
 
@@ -599,11 +619,13 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
             'qr',
             payload.text,
             review: _reviewPartial,
+            login: _vpnLogin,
           )
         : await provider.addProfileFromUrl(
             name,
             uri.toString(),
             review: _reviewPartial,
+            login: _vpnLogin,
           );
     if (mounted) _importResult(provider, saved);
   }
@@ -626,6 +648,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
       'WebDAV ${DateTime.now().millisecondsSinceEpoch}',
       'webdav',
       result,
+      review: _reviewPartial,
+      login: _vpnLogin,
     );
     if (mounted) _importResult(provider, saved);
   }
@@ -813,7 +837,16 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
 
   static String _profileFailure(ProfilesProvider provider, bool chinese) {
     final status = provider.importStatus;
+    final line = provider.importNodeNumber;
     final (zh, en) = switch (provider.importIssue) {
+      ImportIssue.openVpn when line != null => (
+        'OpenVPN 第 $line 行的指令有冲突、格式错误或暂不支持。请使用内嵌证书和密钥。',
+        'Check OpenVPN line $line for invalid or unsupported options. Use inline certificates and keys.',
+      ),
+      ImportIssue.openVpn => (
+        'OpenVPN 需要登录。请手动更新配置并填写凭据。',
+        'OpenVPN requires a login. Refresh the profile manually to enter credentials.',
+      ),
       ImportIssue.address => (
         '请检查订阅地址或重定向链接',
         'Check the subscription URL and redirects',
@@ -909,6 +942,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         file.content,
         localListeners: true,
         review: _reviewPartial,
+        login: _vpnLogin,
       );
       if (mounted) _importResult(provider, success);
     } catch (e) {
@@ -947,12 +981,14 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                 name,
                 clipboardText,
                 review: _reviewPartial,
+                login: _vpnLogin,
               )
             : await provider.addProfileFromFile(
                 name,
                 'clipboard',
                 clipboardText,
                 review: _reviewPartial,
+                login: _vpnLogin,
               );
         if (mounted) _importResult(provider, success);
       } else {
@@ -979,7 +1015,10 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         await _applyModule(profile, provider);
         break;
       case 'update':
-        final success = await provider.updateProfile(profile.id);
+        final success = await provider.updateProfile(
+          profile.id,
+          login: _vpnLogin,
+        );
         if (!mounted) return;
         _showSnackBar(_refreshMessage(provider, success, _zh));
         break;
@@ -1186,6 +1225,7 @@ class _ProfileConfigEditorState extends State<_ProfileConfigEditor> {
             textAlignVertical: TextAlignVertical.top,
             autocorrect: false,
             enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
             keyboardType: TextInputType.multiline,
             decoration: InputDecoration(
               border: const OutlineInputBorder(),
@@ -1362,7 +1402,11 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     setState(() => _isSaving = true);
 
     try {
-      final success = await widget.provider.updateProfile(widget.profile.id);
+      final success = await widget.provider.updateProfile(
+        widget.profile.id,
+        login: (servers) async =>
+            mounted ? requestOpenVpnLogin(context, servers) : null,
+      );
       if (!mounted) return;
       final message = _ProfilesScreenState._refreshMessage(
         widget.provider,

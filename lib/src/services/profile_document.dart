@@ -75,7 +75,7 @@ class ProfileDocument {
           ? null
           : module
           ? ['wasm']
-          : ['yaml', 'yml', 'json', 'txt'],
+          : ['yaml', 'yml', 'json', 'txt', 'ovpn', 'conf'],
     );
   }
 
@@ -85,7 +85,10 @@ class ProfileDocument {
     }
     if (bytes.isEmpty) throw const FormatException('Empty file');
     final title = name
-        .replaceFirst(RegExp(r'\.(ya?ml|json|txt)$', caseSensitive: false), '')
+        .replaceFirst(
+          RegExp(r'\.(ya?ml|json|txt|ovpn|conf)$', caseSensitive: false),
+          '',
+        )
         .trim();
     return ProfileDocument(
       title.isEmpty ? 'Profile' : title,

@@ -276,6 +276,7 @@ class ConfigConverter {
     bool allowLocalListeners = false,
     void Function(String)? onRouteCheck,
     void Function(String)? onTransportCheck,
+    void Function(String)? onVpnCheck,
   }) {
     final document = loadYaml(yamlContent);
     if (document is! Map ||
@@ -294,6 +295,7 @@ class ConfigConverter {
       allowLocalListeners: allowLocalListeners,
       onRouteCheck: onRouteCheck,
       onTransportCheck: onTransportCheck,
+      onVpnCheck: onVpnCheck,
     );
   }
 
@@ -305,6 +307,7 @@ class ConfigConverter {
     bool allowLocalListeners = false,
     void Function(String)? onRouteCheck,
     void Function(String)? onTransportCheck,
+    void Function(String)? onVpnCheck,
   }) {
     _checkProfileDialect(document);
     // Imports can be offline. Check references against declared providers here,
@@ -324,7 +327,7 @@ class ConfigConverter {
             allowLocalListeners: allowLocalListeners,
           );
     final variants = SubscriptionTransports();
-    final (_, outbounds) = _extractOutbounds(
+    final (nodes, outbounds) = _extractOutbounds(
       config,
       strict: true,
       portable: true,
@@ -340,6 +343,22 @@ class ConfigConverter {
       final endpoints = probe['outbounds'] as List;
       endpoints.addAll(variants.probes());
       onTransportCheck(jsonEncode(probe));
+    }
+    if (onVpnCheck != null) {
+      final clients = nodes.where((o) => o['outbound_type'] == 'openvpn');
+      if (clients.isNotEmpty) {
+        // The native constructor checks inline credentials before persistence.
+        // Pass no external providers, routes or listeners to this local check.
+        final check = convertClashYaml(
+          'rules: ["MATCH,REJECT"]',
+          androidVpn: false,
+        );
+        (check['outbounds'] as List).addAll(<Map<String, dynamic>>[
+          for (final node in clients)
+            {...node, 'options': jsonEncode(node['options'])},
+        ]);
+        onVpnCheck(jsonEncode(check));
+      }
     }
     if (requireEveryNode &&
         (config['proxies'] as List? ?? const []).any(

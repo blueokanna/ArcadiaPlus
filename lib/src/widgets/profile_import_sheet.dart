@@ -7,7 +7,7 @@ import 'adaptive_button.dart';
 import 'app_bottom_sheet.dart';
 import 'fluid_page.dart';
 
-enum ProfileImportMethod { url, file, clipboard, qr, webDav }
+enum ProfileImportMethod { url, custom, file, clipboard, qr, webDav }
 
 Future<ProfileImportMethod?> showProfileImportSheet(
   BuildContext context,
@@ -51,6 +51,11 @@ class _ProfileImportSheet extends StatelessWidget {
         zh ? '扫码导入' : 'Scan QR code',
       ),
       (
+        ProfileImportMethod.custom,
+        Icons.tune_rounded,
+        zh ? '自定义节点' : 'Custom nodes',
+      ),
+      (
         ProfileImportMethod.webDav,
         Icons.cloud_download_outlined,
         zh ? '从 WebDAV 导入' : 'Import from WebDAV',
@@ -84,7 +89,10 @@ class _ProfileImportSheet extends StatelessWidget {
                 children: [
                   for (final (index, option) in options.indexed)
                     SizedBox(
-                      width: grid && index != options.length - 1
+                      width:
+                          grid &&
+                              !(options.length.isOdd &&
+                                  index == options.length - 1)
                           ? cellWidth
                           : constraints.maxWidth,
                       child: MotionSection(

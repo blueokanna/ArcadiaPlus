@@ -242,7 +242,7 @@ final class SubscriptionTransports {
               ),
         'client-cert' || 'client-key' || 'ca-cert' =>
           value is String && value.trimLeft().startsWith('-----BEGIN '),
-        'tls-auth' || 'tls-crypt' => value is String && value.isNotEmpty,
+        'tls-auth' || 'tls-crypt' => value is String && _staticKey(value),
         'key-direction' =>
           (value is int || value is String) &&
               const {0, 1, '0', '1'}.contains(value),
@@ -369,6 +369,22 @@ final class SubscriptionTransports {
         !ip.isLinkLocal &&
         ip.rawAddress.any((b) => b != 0) &&
         !(size == 4 && ip.rawAddress.every((b) => b == 255));
+  }
+
+  static bool _staticKey(String text) {
+    if (text.length > 262144) return false;
+    final lines = const LineSplitter()
+        .convert(text)
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty && !s.startsWith('#'))
+        .toList();
+    if (lines.length < 3 ||
+        lines.first != '-----BEGIN OpenVPN Static key V1-----' ||
+        lines.last != '-----END OpenVPN Static key V1-----') {
+      return false;
+    }
+    final hex = lines.getRange(1, lines.length - 1).join();
+    return RegExp(r'^[a-fA-F0-9]{512}$').hasMatch(hex);
   }
 
   static bool _validPin(String? value) {
@@ -624,6 +640,7 @@ final class SubscriptionTransports {
       'none',
       'chrome',
       'chromium',
+      'ios',
       'randomized',
       'random',
     }.contains(fingerprint)) {

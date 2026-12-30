@@ -8,6 +8,7 @@ import 'package:zxing_lib/qrcode.dart' show QRCodeReader;
 import 'package:zxing_lib/zxing.dart';
 
 import 'local_import_file.dart';
+import 'openvpn_import.dart';
 import 'profile_download.dart';
 import 'subscription_content.dart';
 
@@ -30,6 +31,9 @@ final class ProfileQrPayload {
       // Preserve the original payload. The import screen must confirm any
       // proposed omissions after the user has accepted the scan.
       SubscriptionContent.prepareCandidate((text, false, true));
+      return ProfileQrPayload._(text, null);
+    } on OpenVpnLoginRequired {
+      // Prompt only after the user accepts the scan on the import screen.
       return ProfileQrPayload._(text, null);
     } catch (_) {
       return null;

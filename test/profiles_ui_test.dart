@@ -7,6 +7,7 @@ import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:arcadiaplus/src/services/subscription_transports.dart';
 import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/widgets/profile_webdav_dialog.dart';
+import 'package:arcadiaplus/src/widgets/custom_node_editor.dart';
 import 'package:arcadia_expressive/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
@@ -46,6 +47,22 @@ class _Profiles extends ChangeNotifier implements ProfilesProvider {
   @override
   VlessIssue? get importVlessIssue => VlessIssue.shortId;
   final urlImports = <String>[];
+  final manualImports = <(String, String)>[];
+  @override
+  Future<bool> addProfileFromFile(
+    String name,
+    String filePath,
+    String content, {
+    bool localListeners = false,
+    ReviewPartialImport? review,
+    RequestVpnLogin? login,
+  }) async {
+    expect(filePath, 'manual');
+    expect(localListeners, isFalse);
+    manualImports.add((name, content));
+    return true;
+  }
+
   bool offerPartial = false;
   bool? accepted;
   @override
@@ -53,6 +70,7 @@ class _Profiles extends ChangeNotifier implements ProfilesProvider {
     String name,
     String url, {
     ReviewPartialImport? review,
+    RequestVpnLogin? login,
   }) async {
     urlImports.add(url);
     if (offerPartial) {
@@ -97,6 +115,57 @@ Widget _app(_Profiles profiles, {double scale = 1}) => MultiProvider(
 void main() {
   setUpAll(loadAppFonts);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets(
+    'custom nodes are local and the compact form supports paste and manual entry',
+    (tester) async {
+      final provider = _Profiles();
+      addTearDown(provider.dispose);
+      await tester.binding.setSurfaceSize(const Size(360, 600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(_app(provider));
+      await tester.pumpAndSettle();
+      Future<void> open() async {
+        await tester.tap(find.byIcon(Icons.add).first);
+        await tester.pumpAndSettle();
+        final item = find.byIcon(Icons.tune_rounded).last;
+        await tester.ensureVisible(item);
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+        expect(find.byType(CustomNodeEditor), findsOneWidget);
+      }
+
+      Future<void> enter(String key, String text) async {
+        final field = find.byKey(ValueKey('custom-$key'));
+        await tester.ensureVisible(field);
+        await tester.enterText(field, text);
+        await tester.pump();
+      }
+
+      await open();
+      await enter('name', 'Office');
+      await tester.tap(find.byKey(const ValueKey('custom-mode')));
+      await tester.pumpAndSettle();
+      final socks = find.text('SOCKS5').last;
+      await tester.ensureVisible(socks);
+      await tester.tap(socks);
+      await tester.pumpAndSettle();
+      await enter('server', 'edge.example');
+      await enter('port', '1080');
+      await tester.tap(find.byType(FilledButton).last);
+      await tester.pumpAndSettle();
+      expect(provider.manualImports.single.$1, 'Office');
+      expect(provider.manualImports.single.$2, contains('socks5'));
+      expect(provider.urlImports, isEmpty);
+      await open();
+      await enter('name', 'Test');
+      await enter('raw', 'socks5://proxy.example:1090');
+      await tester.tap(find.byType(TextButton).last);
+      await tester.pumpAndSettle();
+      expect(provider.manualImports, hasLength(1));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('Add Profile reads the saved list and grid layouts', (
     tester,

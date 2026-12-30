@@ -530,6 +530,55 @@ rules: ['MATCH,allowed']
     await HttpOverrides.runWithHttpOverrides(() async {
       final provider = ProfilesProvider();
       addTearDown(provider.dispose);
+      final root = 'http://127.0.0.1:${server.port}';
+      final vpn = ProfilesProvider(validateConfig: (_) async => true);
+      addTearDown(vpn.dispose);
+      await vpn.loadProfiles();
+      final originalBody = body;
+      body = 'client\nremote test.example 1194 udp\nauth-user-pass\n';
+      expect(
+        await vpn.addProfileFromUrl(
+          'login',
+          '$root/sub',
+          login: (servers) async {
+            expect(servers, ['test.example']);
+            return null;
+          },
+        ),
+        isFalse,
+      );
+      expect(vpn.importIssue, ImportIssue.cancelled);
+      expect(vpn.profiles, isEmpty);
+      expect(
+        await vpn.addProfileFromUrl(
+          'login',
+          '$root/sub',
+          login: (_) async => ('fixture', 'local-pass'),
+        ),
+        isTrue,
+      );
+      final vpnId = vpn.profiles.single.id;
+      final savedVpn = await storage.getProfileConfig(vpnId);
+      body = body.replaceFirst('test.example', 'replacement.example');
+      expect(await vpn.updateProfile(vpnId), isFalse);
+      expect(vpn.importIssue, ImportIssue.openVpn);
+      expect(await storage.getProfileConfig(vpnId) == savedVpn, isTrue);
+      expect(
+        await vpn.updateProfile(
+          vpnId,
+          login: (servers) async {
+            expect(servers, ['replacement.example']);
+            return ('fixture', 'new-pass');
+          },
+        ),
+        isTrue,
+      );
+      final changedVpn = await storage.getProfileConfig(vpnId);
+      expect(changedVpn!.contains('local-pass'), isFalse);
+      expect(changedVpn.contains('new-pass'), isTrue);
+      await vpn.deleteProfile(vpnId);
+      body = originalBody;
+      requests = 0;
       final older = ProfilesProvider(validateConfig: (_) async => false);
       addTearDown(older.dispose);
       expect(
@@ -545,7 +594,6 @@ rules: ['MATCH,allowed']
       expect(await older.addProfileFromUrl('unsupported', vision), isFalse);
       expect(older.importIssue, ImportIssue.engine);
       expect(older.profiles, isEmpty);
-      final root = 'http://127.0.0.1:${server.port}';
       for (final address in [
         '$root/sub\n$link',
         'http://127.0.0.1:65536/sub',

@@ -6,6 +6,48 @@ import 'profile_yaml.dart';
 
 /// Link formats that carry protocol configuration outside URI query fields.
 abstract final class TransportImport {
+  /// Both the whole authority and just user:password are found in panels.
+  /// Split escaped delimiters before decoding to preserve ':' and '@' in a password.
+  static String socks(String raw) {
+    final hash = raw.indexOf('#');
+    var host = hash < 0 ? raw : raw.substring(0, hash);
+    final name = hash < 0 ? '' : raw.substring(hash);
+    if (host.contains('?')) {
+      throw const FormatException('Unsupported SOCKS options');
+    }
+    String decoded(String value) =>
+        utf8.decode(base64.decode(base64.normalize(value)));
+    if (!host.contains(':') && !host.contains('@')) {
+      final plain = decoded(host);
+      final at = plain.lastIndexOf('@');
+      if (at < 0) {
+        if (plain.contains(RegExp(r'[?#/\\\s]'))) {
+          throw const FormatException('Invalid SOCKS endpoint');
+        }
+        host = plain;
+      } else {
+        final user = plain.substring(0, at);
+        if (user.isEmpty ||
+            plain.substring(at + 1).contains(RegExp(r'[?#/\\\s]'))) {
+          throw const FormatException('Invalid SOCKS authority');
+        }
+        host = '${base64Url.encode(utf8.encode(user))}${plain.substring(at)}';
+      }
+    }
+    final at = host.indexOf('@');
+    if (at == 0 || at != host.lastIndexOf('@')) {
+      throw const FormatException('Invalid SOCKS authority');
+    }
+    if (at > 0 && !host.substring(0, at).contains(':')) {
+      final creds = decoded(Uri.decodeComponent(host.substring(0, at)));
+      final colon = creds.indexOf(':');
+      if (colon < 1) throw const FormatException('Invalid SOCKS credentials');
+      host =
+          '${Uri.encodeComponent(creds.substring(0, colon))}:${Uri.encodeComponent(creds.substring(colon + 1))}${host.substring(at)}';
+    }
+    return 'socks5://$host$name';
+  }
+
   static const _invalid = FormatException('Invalid transport parameters');
   static final _controls = RegExp(r'[\x00-\x1f\x7f]');
 
