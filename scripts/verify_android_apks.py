@@ -10,25 +10,17 @@ from zipfile import BadZipFile, ZipFile
 
 if __package__:
     from . import check_android_page_sizes as native, check_profile_assets as profiles
+    from .mobile_version import project_version
 else:
     import check_android_page_sizes as native
     import check_profile_assets as profiles
+    from mobile_version import project_version
 
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / 'build/app/outputs/flutter-apk'
 CLASSIFIERS = ROOT / 'build/app/generated/arcadia-classifier'
 PUBLIC = ('armeabi-v7a', 'arm64-v8a', None)
-
-
-def version_info(pubspec):
-    [(base, build)] = re.findall(r'^version:[ \t]*(\d+\.\d+\.\d+)(?:\+(\d+))?[ \t]*$', pubspec, re.M)
-    major, minor, patch = map(int, base.split('.'))
-    revision = int(build or 1)
-    code = major * 100_000_000 + minor * 1_000_000 + patch * 10_000 + revision
-    if minor > 99 or patch > 99 or revision > 9999 or not 1 <= code <= 2_100_000_000:
-        raise ValueError('Version does not fit the Android version code')
-    return base, revision, code
 
 
 def build_tools():
@@ -92,7 +84,7 @@ def verify_set(modes, nm, tag=None, destination=None, release_certificate=None):
         if 'release' not in modes or not re.fullmatch('[0-9a-fA-F]{64}', release_certificate):
             raise ValueError('Expected a release build and a SHA-256 certificate digest')
         release_certificate = release_certificate.lower()
-    version, revision, code = version_info((ROOT / 'pubspec.yaml').read_text('utf8'))
+    version, revision, code = project_version()
     if tag and not (tag == f'v{version}+{revision}' or (revision == 1 and tag == f'v{version}')):
         raise ValueError('Release tag does not match pubspec.yaml')
     tools = build_tools()

@@ -101,9 +101,12 @@ VPN 运行期间，首页直连与代理测速都在持有 TUN 描述符和套�
 
 ### 2. 构建 HAP
 
+Flutter OHOS 构建时会重写 `app.json5`。通过 `--build-number` 传入完整版本码，确保补丁版本升级后即使构建序号从 1 重新开始，版本码也会递增。例如 `1.1.5+2` 对应 `101050002`。校验脚本会读取成品 `module.json`，核对应用标识、版本名和版本码。
+
 ```bash
-flutter build hap --release --no-codesign   # 未签名（CI 默认，产物 entry-default-unsigned.hap）
-flutter build hap --release                 # 已配置 signingConfigs 时输出签名 HAP
+code="$(python3 scripts/mobile_version.py)"
+flutter build hap --release --build-number="$code" --no-codesign   # 未签名，CI 默认
+flutter build hap --release --build-number="$code"                 # 已配置 signingConfigs 时签名
 ```
 
 在仓库根目录设置 `OHOS_NDK` 后执行 `python scripts/verify_ohos_hap.py build/ohos/hap/entry-default-unsigned.hap`。检查项包括压缩包校验和、VPN 扩展声明、文档通道标记、Flutter 资源、ARM64 库和动态导出。脚本用同一 SDK 的 `llvm-objcopy --strip-all` 分别处理包内桥接库与待打包 `.so` 的副本，再比对完整 ELF 的 SHA-256，覆盖代码、常量和重定位数据。VPN 扩展另行核对链接时记录的静态库 SHA-256。可用 `--staged` 和 `--static` 指定同一构建的 `.so` 和 `.a`。检查已签名包时传入对应文件名，签名验证仍使用 `hap-sign-tool`。
