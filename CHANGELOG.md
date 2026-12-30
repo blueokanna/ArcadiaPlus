@@ -8,6 +8,8 @@
 - Test direct and proxy connections independently on Home. Choose a TCP outbound and compare exit IP, ISP, city and Cloudflare measurement site. Custom servers remain under Current route.
 - Keep LAN discovery on the physical network during Android VPN capture and preserve IPv6 proxy address mappings from profiles.
 - Provide ARMv7, ARM64 and universal Android APKs for debug and release. Official releases check the signing certificate against the previous version. The updater prefers the matching release APK and accepts older universal releases.
+- Include the full version in the HarmonyOS bundle code and check it in the finished HAP so upgrades remain possible when the build counter resets.
+- Known issue on Windows. Local SOCKS5 tests with blocking sockets showed higher tail latency when opening new connections than with Corduit 0.5.1. Reused connections had similar small-message latency.
 
 ## 1.1.5+1
 

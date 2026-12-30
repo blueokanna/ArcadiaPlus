@@ -891,41 +891,18 @@ jobs:
       - name: Build the Rust engine for HarmonyOS arm64
         run: python3 ohos/scripts/build_rust_ohos.py
 
-      - name: Set the HarmonyOS bundle version
-        shell: bash
-        env:
-          VERSION: ${{ needs.validate.outputs.version }}
-          BUILD_NUMBER: ${{ needs.validate.outputs.build_number }}
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import pathlib
-
-          path = pathlib.Path('ohos/AppScope/app.json5')
-          data = json.loads(path.read_text())
-          version = os.environ['VERSION']
-          major, minor, patch = map(int, version.split('.'))
-          build = int(os.environ['BUILD_NUMBER'])
-          if not (0 <= minor < 100 and 0 <= patch < 100 and 0 <= build < 10000):
-              raise SystemExit('Version components do not fit the HAP version-code layout')
-          code = major * 100000000 + minor * 1000000 + patch * 10000 + build
-          if not 0 < code <= 2147483647:
-              raise SystemExit('HAP version code is out of range')
-          data['app'].update(versionName=version, versionCode=code)
-          path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n')
-          PY
-
       - name: Build the release HAP
         shell: bash
         run: |
-          set -o pipefail
-          # See ci.yml: the tee'd log is what the failure report reads.
-          if [[ "${HAP_NAME_SUFFIX:-unsigned}" == "signed" ]]; then
-            flutter build hap --release 2>&1 | tee "$RUNNER_TEMP/hap-build.log"
-          else
-            flutter build hap --release --no-codesign 2>&1 | tee "$RUNNER_TEMP/hap-build.log"
+          set -euo pipefail
+          # Flutter OHOS rewrites the app.json5 version while invoking hvigor.
+          code="$(python3 scripts/mobile_version.py)"
+          options=()
+          if [[ "${HAP_NAME_SUFFIX:-unsigned}" != "signed" ]]; then
+            options+=(--no-codesign)
           fi
+          # See ci.yml: the tee'd log is what the failure report reads.
+          flutter build hap --release --build-number="$code" "${options[@]}" 2>&1 | tee "$RUNNER_TEMP/hap-build.log"
 
       - name: Report why the HAP build failed
         if: failure()

@@ -1,23 +1,23 @@
 import hashlib
-import importlib.util
 import io
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
 
-spec = importlib.util.spec_from_file_location(
-    'hap', Path(__file__).resolve().parents[1] / 'verify_ohos_hap.py'
-)
-hap = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(hap)
+with patch.object(sys, 'path', [str(Path(__file__).resolve().parents[2]), *sys.path]):
+    from scripts import verify_ohos_hap as hap
+    from scripts.mobile_version import project_version, version_info
 
 
 class HapVerificationTest(unittest.TestCase):
     def setUp(self):
+        version, _, code = project_version()
+        self.app = dict(bundleName='com.blueokanna.arcadiaplus', versionName=version, versionCode=code)
         self.extension = dict(name='ArcadiaPlusVpnAbility', type='vpn', exported=False)
         elf = bytearray(64)
         elf[:7] = b'\x7fELF\x02\x01\x01'
@@ -40,12 +40,25 @@ class HapVerificationTest(unittest.TestCase):
     def package(self):
         data = io.BytesIO()
         with ZipFile(data, 'w') as archive:
-            manifest = dict(app={}, module=dict(extensionAbilities=[self.extension]))
+            manifest = dict(app=self.app, module=dict(extensionAbilities=[self.extension]))
             archive.writestr('module.json', json.dumps(manifest))
             for name, entry in self.entries.items():
                 archive.writestr(name, entry)
         data.seek(0)
         return data
+
+    def test_mobile_code_increases_when_the_build_counter_resets(self):
+        self.assertEqual(version_info('version: 1.1.6\r\n'), ('1.1.6', 1, 101060001))
+        self.assertLess(version_info('version: 1.1.5+9999')[2], version_info('version: 1.1.6+0')[2])
+        for version in ('1.100.1', '1.0.100', '1.0.0+10000', '22.0.0', '1.2.3-beta', '1.2.3\nversion: 1.2.4'):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                version_info('version: ' + version)
+
+    def test_rejects_flutter_build_counter_or_wrong_bundle_in_the_final_hap(self):
+        for data in (dict(versionCode=project_version()[1]), dict(versionCode=str(self.app['versionCode'])),
+                     dict(bundleName='com.example.other'), dict(versionName='stale')):
+            with self.subTest(data=data), patch.dict(self.app, data), self.assertRaisesRegex(ValueError, 'versionCode'):
+                hap.verify(self.package(), 'unused')
 
     def test_both_ends_of_the_document_channel_are_required(self):
         for name in ('ets/modules.abc', hap.ABI + 'libapp.so'):
@@ -100,7 +113,7 @@ class HapVerificationTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'differs'):
                 hap.verify(self.package(), 'staged')
             exports.reset_mock()
-            self.assertEqual(hap.verify(self.package(), 'staged'), ({}, 3))
+            self.assertEqual(hap.verify(self.package(), 'staged'), (self.app, 3))
             self.assertEqual([call.args[1] for call in exports.call_args_list], [hap.FRB, hap.VPN])
             archive.assert_called_once_with(self.entries[hap.ABI + 'libarcadia_core.so'], hap.STATIC)
 
