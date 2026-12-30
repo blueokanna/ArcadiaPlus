@@ -31,6 +31,8 @@ ArcadiaPlus 是跨平台代理客户端，提供订阅管理、策略路由、�
 - **Windows x64**：运行 `*-windows-x64-setup.exe`，或解压 `*-windows-x64-portable.zip` 后运行 `arcadiaplus.exe`。两种包均随附 MSVC 运行库。覆盖安装时，Windows Restart Manager 负责关闭占用文件的旧实例，安装完成后通过 Windows Shell 启动应用。
 - **Android 7.0（API 24）及以上**。64 位 ARM 系统选 `*-android-arm64-v8a-release.apk`，32 位 ARM 系统选 `*-android-armeabi-v7a-release.apk`。x86_64 或架构不确定时选通用包 `*-android-release.apk`。对应的 Debug 包用于调试。
 
+**x86_64 设备和模拟器请使用通用包。** 该包包含原生 x86_64 库。单独安装 ARM 包时，系统可能通过指令转译运行应用，实测曾出现启动崩溃和进程峰值超过 300 MB 的情况。
+
 若旧版 Windows 安装器报错 `CreateProcess failed; code 740`，请打开 `arcadiaplus.exe` 的「属性 → 兼容性」。如果勾选了「以管理员身份运行此程序」，取消勾选后可按当前用户权限启动。[Windows 启动验证](docs/routing-and-android-validation.md#windows-安装与启动)
 
 ## Windows 代理设置
@@ -527,6 +529,8 @@ Windows 和 Linux 可直接打开安装目录中的 GeoIP 文件。Android 7.0�
 
 Windows 上通过 791 项 Flutter 测试，跳过 14 项。另测 11 种语言、10 种窗口尺寸和明暗主题，共 220 种首页布局。1440 × 960 下六张卡片均进入首屏，俄语测速卡底边还需滚动 3 dp。分栏测试覆盖 963 / 964、1099 / 1100 dp 和字号放大 1.5 倍时的 1537 / 1538 dp。
 
+扩展回归覆盖 16 种尺寸、11 种语言和两种主题，352 个组合均通过。用 `flutter test --dart-define=DASHBOARD_ALL_LOCALES=true test/dashboard_ui_test.dart --plain-name "expressive shell"` 复测滚动、分栏、横屏安全区和配置入口。
+
 在 Windows x64 上交替冷启动 12 月 29 日的首页基线与 `9e8e55e`。两版使用相同的 Flutter 渲染器和[诊断入口](scripts/verify_memory_budget.dart)，分别加载 Corduit 0.5.1 和 0.5.2。表中为整个进程的工作集峰值，1 MB = 1,000,000 字节。[逐轮样本、构建摘要和测试范围](docs/benchmarks/2026-12-30-corduit-0.5.2-release.json)
 
 | Windows Release 负载 | 配对数 | 峰值中位数，基线 → 新版 | 新版最高峰值 |
@@ -558,6 +562,10 @@ Windows 上通过 791 项 Flutter 测试，跳过 14 项。另测 11 种语言�
 横屏修复后的本地 APK 又完成了两轮配对。普通 VPN 的峰值中位数为基线 244.61 MB、修复版 245.91 MB，规则负载分别为 238.81 和 250.76 MB。使用同一测试配置复测时，两路均连接香港，直连下载 / 上传为 48.3 / 9.15 Mbps，指定代理为 253.3 / 34.7 Mbps。只有指定代理通过本地 CONNECT 监听器。公网读数仅代表当次测试。
 
 Android 11 x86_64 模拟器通过 `libndk_translation` 运行 ARM 程序。本地四份 ARM 分包均通过安装、ABI 和摘要检查。ARMv7 Release 可进入首页，ARMv7 Debug 触发 `SIGSEGV`，ARM64 两包触发 `SIGILL`。上一版 GitHub 通用包指定相同 ABI 后复现了这三项异常。转译测试不能确认 ARM 真机兼容性。
+
+**包含 ARM 转译在内的整进程测试未达到 300 MB 目标。** 在 Android 15 x86_64 模拟器上，本地 ARM64 分包均能打开首页并初始化内核。Release 首次显示峰值 381.6 MB，另一次启动的 `VmHWM` 为 433.18 MB，Debug 为 863.82 MB。上一版正式包指定 ARM64 后为 395.09 MB。同一镜像使用 x86_64 原生库时，上一版和本地新版 Release 分别为 222.04 和 225.67 MB。Android 11 上的 ARMv7 Release 转译样本分别为 277.11 和 258.85 MB。各次冷启动独立测量，未扣除转译器映射。
+
+在相同版本和签名下，另用本地通用包覆盖安装 ARM 分包。Android 15 上进程峰值从 397.63 降至 212.62 MB，Android 11 上从 266.73 降至 216.76 MB。两次都自动选中 x86_64，应用 UID 和私有测试文件均保留。以上数据来自独立的覆盖安装测试，无法推算 ARM 真机的内存占用。
 
 #### Windows 独立内核
 

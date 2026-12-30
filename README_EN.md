@@ -31,6 +31,8 @@ Download the package for your platform and verify its SHA-256 digest against the
 - **Windows x64**. Run the `*-windows-x64-setup.exe` installer or extract the `*-windows-x64-portable.zip` archive and launch `arcadiaplus.exe`. Both include the MSVC runtime. During upgrades, Windows Restart Manager closes instances holding files open, and Setup launches the app through Windows Shell when installation finishes.
 - **Android 7.0 (API 24) or later**. Choose `*-android-arm64-v8a-release.apk` for 64-bit ARM or `*-android-armeabi-v7a-release.apk` for 32-bit ARM. Use the universal `*-android-release.apk` for x86_64 or if the architecture is unknown. Matching Debug packages are available for development.
 
+**Use the universal APK on x86_64 devices and emulators.** It includes native x86_64 libraries. Installing an ARM split can trigger instruction translation. Some translated runs crashed at startup or exceeded 300 MB of process memory.
+
 If an older Windows installer reports `CreateProcess failed; code 740`, open **Properties → Compatibility** for `arcadiaplus.exe`. Clear **Run this program as an administrator** if it is selected to launch ArcadiaPlus with the current user’s permissions. [Windows launch validation](docs/routing-and-android-validation.md#windows-安装与启动)
 
 ## Windows proxy setup
@@ -523,6 +525,8 @@ Candidate `f92dc9c` passed [all ten CI jobs](https://github.com/blueokanna/Arcad
 
 On Windows, 791 Flutter tests passed and 14 were skipped. A separate dashboard run covered 220 combinations of 11 locales, ten window sizes and two themes. All six cards entered the initial viewport at 1440 × 960. The last 3 dp of the speed card in Russian were visible after scrolling. Regression tests cover column changes at 963 / 964 and 1099 / 1100 dp, and at 1537 / 1538 dp with 1.5× text scaling.
 
+The extended regression suite passed all 352 combinations of 16 sizes, 11 locales and two themes. Run `flutter test --dart-define=DASHBOARD_ALL_LOCALES=true test/dashboard_ui_test.dart --plain-name "expressive shell"` to check scrolling, columns, landscape insets and navigation to Profiles.
+
 Windows x64 cold launches alternated between the December 29 dashboard baseline and `9e8e55e`. Both used the same Flutter renderer and [diagnostic entry point](scripts/verify_memory_budget.dart), with Corduit 0.5.1 and 0.5.2 respectively. The table reports the lifetime peak working set of each process. One MB is 1,000,000 bytes. [Samples, build digests and scope](docs/benchmarks/2026-12-30-corduit-0.5.2-release.json)
 
 | Windows Release workload | Pairs | Median peak, baseline → new | Highest new peak |
@@ -547,13 +551,17 @@ The Android 15 x86_64 emulator ran two cold launches each of the December 29 das
 | Standard VPN | 243.75 MB | 221.46 MB | 227.58 and 215.33 MB |
 | VPN with 150,001 rules | 239.52 MB | 249.67 MB | 246.99 and 252.35 MB |
 
-The emulator used two virtual CPUs and Impeller OpenGL ES. It raised the requested 1,792 MiB of RAM to 2,560 MiB. An ADB cleanup failure interrupted the standard VPN series. The first completed baseline sample was retained and the remaining three runs were completed after restarting the emulator. All measured peaks were below 300 MB. Physical devices, other renderers and larger inputs still need separate measurements.
+The emulator used two virtual CPUs and Impeller OpenGL ES. It raised the requested 1,792 MiB of RAM to 2,560 MiB. An ADB cleanup failure interrupted the standard VPN series. The first completed baseline sample was retained and the remaining three runs were completed after restarting the emulator. All native x86_64 peaks in this table were below 300 MB. Physical devices, other renderers and larger inputs still need separate measurements.
 
 The Home speed controls were also tested at 160 dpi. Both Cloudflare paths failed on the first attempt. A second run used an active VPN and AliDNS IPv4 resolution for the test profile and the local CONNECT peer. Download / upload reached 22.0 / 8.91 Mbps directly through Hong Kong and 25.6 / 1.93 Mbps through London with `ViaRule`. Both paths displayed the exit IP, operator and region reported by the test server. The current route measured 181.9 and 183.7 kbps from the Aliyun mirror before and after VPN startup, with exit details from separate lookups.
 
 Two more paired runs used the local APK with the landscape fix. The median peak for the standard VPN was 244.61 MB on the baseline and 245.91 MB with the fix. With rules loaded, the medians were 238.81 and 250.76 MB. Both paths reached Hong Kong on the repeat speed test. Download / upload measured 48.3 / 9.15 Mbps directly and 253.3 / 34.7 Mbps through the selected proxy. Only the latter contacted the local CONNECT listener. Public transfer rates describe that run alone.
 
 An Android 11 x86_64 emulator ran ARM code through `libndk_translation`. All four local ARM splits passed installation, ABI and digest checks. ARMv7 Release opened Home. ARMv7 Debug raised `SIGSEGV`, and both ARM64 builds raised `SIGILL`. The previous universal APKs from GitHub reproduced all three failures with the same ABIs selected. Compatibility with physical ARM devices remains unverified.
+
+**ARM translation pushed whole-process memory above the 300 MB budget.** Both local ARM64 splits opened Home and initialized the core on an Android 15 x86_64 emulator. Release showed a peak of 381.6 MB on its first run. Another cold launch recorded a `VmHWM` of 433.18 MB for Release and a separate Debug run reached 863.82 MB. The previous official release reached 395.09 MB with ARM64 selected. Using native x86_64 libraries on the same image, the previous and local Release builds reached 222.04 and 225.67 MB. The translated ARMv7 Release runs on Android 11 reached 277.11 and 258.85 MB respectively. Each measurement used a separate launch and includes any translation overhead.
+
+In separate tests we installed the local universal APK over each ARM split with the same version and signing key. The peak fell from 397.63 to 212.62 MB on Android 15 and from 266.73 to 216.76 MB on Android 11. Both systems selected x86_64 automatically and preserved the UID and a private test file. These emulator measurements cannot predict memory use on physical ARM devices.
 
 #### Windows standalone cores
 
