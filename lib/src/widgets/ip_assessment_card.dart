@@ -135,11 +135,14 @@ class _ExitReportContent extends StatelessWidget {
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            final diameter = (constraints.maxWidth * .29).clamp(88.0, 144.0);
-            if (constraints.maxWidth - diameter <
-                MediaQuery.textScalerOf(context).scale(186)) {
-              return identity;
-            }
+            // Reserve the address and copy target before sizing the globe.
+            final available =
+                constraints.maxWidth -
+                DashboardStyle.contentGap -
+                _ExitAddress.minimumRowWidth(context);
+            if (available < 64) return identity;
+            final preferred = (constraints.maxWidth * .29).clamp(88.0, 144.0);
+            final diameter = preferred.clamp(64.0, available);
             return Row(
               spacing: DashboardStyle.contentGap,
               children: [
@@ -236,6 +239,15 @@ class _ExitAddress extends StatelessWidget {
   });
   final String ip, copy;
   final bool prominent;
+  static const _copyGap = 4.0;
+
+  static double _minimumTitleWidth(BuildContext context) {
+    final body = Theme.of(context).textTheme.bodyLarge?.fontSize ?? 17;
+    return MediaQuery.textScalerOf(context).scale(body) * 9;
+  }
+
+  static double minimumRowWidth(BuildContext context) =>
+      _minimumTitleWidth(context) + _copyGap + kMinInteractiveDimension;
 
   @override
   Widget build(BuildContext context) {
@@ -251,7 +263,7 @@ class _ExitAddress extends StatelessWidget {
     final address = Text(ip, textDirection: TextDirection.ltr, style: style);
     final row = Row(
       mainAxisSize: prominent ? MainAxisSize.min : MainAxisSize.max,
-      spacing: 4,
+      spacing: _copyGap,
       children: [
         Flexible(
           fit: prominent ? FlexFit.loose : FlexFit.tight,
@@ -269,10 +281,7 @@ class _ExitAddress extends StatelessWidget {
                   builder: (context, constraints) {
                     // Allow the title to fit beside the globe at normal sizes.
                     // At large text scales, break between whole octets instead.
-                    final body = theme.textTheme.bodyLarge?.fontSize ?? 17;
-                    final minWidth =
-                        MediaQuery.textScalerOf(context).scale(body) * 8;
-                    if (constraints.maxWidth < minWidth) {
+                    if (constraints.maxWidth < _minimumTitleWidth(context)) {
                       return Text(
                         ip.replaceAll('.', '.\u200b'),
                         semanticsLabel: ip,

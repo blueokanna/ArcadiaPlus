@@ -108,8 +108,13 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadAppFonts);
 
-  for (final scale in [1.0, 2.0]) {
-    testWidgets('long IPv4 address on a 360 dp phone at $scale', (
+  for (final (width, scale) in [
+    (320.0, 1.0),
+    (335.0, 1.0),
+    (360.0, 1.0),
+    (360.0, 2.0),
+  ]) {
+    testWidgets('long IPv4 address on a $width dp phone at $scale', (
       tester,
     ) async {
       const address = '198.181.222.123';
@@ -120,7 +125,7 @@ void main() {
           checkedAt: DateTime.utc(2026, 12, 30),
         );
       addTearDown(controller.dispose);
-      tester.view.physicalSize = const Size(360, 780);
+      tester.view.physicalSize = Size(width, 780);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -135,7 +140,7 @@ void main() {
             home: Scaffold(
               body: MediaQuery(
                 data: MediaQueryData(
-                  size: const Size(360, 780),
+                  size: Size(width, 780),
                   textScaler: TextScaler.linear(scale),
                 ),
                 child: const SingleChildScrollView(
@@ -153,7 +158,7 @@ void main() {
       );
       expect(value, findsOneWidget);
       if (scale == 1) {
-        expect(find.byType(ExitGlobe), findsOneWidget);
+        if (width >= 335) expect(find.byType(ExitGlobe), findsOneWidget);
         expect(tester.getSize(value).height, lessThan(40));
       } else {
         expect(tester.getSize(value).height, greaterThan(60));
