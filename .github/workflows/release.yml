@@ -185,10 +185,10 @@ jobs:
           cargo test --manifest-path rust/Cargo.toml --workspace --all-targets --all-features --locked
 
   android:
-    name: Android debug and release APKs
+    name: Android ARMv7, ARM64 and universal debug and release APKs
     needs: [validate, quality]
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       CARGO_PROFILE_DEV_DEBUG: 'false'
       CARGO_PROFILE_DEV_INCREMENTAL: 'false'
@@ -258,9 +258,14 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$KEYSTORE_BASE64" ]]; then
-            echo "::warning title=Unsigned release APK::ARCADIAPLUS_KEYSTORE_BASE64 is not configured, so the release APK is signed with the debug key and can only upgrade installs that the debug key signed."
+            if [[ -n "$KEYSTORE_PASSWORD$KEY_ALIAS$KEY_PASSWORD" ]]; then
+              echo '::error::Incomplete Android release signing configuration'
+              exit 1
+            fi
+            echo "::warning title=Debug-signed release APKs::No release keystore is configured. These APKs can only upgrade installs signed with this same debug key."
             exit 0
           fi
+          umask 077
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
           {
             echo "ARCADIAPLUS_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore"
@@ -272,20 +277,22 @@ jobs:
       - name: Set up Gradle
         uses: ./.github/actions/setup-android-gradle
 
-      - name: Build debug APK
-        run: python3 scripts/retry_gradle_network.py flutter build apk --debug --no-pub
+      - name: Build Android debug and release APKs for ARMv7, ARM64, x86_64 and universal
+        run: |
+          set -euo pipefail
+          for mode in debug release; do
+            python3 scripts/retry_gradle_network.py flutter build apk "--$mode" --no-pub \
+              --split-per-abi --target-platform android-arm,android-arm64,android-x64
+          done
 
-      - name: Build release APK
-        run: python3 scripts/retry_gradle_network.py flutter build apk --release --no-pub
+      - name: Verify APK signatures, versions, ABI contents, alignment, JNI and assets before staging
+        env:
+          TAG: ${{ needs.validate.outputs.tag }}
+        run: python3 scripts/verify_android_apks.py --llvm-nm "$ANDROID_NDK_NM" --stage-tag "$TAG"
 
-      - name: Verify Android profile runtimes
-        run: python3 scripts/check_profile_assets.py build/app/outputs/flutter-apk/app-{debug,release}.apk
-
-      - name: Verify Android 16 KiB alignment, JNI exports and Rust classifiers
-        run: >-
-          python3 scripts/check_android_page_sizes.py --llvm-nm "$ANDROID_NDK_NM"
-          --classifier-dir build/app/generated/arcadia-classifier
-          build/app/outputs/flutter-apk/app-debug.apk build/app/outputs/flutter-apk/app-release.apk
+      - name: Run Android JVM tests
+        working-directory: android
+        run: python3 ../scripts/retry_gradle_network.py ./gradlew :app:testDebugUnitTest
 
       - name: Report why the Android build failed
         if: failure()
@@ -318,16 +325,6 @@ jobs:
             build/app/reports/lint-results-release.*
             build/app/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
           if-no-files-found: ignore
-
-      - name: Stage the APKs
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag='${{ needs.validate.outputs.tag }}'
-          mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-debug.apk "dist/ArcadiaPlus-${tag}-android-debug.apk"
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/ArcadiaPlus-${tag}-android-release.apk"
-          ls -lh dist
 
       - name: Upload the Android artifacts
         uses: actions/upload-artifact@v4
@@ -1085,6 +1082,10 @@ jobs:
             "release-notes.md"
             "ArcadiaPlus-${TAG}-android-debug.apk"
             "ArcadiaPlus-${TAG}-android-release.apk"
+            "ArcadiaPlus-${TAG}-android-armeabi-v7a-debug.apk"
+            "ArcadiaPlus-${TAG}-android-armeabi-v7a-release.apk"
+            "ArcadiaPlus-${TAG}-android-arm64-v8a-debug.apk"
+            "ArcadiaPlus-${TAG}-android-arm64-v8a-release.apk"
             "ArcadiaPlus-${TAG}-windows-x64-portable.zip"
             "ArcadiaPlus-${TAG}-windows-x64-setup.exe"
             "ArcadiaPlus-${TAG}-linux-x64.deb"
@@ -1139,6 +1140,8 @@ jobs:
           }
           {
             asset android "ArcadiaPlus-${TAG}-android-release.apk"
+            asset android "ArcadiaPlus-${TAG}-android-armeabi-v7a-release.apk"
+            asset android "ArcadiaPlus-${TAG}-android-arm64-v8a-release.apk"
             asset windows "ArcadiaPlus-${TAG}-windows-x64-setup.exe"
             asset windows "ArcadiaPlus-${TAG}-windows-x64-portable.zip"
             if [[ "$INCLUDE_MACOS" == "true" ]]; then
@@ -1161,6 +1164,7 @@ jobs:
             '{schema:1,tag:$tag,version:$version,build_number:$build_number,published_at:$published_at,assets:.}' \
             > dist/update-manifest.json
           (cd dist && sha256sum ArcadiaPlus-* update-manifest.json > SHA256SUMS)
+          (cd dist && sha256sum --check --strict SHA256SUMS)
           cat dist/update-manifest.json
 
       - name: Publish the stable GitHub release

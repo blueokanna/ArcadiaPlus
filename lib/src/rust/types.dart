@@ -824,6 +824,70 @@ class RuleWindowDto {
           rules == other.rules;
 }
 
+/// Only the measured metadata crosses the bridge. Payload buffers stay in Corduit.
+class SpeedMeasurement {
+  final String? tag;
+  final String ip;
+  final String? isp;
+  final String? city;
+  final String serverOperator;
+  final String? serverCity;
+  final String? colo;
+  final double latencyMs;
+  final double downloadMbps;
+  final double uploadMbps;
+  final BigInt downloadBytes;
+  final BigInt uploadBytes;
+
+  const SpeedMeasurement({
+    this.tag,
+    required this.ip,
+    this.isp,
+    this.city,
+    required this.serverOperator,
+    this.serverCity,
+    this.colo,
+    required this.latencyMs,
+    required this.downloadMbps,
+    required this.uploadMbps,
+    required this.downloadBytes,
+    required this.uploadBytes,
+  });
+
+  @override
+  int get hashCode =>
+      tag.hashCode ^
+      ip.hashCode ^
+      isp.hashCode ^
+      city.hashCode ^
+      serverOperator.hashCode ^
+      serverCity.hashCode ^
+      colo.hashCode ^
+      latencyMs.hashCode ^
+      downloadMbps.hashCode ^
+      uploadMbps.hashCode ^
+      downloadBytes.hashCode ^
+      uploadBytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SpeedMeasurement &&
+          runtimeType == other.runtimeType &&
+          tag == other.tag &&
+          ip == other.ip &&
+          isp == other.isp &&
+          city == other.city &&
+          serverOperator == other.serverOperator &&
+          serverCity == other.serverCity &&
+          colo == other.colo &&
+          latencyMs == other.latencyMs &&
+          downloadMbps == other.downloadMbps &&
+          uploadMbps == other.uploadMbps &&
+          downloadBytes == other.downloadBytes &&
+          uploadBytes == other.uploadBytes;
+}
+
 /// System information.
 class SystemInfo {
   final String platform;

@@ -1,9 +1,10 @@
 import 'package:flutter/gestures.dart';
 import 'package:arcadia_expressive/material.dart';
 import 'package:arcadiaplus/src/utils/platform_utils.dart';
-import 'package:arcadiaplus/src/utils/responsive_utils.dart';
 import 'package:arcadiaplus/src/widgets/navigation_bar.dart';
+import 'package:provider/provider.dart';
 
+import '../providers/navigation_preferences.dart';
 import 'page_insets.dart';
 
 class AdaptiveScaffold extends StatelessWidget {
@@ -50,12 +51,11 @@ class AdaptiveScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final screenType = ResponsiveUtils.getScreenSizeType(context);
-
-    // 根据屏幕类型决定导航方式
-    final bool useSideNav =
-        screenType != ScreenSizeType.compact &&
-        PlatformUtils.shouldUseSideNavigation(context);
+    final bottomOnWide = context.select<NavigationPreferences?, bool>(
+      (preferences) => preferences?.value.bottomOnWide ?? false,
+    );
+    final useSideNav =
+        !bottomOnWide && PlatformUtils.shouldUseSideNavigation(context);
 
     if (useSideNav) {
       // Desktop/Tablet: Use side navigation
@@ -64,7 +64,7 @@ class AdaptiveScaffold extends StatelessWidget {
         body: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const AppNavigationBar(),
+            const AppNavigationBar(vertical: true),
             Expanded(child: body),
           ],
         ),
@@ -119,7 +119,7 @@ class AdaptiveScaffold extends StatelessWidget {
         endDrawerEnableOpenDragGesture: endDrawerEnableOpenDragGesture,
         bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
             ? null
-            : const AppNavigationBar(),
+            : const AppNavigationBar(vertical: false),
       );
     }
   }

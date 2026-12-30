@@ -27,6 +27,7 @@
 
 // Section: imports
 
+use crate::api::*;
 use flutter_rust_bridge::for_generated::byteorder::{NativeEndian, ReadBytesExt, WriteBytesExt};
 use flutter_rust_bridge::for_generated::{Lifetimeable, Lockable, transform_result_dco};
 use flutter_rust_bridge::{Handler, IntoIntoDart};
@@ -39,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueNom,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1813708459;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 829156701;
 
 // Section: executor
 
@@ -47,6 +48,123 @@ flutter_rust_bridge::frb_generated_default_handler!();
 
 // Section: wire_funcs
 
+fn wire__crate__api__SpeedProbe_cancel_impl(
+    that: impl CstDecode<
+        RustOpaqueNom<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>>,
+    >,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartDco {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::DcoCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "SpeedProbe_cancel",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let api_that = that.cst_decode();
+            transform_result_dco::<_, _, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>({
+                    crate::api::SpeedProbe::cancel(&*api_that_guard);
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__SpeedProbe_default_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::DcoCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "SpeedProbe_default",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            move |context| {
+                transform_result_dco::<_, _, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::SpeedProbe::default())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__SpeedProbe_measure_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    that: impl CstDecode<
+        RustOpaqueNom<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>>,
+    >,
+    tag: impl CstDecode<Option<String>>,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::DcoCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "SpeedProbe_measure",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_that = that.cst_decode();
+            let api_tag = tag.cst_decode();
+            move |context| async move {
+                transform_result_dco::<_, _, String>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::SpeedProbe::measure(&*api_that_guard, api_tag).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__SpeedProbe_new_impl()
+-> flutter_rust_bridge::for_generated::WireSyncRust2DartDco {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::DcoCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "SpeedProbe_new",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            transform_result_dco::<_, _, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::SpeedProbe::new())?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__clear_android_vpn_fd_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
 ) {
@@ -1523,6 +1641,26 @@ fn wire__crate__api__set_windows_proxy_mode_impl(
         },
     )
 }
+fn wire__crate__api__speed_proxy_tags_impl(port_: flutter_rust_bridge::for_generated::MessagePort) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::DcoCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "speed_proxy_tags",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            move |context| async move {
+                transform_result_dco::<_, _, String>(
+                    (move || async move {
+                        let output_ok = crate::api::speed_proxy_tags().await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__start_android_vpn_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
 ) {
@@ -2294,11 +2432,37 @@ impl CstDecode<u8> for u8 {
         self
     }
 }
+impl CstDecode<usize> for usize {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    fn cst_decode(self) -> usize {
+        self
+    }
+}
+impl SseDecode for SpeedProbe {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <RustOpaqueNom<
+            flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>,
+        >>::sse_decode(deserializer);
+        return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
+    }
+}
+
 impl SseDecode for std::collections::HashMap<String, Vec<String>> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <Vec<(String, Vec<String>)>>::sse_decode(deserializer);
         return inner.into_iter().collect();
+    }
+}
+
+impl SseDecode
+    for RustOpaqueNom<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <usize>::sse_decode(deserializer);
+        return unsafe { decode_rust_opaque_nom(inner) };
     }
 }
 
@@ -2996,6 +3160,38 @@ impl SseDecode for crate::types::RuleWindowDto {
     }
 }
 
+impl SseDecode for crate::types::SpeedMeasurement {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_tag = <Option<String>>::sse_decode(deserializer);
+        let mut var_ip = <String>::sse_decode(deserializer);
+        let mut var_isp = <Option<String>>::sse_decode(deserializer);
+        let mut var_city = <Option<String>>::sse_decode(deserializer);
+        let mut var_serverOperator = <String>::sse_decode(deserializer);
+        let mut var_serverCity = <Option<String>>::sse_decode(deserializer);
+        let mut var_colo = <Option<String>>::sse_decode(deserializer);
+        let mut var_latencyMs = <f64>::sse_decode(deserializer);
+        let mut var_downloadMbps = <f64>::sse_decode(deserializer);
+        let mut var_uploadMbps = <f64>::sse_decode(deserializer);
+        let mut var_downloadBytes = <u64>::sse_decode(deserializer);
+        let mut var_uploadBytes = <u64>::sse_decode(deserializer);
+        return crate::types::SpeedMeasurement {
+            tag: var_tag,
+            ip: var_ip,
+            isp: var_isp,
+            city: var_city,
+            server_operator: var_serverOperator,
+            server_city: var_serverCity,
+            colo: var_colo,
+            latency_ms: var_latencyMs,
+            download_mbps: var_downloadMbps,
+            upload_mbps: var_uploadMbps,
+            download_bytes: var_downloadBytes,
+            upload_bytes: var_uploadBytes,
+        };
+    }
+}
+
 impl SseDecode for crate::types::SystemInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3115,6 +3311,13 @@ impl SseDecode for () {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {}
 }
 
+impl SseDecode for usize {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        deserializer.cursor.read_u64::<NativeEndian>().unwrap() as _
+    }
+}
+
 impl SseDecode for crate::types::UwpLoopbackEntry {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3155,6 +3358,21 @@ fn pde_ffi_dispatcher_sync_impl(
 }
 
 // Section: rust2dart
+
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<SpeedProbe> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, StdArc<_>>(self.0)
+            .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for FrbWrapper<SpeedProbe> {}
+
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<SpeedProbe>> for SpeedProbe {
+    fn into_into_dart(self) -> FrbWrapper<SpeedProbe> {
+        self.into()
+    }
+}
 
 // Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::types::ActiveConnection {
@@ -3593,6 +3811,37 @@ impl flutter_rust_bridge::IntoIntoDart<crate::types::RuleWindowDto>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::types::SpeedMeasurement {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.tag.into_into_dart().into_dart(),
+            self.ip.into_into_dart().into_dart(),
+            self.isp.into_into_dart().into_dart(),
+            self.city.into_into_dart().into_dart(),
+            self.server_operator.into_into_dart().into_dart(),
+            self.server_city.into_into_dart().into_dart(),
+            self.colo.into_into_dart().into_dart(),
+            self.latency_ms.into_into_dart().into_dart(),
+            self.download_mbps.into_into_dart().into_dart(),
+            self.upload_mbps.into_into_dart().into_dart(),
+            self.download_bytes.into_into_dart().into_dart(),
+            self.upload_bytes.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::types::SpeedMeasurement
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::types::SpeedMeasurement>
+    for crate::types::SpeedMeasurement
+{
+    fn into_into_dart(self) -> crate::types::SpeedMeasurement {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::types::SystemInfo {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -3700,10 +3949,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::types::UwpLoopbackEntry>
     }
 }
 
+impl SseEncode for SpeedProbe {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <RustOpaqueNom<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>>>::sse_encode(flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, StdArc<_>>(self), serializer);
+    }
+}
+
 impl SseEncode for std::collections::HashMap<String, Vec<String>> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<(String, Vec<String>)>>::sse_encode(self.into_iter().collect(), serializer);
+    }
+}
+
+impl SseEncode
+    for RustOpaqueNom<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        let (ptr, size) = self.sse_encode_raw();
+        <usize>::sse_encode(ptr, serializer);
+        <i32>::sse_encode(size, serializer);
     }
 }
 
@@ -4206,6 +4473,24 @@ impl SseEncode for crate::types::RuleWindowDto {
     }
 }
 
+impl SseEncode for crate::types::SpeedMeasurement {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.tag, serializer);
+        <String>::sse_encode(self.ip, serializer);
+        <Option<String>>::sse_encode(self.isp, serializer);
+        <Option<String>>::sse_encode(self.city, serializer);
+        <String>::sse_encode(self.server_operator, serializer);
+        <Option<String>>::sse_encode(self.server_city, serializer);
+        <Option<String>>::sse_encode(self.colo, serializer);
+        <f64>::sse_encode(self.latency_ms, serializer);
+        <f64>::sse_encode(self.download_mbps, serializer);
+        <f64>::sse_encode(self.upload_mbps, serializer);
+        <u64>::sse_encode(self.download_bytes, serializer);
+        <u64>::sse_encode(self.upload_bytes, serializer);
+    }
+}
+
 impl SseEncode for crate::types::SystemInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -4290,6 +4575,16 @@ impl SseEncode for () {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {}
 }
 
+impl SseEncode for usize {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        serializer
+            .cursor
+            .write_u64::<NativeEndian>(self as _)
+            .unwrap();
+    }
+}
+
 impl SseEncode for crate::types::UwpLoopbackEntry {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -4307,6 +4602,7 @@ mod io {
     // Section: imports
 
     use super::*;
+    use crate::api::*;
     use flutter_rust_bridge::for_generated::byteorder::{
         NativeEndian, ReadBytesExt, WriteBytesExt,
     };
@@ -4319,6 +4615,16 @@ mod io {
 
     // Section: dart2rust
 
+    impl CstDecode<SpeedProbe> for usize {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> SpeedProbe {
+            flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(CstDecode::<
+                RustOpaqueNom<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>>,
+            >::cst_decode(
+                self
+            ))
+        }
+    }
     impl CstDecode<std::collections::HashMap<String, Vec<String>>>
         for *mut wire_cst_list_record_string_list_string
     {
@@ -4326,6 +4632,19 @@ mod io {
         fn cst_decode(self) -> std::collections::HashMap<String, Vec<String>> {
             let vec: Vec<(String, Vec<String>)> = self.cst_decode();
             vec.into_iter().collect()
+        }
+    }
+    impl
+        CstDecode<
+            RustOpaqueNom<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>>,
+        > for usize
+    {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(
+            self,
+        ) -> RustOpaqueNom<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>>
+        {
+            unsafe { decode_rust_opaque_nom(self as _) }
         }
     }
     impl CstDecode<String> for *mut wire_cst_list_prim_u_8_strict {
@@ -4795,6 +5114,25 @@ mod io {
             }
         }
     }
+    impl CstDecode<crate::types::SpeedMeasurement> for wire_cst_speed_measurement {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> crate::types::SpeedMeasurement {
+            crate::types::SpeedMeasurement {
+                tag: self.tag.cst_decode(),
+                ip: self.ip.cst_decode(),
+                isp: self.isp.cst_decode(),
+                city: self.city.cst_decode(),
+                server_operator: self.server_operator.cst_decode(),
+                server_city: self.server_city.cst_decode(),
+                colo: self.colo.cst_decode(),
+                latency_ms: self.latency_ms.cst_decode(),
+                download_mbps: self.download_mbps.cst_decode(),
+                upload_mbps: self.upload_mbps.cst_decode(),
+                download_bytes: self.download_bytes.cst_decode(),
+                upload_bytes: self.upload_bytes.cst_decode(),
+            }
+        }
+    }
     impl CstDecode<crate::types::SystemInfo> for wire_cst_system_info {
         // Codec=Cst (C-struct based), see doc to use other codecs
         fn cst_decode(self) -> crate::types::SystemInfo {
@@ -5246,6 +5584,29 @@ mod io {
             Self::new_with_null_ptr()
         }
     }
+    impl NewWithNullPtr for wire_cst_speed_measurement {
+        fn new_with_null_ptr() -> Self {
+            Self {
+                tag: core::ptr::null_mut(),
+                ip: core::ptr::null_mut(),
+                isp: core::ptr::null_mut(),
+                city: core::ptr::null_mut(),
+                server_operator: core::ptr::null_mut(),
+                server_city: core::ptr::null_mut(),
+                colo: core::ptr::null_mut(),
+                latency_ms: Default::default(),
+                download_mbps: Default::default(),
+                upload_mbps: Default::default(),
+                download_bytes: Default::default(),
+                upload_bytes: Default::default(),
+            }
+        }
+    }
+    impl Default for wire_cst_speed_measurement {
+        fn default() -> Self {
+            Self::new_with_null_ptr()
+        }
+    }
     impl NewWithNullPtr for wire_cst_system_info {
         fn new_with_null_ptr() -> Self {
             Self {
@@ -5330,6 +5691,33 @@ mod io {
         fn default() -> Self {
             Self::new_with_null_ptr()
         }
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_arcadiaplus_wire__crate__api__SpeedProbe_cancel(
+        that: usize,
+    ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartDco {
+        wire__crate__api__SpeedProbe_cancel_impl(that)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_arcadiaplus_wire__crate__api__SpeedProbe_default(port_: i64) {
+        wire__crate__api__SpeedProbe_default_impl(port_)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_arcadiaplus_wire__crate__api__SpeedProbe_measure(
+        port_: i64,
+        that: usize,
+        tag: *mut wire_cst_list_prim_u_8_strict,
+    ) {
+        wire__crate__api__SpeedProbe_measure_impl(port_, that, tag)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_arcadiaplus_wire__crate__api__SpeedProbe_new()
+    -> flutter_rust_bridge::for_generated::WireSyncRust2DartDco {
+        wire__crate__api__SpeedProbe_new_impl()
     }
 
     #[unsafe(no_mangle)]
@@ -5730,6 +6118,11 @@ mod io {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_arcadiaplus_wire__crate__api__speed_proxy_tags(port_: i64) {
+        wire__crate__api__speed_proxy_tags_impl(port_)
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_arcadiaplus_wire__crate__api__start_android_vpn(port_: i64) {
         wire__crate__api__start_android_vpn_impl(port_)
     }
@@ -5948,6 +6341,24 @@ mod io {
         behavior: *mut wire_cst_list_prim_u_8_strict,
     ) {
         wire__crate__api__validate_srs_impl(port_, bytes, behavior)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_arcadiaplus_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+        ptr: *const std::ffi::c_void,
+    ) {
+        unsafe {
+            StdArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>>::increment_strong_count(ptr as _);
+        }
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_arcadiaplus_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+        ptr: *const std::ffi::c_void,
+    ) {
+        unsafe {
+            StdArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>>::decrement_strong_count(ptr as _);
+        }
     }
 
     #[unsafe(no_mangle)]
@@ -6491,6 +6902,22 @@ mod io {
     }
     #[repr(C)]
     #[derive(Clone, Copy)]
+    pub struct wire_cst_speed_measurement {
+        tag: *mut wire_cst_list_prim_u_8_strict,
+        ip: *mut wire_cst_list_prim_u_8_strict,
+        isp: *mut wire_cst_list_prim_u_8_strict,
+        city: *mut wire_cst_list_prim_u_8_strict,
+        server_operator: *mut wire_cst_list_prim_u_8_strict,
+        server_city: *mut wire_cst_list_prim_u_8_strict,
+        colo: *mut wire_cst_list_prim_u_8_strict,
+        latency_ms: f64,
+        download_mbps: f64,
+        upload_mbps: f64,
+        download_bytes: u64,
+        upload_bytes: u64,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy)]
     pub struct wire_cst_system_info {
         platform: *mut wire_cst_list_prim_u_8_strict,
         version: *mut wire_cst_list_prim_u_8_strict,
@@ -6552,6 +6979,7 @@ mod web {
     // Section: imports
 
     use super::*;
+    use crate::api::*;
     use flutter_rust_bridge::for_generated::byteorder::{
         NativeEndian, ReadBytesExt, WriteBytesExt,
     };
@@ -7273,6 +7701,36 @@ mod web {
             }
         }
     }
+    impl CstDecode<crate::types::SpeedMeasurement>
+        for flutter_rust_bridge::for_generated::wasm_bindgen::JsValue
+    {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> crate::types::SpeedMeasurement {
+            let self_ = self
+                .dyn_into::<flutter_rust_bridge::for_generated::js_sys::Array>()
+                .unwrap();
+            assert_eq!(
+                self_.length(),
+                12,
+                "Expected 12 elements, got {}",
+                self_.length()
+            );
+            crate::types::SpeedMeasurement {
+                tag: self_.get(0).cst_decode(),
+                ip: self_.get(1).cst_decode(),
+                isp: self_.get(2).cst_decode(),
+                city: self_.get(3).cst_decode(),
+                server_operator: self_.get(4).cst_decode(),
+                server_city: self_.get(5).cst_decode(),
+                colo: self_.get(6).cst_decode(),
+                latency_ms: self_.get(7).cst_decode(),
+                download_mbps: self_.get(8).cst_decode(),
+                upload_mbps: self_.get(9).cst_decode(),
+                download_bytes: self_.get(10).cst_decode(),
+                upload_bytes: self_.get(11).cst_decode(),
+            }
+        }
+    }
     impl CstDecode<crate::types::SystemInfo>
         for flutter_rust_bridge::for_generated::wasm_bindgen::JsValue
     {
@@ -7393,6 +7851,16 @@ mod web {
             }
         }
     }
+    impl CstDecode<SpeedProbe> for flutter_rust_bridge::for_generated::wasm_bindgen::JsValue {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> SpeedProbe {
+            flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(CstDecode::<
+                RustOpaqueNom<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>>,
+            >::cst_decode(
+                self
+            ))
+        }
+    }
     impl CstDecode<std::collections::HashMap<String, Vec<String>>>
         for flutter_rust_bridge::for_generated::wasm_bindgen::JsValue
     {
@@ -7400,6 +7868,23 @@ mod web {
         fn cst_decode(self) -> std::collections::HashMap<String, Vec<String>> {
             let vec: Vec<(String, Vec<String>)> = self.cst_decode();
             vec.into_iter().collect()
+        }
+    }
+    impl
+        CstDecode<
+            RustOpaqueNom<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>>,
+        > for flutter_rust_bridge::for_generated::wasm_bindgen::JsValue
+    {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(
+            self,
+        ) -> RustOpaqueNom<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>>
+        {
+            #[cfg(target_pointer_width = "64")]
+            {
+                compile_error!("64-bit pointers are not supported.");
+            }
+            unsafe { decode_rust_opaque_nom((self.as_f64().unwrap() as usize) as _) }
         }
     }
     impl CstDecode<String> for flutter_rust_bridge::for_generated::wasm_bindgen::JsValue {
@@ -7463,6 +7948,41 @@ mod web {
         fn cst_decode(self) -> u8 {
             self.unchecked_into_f64() as _
         }
+    }
+    impl CstDecode<usize> for flutter_rust_bridge::for_generated::wasm_bindgen::JsValue {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> usize {
+            ::std::convert::TryInto::<u64>::try_into(self).unwrap() as _
+        }
+    }
+
+    #[wasm_bindgen]
+    pub fn wire__crate__api__SpeedProbe_cancel(
+        that: flutter_rust_bridge::for_generated::wasm_bindgen::JsValue,
+    ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartDco {
+        wire__crate__api__SpeedProbe_cancel_impl(that)
+    }
+
+    #[wasm_bindgen]
+    pub fn wire__crate__api__SpeedProbe_default(
+        port_: flutter_rust_bridge::for_generated::MessagePort,
+    ) {
+        wire__crate__api__SpeedProbe_default_impl(port_)
+    }
+
+    #[wasm_bindgen]
+    pub fn wire__crate__api__SpeedProbe_measure(
+        port_: flutter_rust_bridge::for_generated::MessagePort,
+        that: flutter_rust_bridge::for_generated::wasm_bindgen::JsValue,
+        tag: Option<String>,
+    ) {
+        wire__crate__api__SpeedProbe_measure_impl(port_, that, tag)
+    }
+
+    #[wasm_bindgen]
+    pub fn wire__crate__api__SpeedProbe_new()
+    -> flutter_rust_bridge::for_generated::WireSyncRust2DartDco {
+        wire__crate__api__SpeedProbe_new_impl()
     }
 
     #[wasm_bindgen]
@@ -7939,6 +8459,13 @@ mod web {
     }
 
     #[wasm_bindgen]
+    pub fn wire__crate__api__speed_proxy_tags(
+        port_: flutter_rust_bridge::for_generated::MessagePort,
+    ) {
+        wire__crate__api__speed_proxy_tags_impl(port_)
+    }
+
+    #[wasm_bindgen]
     pub fn wire__crate__api__start_android_vpn(
         port_: flutter_rust_bridge::for_generated::MessagePort,
     ) {
@@ -8167,6 +8694,24 @@ mod web {
         behavior: String,
     ) {
         wire__crate__api__validate_srs_impl(port_, bytes, behavior)
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+        ptr: *const std::ffi::c_void,
+    ) {
+        unsafe {
+            StdArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>>::increment_strong_count(ptr as _);
+        }
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+        ptr: *const std::ffi::c_void,
+    ) {
+        unsafe {
+            StdArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>>::decrement_strong_count(ptr as _);
+        }
     }
 }
 #[cfg(target_family = "wasm")]

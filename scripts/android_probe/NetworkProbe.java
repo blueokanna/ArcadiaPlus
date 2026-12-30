@@ -8,6 +8,8 @@ import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.RouteInfo;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
 import android.system.ErrnoException;
@@ -23,6 +25,7 @@ import java.net.DatagramSocket;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
 import java.net.Proxy;
 import java.net.Socket;
 import java.net.SocketException;
@@ -76,6 +79,50 @@ public final class NetworkProbe extends Instrumentation {
         }
         emit("VPN uid=" + Process.myUid() + " network=" + network
                 + " interface=" + links.getInterfaceName() + " OK");
+    }
+
+    // A link-local IPv6 multicast send needs a scope. Binding it to Wi-Fi
+    // would select the answer in advance, so check the VPN route for that
+    // family and exercise unbound UDP sockets for IPv4 instead.
+    private void checkLanDiscovery(String nonce) throws Exception {
+        ConnectivityManager manager = (ConnectivityManager)
+                getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        LinkProperties vpn = manager.getLinkProperties(manager.getActiveNetwork());
+        if (vpn == null || vpn.getInterfaceName() == null) throw new Exception("Missing VPN link");
+        if (!nonce.matches("[0-9a-f]{32}")) throw new Exception("Invalid discovery marker");
+        byte[] marker = nonce.getBytes(StandardCharsets.US_ASCII);
+        String[] targets = {"192.0.2.7", "2001:db8::7", "ff02::fb", "224.0.0.167", "224.0.0.251",
+                            "224.0.0.252", "239.255.255.250", "255.255.255.255"};
+        int[] ports = {0, 0, 0, 53317, 5353, 5355, 1900, 53317};
+        for (int i = 0; i < targets.length; i++) {
+            InetAddress address = InetAddress.getByName(targets[i]);
+            RouteInfo best = null;
+            for (RouteInfo route : vpn.getRoutes()) {
+                if (route.matches(address) && (best == null || route.getDestination().getPrefixLength()
+                        > best.getDestination().getPrefixLength())) best = route;
+            }
+            boolean capture = i < 2;
+            if (Build.VERSION.SDK_INT >= 33) {
+                int expected = capture ? RouteInfo.RTN_UNICAST : RouteInfo.RTN_THROW;
+                if (best == null || best.getType() != expected) throw new Exception("Unexpected VPN route " + targets[i]);
+            } else if ((best != null) != capture) {
+                throw new Exception("Unexpected VPN route " + targets[i]);
+            }
+            String result = capture ? "captured" : "excluded";
+            if (ports[i] != 0) {
+                try (DatagramSocket socket = new DatagramSocket()) {
+                    socket.setBroadcast(true);
+                    socket.connect(new InetSocketAddress(address, ports[i]));
+                    NetworkInterface nic = NetworkInterface.getByInetAddress(socket.getLocalAddress());
+                    if (nic == null || nic.isLoopback() || nic.getName().equals(vpn.getInterfaceName())) {
+                        throw new Exception("Unexpected UDP source interface for " + targets[i]);
+                    }
+                    socket.send(new DatagramPacket(marker, marker.length));
+                    result += " sent=" + nic.getName();
+                }
+            }
+            emit("ROUTE " + targets[i] + " " + result + " OK");
+        }
     }
 
     private boolean resolve(String host) {
@@ -391,7 +438,8 @@ public final class NetworkProbe extends Instrumentation {
             String localRoute = options.getString("localRoute");
             String fakeIp = options.getString("fakeIp");
             boolean dnsBoundary = Boolean.parseBoolean(options.getString("dnsBoundary"));
-            if (localRoute == null && !dnsBoundary) {
+            String discovery = options.getString("lanDiscovery");
+            if (localRoute == null && !dnsBoundary && discovery == null) {
                 foreground = startActivitySync(new Intent(getTargetContext(), ProbeActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             }
@@ -402,6 +450,11 @@ public final class NetworkProbe extends Instrumentation {
             int rounds = Math.max(1, Math.min(10, Integer.parseInt(options.getString("rounds", "1"))));
             for (int round = 0; round < rounds; round++) {
                 emit("ROUND " + (round + 1));
+                if (discovery != null) {
+                    checkLanDiscovery(discovery);
+                    requireVpn();
+                    continue;
+                }
                 if (dnsBoundary) {
                     for (String server : new String[] {"10.0.2.2", "fd00::53"}) {
                         for (boolean tcp : new boolean[] {false, true}) {

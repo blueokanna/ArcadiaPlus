@@ -22,7 +22,7 @@ class AndroidVpnBenchmarkTest(unittest.TestCase):
         self.assertEqual(bench.controls(""), {})
 
     def test_address_label_matches_the_dashboard_formats(self):
-        for label in ("IPv4  192.0.2.30", "IPv6  2001:db8::2", "IPv6  2001:db8:123…abcd"):
+        for label in ("192.0.2.30", "2001:db8::2", "IPv4  192.0.2.30", "IPv6  2001:db8::2", "IPv6  2001:db8:123…abcd"):
             self.assertTrue(bench.address_label(label), label)
         for label in ("IPv4  999.2.3.4", "IPv6  …", "IPv6  deadbeef", "IPv4  ::1", "IPv4  —"):
             self.assertFalse(bench.address_label(label), label)

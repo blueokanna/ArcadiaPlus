@@ -149,6 +149,32 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen>
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
                     AdaptiveListTile(
+                      title: Text(
+                        l10n?.speedCustomServer ?? 'Custom LibreSpeed server',
+                      ),
+                      subtitle: Text(
+                        settings.networkSpeedServer.isEmpty
+                            ? l10n?.speedCustomHint ?? 'HTTPS backend URL. Leave blank for public nodes.'
+                            : settings.networkSpeedServer,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      leading: Icon(
+                        Icons.dns_outlined,
+                        color: colorScheme.primary,
+                      ),
+                      trailing: const Icon(Icons.edit_outlined),
+                      onTap: () => _showTextDialog(
+                        context,
+                        l10n?.speedCustomServer ?? 'Custom LibreSpeed server',
+                        settings.networkSpeedServer,
+                        settings.setNetworkSpeedServer,
+                        hint: 'https://speed.example.net/backend/',
+                        invalid: l10n?.speedInvalidServer,
+                      ),
+                    ),
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    AdaptiveListTile(
                       title: Text(l10n?.unifiedDelay ?? 'Unified Delay'),
                       subtitle: Text(
                         l10n?.unifiedDelayDesc ??
@@ -461,26 +487,33 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen>
     );
   }
 
-  void _showTextDialog(
+  Future<void> _showTextDialog(
     BuildContext context,
     String title,
     String currentValue,
-    Future<void> Function(String) onSave,
-  ) {
-    final controller = TextEditingController(text: currentValue);
+    Future<void> Function(String) onSave, {
+    String? hint,
+    String? invalid,
+  }) async {
+    var draft = currentValue;
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
 
-    AdaptiveDialog.show(
+    await AdaptiveDialog.show(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: TextField(
-          controller: controller,
+        content: TextFormField(
+          initialValue: currentValue,
+          onChanged: (value) => draft = value,
+          keyboardType: TextInputType.url,
+          autocorrect: false,
+          enableSuggestions: false,
           decoration: InputDecoration(
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             filled: true,
             fillColor: colorScheme.surfaceContainerHighest,
+            hintText: hint,
           ),
           autofocus: true,
         ),
@@ -491,7 +524,15 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen>
           ),
           FilledButton(
             onPressed: () async {
-              if (await saveSetting(context, onSave(controller.text)) &&
+              final request = () async {
+                try {
+                  await onSave(draft);
+                } on FormatException {
+                  if (invalid == null) rethrow;
+                  throw FormatException(invalid);
+                }
+              }();
+              if (await saveSetting(context, request) &&
                   context.mounted &&
                   ModalRoute.isCurrentOf(context) == true) {
                 Navigator.pop(context);

@@ -25,6 +25,7 @@ FAKE_PROFILE = PROFILE.replace(
     b'dns: {enable: false}',
     b'dns: {enable: true, enhanced-mode: fake-ip, fake-ip-range: 198.18.0.1/16}',
 ).replace(b'rules:\n', b'rules:\n  - DOMAIN,handover.example.org,ViaRule\n')
+DEFAULT_DNS_PROFILE = FAKE_PROFILE.replace(b'enhanced-mode: fake-ip, ', b'')
 
 
 class Peer(socketserver.StreamRequestHandler):
@@ -57,7 +58,7 @@ class Peer(socketserver.StreamRequestHandler):
             return
 
         if peer == 'profile' and method == b'GET' and target == b'/sub':
-            profile = FAKE_PROFILE if self.server.fake_ip else PROFILE
+            profile = self.server.profile
             self.wfile.write(b'HTTP/1.1 200 OK\r\nContent-Type: text/yaml\r\nConnection: close\r\n'
                              b'Content-Length: %d\r\n\r\n' % len(profile) + profile)
             self.server.record(event='subscription', size=len(profile))
@@ -76,14 +77,18 @@ class Peer(socketserver.StreamRequestHandler):
 
 
 @contextmanager
-def serve(serial, record, *, fake_ip=False):
+def serve(serial, record, *, fake_ip=False, default_dns=False):
+    if fake_ip and default_dns:
+        raise ValueError('Select only one DNS mode')
+    profile = DEFAULT_DNS_PROFILE if default_dns else FAKE_PROFILE if fake_ip else PROFILE
     adb = ['adb', '-s', serial, 'reverse']
     with ExitStack() as stack:
         for port, name in enumerate(('profile', 'ViaRule', 'ViaGlobal'), start=39601):
             server = stack.enter_context(socketserver.ThreadingTCPServer(('127.0.0.1', 0), Peer))
             server.peer = name
             server.record = record
-            server.fake_ip = fake_ip
+            server.profile = profile
+            server.fake_ip = fake_ip or default_dns
             remote = f'tcp:{port}'
             local = f'tcp:{server.server_address[1]}'
             subprocess.run([*adb, '--no-rebind', remote, local], check=True, timeout=15)
@@ -96,9 +101,13 @@ def serve(serial, record, *, fake_ip=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--serial', required=True, help='ADB serial of the test emulator')
-    parser.add_argument('--fake-ip', action='store_true', help='Add the handover.example.org Fake-IP route')
+    dns = parser.add_mutually_exclusive_group()
+    dns.add_argument('--fake-ip', action='store_true', help='Add the handover.example.org Fake-IP route')
+    dns.add_argument('--default-dns', action='store_true',
+                     help='Use the same route and pool but omit enhanced-mode to exercise the application default')
     args = parser.parse_args()
-    with serve(args.serial, lambda **event: print(event, flush=True), fake_ip=args.fake_ip):
+    with serve(args.serial, lambda **event: print(event, flush=True),
+               fake_ip=args.fake_ip, default_dns=args.default_dns):
         print('Import http://127.0.0.1:39601/sub on the emulator. Press Ctrl+C to stop.', flush=True)
         try:
             threading.Event().wait()

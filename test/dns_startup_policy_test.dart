@@ -7,6 +7,45 @@ import 'package:arcadiaplus/src/providers/dns_settings_provider.dart';
 import 'dart:convert';
 
 void main() {
+  test('IPv6 proxy pins stay separate from client DNS and DNS overrides', () {
+    const profile = '''
+dns:
+  ipv6: true
+  use-hosts: false
+  proxy-server-hosts:
+    edge.example: '2001:db8::7'
+    backup.example: '192.0.2.3'
+''';
+    for (final key in ['proxy-server-hosts', 'proxy_server_hosts']) {
+      final dns = ConfigConverter.effectiveDns(
+        profile.replaceFirst('proxy-server-hosts', key),
+        DnsSettings(requireEncryptedDns: true),
+      );
+      expect(dns['proxy_server_hosts'], {
+        'edge.example': '2001:db8::7',
+        'backup.example': '192.0.2.3',
+      });
+      expect(dns.containsKey('hosts'), isFalse);
+    }
+    final overridden = ConfigConverter.effectiveDns(
+      profile,
+      DnsSettings(overrideDns: true),
+    );
+    expect(overridden.containsKey('proxy_server_hosts'), isFalse);
+    for (final invalid in [
+      '$profile  proxy_server_hosts: {}',
+      '$profile    EDGE.example.: "192.0.2.7"',
+      profile.replaceFirst('2001:db8::7', 'edge.example'),
+      profile.replaceFirst('2001:db8::7', 'fe80::1%3'),
+      profile.replaceFirst("'2001:db8::7'", "['2001:db8::7', '192.0.2.4']"),
+    ]) {
+      expect(
+        () => ConfigConverter.effectiveDns(invalid, DnsSettings()),
+        throwsFormatException,
+      );
+    }
+  });
+
   test(
     'DoH group tags stay separate from TLS and grouped DNS rules survive',
     () {
@@ -194,10 +233,7 @@ dns:
     '+.private.example': tcp://private.example:8080
 rules: ['MATCH,DIRECT']
 ''',
-                dnsSettings: DnsSettings(
-                  preferEncryptedDns: true,
-                  useRecursiveResolver: true,
-                ),
+                dnsSettings: DnsSettings(),
                 recursiveDnsAddress: '127.0.0.1:5353',
                 requireCompleteRules: true,
               ),
@@ -237,6 +273,33 @@ rules: ['MATCH,DIRECT']
       expect(restored.requireEncryptedDns, false);
     },
   );
+  test(
+    'missing DNS options inherit defaults and explicit opt-outs survive',
+    () {
+      for (final settings in [DnsSettings(), DnsSettings.fromJson({})]) {
+        expect(settings.preferEncryptedDns, isTrue);
+        expect(settings.useRecursiveResolver, isTrue);
+        expect(settings.requireEncryptedDns, isFalse);
+      }
+      final optOut = DnsSettings.fromJson({
+        'preferEncryptedDns': false,
+        'useRecursiveResolver': false,
+      });
+      final saved = DnsSettings.fromJson(optOut.toJson());
+      expect(saved.preferEncryptedDns, isFalse);
+      expect(saved.useRecursiveResolver, isFalse);
+      final strict = DnsSettings.fromJson({'requireEncryptedDns': true});
+      expect(strict.useRecursiveResolver, isFalse);
+      expect(strict.preferEncryptedDns, isTrue);
+      final config = ConfigConverter.convertClashYamlToJson(
+        'dns: {nameserver: [223.5.5.5]}\nrules: ["MATCH,DIRECT"]',
+        dnsSettings: saved,
+        recursiveDnsAddress: '127.0.0.1:5353',
+      );
+      expect(jsonDecode(config)['dns']['nameservers'], ['223.5.5.5']);
+    },
+  );
+
   test('fresh and legacy preferences honor subscriptions; explicit protection survives', () {
     expect(DnsSettings().requireEncryptedDns, false);
     expect(DnsSettings().dnsMode, 'fake-ip');

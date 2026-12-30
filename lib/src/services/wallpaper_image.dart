@@ -12,8 +12,10 @@ class WallpaperImage extends ImageProvider<WallpaperImage> {
   static const maxEncodedBytes = 16 << 20;
   static const maxSourcePixels = 16 << 20;
   static const maxSourceExtent = 8192;
-  static const smallExtent = 768;
-  static const blurredExtent = 1024;
+  // At sigma >= 8 the extra source detail is removed by the blur. Keep a
+  // separate 1 MiB RGBA ceiling for blurred images during cache trims.
+  static const smallExtent = 512;
+  static const blurredExtent = 768;
   static const sharpExtent = 1536;
 
   final String path;
@@ -27,9 +29,21 @@ class WallpaperImage extends ImageProvider<WallpaperImage> {
   ImageStreamCompleter loadImage(
     WallpaperImage key,
     ImageDecoderCallback decode,
-  ) => OneFrameImageStreamCompleter(
-    readFrame(key.path, key.extent).then((image) => ImageInfo(image: image)),
-  );
+  ) {
+    final stream = OneFrameImageStreamCompleter(
+      readFrame(key.path, key.extent).then((image) => ImageInfo(image: image)),
+    );
+    // The preview and the window share a live frame. Once both move to
+    // another resolution or background, discard just this decoded variant.
+    // A pending load is owned by ImageCache until it completes or is cleared.
+    stream.addOnLastListenerRemovedCallback(() {
+      final cache = PaintingBinding.instance.imageCache;
+      if (cache.statusForKey(key).keepAlive) {
+        cache.evict(key, includeLive: false);
+      }
+    });
+    return stream;
+  }
 
   static Future<ui.Image> readFrame(String path, int extent) async {
     final file = File(path);
@@ -38,16 +52,12 @@ class WallpaperImage extends ImageProvider<WallpaperImage> {
       throw const FormatException('Wallpaper file is unavailable');
     }
     _checkLength(stat.size);
-    final reader = await file.open();
-    late final Uint8List bytes;
-    try {
-      final length = await reader.length();
-      _checkLength(length);
-      bytes = await reader.read(length);
-    } finally {
-      await reader.close();
-    }
-    return decodeFrame(await ui.ImmutableBuffer.fromUint8List(bytes), extent);
+    // The engine opens the file off the UI thread. Avoid retaining a second
+    // copy in a Dart byte array. decodeFrame checks the actual buffer again.
+    return decodeFrame(
+      await ui.ImmutableBuffer.fromFilePath(file.path),
+      extent,
+    );
   }
 
   /// Takes ownership of [buffer] and returns exactly one frame.

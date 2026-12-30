@@ -1,0 +1,2129 @@
+{
+  "timestampUtc": "2026-12-29T13:17:39.841390+00:00",
+  "baseRevision": "3cc128544057f08c2471966ca05401bd8b02fdc7",
+  "baseline": "2026-12-29-dashboard-v3.json",
+  "budgetBytes": 300000000,
+  "highestCurrentPeakRssBytes": 254881792,
+  "windows": {
+    "timestampUtc": "2026-12-29T13:06:20.903420+00:00",
+    "scope": "Same isolated Windows runner, Flutter DLL and native bridge. Independent processes alternated AB and BA for each workload.",
+    "backend": "OpenGLESSDF",
+    "gpu": "NVIDIA RTX A4000 Laptop GPU",
+    "budgetBytes": 300000000,
+    "beforeDartAotSha256": "6a7f87500de6f293522a71e2488f9f8b61f26cf4f77ea12e5f76148579bacb52",
+    "afterDartAotSha256": "3722d42713257f893ecf82a54a6f3bffc4176dec091dbb7e35eb045982e5478d",
+    "runnerSha256": "310aa57795460bdfeda77f1bb28570678a29e16d3bb39088c8f2113f83cebc75",
+    "nativeBridgeSha256": "15f67aff1ff57e5fd464990a6b0d919b34d9fc3b71ff59dbbc0c7e0515a81a7a",
+    "flutterWindowsSha256": "e86193402203c58a54ac1e870d7a791bad8bc1936105368a0b1048a723b5c38e",
+    "workloads": {
+      "rules": {
+        "samples": [
+          {
+            "build": "before",
+            "pair": 1,
+            "cpuMilliseconds": 3718.75,
+            "wallMilliseconds": 2368,
+            "engine": "Corduit v0.5.1",
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "noticePeakBytes": 110702592,
+            "firstDashboardPeakBytes": 135368704,
+            "dashboardPeakBytes": 145358848,
+            "providerPeakBytes": 168435712,
+            "initializedPeakBytes": 168435712,
+            "startedPeakBytes": 168435712,
+            "coreHeapBytes": 2625524,
+            "peakRssBytes": 174051328,
+            "budgetBytes": 300000000,
+            "withinBudget": true
+          },
+          {
+            "build": "after",
+            "pair": 1,
+            "cpuMilliseconds": 3265.625,
+            "wallMilliseconds": 2114,
+            "engine": "Corduit v0.5.1",
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "noticePeakBytes": 111226880,
+            "firstDashboardPeakBytes": 137175040,
+            "dashboardPeakBytes": 144961536,
+            "providerPeakBytes": 171020288,
+            "initializedPeakBytes": 175845376,
+            "startedPeakBytes": 175845376,
+            "coreHeapBytes": 2664088,
+            "peakRssBytes": 182595584,
+            "budgetBytes": 300000000,
+            "withinBudget": true
+          },
+          {
+            "build": "after",
+            "pair": 2,
+            "cpuMilliseconds": 3015.625,
+            "wallMilliseconds": 1909,
+            "engine": "Corduit v0.5.1",
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "noticePeakBytes": 110825472,
+            "firstDashboardPeakBytes": 136454144,
+            "dashboardPeakBytes": 145018880,
+            "providerPeakBytes": 167776256,
+            "initializedPeakBytes": 167776256,
+            "startedPeakBytes": 167776256,
+            "coreHeapBytes": 2658880,
+            "peakRssBytes": 169869312,
+            "budgetBytes": 300000000,
+            "withinBudget": true
+          },
+          {
+            "build": "before",
+            "pair": 2,
+            "cpuMilliseconds": 2734.375,
+            "wallMilliseconds": 1704,
+            "engine": "Corduit v0.5.1",
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "noticePeakBytes": 111153152,
+            "firstDashboardPeakBytes": 144666624,
+            "dashboardPeakBytes": 146890752,
+            "providerPeakBytes": 177446912,
+            "initializedPeakBytes": 182116352,
+            "startedPeakBytes": 182116352,
+            "coreHeapBytes": 2691748,
+            "peakRssBytes": 189009920,
+            "budgetBytes": 300000000,
+            "withinBudget": true
+          },
+          {
+            "build": "before",
+            "pair": 3,
+            "cpuMilliseconds": 2765.625,
+            "wallMilliseconds": 1763,
+            "engine": "Corduit v0.5.1",
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "noticePeakBytes": 110084096,
+            "firstDashboardPeakBytes": 144257024,
+            "dashboardPeakBytes": 151879680,
+            "providerPeakBytes": 171945984,
+            "initializedPeakBytes": 171945984,
+            "startedPeakBytes": 171945984,
+            "coreHeapBytes": 2675560,
+            "peakRssBytes": 172716032,
+            "budgetBytes": 300000000,
+            "withinBudget": true
+          },
+          {
+            "build": "after",
+            "pair": 3,
+            "cpuMilliseconds": 3328.125,
+            "wallMilliseconds": 2139,
+            "engine": "Corduit v0.5.1",
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "noticePeakBytes": 110989312,
+            "firstDashboardPeakBytes": 160952320,
+            "dashboardPeakBytes": 167714816,
+            "providerPeakBytes": 177917952,
+            "initializedPeakBytes": 177917952,
+            "startedPeakBytes": 177917952,
+            "coreHeapBytes": 2675412,
+            "peakRssBytes": 177917952,
+            "budgetBytes": 300000000,
+            "withinBudget": true
+          },
+          {
+            "build": "after",
+            "pair": 4,
+            "cpuMilliseconds": 2656.25,
+            "wallMilliseconds": 1757,
+            "engine": "Corduit v0.5.1",
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "noticePeakBytes": 110813184,
+            "firstDashboardPeakBytes": 146948096,
+            "dashboardPeakBytes": 148725760,
+            "providerPeakBytes": 171143168,
+            "initializedPeakBytes": 172748800,
+            "startedPeakBytes": 172752896,
+            "coreHeapBytes": 2675412,
+            "peakRssBytes": 182112256,
+            "budgetBytes": 300000000,
+            "withinBudget": true
+          },
+          {
+            "build": "before",
+            "pair": 4,
+            "cpuMilliseconds": 3281.25,
+            "wallMilliseconds": 2191,
+            "engine": "Corduit v0.5.1",
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "noticePeakBytes": 110952448,
+            "firstDashboardPeakBytes": 142557184,
+            "dashboardPeakBytes": 150306816,
+            "providerPeakBytes": 172011520,
+            "initializedPeakBytes": 172011520,
+            "startedPeakBytes": 172011520,
+            "coreHeapBytes": 2659028,
+            "peakRssBytes": 175710208,
+            "budgetBytes": 300000000,
+            "withinBudget": true
+          }
+        ],
+        "median": {
+          "before": {
+            "peakRssBytes": 174880768.0,
+            "cpuMilliseconds": 3023.4375,
+            "wallMilliseconds": 1977.0
+          },
+          "after": {
+            "peakRssBytes": 180015104.0,
+            "cpuMilliseconds": 3140.625,
+            "wallMilliseconds": 2011.5
+          }
+        }
+      },
+      "petals": {
+        "samples": [
+          {
+            "build": "before",
+            "pair": 1,
+            "cpuMilliseconds": 6765.625,
+            "wallMilliseconds": 9401,
+            "transitions": 10,
+            "background": "animatedPetals",
+            "frames": 383,
+            "refreshHz": 60.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 2615,
+            "rasterP95Us": 5263,
+            "overBudget": 1,
+            "peakRssBytes": 184184832,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "after",
+            "pair": 1,
+            "cpuMilliseconds": 7156.25,
+            "wallMilliseconds": 9667,
+            "transitions": 10,
+            "background": "animatedPetals",
+            "frames": 378,
+            "refreshHz": 60.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 2964,
+            "rasterP95Us": 5362,
+            "overBudget": 1,
+            "peakRssBytes": 186740736,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "after",
+            "pair": 2,
+            "cpuMilliseconds": 6734.375,
+            "wallMilliseconds": 9707,
+            "transitions": 10,
+            "background": "animatedPetals",
+            "frames": 379,
+            "refreshHz": 60.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 2434,
+            "rasterP95Us": 4761,
+            "overBudget": 0,
+            "peakRssBytes": 183554048,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "before",
+            "pair": 2,
+            "cpuMilliseconds": 7000.0,
+            "wallMilliseconds": 9647,
+            "transitions": 10,
+            "background": "animatedPetals",
+            "frames": 383,
+            "refreshHz": 60.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 2651,
+            "rasterP95Us": 6208,
+            "overBudget": 0,
+            "peakRssBytes": 181190656,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "before",
+            "pair": 3,
+            "cpuMilliseconds": 6703.125,
+            "wallMilliseconds": 9412,
+            "transitions": 10,
+            "background": "animatedPetals",
+            "frames": 379,
+            "refreshHz": 60.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 2867,
+            "rasterP95Us": 6770,
+            "overBudget": 1,
+            "peakRssBytes": 185061376,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "after",
+            "pair": 3,
+            "cpuMilliseconds": 6125.0,
+            "wallMilliseconds": 9328,
+            "transitions": 10,
+            "background": "animatedPetals",
+            "frames": 381,
+            "refreshHz": 60.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 2377,
+            "rasterP95Us": 4758,
+            "overBudget": 1,
+            "peakRssBytes": 187990016,
+            "budgetBytes": 300000000
+          }
+        ],
+        "median": {
+          "before": {
+            "peakRssBytes": 184184832,
+            "cpuMilliseconds": 6765.625,
+            "wallMilliseconds": 9412,
+            "buildP95Us": 2651,
+            "rasterP95Us": 6208,
+            "overBudget": 1
+          },
+          "after": {
+            "peakRssBytes": 186740736,
+            "cpuMilliseconds": 6734.375,
+            "wallMilliseconds": 9667,
+            "buildP95Us": 2434,
+            "rasterP95Us": 4761,
+            "overBudget": 1
+          }
+        }
+      },
+      "wallpaper": {
+        "samples": [
+          {
+            "build": "before",
+            "pair": 1,
+            "cpuMilliseconds": 5062.5,
+            "wallMilliseconds": 9639,
+            "transitions": 10,
+            "background": "image",
+            "wallpaperPages": [
+              "/basic-config",
+              "/dns-settings",
+              "/about",
+              "/wallpaper",
+              "/sniffer-settings"
+            ],
+            "frames": 291,
+            "refreshHz": 60.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 2245,
+            "rasterP95Us": 5390,
+            "overBudget": 1,
+            "peakRssBytes": 186744832,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "after",
+            "pair": 1,
+            "cpuMilliseconds": 4953.125,
+            "wallMilliseconds": 8860,
+            "transitions": 10,
+            "background": "image",
+            "wallpaperPages": [
+              "/basic-config",
+              "/dns-settings",
+              "/about",
+              "/wallpaper",
+              "/sniffer-settings"
+            ],
+            "frames": 290,
+            "refreshHz": 60.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 1766,
+            "rasterP95Us": 5324,
+            "overBudget": 1,
+            "peakRssBytes": 185524224,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "after",
+            "pair": 2,
+            "cpuMilliseconds": 5937.5,
+            "wallMilliseconds": 9414,
+            "transitions": 10,
+            "background": "image",
+            "wallpaperPages": [
+              "/basic-config",
+              "/dns-settings",
+              "/about",
+              "/wallpaper",
+              "/sniffer-settings"
+            ],
+            "frames": 300,
+            "refreshHz": 60.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 1484,
+            "rasterP95Us": 5559,
+            "overBudget": 1,
+            "peakRssBytes": 192077824,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "before",
+            "pair": 2,
+            "cpuMilliseconds": 2546.875,
+            "wallMilliseconds": 8306,
+            "transitions": 10,
+            "background": "image",
+            "wallpaperPages": [
+              "/basic-config",
+              "/dns-settings",
+              "/about",
+              "/wallpaper",
+              "/sniffer-settings"
+            ],
+            "frames": 287,
+            "refreshHz": 60.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 1847,
+            "rasterP95Us": 4657,
+            "overBudget": 0,
+            "peakRssBytes": 187678720,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "before",
+            "pair": 3,
+            "cpuMilliseconds": 5093.75,
+            "wallMilliseconds": 8477,
+            "transitions": 10,
+            "background": "image",
+            "wallpaperPages": [
+              "/basic-config",
+              "/dns-settings",
+              "/about",
+              "/wallpaper",
+              "/sniffer-settings"
+            ],
+            "frames": 289,
+            "refreshHz": 60.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 1780,
+            "rasterP95Us": 5168,
+            "overBudget": 0,
+            "peakRssBytes": 190341120,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "after",
+            "pair": 3,
+            "cpuMilliseconds": 5984.375,
+            "wallMilliseconds": 8497,
+            "transitions": 10,
+            "background": "image",
+            "wallpaperPages": [
+              "/basic-config",
+              "/dns-settings",
+              "/about",
+              "/wallpaper",
+              "/sniffer-settings"
+            ],
+            "frames": 291,
+            "refreshHz": 60.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 2312,
+            "rasterP95Us": 5009,
+            "overBudget": 0,
+            "peakRssBytes": 192212992,
+            "budgetBytes": 300000000
+          }
+        ],
+        "median": {
+          "before": {
+            "peakRssBytes": 187678720,
+            "cpuMilliseconds": 5062.5,
+            "wallMilliseconds": 8477,
+            "buildP95Us": 1847,
+            "rasterP95Us": 5168,
+            "overBudget": 0
+          },
+          "after": {
+            "peakRssBytes": 192077824,
+            "cpuMilliseconds": 5937.5,
+            "wallMilliseconds": 8860,
+            "buildP95Us": 1766,
+            "rasterP95Us": 5324,
+            "overBudget": 1
+          }
+        }
+      }
+    },
+    "millionRules": {
+      "beforeDartAotSha256": "9f6741f21247638bc9eaf76ac9d97bba0cd9b979ae70f5f1a3026b79b8c9a3ec",
+      "afterDartAotSha256": "9d94ab1f5b5feefdf7a01dc62e5d19ed00d24f39587184cc616aafe0d5e3b1c3",
+      "domainCount": 1000000,
+      "entries": 1000001,
+      "budgetBytes": 300000000,
+      "samples": [
+        {
+          "build": "before",
+          "pair": 1,
+          "engine": "Corduit v0.5.1",
+          "entries": 1000001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 111337472,
+          "firstDashboardPeakBytes": 143683584,
+          "dashboardPeakBytes": 151605248,
+          "providerPeakBytes": 177254400,
+          "initializedPeakBytes": 198995968,
+          "startedPeakBytes": 198995968,
+          "coreHeapBytes": 13534434,
+          "peakRssBytes": 198995968,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "build": "after",
+          "pair": 1,
+          "engine": "Corduit v0.5.1",
+          "entries": 1000001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 110620672,
+          "firstDashboardPeakBytes": 135753728,
+          "dashboardPeakBytes": 145899520,
+          "providerPeakBytes": 176762880,
+          "initializedPeakBytes": 186388480,
+          "startedPeakBytes": 186388480,
+          "coreHeapBytes": 13546642,
+          "peakRssBytes": 186388480,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "build": "after",
+          "pair": 2,
+          "engine": "Corduit v0.5.1",
+          "entries": 1000001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 111054848,
+          "firstDashboardPeakBytes": 160010240,
+          "dashboardPeakBytes": 164597760,
+          "providerPeakBytes": 180596736,
+          "initializedPeakBytes": 202063872,
+          "startedPeakBytes": 202063872,
+          "coreHeapBytes": 13513666,
+          "peakRssBytes": 202063872,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "build": "before",
+          "pair": 2,
+          "engine": "Corduit v0.5.1",
+          "entries": 1000001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 109211648,
+          "firstDashboardPeakBytes": 145145856,
+          "dashboardPeakBytes": 147513344,
+          "providerPeakBytes": 182308864,
+          "initializedPeakBytes": 204992512,
+          "startedPeakBytes": 204992512,
+          "coreHeapBytes": 13546626,
+          "peakRssBytes": 205856768,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "build": "before",
+          "pair": 3,
+          "engine": "Corduit v0.5.1",
+          "entries": 1000001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 111284224,
+          "firstDashboardPeakBytes": 137994240,
+          "dashboardPeakBytes": 145809408,
+          "providerPeakBytes": 178270208,
+          "initializedPeakBytes": 184635392,
+          "startedPeakBytes": 184635392,
+          "coreHeapBytes": 13550670,
+          "peakRssBytes": 184635392,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "build": "after",
+          "pair": 3,
+          "engine": "Corduit v0.5.1",
+          "entries": 1000001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 111161344,
+          "firstDashboardPeakBytes": 147648512,
+          "dashboardPeakBytes": 154316800,
+          "providerPeakBytes": 182644736,
+          "initializedPeakBytes": 191397888,
+          "startedPeakBytes": 191397888,
+          "coreHeapBytes": 13517646,
+          "peakRssBytes": 191397888,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        }
+      ],
+      "maxPeakRssBytes": {
+        "before": 205856768,
+        "after": 202063872
+      },
+      "medianPeakRssBytes": {
+        "before": 198995968,
+        "after": 191397888
+      }
+    },
+    "hostContext": "The paired launches used the same host and runner. Other platform builds and tests, including the Android emulator, ran during part of the session.",
+    "serviceStatus": {
+      "aotSha256": "3722d42713257f893ecf82a54a6f3bffc4176dec091dbb7e35eb045982e5478d",
+      "startingPeakRssBytes": 139730944,
+      "peakRssBytes": 195182592,
+      "budgetBytes": 300000000,
+      "withinBudget": true,
+      "bothPathsCompleted": true,
+      "direct": {
+        "completed": true,
+        "observations": [
+          {
+            "service": "disneyPlus",
+            "httpStatus": 302,
+            "elapsedUs": 2595892,
+            "timedOut": false
+          },
+          {
+            "service": "google",
+            "httpStatus": 204,
+            "elapsedUs": 96262,
+            "timedOut": false
+          },
+          {
+            "service": "github",
+            "httpStatus": 200,
+            "elapsedUs": 152259,
+            "timedOut": false
+          },
+          {
+            "service": "gemini",
+            "httpStatus": 200,
+            "elapsedUs": 177075,
+            "timedOut": false
+          },
+          {
+            "service": "claude",
+            "httpStatus": 302,
+            "elapsedUs": 207160,
+            "timedOut": false
+          },
+          {
+            "service": "muse",
+            "httpStatus": 200,
+            "elapsedUs": 1645877,
+            "timedOut": false
+          },
+          {
+            "service": "youtube",
+            "httpStatus": null,
+            "elapsedUs": 18530,
+            "timedOut": false
+          },
+          {
+            "service": "chatgpt",
+            "httpStatus": null,
+            "elapsedUs": 6000949,
+            "timedOut": true
+          },
+          {
+            "service": "netflix",
+            "httpStatus": 403,
+            "elapsedUs": 541711,
+            "timedOut": false
+          },
+          {
+            "service": "primeVideo",
+            "httpStatus": 200,
+            "elapsedUs": 539243,
+            "timedOut": false
+          },
+          {
+            "service": "appleTv",
+            "httpStatus": 200,
+            "elapsedUs": 119096,
+            "timedOut": false
+          },
+          {
+            "service": "spotify",
+            "httpStatus": 200,
+            "elapsedUs": 973617,
+            "timedOut": false
+          },
+          {
+            "service": "twitch",
+            "httpStatus": null,
+            "elapsedUs": 6000786,
+            "timedOut": true
+          },
+          {
+            "service": "steam",
+            "httpStatus": 200,
+            "elapsedUs": 1148403,
+            "timedOut": false
+          },
+          {
+            "service": "bilibili",
+            "httpStatus": 200,
+            "elapsedUs": 192101,
+            "timedOut": false
+          },
+          {
+            "service": "tiktok",
+            "httpStatus": null,
+            "elapsedUs": 26431,
+            "timedOut": false
+          },
+          {
+            "service": "telegram",
+            "httpStatus": null,
+            "elapsedUs": 6001102,
+            "timedOut": true
+          },
+          {
+            "service": "discord",
+            "httpStatus": null,
+            "elapsedUs": 6000642,
+            "timedOut": true
+          },
+          {
+            "service": "whatsapp",
+            "httpStatus": null,
+            "elapsedUs": 6000354,
+            "timedOut": true
+          },
+          {
+            "service": "instagram",
+            "httpStatus": null,
+            "elapsedUs": 6001395,
+            "timedOut": true
+          },
+          {
+            "service": "x",
+            "httpStatus": null,
+            "elapsedUs": 6001944,
+            "timedOut": true
+          },
+          {
+            "service": "reddit",
+            "httpStatus": null,
+            "elapsedUs": 16472,
+            "timedOut": false
+          },
+          {
+            "service": "signal",
+            "httpStatus": null,
+            "elapsedUs": 411247,
+            "timedOut": false
+          },
+          {
+            "service": "bluesky",
+            "httpStatus": null,
+            "elapsedUs": 6000202,
+            "timedOut": true
+          },
+          {
+            "service": "wikipedia",
+            "httpStatus": null,
+            "elapsedUs": 6001810,
+            "timedOut": true
+          },
+          {
+            "service": "cloudflare",
+            "httpStatus": 200,
+            "elapsedUs": 724263,
+            "timedOut": false
+          },
+          {
+            "service": "gitlab",
+            "httpStatus": 200,
+            "elapsedUs": 467349,
+            "timedOut": false
+          },
+          {
+            "service": "stackOverflow",
+            "httpStatus": 403,
+            "elapsedUs": 513046,
+            "timedOut": false
+          },
+          {
+            "service": "huggingFace",
+            "httpStatus": null,
+            "elapsedUs": 253028,
+            "timedOut": false
+          },
+          {
+            "service": "baidu",
+            "httpStatus": 200,
+            "elapsedUs": 170669,
+            "timedOut": false
+          },
+          {
+            "service": "duckDuckGo",
+            "httpStatus": null,
+            "elapsedUs": 6000373,
+            "timedOut": true
+          },
+          {
+            "service": "notion",
+            "httpStatus": 200,
+            "elapsedUs": 653851,
+            "timedOut": false
+          }
+        ],
+        "responses": 17,
+        "elapsedMs": 26510,
+        "peakRssBytes": 181116928
+      },
+      "localProxy": {
+        "completed": true,
+        "observations": [
+          {
+            "service": "disneyPlus",
+            "httpStatus": 302,
+            "elapsedUs": 387744,
+            "timedOut": false
+          },
+          {
+            "service": "google",
+            "httpStatus": null,
+            "elapsedUs": 53593,
+            "timedOut": false
+          },
+          {
+            "service": "github",
+            "httpStatus": 200,
+            "elapsedUs": 187576,
+            "timedOut": false
+          },
+          {
+            "service": "gemini",
+            "httpStatus": null,
+            "elapsedUs": 6001072,
+            "timedOut": true
+          },
+          {
+            "service": "claude",
+            "httpStatus": 302,
+            "elapsedUs": 185325,
+            "timedOut": false
+          },
+          {
+            "service": "muse",
+            "httpStatus": null,
+            "elapsedUs": 6001590,
+            "timedOut": true
+          },
+          {
+            "service": "youtube",
+            "httpStatus": null,
+            "elapsedUs": 24178,
+            "timedOut": false
+          },
+          {
+            "service": "chatgpt",
+            "httpStatus": null,
+            "elapsedUs": 6001643,
+            "timedOut": true
+          },
+          {
+            "service": "netflix",
+            "httpStatus": 403,
+            "elapsedUs": 991898,
+            "timedOut": false
+          },
+          {
+            "service": "primeVideo",
+            "httpStatus": 200,
+            "elapsedUs": 666776,
+            "timedOut": false
+          },
+          {
+            "service": "appleTv",
+            "httpStatus": 200,
+            "elapsedUs": 4605011,
+            "timedOut": false
+          },
+          {
+            "service": "spotify",
+            "httpStatus": 200,
+            "elapsedUs": 311685,
+            "timedOut": false
+          },
+          {
+            "service": "twitch",
+            "httpStatus": null,
+            "elapsedUs": 6001667,
+            "timedOut": true
+          },
+          {
+            "service": "steam",
+            "httpStatus": 200,
+            "elapsedUs": 295958,
+            "timedOut": false
+          },
+          {
+            "service": "bilibili",
+            "httpStatus": 200,
+            "elapsedUs": 69493,
+            "timedOut": false
+          },
+          {
+            "service": "tiktok",
+            "httpStatus": null,
+            "elapsedUs": 6001004,
+            "timedOut": true
+          },
+          {
+            "service": "telegram",
+            "httpStatus": null,
+            "elapsedUs": 6001529,
+            "timedOut": true
+          },
+          {
+            "service": "discord",
+            "httpStatus": 200,
+            "elapsedUs": 58966,
+            "timedOut": false
+          },
+          {
+            "service": "whatsapp",
+            "httpStatus": null,
+            "elapsedUs": 6002626,
+            "timedOut": true
+          },
+          {
+            "service": "instagram",
+            "httpStatus": null,
+            "elapsedUs": 6000522,
+            "timedOut": true
+          },
+          {
+            "service": "x",
+            "httpStatus": 200,
+            "elapsedUs": 270445,
+            "timedOut": false
+          },
+          {
+            "service": "reddit",
+            "httpStatus": null,
+            "elapsedUs": 29443,
+            "timedOut": false
+          },
+          {
+            "service": "signal",
+            "httpStatus": null,
+            "elapsedUs": 6002607,
+            "timedOut": true
+          },
+          {
+            "service": "bluesky",
+            "httpStatus": null,
+            "elapsedUs": 6002653,
+            "timedOut": true
+          },
+          {
+            "service": "wikipedia",
+            "httpStatus": null,
+            "elapsedUs": 6002066,
+            "timedOut": true
+          },
+          {
+            "service": "cloudflare",
+            "httpStatus": 200,
+            "elapsedUs": 544439,
+            "timedOut": false
+          },
+          {
+            "service": "gitlab",
+            "httpStatus": 200,
+            "elapsedUs": 748110,
+            "timedOut": false
+          },
+          {
+            "service": "stackOverflow",
+            "httpStatus": 403,
+            "elapsedUs": 586845,
+            "timedOut": false
+          },
+          {
+            "service": "huggingFace",
+            "httpStatus": null,
+            "elapsedUs": 6000533,
+            "timedOut": true
+          },
+          {
+            "service": "baidu",
+            "httpStatus": 200,
+            "elapsedUs": 61407,
+            "timedOut": false
+          },
+          {
+            "service": "duckDuckGo",
+            "httpStatus": null,
+            "elapsedUs": 6001454,
+            "timedOut": true
+          },
+          {
+            "service": "notion",
+            "httpStatus": 200,
+            "elapsedUs": 4305450,
+            "timedOut": false
+          }
+        ],
+        "responses": 16,
+        "elapsedMs": 31265,
+        "peakRssBytes": 195182592,
+        "listenerRuleHits": 32
+      }
+    },
+    "publicSpeedTest": {
+      "aotSha256": "3722d42713257f893ecf82a54a6f3bffc4176dec091dbb7e35eb045982e5478d",
+      "samples": [
+        {
+          "configuredServer": "prague",
+          "startingPeakRssBytes": 141107200,
+          "peakRssBytes": 175714304,
+          "budgetBytes": 300000000,
+          "withinBudget": true,
+          "bothPathsCompleted": true,
+          "direct": {
+            "completed": true,
+            "phase": "complete",
+            "server": "prague",
+            "httpLatencyUs": 848391,
+            "downloadMbps": 1.5310059058868355,
+            "uploadMbps": 0.6267564045857192,
+            "exitAddressReturned": true,
+            "exitOrganizationReturned": true,
+            "exitLocationReturned": true,
+            "exitSeenByTestServer": true,
+            "elapsedMs": 9536,
+            "peakRssBytes": 170016768
+          },
+          "localProxy": {
+            "completed": true,
+            "phase": "complete",
+            "server": "prague",
+            "httpLatencyUs": 1333087,
+            "downloadMbps": 1.1217563205514123,
+            "uploadMbps": 0.6222766613018853,
+            "exitAddressReturned": true,
+            "exitOrganizationReturned": true,
+            "exitLocationReturned": true,
+            "exitSeenByTestServer": false,
+            "elapsedMs": 15448,
+            "peakRssBytes": 175714304,
+            "listenerRuleHits": 6
+          }
+        },
+        {
+          "configuredServer": "aliyun",
+          "startingPeakRssBytes": 140496896,
+          "peakRssBytes": 173989888,
+          "budgetBytes": 300000000,
+          "withinBudget": true,
+          "bothPathsCompleted": true,
+          "direct": {
+            "completed": true,
+            "phase": "complete",
+            "server": "aliyun",
+            "httpLatencyUs": 102844,
+            "downloadMbps": 0.4009866522931147,
+            "uploadMbps": null,
+            "exitAddressReturned": true,
+            "exitOrganizationReturned": true,
+            "exitLocationReturned": true,
+            "exitSeenByTestServer": false,
+            "elapsedMs": 7687,
+            "peakRssBytes": 171462656
+          },
+          "localProxy": {
+            "completed": true,
+            "phase": "complete",
+            "server": "aliyun",
+            "httpLatencyUs": 104415,
+            "downloadMbps": 0.4028528459747786,
+            "uploadMbps": null,
+            "exitAddressReturned": true,
+            "exitOrganizationReturned": true,
+            "exitLocationReturned": true,
+            "exitSeenByTestServer": false,
+            "elapsedMs": 7692,
+            "peakRssBytes": 173989888,
+            "listenerRuleHits": 3
+          }
+        },
+        {
+          "configuredServer": "intercon",
+          "startingPeakRssBytes": 137142272,
+          "peakRssBytes": 179003392,
+          "budgetBytes": 300000000,
+          "withinBudget": true,
+          "bothPathsCompleted": true,
+          "direct": {
+            "completed": true,
+            "phase": "complete",
+            "server": "intercon",
+            "httpLatencyUs": 1591185,
+            "downloadMbps": 1.8414945318823763,
+            "uploadMbps": null,
+            "exitAddressReturned": true,
+            "exitOrganizationReturned": true,
+            "exitLocationReturned": true,
+            "exitSeenByTestServer": true,
+            "elapsedMs": 9408,
+            "peakRssBytes": 171061248
+          },
+          "localProxy": {
+            "completed": true,
+            "phase": "complete",
+            "server": "intercon",
+            "httpLatencyUs": 1326154,
+            "downloadMbps": 0.9647940312163297,
+            "uploadMbps": null,
+            "exitAddressReturned": true,
+            "exitOrganizationReturned": true,
+            "exitLocationReturned": true,
+            "exitSeenByTestServer": true,
+            "elapsedMs": 9128,
+            "peakRssBytes": 179003392,
+            "listenerRuleHits": 3
+          }
+        }
+      ]
+    },
+    "interruptedServiceStatus": {
+      "aotSha256": "3722d42713257f893ecf82a54a6f3bffc4176dec091dbb7e35eb045982e5478d",
+      "startingPeakRssBytes": 155406336,
+      "peakRssBytes": 215298048,
+      "budgetBytes": 300000000,
+      "withinBudget": true,
+      "bothPathsCompleted": false,
+      "direct": {
+        "completed": true,
+        "observations": [
+          {
+            "service": "disneyPlus",
+            "httpStatus": 302,
+            "elapsedUs": 2422818,
+            "timedOut": false
+          },
+          {
+            "service": "google",
+            "httpStatus": 204,
+            "elapsedUs": 81113,
+            "timedOut": false
+          },
+          {
+            "service": "github",
+            "httpStatus": 200,
+            "elapsedUs": 140192,
+            "timedOut": false
+          },
+          {
+            "service": "gemini",
+            "httpStatus": 200,
+            "elapsedUs": 371447,
+            "timedOut": false
+          },
+          {
+            "service": "claude",
+            "httpStatus": 302,
+            "elapsedUs": 187314,
+            "timedOut": false
+          },
+          {
+            "service": "muse",
+            "httpStatus": 200,
+            "elapsedUs": 638453,
+            "timedOut": false
+          },
+          {
+            "service": "youtube",
+            "httpStatus": null,
+            "elapsedUs": 22304,
+            "timedOut": false
+          },
+          {
+            "service": "chatgpt",
+            "httpStatus": null,
+            "elapsedUs": 6001108,
+            "timedOut": true
+          },
+          {
+            "service": "netflix",
+            "httpStatus": 403,
+            "elapsedUs": 983387,
+            "timedOut": false
+          },
+          {
+            "service": "primeVideo",
+            "httpStatus": 200,
+            "elapsedUs": 406334,
+            "timedOut": false
+          },
+          {
+            "service": "appleTv",
+            "httpStatus": 200,
+            "elapsedUs": 501485,
+            "timedOut": false
+          },
+          {
+            "service": "spotify",
+            "httpStatus": 200,
+            "elapsedUs": 619311,
+            "timedOut": false
+          },
+          {
+            "service": "twitch",
+            "httpStatus": null,
+            "elapsedUs": 6001373,
+            "timedOut": true
+          },
+          {
+            "service": "steam",
+            "httpStatus": 200,
+            "elapsedUs": 1269678,
+            "timedOut": false
+          },
+          {
+            "service": "bilibili",
+            "httpStatus": 200,
+            "elapsedUs": 168796,
+            "timedOut": false
+          },
+          {
+            "service": "tiktok",
+            "httpStatus": null,
+            "elapsedUs": 19082,
+            "timedOut": false
+          },
+          {
+            "service": "telegram",
+            "httpStatus": null,
+            "elapsedUs": 6000527,
+            "timedOut": true
+          },
+          {
+            "service": "discord",
+            "httpStatus": null,
+            "elapsedUs": 6001065,
+            "timedOut": true
+          },
+          {
+            "service": "whatsapp",
+            "httpStatus": null,
+            "elapsedUs": 6000706,
+            "timedOut": true
+          },
+          {
+            "service": "instagram",
+            "httpStatus": null,
+            "elapsedUs": 6001472,
+            "timedOut": true
+          },
+          {
+            "service": "x",
+            "httpStatus": null,
+            "elapsedUs": 6000960,
+            "timedOut": true
+          },
+          {
+            "service": "reddit",
+            "httpStatus": null,
+            "elapsedUs": 18794,
+            "timedOut": false
+          },
+          {
+            "service": "signal",
+            "httpStatus": null,
+            "elapsedUs": 421124,
+            "timedOut": false
+          },
+          {
+            "service": "bluesky",
+            "httpStatus": null,
+            "elapsedUs": 6001363,
+            "timedOut": true
+          },
+          {
+            "service": "wikipedia",
+            "httpStatus": null,
+            "elapsedUs": 6000752,
+            "timedOut": true
+          },
+          {
+            "service": "cloudflare",
+            "httpStatus": 200,
+            "elapsedUs": 792435,
+            "timedOut": false
+          },
+          {
+            "service": "gitlab",
+            "httpStatus": 200,
+            "elapsedUs": 416238,
+            "timedOut": false
+          },
+          {
+            "service": "stackOverflow",
+            "httpStatus": 403,
+            "elapsedUs": 741392,
+            "timedOut": false
+          },
+          {
+            "service": "huggingFace",
+            "httpStatus": null,
+            "elapsedUs": 283279,
+            "timedOut": false
+          },
+          {
+            "service": "baidu",
+            "httpStatus": 200,
+            "elapsedUs": 178695,
+            "timedOut": false
+          },
+          {
+            "service": "duckDuckGo",
+            "httpStatus": null,
+            "elapsedUs": 6001896,
+            "timedOut": true
+          },
+          {
+            "service": "notion",
+            "httpStatus": 200,
+            "elapsedUs": 552225,
+            "timedOut": false
+          }
+        ],
+        "responses": 17,
+        "elapsedMs": 26892,
+        "peakRssBytes": 175951872
+      },
+      "localProxy": {
+        "completed": false,
+        "observations": [
+          {
+            "service": "disneyPlus",
+            "httpStatus": 302,
+            "elapsedUs": 490964,
+            "timedOut": false
+          },
+          {
+            "service": "google",
+            "httpStatus": null,
+            "elapsedUs": 70316,
+            "timedOut": false
+          },
+          {
+            "service": "github",
+            "httpStatus": 200,
+            "elapsedUs": 209294,
+            "timedOut": false
+          },
+          {
+            "service": "gemini",
+            "httpStatus": null,
+            "elapsedUs": 6001521,
+            "timedOut": true
+          },
+          {
+            "service": "claude",
+            "httpStatus": 302,
+            "elapsedUs": 190727,
+            "timedOut": false
+          },
+          {
+            "service": "muse",
+            "httpStatus": null,
+            "elapsedUs": 6001430,
+            "timedOut": true
+          },
+          {
+            "service": "youtube",
+            "httpStatus": null,
+            "elapsedUs": 6000753,
+            "timedOut": true
+          },
+          {
+            "service": "chatgpt",
+            "httpStatus": null,
+            "elapsedUs": 6001582,
+            "timedOut": true
+          },
+          {
+            "service": "netflix",
+            "httpStatus": 403,
+            "elapsedUs": 997603,
+            "timedOut": false
+          },
+          {
+            "service": "primeVideo",
+            "httpStatus": 200,
+            "elapsedUs": 832550,
+            "timedOut": false
+          },
+          {
+            "service": "appleTv",
+            "httpStatus": null,
+            "elapsedUs": 6001567,
+            "timedOut": true
+          },
+          {
+            "service": "spotify",
+            "httpStatus": 200,
+            "elapsedUs": 369795,
+            "timedOut": false
+          },
+          {
+            "service": "twitch",
+            "httpStatus": null,
+            "elapsedUs": 6001644,
+            "timedOut": true
+          },
+          {
+            "service": "steam",
+            "httpStatus": 200,
+            "elapsedUs": 323369,
+            "timedOut": false
+          },
+          {
+            "service": "bilibili",
+            "httpStatus": 200,
+            "elapsedUs": 78254,
+            "timedOut": false
+          },
+          {
+            "service": "tiktok",
+            "httpStatus": null,
+            "elapsedUs": 23364,
+            "timedOut": false
+          },
+          {
+            "service": "telegram",
+            "httpStatus": null,
+            "elapsedUs": 6001523,
+            "timedOut": true
+          },
+          {
+            "service": "discord",
+            "httpStatus": null,
+            "elapsedUs": 6000917,
+            "timedOut": true
+          },
+          {
+            "service": "whatsapp",
+            "httpStatus": null,
+            "elapsedUs": 6001725,
+            "timedOut": true
+          },
+          {
+            "service": "x",
+            "httpStatus": 200,
+            "elapsedUs": 232202,
+            "timedOut": false
+          },
+          {
+            "service": "reddit",
+            "httpStatus": null,
+            "elapsedUs": 25353,
+            "timedOut": false
+          }
+        ],
+        "responses": 9,
+        "elapsedMs": 20909,
+        "peakRssBytes": 215298048,
+        "listenerRuleHits": 24
+      }
+    }
+  },
+  "android": {
+    "standardVpn": {
+      "timestampUtc": "2026-12-29T13:17:31.389575+00:00",
+      "apiLevel": 35,
+      "guestRamMiB": 1792,
+      "guestCores": 2,
+      "scope": "Cold launches with fresh storage, standard VPN, a foreground/PiP stream and a background TUN stream.",
+      "budgetBytes": 300000000,
+      "emulatorRestartedBetweenPairs": false,
+      "runs": [
+        {
+          "mode": "after",
+          "round": 1,
+          "sha256": "45dfe94ba3c136506e2c7ba3e6012d5c5ab89bc022c7f7361f9d63690bdecdc4",
+          "impellerBackend": "OpenGLES",
+          "startTotalTimeMs": 1690,
+          "samplesKiB": {
+            "dashboard": {
+              "VmHWM": 243936,
+              "VmRSS": 212612
+            },
+            "beforeStart": {
+              "VmHWM": 243936,
+              "VmRSS": 179896
+            },
+            "vpnConnected": {
+              "VmHWM": 243936,
+              "VmRSS": 192500
+            },
+            "pictureInPictureTraffic": {
+              "VmHWM": 243936,
+              "VmRSS": 196048
+            },
+            "foregroundResume": {
+              "VmHWM": 243936,
+              "VmRSS": 197020
+            },
+            "afterStop": {
+              "VmHWM": 243936,
+              "VmRSS": 197980
+            }
+          },
+          "memoryTile": [
+            "Process RSS",
+            "248.6 MB",
+            "Peak 249 MB / 300 MB"
+          ],
+          "beforeStart": true,
+          "vpnConnected": true,
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 1.2 MB",
+              "Total: 3.1 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 7.0 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "4.7 kB",
+              "22 kB"
+            ]
+          },
+          "peakRssBytes": 249790464,
+          "withinBudget": true
+        },
+        {
+          "mode": "before",
+          "round": 1,
+          "sha256": "7bcc6c48b8ac71966d4ee79d2af5608ae8b765187b101568b29cccd0c7496724",
+          "impellerBackend": "OpenGLES",
+          "startTotalTimeMs": 1237,
+          "samplesKiB": {
+            "dashboard": {
+              "VmHWM": 222152,
+              "VmRSS": 222152
+            },
+            "beforeStart": {
+              "VmHWM": 234900,
+              "VmRSS": 234900
+            },
+            "vpnConnected": {
+              "VmHWM": 245172,
+              "VmRSS": 237432
+            },
+            "pictureInPictureTraffic": {
+              "VmHWM": 245172,
+              "VmRSS": 239464
+            },
+            "foregroundResume": {
+              "VmHWM": 245172,
+              "VmRSS": 239976
+            },
+            "afterStop": {
+              "VmHWM": 245172,
+              "VmRSS": 238504
+            }
+          },
+          "beforeStart": true,
+          "vpnConnected": true,
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 1.5 MB",
+              "Total: 2.7 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 6.1 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "1.5 kB",
+              "19 kB"
+            ]
+          },
+          "peakRssBytes": 251056128,
+          "withinBudget": true
+        }
+      ],
+      "medianPeakRssBytes": {
+        "after": 249790464,
+        "before": 251056128
+      },
+      "recovery": "A separate cold boot completed the standard VPN pair after the preceding matrix reached its launcher timeout during cleanup."
+    },
+    "rulesAndVpn": {
+      "timestampUtc": "2026-12-29T13:12:17.574504+00:00",
+      "apiLevel": 35,
+      "guestRamMiB": 1792,
+      "guestCores": 2,
+      "scope": "Cold launches with fresh storage, 150,001 local provider entries, standard VPN, 16 concurrent CONNECT echoes, a foreground/PiP stream and a background TUN stream.",
+      "budgetBytes": 300000000,
+      "emulatorRestartedBetweenPairs": false,
+      "runs": [
+        {
+          "mode": "before",
+          "round": 1,
+          "sha256": "7bcc6c48b8ac71966d4ee79d2af5608ae8b765187b101568b29cccd0c7496724",
+          "impellerBackend": "OpenGLES",
+          "startTotalTimeMs": 2153,
+          "samplesKiB": {
+            "dashboard": {
+              "VmHWM": 223308,
+              "VmRSS": 212120
+            },
+            "beforeStart": {
+              "VmHWM": 223308,
+              "VmRSS": 183248
+            },
+            "vpnConnected": {
+              "VmHWM": 223308,
+              "VmRSS": 193216
+            },
+            "completedParallelEchoes": {
+              "VmHWM": 223308,
+              "VmRSS": 195560
+            },
+            "pictureInPictureTraffic": {
+              "VmHWM": 223308,
+              "VmRSS": 198632
+            },
+            "foregroundResume": {
+              "VmHWM": 223308,
+              "VmRSS": 197652
+            },
+            "afterStop": {
+              "VmHWM": 223308,
+              "VmRSS": 197528
+            }
+          },
+          "beforeStart": true,
+          "vpnConnected": true,
+          "completedParallelEchoes": 16,
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 1.6 MB",
+              "Total: 2.8 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 6.2 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "1.5 kB",
+              "19 kB"
+            ]
+          },
+          "ruleWorkload": {
+            "entries": 150001,
+            "parallelEchoes": 16,
+            "matchedLastDomain": true,
+            "source": "file",
+            "matchedDomain": "node-150000.dashboard.test",
+            "providerYamlSha256": "d9f314ba80abe8a6dcfc831956659b208e5f8e72c2c4cb3c5b203e1827ea5653"
+          },
+          "peakRssBytes": 228667392,
+          "withinBudget": true
+        },
+        {
+          "mode": "after",
+          "round": 1,
+          "sha256": "45dfe94ba3c136506e2c7ba3e6012d5c5ab89bc022c7f7361f9d63690bdecdc4",
+          "impellerBackend": "OpenGLES",
+          "startTotalTimeMs": 784,
+          "samplesKiB": {
+            "dashboard": {
+              "VmHWM": 224772,
+              "VmRSS": 210672
+            },
+            "beforeStart": {
+              "VmHWM": 231796,
+              "VmRSS": 231796
+            },
+            "vpnConnected": {
+              "VmHWM": 241004,
+              "VmRSS": 240632
+            },
+            "completedParallelEchoes": {
+              "VmHWM": 244704,
+              "VmRSS": 240756
+            },
+            "pictureInPictureTraffic": {
+              "VmHWM": 244704,
+              "VmRSS": 239336
+            },
+            "foregroundResume": {
+              "VmHWM": 244704,
+              "VmRSS": 239680
+            },
+            "afterStop": {
+              "VmHWM": 244704,
+              "VmRSS": 237700
+            }
+          },
+          "memoryTile": [
+            "Process RSS",
+            "226.9 MB",
+            "Peak 226.9 MB / 300 MB"
+          ],
+          "beforeStart": true,
+          "vpnConnected": true,
+          "completedParallelEchoes": 16,
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 1.2 MB",
+              "Total: 2.7 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 5.1 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "530 B",
+              "0.92 kB"
+            ]
+          },
+          "ruleWorkload": {
+            "entries": 150001,
+            "parallelEchoes": 16,
+            "matchedLastDomain": true,
+            "source": "file",
+            "matchedDomain": "node-150000.dashboard.test",
+            "providerYamlSha256": "d9f314ba80abe8a6dcfc831956659b208e5f8e72c2c4cb3c5b203e1827ea5653"
+          },
+          "peakRssBytes": 250576896,
+          "withinBudget": true
+        },
+        {
+          "mode": "after",
+          "round": 2,
+          "sha256": "45dfe94ba3c136506e2c7ba3e6012d5c5ab89bc022c7f7361f9d63690bdecdc4",
+          "impellerBackend": "OpenGLES",
+          "startTotalTimeMs": 768,
+          "samplesKiB": {
+            "dashboard": {
+              "VmHWM": 222488,
+              "VmRSS": 210020
+            },
+            "beforeStart": {
+              "VmHWM": 230808,
+              "VmRSS": 219128
+            },
+            "vpnConnected": {
+              "VmHWM": 247504,
+              "VmRSS": 246260
+            },
+            "completedParallelEchoes": {
+              "VmHWM": 247504,
+              "VmRSS": 245916
+            },
+            "pictureInPictureTraffic": {
+              "VmHWM": 248384,
+              "VmRSS": 244308
+            },
+            "foregroundResume": {
+              "VmHWM": 248908,
+              "VmRSS": 245468
+            },
+            "afterStop": {
+              "VmHWM": 248908,
+              "VmRSS": 244032
+            }
+          },
+          "memoryTile": [
+            "Process RSS",
+            "215.6 MB",
+            "Peak 227.8 MB / 300 MB"
+          ],
+          "beforeStart": true,
+          "vpnConnected": true,
+          "completedParallelEchoes": 16,
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 788.0 KB",
+              "Total: 2.3 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 6.5 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "860 B",
+              "0.98 kB"
+            ]
+          },
+          "ruleWorkload": {
+            "entries": 150001,
+            "parallelEchoes": 16,
+            "matchedLastDomain": true,
+            "source": "file",
+            "matchedDomain": "node-150000.dashboard.test",
+            "providerYamlSha256": "d9f314ba80abe8a6dcfc831956659b208e5f8e72c2c4cb3c5b203e1827ea5653"
+          },
+          "peakRssBytes": 254881792,
+          "withinBudget": true
+        },
+        {
+          "mode": "before",
+          "round": 2,
+          "sha256": "7bcc6c48b8ac71966d4ee79d2af5608ae8b765187b101568b29cccd0c7496724",
+          "impellerBackend": "OpenGLES",
+          "startTotalTimeMs": 790,
+          "samplesKiB": {
+            "dashboard": {
+              "VmHWM": 221292,
+              "VmRSS": 221216
+            },
+            "beforeStart": {
+              "VmHWM": 226456,
+              "VmRSS": 226456
+            },
+            "vpnConnected": {
+              "VmHWM": 252188,
+              "VmRSS": 243724
+            },
+            "completedParallelEchoes": {
+              "VmHWM": 252188,
+              "VmRSS": 244076
+            },
+            "pictureInPictureTraffic": {
+              "VmHWM": 252188,
+              "VmRSS": 244124
+            },
+            "foregroundResume": {
+              "VmHWM": 252188,
+              "VmRSS": 243216
+            },
+            "afterStop": {
+              "VmHWM": 252188,
+              "VmRSS": 243272
+            }
+          },
+          "beforeStart": true,
+          "vpnConnected": true,
+          "completedParallelEchoes": 16,
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 1.2 MB",
+              "Total: 2.3 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 5.8 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "2.4 kB",
+              "2.5 kB"
+            ]
+          },
+          "ruleWorkload": {
+            "entries": 150001,
+            "parallelEchoes": 16,
+            "matchedLastDomain": true,
+            "source": "file",
+            "matchedDomain": "node-150000.dashboard.test",
+            "providerYamlSha256": "d9f314ba80abe8a6dcfc831956659b208e5f8e72c2c4cb3c5b203e1827ea5653"
+          },
+          "peakRssBytes": 258240512,
+          "withinBudget": true
+        }
+      ],
+      "medianPeakRssBytes": {
+        "before": 243453952.0,
+        "after": 252729344.0
+      }
+    },
+    "diagnosticsUi": {
+      "mode": "after",
+      "round": 4,
+      "sha256": "45dfe94ba3c136506e2c7ba3e6012d5c5ab89bc022c7f7361f9d63690bdecdc4",
+      "impellerBackend": "OpenGLES",
+      "startTotalTimeMs": 2756,
+      "samplesKiB": {
+        "dashboard": {
+          "VmHWM": 232704,
+          "VmRSS": 222760
+        },
+        "serviceWhileStopped": {
+          "VmHWM": 232704,
+          "VmRSS": 194816
+        },
+        "speedWhileStopped": {
+          "VmHWM": 232704,
+          "VmRSS": 178200
+        },
+        "serviceWhileRunning": {
+          "VmHWM": 232704,
+          "VmRSS": 203268
+        },
+        "speedWhileRunning": {
+          "VmHWM": 232704,
+          "VmRSS": 208800
+        },
+        "testUpstreamRequests": {
+          "VmHWM": 232704,
+          "VmRSS": 208800
+        },
+        "afterStop": {
+          "VmHWM": 232704,
+          "VmRSS": 205696
+        }
+      },
+      "memoryTile": [
+        "Process RSS",
+        "226.8 MB",
+        "Peak 238.3 MB / 300 MB"
+      ],
+      "serviceWhileStopped": {
+        "service": "bilibili",
+        "observation": "256 ms · HTTP 200",
+        "route": "Direct Connection"
+      },
+      "speedWhileStopped": {
+        "transferReadings": [
+          "407.4 kbps"
+        ],
+        "peerAddressProvided": false,
+        "separateLookupProvided": true,
+        "unavailable": false,
+        "observedRouteBadge": "Direct Connection"
+      },
+      "serviceWhileRunning": {
+        "service": "bilibili",
+        "observation": "238 ms · HTTP 200",
+        "route": "Via proxy"
+      },
+      "speedWhileRunning": {
+        "transferReadings": [
+          "629.5 kbps"
+        ],
+        "peerAddressProvided": false,
+        "separateLookupProvided": false,
+        "unavailable": false,
+        "observedRouteBadge": "Via proxy"
+      },
+      "testUpstreamRequests": [
+        "api.ipquery.io",
+        "www.bilibili.com",
+        "mirrors.aliyun.com",
+        "mirrors.aliyun.com",
+        "api.ip.sb",
+        "api.ipquery.io"
+      ],
+      "peakRssBytes": 238288896,
+      "withinBudget": true,
+      "testDisplayDensityDpi": 160
+    }
+  },
+  "excludedAndroidTrial": "APK digest validation identified a preliminary comparison of the two archived builds. Its samples are excluded from the current comparison.",
+  "serviceAccessibility": {
+    "widgetLabelValueAndTap": "passed",
+    "androidLabelledActionObserved": true
+  },
+  "productionArtifacts": {
+    "androidArm64": {
+      "artifact": "ArcadiaPlus-dashboard-v4-android-arm64-devtest-release.apk",
+      "sha256": "3bdb56afe2e4c21a4546b251a6a4ed7ad4e88ff10e42db6046e7ffdc1e1f3978",
+      "abi": "arm64-v8a",
+      "libraries": {
+        "libapp.so": {
+          "previous": "66be10604d45ce582be68b12061f3017add014e97756ff6f25c5023cf7e193be",
+          "current": "9f8ddaf0c8ab91f4080948f53602f27014104c421ddb472ea2448e519328f5a4"
+        },
+        "libflutter.so": {
+          "previous": "f96eed2914eced887c4cece145330a0e6fabe877ca0f397e96135b7c7d116d64",
+          "current": "f96eed2914eced887c4cece145330a0e6fabe877ca0f397e96135b7c7d116d64"
+        },
+        "librust_lib_arcadiaplus.so": {
+          "previous": "d3272bec9809af3673bb61c2b2122448673f8c954bf0af73a3265f90bc2c57ac",
+          "current": "d3272bec9809af3673bb61c2b2122448673f8c954bf0af73a3265f90bc2c57ac"
+        }
+      },
+      "applicationId": "com.blueokanna.arcadiaplus.devtest",
+      "packagingChecks": [
+        "APK signature",
+        "16 KiB alignment",
+        "JNI exports",
+        "QuickJS guest",
+        "32 service marks"
+      ]
+    },
+    "androidX64": {
+      "artifact": "ArcadiaPlus-dashboard-v4-android-x64-devtest-release.apk",
+      "sha256": "45dfe94ba3c136506e2c7ba3e6012d5c5ab89bc022c7f7361f9d63690bdecdc4",
+      "abi": "x86_64",
+      "libraries": {
+        "libapp.so": {
+          "previous": "fa19fdc1f64f00f5dd7b75131be1b3aae05494a3702d06c4bf1cd8f3efad636f",
+          "current": "9a475c2b9902b8f39a0252524d912a875ccb239ba074a6dce693426d1124ae24"
+        },
+        "libflutter.so": {
+          "previous": "5af5d676d75a3d96cd78d971b028f5328585d4a90fe7d553223e23209fe521be",
+          "current": "5af5d676d75a3d96cd78d971b028f5328585d4a90fe7d553223e23209fe521be"
+        },
+        "librust_lib_arcadiaplus.so": {
+          "previous": "1506141e79837e85e1d77476fe97e55e0980c8043ee1ae29d6bca6ab0eb39aa6",
+          "current": "1506141e79837e85e1d77476fe97e55e0980c8043ee1ae29d6bca6ab0eb39aa6"
+        }
+      },
+      "applicationId": "com.blueokanna.arcadiaplus.devtest",
+      "packagingChecks": [
+        "APK signature",
+        "16 KiB alignment",
+        "JNI exports",
+        "QuickJS guest",
+        "32 service marks"
+      ]
+    },
+    "windowsX64": {
+      "artifact": "ArcadiaPlus-dashboard-v4-windows-x64-portable.zip",
+      "sha256": "d3471d210649c1a20e173e964c20502dcbb2072290cddeded53976a11cc614b4",
+      "binaries": {
+        "arcadiaplus.exe": "c1430c2e026a1454d8144cc8de3cca5aca841d1defa25212a92c869ced5aee1c",
+        "data/app.so": "13fd53c0aecc291908407461162873a65e62e1cf5bfec2447ccd1fe6dcf3e4dc",
+        "arcadia-core.exe": "c630c65980f0cbfaa30e865057dd391ed1fe3eb5722cbbef71dc90783920e121",
+        "flutter_windows.dll": "e86193402203c58a54ac1e870d7a791bad8bc1936105368a0b1048a723b5c38e",
+        "rust_lib_arcadiaplus.dll": "15f67aff1ff57e5fd464990a6b0d919b34d9fc3b71ff59dbbc0c7e0515a81a7a"
+      }
+    },
+    "linuxX64": {
+      "artifact": "ArcadiaPlus-dashboard-v4-linux-x64.tar.gz",
+      "sha256": "1a40ec5d66388f911fbc70f74252e0c8b2051fab2fb5008f0204d3444347ad5a",
+      "testedDartAotSha256": "2470beaffb46fe5c284c8900f8a6db80b033d7ce21ced0d27764013450a81a1e",
+      "standaloneSha256": "296dd01624cfe148a8e5b7f7c0078825fa4fc4ffd874e40d159375635c2eade4",
+      "uiAndServices": {
+        "passed": 100,
+        "skipped": 0
+      },
+      "routing": {
+        "passed": 15,
+        "skipped": 0
+      }
+    },
+    "harmonyOSArm64": {
+      "artifact": "ArcadiaPlus-dashboard-v4-harmonyos-arm64-unsigned.hap",
+      "sha256": "4373599e621518eabb0a71035353e7a2d718a9dba1d1d872de2f7a3b2245db2e",
+      "signed": false,
+      "dartAotSha256": "f0bb25758a6176f1aead1aebdb07309b72f30235ea2d1539d69404c3328d3d6d",
+      "uiAndServices": {
+        "passed": 100,
+        "skipped": 0
+      },
+      "networkAndVpnLifecyclePassed": 17
+    }
+  },
+  "checks": {
+    "flutterWindows": {
+      "analysis": "passed",
+      "passed": 758,
+      "skipped": 5
+    },
+    "python": {
+      "passed": 110
+    },
+    "rustSec": {
+      "knownAdvisories": 1701,
+      "matchedAdvisories": 0
+    },
+    "osvPub": {
+      "hostedPackages": 130,
+      "matches": [],
+      "matchedAdvisories": 0
+    },
+    "catalogueLayout": {
+      "passed": 11,
+      "skipped": 0,
+      "viewportWidthDp": 320,
+      "textScale": 2,
+      "highContrast": true
+    },
+    "gallery": {
+      "images": 24,
+      "manifestSha256": "c06c6a483b1c611961bb47b769862bbaa38853330757a800b9dc0f7a177bf314",
+      "renderSourcesSha256": "7a388e90c88ce6ce0798d9b578956b37f71171f09a41c363fb6b2fafd5099d84"
+    }
+  },
+  "standaloneCoreComparison": {
+    "record": "2026-12-29-dashboard.json",
+    "arcadiaCoreSha256": "c630c65980f0cbfaa30e865057dd391ed1fe3eb5722cbbef71dc90783920e121",
+    "scope": "Standalone Windows x64 cores. Direct local TCP echo through mixed listeners. The application UI, VPN, external DNS and remote proxies are outside the workload."
+  },
+  "scopeLimits": [
+    "Process lifetime high-water marks for the recorded devices and workloads.",
+    "The Windows listener uses a DIRECT outbound for public probes and transfers.",
+    "Service reachability applies to the public HTTPS endpoints on the test network.",
+    "Android measurements use an isolated x86_64 emulator. The ARM64 artifact received package checks.",
+    "Full VPN client comparisons and physical-device results are outside these measurements."
+  ],
+  "productionSources": {
+    "lib/src/screens/home_screen.dart": "d23084ce317e148bf153ecd88f7dea4448d631d13eb092acf097d41699a1c519",
+    "lib/src/widgets/dashboard_surface.dart": "10a176186b47933f90b20408a296fbf9e1d3be9bf7ad50e9818f0c85ed983831",
+    "lib/src/widgets/service_checks_card.dart": "64ab77822a08fbe75d1feb1e2294da1d136d853e72cc2205c79d9be2e49c37b1",
+    "lib/src/services/dashboard_services.dart": "ea63043c609c29206ee137d5f7bf6d7479cd4847dfc8b8f48fc674b86f3b7af6",
+    "lib/src/services/dashboard_diagnostics.dart": "cff69a8c8ad8afbc40db1d2a59c78539111ccd872ea92a5ae683c0f09bebaa46",
+    "lib/src/services/ip_probe_client.dart": "729afafd9326a230a83e1c1b8dbf04cd201425f8bb7a9a4471f69e336db138a7",
+    "lib/src/providers/app_state_provider.dart": "aca05c8c78f8b920adb8b7ccfd48a763450b24143d66f2fb224424d8a40c7e47",
+    "lib/src/utils/app_memory_policy.dart": "357d824ece4649e3bb3ed51c742ac405f382a2154682003339d2be847d62a44a",
+    "lib/src/l10n/app_localizations.dart": "aee8a06b78699e94edb8df16a51f4a4cdcbe2a3ce2c302946b677865b46a5eba",
+    "lib/src/l10n/dashboard_strings.dart": "ae201373a446e97dd64ab67de5f7d8fe4af7018bb6d767121d79b6698a8abd5e",
+    "scripts/verify_memory_budget.dart": "206f1417478b25b9b8b3706d5545314b2d19bdec390aa0a080315c54a8a14f68",
+    "pubspec.lock": "648347242e2e4aafcb6b1673c1dee4734ce2acfba0f364cf4ed07e04e5fbc71a",
+    "rust/Cargo.lock": "38b120730a878ffe3d69344c36750c5a0fd4d7394af1d0d558b62908a3def8bf"
+  }
+}

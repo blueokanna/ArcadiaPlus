@@ -1,0 +1,2691 @@
+{
+  "platform": "Windows x64",
+  "gpu": "NVIDIA RTX A4000 Laptop GPU",
+  "backend": "Impeller OpenGL ES",
+  "flutter": "3.50.4",
+  "core": "Corduit 0.5.1",
+  "baseRevision": "3cc128544057f08c2471966ca05401bd8b02fdc7",
+  "sourceSha256NormalizedLF": {
+    "scripts/verify_memory_budget.dart": "350e9ab6059e215dcc91b5826b9f64146a31aed0a69148e0ae4f7f6703f9e1a4",
+    "scripts/verify_glass.dart": "e2b205deec2f950b35be801dbae67f4b6ab9587ed0c0e9b1e1f1596d463e2449",
+    "scripts/android_vpn_fixture.py": "a29d973551facf8633b3fed70fc23967a9fb3348fdee16b08c27ad189250d649",
+    "scripts/android_probe/NetworkProbe.java": "932442c1e6b0a5d444d04fb31791832ed70a5714917242582c0f27ff0be68d6f",
+    "scripts/verify_android_device.py": "1991b26ae90ff10b4e5bc0d608ddebf3a155fb09d81fbd68edfe342050d1535e",
+    "lib/src/providers/navigation_preferences.dart": "36ba4a9759f2ad86a9837bf666fdf716f8aaf6be0fe8af31df3bf8628fbbf3de",
+    "lib/src/widgets/glass_surface.dart": "57db9f2afc3b78ac6cfe777a882a128bcfee525a2a6ff347d5763a57fd54fe6f",
+    "lib/src/widgets/navigation_bar.dart": "b0bf097c98792bf6a4d6f93c00d52492a19e1f578432aa51fe906eed553a3244",
+    "lib/src/widgets/expressive_shape.dart": "652fa274ded316cae47439257573cc312a1c2f2892c82f72c6516cf8248269ed",
+    "lib/src/widgets/wallpaper_backdrop.dart": "dafdaede3e416bfa997244e3d21d21d86532274136e4cf9aa0c45a2e4dfdb4b2",
+    "assets/liquid_lens.frag": "a4f7a8ba780561ffd07b96822a160e65c3d739c6858317a4ad6abd34cbd73eba",
+    "lib/src/screens/wallpaper_screen.dart": "ee4df4d1749e036a9469afc542692664af5df46e7f864b0837932336946e3c2b",
+    "lib/src/screens/dns_settings_screen.dart": "190c66289ab0defad3970110ed03976c971bef0b5ffa2d4a4288e32d3d3bda89",
+    "lib/src/widgets/custom_color_dialog.dart": "716313ac3ea8a063565acd9f54d442dcabce201d4605fbb31e18ed2a26267b5b",
+    "lib/src/widgets/protocol_directory.dart": "fdfffe1c4d42feed49ede45c1a4b61349811d85524b51007ed8e3ede38413c5a",
+    "lib/src/utils/app_memory_policy.dart": "2cfc4aed96ec746b0ed5fb6d1240d6e2fd72fb7b2af7a6bab1e36fe2b77bcd8e",
+    "lib/src/services/wallpaper_image.dart": "94f070ca85a7741546b6dad4f944185b8e754e50b6bf5e7aee004e7c496ed4f6",
+    "lib/src/services/rule_provider_service.dart": "2cc4ec880046fbcfad97c78dec472821ee1a5feadeb733d1aa30d6070caf9c0a",
+    "lib/src/services/storage_service.dart": "3c25a4855fdf0e09e1cc341cccc7f469277038575cdb12d8bcc464e10ca1ed34",
+    "lib/src/services/config_converter.dart": "a3079297cc052576d435fe20e278ec5ebbf1bedd909bd4680dffc03f00f0dec5",
+    "android/app/src/main/AndroidManifest.xml": "94234953ae19ade2ef12a4d15c152d3b4126c661be4f44f586e73c73cce35ffa",
+    "scripts/benchmark_wallpaper.dart": "df2b6bf8168c86dd50ae1e8c8e263e4ddc90b06d42f6e3c28b72196837c0596c",
+    "scripts/benchmark_wallpaper.py": "bace3b80e244699ff7663d55e8320fbfea91e37968edb2b16a2567b8d05a98d4",
+    "test/sniffer_age_test.dart": "9a5e18040d3040772b8a5c29e203b0cc32a958009700161e0ba264323ed6d666",
+    "test/navigation_appearance_test.dart": "9c703607e5e4a4b168506affb2d5230eeaf55c3aba94d57fbe988c88d0d5ae0a",
+    "android/app/src/main/kotlin/com/blueokanna/arcadiaplus/MainActivity.kt": "900cd57996dce488bb6ec57eb0f2b885e3239529646c90c14fc1e99f284ee369",
+    "scripts/verify_navigation_images.py": "e0be8058deaf023f3f5139d6760bfb3d54259839cae3e238833166d3e43d171b",
+    "test/background_modes_test.dart": "e36b568636ab71eb2c4c1ddf34a247fedfb1d7cd6665210792e66b62004e5616",
+    "test/custom_color_dialog_test.dart": "cee786e6da880345fffdf63d7d5931dcad29c27f1f0800aa8f01c53ac7e044a4",
+    "test/app_memory_policy_test.dart": "b126abf6eb70f3c077131745d211edea36ecfd3e5bbbe9b714f0dd4dd3542804",
+    "lib/src/providers/dns_settings_provider.dart": "bb49d5b895515cc867ad67c8b11a746a473506d5dfff8cad5f9dabc7d0533c29",
+    "lib/src/providers/wallpaper_provider.dart": "11b983ea47c3e96aaa556e38c530afc0eeaeb184428520a046d04127af7ac38d",
+    "lib/src/widgets/theme_picker.dart": "0f6d3b6dd5536e29aa623a32a95228ffa1709552cea14470b44d94d1eea6cb9c",
+    "lib/src/screens/navigation_appearance_screen.dart": "882533f67fcf7b2c3ab3696397095946d1f24712ea83a3b0a4c2293f29026f81"
+  },
+  "baseline": "2026-12-29-wallpaper-navigation.json",
+  "benchmark": {
+    "build": "flutter build windows --release --target scripts/verify_memory_budget.dart",
+    "entrySourceSha256NormalizedLF": "3b28214786e8fbf11a2fd9d758da2e6cf13f6879a7ab95e72be37097cd6a35fd",
+    "sourceNote": "The initial Windows measurements preceded the Android VERIFY_ANDROID_GLASS option and synchronous result logging. See validation.windows.benchmarkRetest for a second glass and cache run with the final entry point. Both runs used the same verify_glass.dart and application code.",
+    "dartAotSha256": "6055673860b0516edcc6e2ee9968ff63d209ac1c344209af22bc7ad1aa799225",
+    "entryPoints": {
+      "samples": "no arguments, three independent launches",
+      "glass": "--glass",
+      "petalNavigation": "--frames",
+      "wallpaperNavigation": "--wallpaper-frames",
+      "wallpaperCache": "--wallpaper-cache"
+    },
+    "wallpaperPx": [
+      1080,
+      720
+    ],
+    "overBudget": "Build or raster duration greater than 1000000 / refreshHz microseconds",
+    "glassMethod": "Compare red minus blue under swapped backdrop colours with and without refraction in a 390 x 600 scene. Measure horizontal edges at zero blur on a 300 x 88 surface. Edge and field deltas compare x=146/154 and x=82/218 at y=44."
+  },
+  "measuredAtUtc": "2026-12-29T07:08:44.801839+00:00",
+  "samples": [
+    {
+      "engine": "Corduit v0.5.1",
+      "entries": 150001,
+      "requests": 16,
+      "ruleHits": 16,
+      "noticePeakBytes": 110784512,
+      "firstDashboardPeakBytes": 141389824,
+      "dashboardPeakBytes": 147861504,
+      "providerPeakBytes": 170065920,
+      "initializedPeakBytes": 170065920,
+      "startedPeakBytes": 170065920,
+      "coreHeapBytes": 2658678,
+      "peakRssBytes": 170299392,
+      "budgetBytes": 300000000,
+      "withinBudget": true
+    },
+    {
+      "engine": "Corduit v0.5.1",
+      "entries": 150001,
+      "requests": 16,
+      "ruleHits": 16,
+      "noticePeakBytes": 111550464,
+      "firstDashboardPeakBytes": 145985536,
+      "dashboardPeakBytes": 153124864,
+      "providerPeakBytes": 171495424,
+      "initializedPeakBytes": 175005696,
+      "startedPeakBytes": 175005696,
+      "coreHeapBytes": 2658826,
+      "peakRssBytes": 178417664,
+      "budgetBytes": 300000000,
+      "withinBudget": true
+    },
+    {
+      "engine": "Corduit v0.5.1",
+      "entries": 150001,
+      "requests": 16,
+      "ruleHits": 16,
+      "noticePeakBytes": 111435776,
+      "firstDashboardPeakBytes": 162201600,
+      "dashboardPeakBytes": 169889792,
+      "providerPeakBytes": 180076544,
+      "initializedPeakBytes": 180076544,
+      "startedPeakBytes": 180076544,
+      "coreHeapBytes": 2708422,
+      "peakRssBytes": 180076544,
+      "budgetBytes": 300000000,
+      "withinBudget": true
+    }
+  ],
+  "medianPeakRssBytes": 178417664,
+  "wallpaperNavigation": {
+    "transitions": 10,
+    "background": "image",
+    "wallpaperPages": [
+      "/basic-config",
+      "/dns-settings",
+      "/about",
+      "/wallpaper",
+      "/sniffer-settings"
+    ],
+    "frames": 336,
+    "refreshHz": 144.0,
+    "widthPx": 1184.0,
+    "heightPx": 761.0,
+    "buildP95Us": 1720,
+    "rasterP95Us": 5659,
+    "overBudget": 11,
+    "peakRssBytes": 188735488,
+    "budgetBytes": 300000000
+  },
+  "glass": {
+    "displacedRimPixels": 530,
+    "displacedCapsulePixels": 3859,
+    "blur": true,
+    "lens": true,
+    "shaderSupported": true,
+    "redMinusBlue": [
+      -51,
+      40
+    ],
+    "scrollAtSimulatedRssBytes": 370000000,
+    "scrollRedMinusBlue": [
+      -51,
+      -51,
+      -51,
+      -51,
+      -51,
+      -51,
+      -51,
+      -51,
+      -51,
+      -49,
+      -36,
+      -14,
+      13,
+      31,
+      40,
+      40,
+      40,
+      40,
+      40,
+      40,
+      40
+    ],
+    "recoveredRedMinusBlue": -51,
+    "finishes": {
+      "localGaussianSigma": 16,
+      "dedicatedRefractionOnly": false,
+      "columns": [
+        "edgeDelta",
+        "fieldDelta",
+        "upperRedMinusBlue",
+        "lowerRedMinusBlue"
+      ],
+      "gaussianSigma0": [
+        63,
+        63,
+        27,
+        27
+      ],
+      "gaussianSigma16": [
+        15,
+        63,
+        28,
+        27
+      ],
+      "aeroSigma16": [
+        14,
+        49,
+        13,
+        14
+      ],
+      "liquidSigma0": [
+        62,
+        56,
+        24,
+        26
+      ],
+      "liquidSigma16": [
+        14,
+        56,
+        25,
+        26
+      ],
+      "solid": [
+        0,
+        0,
+        -3,
+        -3
+      ],
+      "sharpEdgeRows": [
+        16,
+        20,
+        24,
+        36,
+        44,
+        52,
+        64,
+        68,
+        72
+      ],
+      "refractedEdgeRows": [
+        15,
+        19,
+        23,
+        36,
+        44,
+        52,
+        65,
+        69,
+        73
+      ]
+    },
+    "indicator": {
+      "localGaussianSigma": 8,
+      "dedicatedRefractionOnly": true,
+      "columns": [
+        "edgeDelta",
+        "fieldDelta",
+        "upperRedMinusBlue",
+        "lowerRedMinusBlue"
+      ],
+      "gaussianSigma0": [
+        100,
+        100,
+        37,
+        37
+      ],
+      "gaussianSigma16": [
+        43,
+        100,
+        37,
+        37
+      ],
+      "aeroSigma16": [
+        34,
+        66,
+        27,
+        19
+      ],
+      "liquidSigma0": [
+        94,
+        83,
+        26,
+        28
+      ],
+      "liquidSigma16": [
+        94,
+        83,
+        26,
+        28
+      ],
+      "solid": [
+        0,
+        0,
+        -16,
+        -16
+      ],
+      "sharpEdgeRows": [
+        16,
+        20,
+        24,
+        36,
+        44,
+        52,
+        64,
+        68,
+        72
+      ],
+      "refractedEdgeRows": [
+        15,
+        19,
+        23,
+        36,
+        44,
+        52,
+        65,
+        69,
+        73
+      ]
+    }
+  },
+  "petalNavigation": {
+    "transitions": 10,
+    "background": "animatedPetals",
+    "frames": 487,
+    "refreshHz": 144.0,
+    "widthPx": 1184.0,
+    "heightPx": 761.0,
+    "buildP95Us": 1910,
+    "rasterP95Us": 4397,
+    "overBudget": 7,
+    "peakRssBytes": 185815040,
+    "budgetBytes": 300000000
+  },
+  "wallpaperCache": {
+    "sourcePx": [
+      1536,
+      1536
+    ],
+    "samples": [
+      {
+        "blur": 0.0,
+        "constrained": false,
+        "extent": 1536,
+        "frameBytes": 9437184,
+        "sharedByPreview": true,
+        "cachedWithPreviewBytes": 9437184,
+        "cachedAfterReleaseBytes": 0
+      },
+      {
+        "blur": 18.0,
+        "constrained": false,
+        "extent": 768,
+        "frameBytes": 2359296,
+        "sharedByPreview": true,
+        "cachedWithPreviewBytes": 2359296,
+        "cachedAfterReleaseBytes": 0
+      },
+      {
+        "blur": 18.0,
+        "constrained": true,
+        "extent": 512,
+        "frameBytes": 1048576,
+        "sharedByPreview": true,
+        "cachedWithPreviewBytes": 1048576,
+        "cachedAfterReleaseBytes": 0
+      }
+    ]
+  },
+  "pairedRuleLoad": {
+    "before": {
+      "dartAotSha256": "5371d2fe00091b8410453d8a237061736b46c540f02d6989fcf1c781a1f0462f",
+      "medianPeakRssBytes": 182876160.0
+    },
+    "after": {
+      "dartAotSha256": "6055673860b0516edcc6e2ee9968ff63d209ac1c344209af22bc7ad1aa799225",
+      "medianPeakRssBytes": 186337280.0
+    },
+    "samples": [
+      {
+        "pair": 1,
+        "build": "before",
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111165440,
+        "firstDashboardPeakBytes": 142745600,
+        "dashboardPeakBytes": 150925312,
+        "providerPeakBytes": 175546368,
+        "initializedPeakBytes": 175546368,
+        "startedPeakBytes": 175546368,
+        "coreHeapBytes": 2675213,
+        "peakRssBytes": 176480256,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "pair": 1,
+        "build": "after",
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111607808,
+        "firstDashboardPeakBytes": 142151680,
+        "dashboardPeakBytes": 150695936,
+        "providerPeakBytes": 175616000,
+        "initializedPeakBytes": 178479104,
+        "startedPeakBytes": 178479104,
+        "coreHeapBytes": 2707978,
+        "peakRssBytes": 185962496,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "pair": 2,
+        "build": "after",
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111284224,
+        "firstDashboardPeakBytes": 142602240,
+        "dashboardPeakBytes": 151711744,
+        "providerPeakBytes": 176943104,
+        "initializedPeakBytes": 179544064,
+        "startedPeakBytes": 180244480,
+        "coreHeapBytes": 2658974,
+        "peakRssBytes": 190181376,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "pair": 2,
+        "build": "before",
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111607808,
+        "firstDashboardPeakBytes": 142229504,
+        "dashboardPeakBytes": 149835776,
+        "providerPeakBytes": 178597888,
+        "initializedPeakBytes": 178597888,
+        "startedPeakBytes": 178597888,
+        "coreHeapBytes": 2642337,
+        "peakRssBytes": 178597888,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "pair": 3,
+        "build": "before",
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111640576,
+        "firstDashboardPeakBytes": 142819328,
+        "dashboardPeakBytes": 152215552,
+        "providerPeakBytes": 179666944,
+        "initializedPeakBytes": 182456320,
+        "startedPeakBytes": 182456320,
+        "coreHeapBytes": 2691745,
+        "peakRssBytes": 187637760,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "pair": 3,
+        "build": "after",
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 112185344,
+        "firstDashboardPeakBytes": 160047104,
+        "dashboardPeakBytes": 167063552,
+        "providerPeakBytes": 184356864,
+        "initializedPeakBytes": 184356864,
+        "startedPeakBytes": 184356864,
+        "coreHeapBytes": 2675506,
+        "peakRssBytes": 184356864,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "pair": 4,
+        "build": "after",
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111329280,
+        "firstDashboardPeakBytes": 141406208,
+        "dashboardPeakBytes": 150433792,
+        "providerPeakBytes": 178524160,
+        "initializedPeakBytes": 181141504,
+        "startedPeakBytes": 181141504,
+        "coreHeapBytes": 2658754,
+        "peakRssBytes": 189718528,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "pair": 4,
+        "build": "before",
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111939584,
+        "firstDashboardPeakBytes": 157941760,
+        "dashboardPeakBytes": 167522304,
+        "providerPeakBytes": 184365056,
+        "initializedPeakBytes": 184365056,
+        "startedPeakBytes": 184365056,
+        "coreHeapBytes": 2679785,
+        "peakRssBytes": 184365056,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "pair": 5,
+        "build": "before",
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111300608,
+        "firstDashboardPeakBytes": 140931072,
+        "dashboardPeakBytes": 149413888,
+        "providerPeakBytes": 175169536,
+        "initializedPeakBytes": 175169536,
+        "startedPeakBytes": 175169536,
+        "coreHeapBytes": 2660057,
+        "peakRssBytes": 176037888,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "pair": 5,
+        "build": "after",
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111837184,
+        "firstDashboardPeakBytes": 143679488,
+        "dashboardPeakBytes": 152772608,
+        "providerPeakBytes": 179130368,
+        "initializedPeakBytes": 182005760,
+        "startedPeakBytes": 182005760,
+        "coreHeapBytes": 2675358,
+        "peakRssBytes": 189648896,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "pair": 6,
+        "build": "after",
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111767552,
+        "firstDashboardPeakBytes": 162213888,
+        "dashboardPeakBytes": 167845888,
+        "providerPeakBytes": 181616640,
+        "initializedPeakBytes": 181616640,
+        "startedPeakBytes": 181616640,
+        "coreHeapBytes": 2692490,
+        "peakRssBytes": 181616640,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "pair": 6,
+        "build": "before",
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111210496,
+        "firstDashboardPeakBytes": 142749696,
+        "dashboardPeakBytes": 150818816,
+        "providerPeakBytes": 178528256,
+        "initializedPeakBytes": 181714944,
+        "startedPeakBytes": 182628352,
+        "coreHeapBytes": 2646465,
+        "peakRssBytes": 190910464,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "pair": 7,
+        "build": "before",
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111149056,
+        "firstDashboardPeakBytes": 159326208,
+        "dashboardPeakBytes": 167350272,
+        "providerPeakBytes": 181387264,
+        "initializedPeakBytes": 181387264,
+        "startedPeakBytes": 181387264,
+        "coreHeapBytes": 2658793,
+        "peakRssBytes": 181387264,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "pair": 7,
+        "build": "after",
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111525888,
+        "firstDashboardPeakBytes": 146317312,
+        "dashboardPeakBytes": 153006080,
+        "providerPeakBytes": 172318720,
+        "initializedPeakBytes": 175517696,
+        "startedPeakBytes": 175517696,
+        "coreHeapBytes": 2630078,
+        "peakRssBytes": 184778752,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "pair": 8,
+        "build": "after",
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111452160,
+        "firstDashboardPeakBytes": 144261120,
+        "dashboardPeakBytes": 151457792,
+        "providerPeakBytes": 173428736,
+        "initializedPeakBytes": 174911488,
+        "startedPeakBytes": 175087616,
+        "coreHeapBytes": 2593182,
+        "peakRssBytes": 186712064,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "pair": 8,
+        "build": "before",
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111181824,
+        "firstDashboardPeakBytes": 144842752,
+        "dashboardPeakBytes": 152494080,
+        "providerPeakBytes": 180744192,
+        "initializedPeakBytes": 184004608,
+        "startedPeakBytes": 184004608,
+        "coreHeapBytes": 2675213,
+        "peakRssBytes": 190849024,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      }
+    ],
+    "method": "Eight pairs of independent launches alternating AB and BA. The same Windows runner, Flutter DLL and native bridge ran the earlier navigation build and the current Dart AOT. This workload loads rules on the default background without a wallpaper image. A separate virtual machine started during pair four."
+  },
+  "concurrentBuilds": {
+    "measuredAtUtc": "2026-12-29T06:47:49.584700+00:00",
+    "medianPeakRssBytes": 180396032,
+    "wallpaperNavigation": {
+      "transitions": 10,
+      "background": "image",
+      "wallpaperPages": [
+        "/basic-config",
+        "/dns-settings",
+        "/about",
+        "/wallpaper",
+        "/sniffer-settings"
+      ],
+      "frames": 307,
+      "refreshHz": 144.0,
+      "widthPx": 1184.0,
+      "heightPx": 761.0,
+      "buildP95Us": 1825,
+      "rasterP95Us": 23149,
+      "overBudget": 34,
+      "peakRssBytes": 190939136,
+      "budgetBytes": 300000000
+    },
+    "petalNavigation": {
+      "transitions": 10,
+      "background": "animatedPetals",
+      "frames": 547,
+      "refreshHz": 144.0,
+      "widthPx": 1184.0,
+      "heightPx": 761.0,
+      "buildP95Us": 6107,
+      "rasterP95Us": 5066,
+      "overBudget": 22,
+      "peakRssBytes": 188579840,
+      "budgetBytes": 300000000
+    },
+    "pairedRuleLoad": {
+      "before": {
+        "dartAotSha256": "5371d2fe00091b8410453d8a237061736b46c540f02d6989fcf1c781a1f0462f",
+        "medianPeakRssBytes": 172767232.0
+      },
+      "after": {
+        "dartAotSha256": "6055673860b0516edcc6e2ee9968ff63d209ac1c344209af22bc7ad1aa799225",
+        "medianPeakRssBytes": 175394816.0
+      },
+      "samples": [
+        {
+          "pair": 1,
+          "build": "before",
+          "engine": "Corduit v0.5.1",
+          "entries": 150001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 111333376,
+          "firstDashboardPeakBytes": 141053952,
+          "dashboardPeakBytes": 149544960,
+          "providerPeakBytes": 176566272,
+          "initializedPeakBytes": 180580352,
+          "startedPeakBytes": 180580352,
+          "coreHeapBytes": 2658977,
+          "peakRssBytes": 188235776,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "pair": 1,
+          "build": "after",
+          "engine": "Corduit v0.5.1",
+          "entries": 150001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 111247360,
+          "firstDashboardPeakBytes": 140845056,
+          "dashboardPeakBytes": 149172224,
+          "providerPeakBytes": 175595520,
+          "initializedPeakBytes": 175595520,
+          "startedPeakBytes": 175595520,
+          "coreHeapBytes": 2675654,
+          "peakRssBytes": 175595520,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "pair": 2,
+          "build": "after",
+          "engine": "Corduit v0.5.1",
+          "entries": 150001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 111255552,
+          "firstDashboardPeakBytes": 140742656,
+          "dashboardPeakBytes": 150327296,
+          "providerPeakBytes": 176869376,
+          "initializedPeakBytes": 178384896,
+          "startedPeakBytes": 178462720,
+          "coreHeapBytes": 2658678,
+          "peakRssBytes": 186503168,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "pair": 2,
+          "build": "before",
+          "engine": "Corduit v0.5.1",
+          "entries": 150001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 110940160,
+          "firstDashboardPeakBytes": 139816960,
+          "dashboardPeakBytes": 147251200,
+          "providerPeakBytes": 170684416,
+          "initializedPeakBytes": 170684416,
+          "startedPeakBytes": 170684416,
+          "coreHeapBytes": 2593469,
+          "peakRssBytes": 170684416,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "pair": 3,
+          "build": "before",
+          "engine": "Corduit v0.5.1",
+          "entries": 150001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 109260800,
+          "firstDashboardPeakBytes": 140566528,
+          "dashboardPeakBytes": 148566016,
+          "providerPeakBytes": 174850048,
+          "initializedPeakBytes": 174850048,
+          "startedPeakBytes": 174850048,
+          "coreHeapBytes": 2675093,
+          "peakRssBytes": 174850048,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "pair": 3,
+          "build": "after",
+          "engine": "Corduit v0.5.1",
+          "entries": 150001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 109740032,
+          "firstDashboardPeakBytes": 142962688,
+          "dashboardPeakBytes": 151781376,
+          "providerPeakBytes": 172384256,
+          "initializedPeakBytes": 172384256,
+          "startedPeakBytes": 172384256,
+          "coreHeapBytes": 2560366,
+          "peakRssBytes": 172384256,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "pair": 4,
+          "build": "after",
+          "engine": "Corduit v0.5.1",
+          "entries": 150001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 110436352,
+          "firstDashboardPeakBytes": 154918912,
+          "dashboardPeakBytes": 157028352,
+          "providerPeakBytes": 170635264,
+          "initializedPeakBytes": 170635264,
+          "startedPeakBytes": 170635264,
+          "coreHeapBytes": 2609831,
+          "peakRssBytes": 175194112,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "pair": 4,
+          "build": "before",
+          "engine": "Corduit v0.5.1",
+          "entries": 150001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 108171264,
+          "firstDashboardPeakBytes": 140730368,
+          "dashboardPeakBytes": 148795392,
+          "providerPeakBytes": 169844736,
+          "initializedPeakBytes": 169844736,
+          "startedPeakBytes": 169844736,
+          "coreHeapBytes": 2642141,
+          "peakRssBytes": 169844736,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        }
+      ]
+    },
+    "samples": [
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111407104,
+        "firstDashboardPeakBytes": 146477056,
+        "dashboardPeakBytes": 153452544,
+        "providerPeakBytes": 171556864,
+        "initializedPeakBytes": 174608384,
+        "startedPeakBytes": 174608384,
+        "coreHeapBytes": 2679302,
+        "peakRssBytes": 183603200,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111587328,
+        "firstDashboardPeakBytes": 160411648,
+        "dashboardPeakBytes": 169324544,
+        "providerPeakBytes": 179630080,
+        "initializedPeakBytes": 179630080,
+        "startedPeakBytes": 179630080,
+        "coreHeapBytes": 2675505,
+        "peakRssBytes": 179630080,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      },
+      {
+        "engine": "Corduit v0.5.1",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111304704,
+        "firstDashboardPeakBytes": 160575488,
+        "dashboardPeakBytes": 168062976,
+        "providerPeakBytes": 180396032,
+        "initializedPeakBytes": 180396032,
+        "startedPeakBytes": 180396032,
+        "coreHeapBytes": 2691521,
+        "peakRssBytes": 180396032,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      }
+    ],
+    "method": "Earlier run of the same benchmark build during parallel host builds and the Linux VM, including four pairs of rule loads."
+  },
+  "pairedWallpaperDecode": {
+    "baseRevision": "3cc128544057f08c2471966ca05401bd8b02fdc7",
+    "sourcePx": [
+      1536,
+      1536
+    ],
+    "encodedBytes": 7080032,
+    "fixtureSha256": "8345b5be17c5343b3618734015d316bdc6033a494739754dc4a50edbb37614ae",
+    "dartAotSha256": "a8e94be1ef3786a8188825567e3b6b75b9f7a53685b3136e28f52b6c957dd652",
+    "workloads": [
+      {
+        "sigma": 0,
+        "medians": {
+          "before": {
+            "peakRssBytes": 102664192.0,
+            "peakGrowthBytes": 34598912.0,
+            "decodedBytes": 9437184.0,
+            "cachedAfterReleaseBytes": 9437184.0
+          },
+          "after": {
+            "peakRssBytes": 95645696.0,
+            "peakGrowthBytes": 26783744.0,
+            "decodedBytes": 9437184.0,
+            "cachedAfterReleaseBytes": 0.0
+          }
+        },
+        "samples": [
+          {
+            "pair": 1,
+            "provider": "before",
+            "initialPeakRssBytes": 68268032,
+            "peakRssBytes": 98693120,
+            "peakGrowthBytes": 30425088,
+            "decodedBytes": 9437184,
+            "cachedAfterReleaseBytes": 9437184
+          },
+          {
+            "pair": 1,
+            "provider": "after",
+            "initialPeakRssBytes": 69545984,
+            "peakRssBytes": 95789056,
+            "peakGrowthBytes": 26243072,
+            "decodedBytes": 9437184,
+            "cachedAfterReleaseBytes": 0
+          },
+          {
+            "pair": 2,
+            "provider": "after",
+            "initialPeakRssBytes": 68210688,
+            "peakRssBytes": 95535104,
+            "peakGrowthBytes": 27324416,
+            "decodedBytes": 9437184,
+            "cachedAfterReleaseBytes": 0
+          },
+          {
+            "pair": 2,
+            "provider": "before",
+            "initialPeakRssBytes": 67915776,
+            "peakRssBytes": 102449152,
+            "peakGrowthBytes": 34533376,
+            "decodedBytes": 9437184,
+            "cachedAfterReleaseBytes": 9437184
+          },
+          {
+            "pair": 3,
+            "provider": "before",
+            "initialPeakRssBytes": 68120576,
+            "peakRssBytes": 103452672,
+            "peakGrowthBytes": 35332096,
+            "decodedBytes": 9437184,
+            "cachedAfterReleaseBytes": 9437184
+          },
+          {
+            "pair": 3,
+            "provider": "after",
+            "initialPeakRssBytes": 67747840,
+            "peakRssBytes": 95649792,
+            "peakGrowthBytes": 27901952,
+            "decodedBytes": 9437184,
+            "cachedAfterReleaseBytes": 0
+          },
+          {
+            "pair": 4,
+            "provider": "after",
+            "initialPeakRssBytes": 69435392,
+            "peakRssBytes": 95641600,
+            "peakGrowthBytes": 26206208,
+            "decodedBytes": 9437184,
+            "cachedAfterReleaseBytes": 0
+          },
+          {
+            "pair": 4,
+            "provider": "before",
+            "initialPeakRssBytes": 68214784,
+            "peakRssBytes": 102879232,
+            "peakGrowthBytes": 34664448,
+            "decodedBytes": 9437184,
+            "cachedAfterReleaseBytes": 9437184
+          }
+        ]
+      },
+      {
+        "sigma": 18,
+        "medians": {
+          "before": {
+            "peakRssBytes": 103522304.0,
+            "peakGrowthBytes": 34832384.0,
+            "decodedBytes": 4194304.0,
+            "cachedAfterReleaseBytes": 4194304.0
+          },
+          "after": {
+            "peakRssBytes": 96534528.0,
+            "peakGrowthBytes": 28061696.0,
+            "decodedBytes": 2359296.0,
+            "cachedAfterReleaseBytes": 0.0
+          }
+        },
+        "samples": [
+          {
+            "pair": 1,
+            "provider": "before",
+            "initialPeakRssBytes": 68743168,
+            "peakRssBytes": 99549184,
+            "peakGrowthBytes": 30806016,
+            "decodedBytes": 4194304,
+            "cachedAfterReleaseBytes": 4194304
+          },
+          {
+            "pair": 1,
+            "provider": "after",
+            "initialPeakRssBytes": 68370432,
+            "peakRssBytes": 96403456,
+            "peakGrowthBytes": 28033024,
+            "decodedBytes": 2359296,
+            "cachedAfterReleaseBytes": 0
+          },
+          {
+            "pair": 2,
+            "provider": "after",
+            "initialPeakRssBytes": 68509696,
+            "peakRssBytes": 97439744,
+            "peakGrowthBytes": 28930048,
+            "decodedBytes": 2359296,
+            "cachedAfterReleaseBytes": 0
+          },
+          {
+            "pair": 2,
+            "provider": "before",
+            "initialPeakRssBytes": 69349376,
+            "peakRssBytes": 103624704,
+            "peakGrowthBytes": 34275328,
+            "decodedBytes": 4194304,
+            "cachedAfterReleaseBytes": 4194304
+          },
+          {
+            "pair": 3,
+            "provider": "before",
+            "initialPeakRssBytes": 67878912,
+            "peakRssBytes": 103972864,
+            "peakGrowthBytes": 36093952,
+            "decodedBytes": 4194304,
+            "cachedAfterReleaseBytes": 4194304
+          },
+          {
+            "pair": 3,
+            "provider": "after",
+            "initialPeakRssBytes": 68575232,
+            "peakRssBytes": 96665600,
+            "peakGrowthBytes": 28090368,
+            "decodedBytes": 2359296,
+            "cachedAfterReleaseBytes": 0
+          },
+          {
+            "pair": 4,
+            "provider": "after",
+            "initialPeakRssBytes": 68354048,
+            "peakRssBytes": 95694848,
+            "peakGrowthBytes": 27340800,
+            "decodedBytes": 2359296,
+            "cachedAfterReleaseBytes": 0
+          },
+          {
+            "pair": 4,
+            "provider": "before",
+            "initialPeakRssBytes": 68030464,
+            "peakRssBytes": 103419904,
+            "peakGrowthBytes": 35389440,
+            "decodedBytes": 4194304,
+            "cachedAfterReleaseBytes": 4194304
+          }
+        ]
+      }
+    ],
+    "method": "python scripts/benchmark_wallpaper.py. One Windows Release binary includes both providers. Four pairs per blur setting, alternating AB and BA, in fresh processes. Peak RSS through the first shared frame, with growth relative to the blank first frame. Other builds were running on the host. No rule load, VPN or dashboard."
+  },
+  "validation": {
+    "windows": {
+      "analysis": "passed",
+      "flutterTests": {
+        "passed": 746,
+        "skipped": 5
+      },
+      "skippedInputs": [
+        "METACUBEX_FIXTURE_DIR (2 tests)",
+        "RULESET_FIXTURE_DIR",
+        "LIVE_RULE_INDEX",
+        "CORDUIT_CLASH_PAGE and CORDUIT_CLASH_CORPUS"
+      ],
+      "releaseExeSha256": "c1430c2e026a1454d8144cc8de3cca5aca841d1defa25212a92c869ced5aee1c",
+      "releaseDartAotSha256": "f82ac271e10478bb9d37586c9e024c8eed9272a34ec2410e7f74bfd06f8b978d",
+      "compiledLensSha256": "c4b05f012fdfc8ac59afc762fa92b55875e0f9e350c4d6592efe6465b3d5a4b7",
+      "profileAssets": "passed",
+      "navigationContrast": {
+        "method": "Flutter widget test at zero tint. Light theme over black and dark over white. Minimum per label and finish across four palettes and twelve background samples. Contrast uses the configured label colour and the sampled background beneath each label.",
+        "seeds": [
+          "default",
+          "#19A873",
+          "#FF0044",
+          "#FFFF00"
+        ],
+        "minimumByLabel": {
+          "liquidGlass dark Home": 6.69513134970324,
+          "liquidGlass dark Proxies": 7.226453082946543,
+          "liquidGlass dark Settings": 7.660753024944916,
+          "gaussian dark Home": 7.819184859218295,
+          "gaussian dark Proxies": 9.20850316280541,
+          "gaussian dark Settings": 7.781366541321323,
+          "aeroGlass dark Home": 5.270975243485873,
+          "aeroGlass dark Proxies": 6.214719999006735,
+          "aeroGlass dark Settings": 5.488339488607053,
+          "solid dark Home": 12.620495550776255,
+          "solid dark Proxies": 7.154807272165338,
+          "solid dark Settings": 12.620495550776255,
+          "liquidGlass light Home": 6.154914162578877,
+          "liquidGlass light Proxies": 5.399280237828089,
+          "liquidGlass light Settings": 6.0703438905516816,
+          "gaussian light Home": 6.611372180670964,
+          "gaussian light Proxies": 6.210950088464835,
+          "gaussian light Settings": 6.611372180670964,
+          "aeroGlass light Home": 5.552221958003118,
+          "aeroGlass light Proxies": 4.648811617374538,
+          "aeroGlass light Settings": 5.557756573895398,
+          "solid light Home": 17.08154116011232,
+          "solid light Proxies": 10.223563595257465,
+          "solid light Settings": 17.08154116011232
+        },
+        "minimum": 4.648811617374538
+      },
+      "protocolDirectory": {
+        "core": "0.5.1",
+        "horizontalMarginDp": 16,
+        "samples": [
+          {
+            "viewportWidthDp": 320,
+            "textScale": 2.0,
+            "originalHeightDp": 2797,
+            "originalSha256": "51a7e459d6def74b23a764978247febe1d2fd556db2899a277f2db6fe3d747e5",
+            "heightDp": 1770,
+            "file": "docs/images/settings/protocols-320.0-2.0.png",
+            "sha256": "9e5207d0ce4445c1fedf09599e0602a16c25d1a8c6eebe6c6201063471d28e9a"
+          },
+          {
+            "viewportWidthDp": 360,
+            "textScale": 1.5,
+            "originalHeightDp": 1656,
+            "originalSha256": "59cdcebeaa4c19460e9fa2561cc4b42608da425b56228f6319d3c9f11b6c2616",
+            "heightDp": 1002,
+            "file": "docs/images/settings/protocols-360.0-1.5.png",
+            "sha256": "c1bacc37c83c1ef87bcd7f53e2bc80c75efd641822ec7ec3f8cabd395d2525e5"
+          },
+          {
+            "viewportWidthDp": 412,
+            "textScale": 1.0,
+            "originalHeightDp": 956,
+            "originalSha256": "d0e42de1dee05541a3e6c8a98e4ddc3a2e7a7accdd18f795400dace419f41240",
+            "heightDp": 522,
+            "file": "docs/images/settings/protocols-412.0-1.0.png",
+            "sha256": "4ba6364da4d5af773f302abe89be969f59aa5f450f85ef7ece83b9680916bf1c"
+          },
+          {
+            "viewportWidthDp": 960,
+            "textScale": 1.0,
+            "originalHeightDp": 752,
+            "originalSha256": "3cc1dc2423bb474a8830d3bf921cce590a16029ed891f333383bab3d595a686c",
+            "heightDp": 198,
+            "file": "docs/images/settings/protocols-960.0-1.0.png",
+            "sha256": "4a1ae7ae264b470d4a9a39dfc579f3e248630dd0a7381a9ff8df532d5b7309db"
+          }
+        ]
+      },
+      "colourPicker": {
+        "file": "docs/images/settings/custom-colour.png",
+        "sha256": "33815746955489cd93bd5a6e3f9856e484a18c7ea8fec7b69bc3e107271e5e23",
+        "regionXYWH": [
+          0,
+          152,
+          412,
+          522
+        ],
+        "originalSha256": "ef46e1ef47994fe341576e1913d1588c89a3d71ef5e7735cc786acdcf2ff1752"
+      },
+      "pythonTests": {
+        "passed": 110
+      },
+      "standaloneSha256": "c630c65980f0cbfaa30e865057dd391ed1fe3eb5722cbbef71dc90783920e121",
+      "nativeBridgeSha256": "15f67aff1ff57e5fd464990a6b0d919b34d9fc3b71ff59dbbc0c7e0515a81a7a",
+      "profileWorker": "Profile validation, WASM limits, worker cancellation, SOCKS5 routing and shutdown passed",
+      "benchmarkRetest": {
+        "method": "A fresh Windows x64 Release AOT and Flutter assets from flutter assemble with the original isolated benchmark runner. The complete glass and wallpaperCache records matched the earlier run. Frame timing and process RSS were not sampled again.",
+        "entrySourceSha256NormalizedLF": "350e9ab6059e215dcc91b5826b9f64146a31aed0a69148e0ae4f7f6703f9e1a4",
+        "dartAotSha256": "c67cc57fd48de7bd4b699848243fdef7f6f2d581936afcef51b23082a7660e46",
+        "impellerBackend": "OpenGLESSDF",
+        "matchingRecords": [
+          "glass",
+          "wallpaperCache"
+        ]
+      }
+    },
+    "androidArm64": {
+      "build": "signed isolated Release APK",
+      "applicationId": "com.blueokanna.arcadiaplus.devtest",
+      "rendering": "Impeller, automatic backend selection",
+      "sha256": "f569f8a9085ce01e2c160d51eb906dfb948e18a10658159d7874bbd4f2197fbd",
+      "compiledLensSha256": "c4b05f012fdfc8ac59afc762fa92b55875e0f9e350c4d6592efe6465b3d5a4b7",
+      "checks": [
+        "signature",
+        "JNI exports",
+        "16 KiB alignment",
+        "profile assets"
+      ],
+      "deviceRetest": "pending"
+    },
+    "androidX64": {
+      "build": "signed isolated Release APK",
+      "applicationId": "com.blueokanna.arcadiaplus.devtest",
+      "rendering": "Impeller, automatic backend selection",
+      "sha256": "74ac61d58035952c12a691264f3091af368ada81e79ecf659b06694552b524dd",
+      "compiledLensSha256": "c4b05f012fdfc8ac59afc762fa92b55875e0f9e350c4d6592efe6465b3d5a4b7",
+      "checks": [
+        "signature",
+        "JNI exports",
+        "16 KiB alignment",
+        "profile assets"
+      ],
+      "scope": "Android 15 emulator, host graphics with the Vulkan feature disabled. The Flutter process selected Impeller OpenGL ES.",
+      "classesDexSha256": "dd9b4a64590d9e7bf78cf44c1106b64ef10152573e43e5823fe049a5777c5080",
+      "dartAotSha256": "8810e6c7454926fd0a663c94c30258f74100c644bb9abd1272f14ad465a8b01a",
+      "flutterSha256": "5af5d676d75a3d96cd78d971b028f5328585d4a90fe7d553223e23209fe521be",
+      "emulator": {
+        "apiLevel": 35,
+        "workload": "Local HTTP CONNECT stream through the mixed listener, separate video Activity in picture-in-picture",
+        "counters": {
+          "dashboard": "Engine traffic, including the mixed listener",
+          "notification": "Android TUN byte totals"
+        },
+        "preview": {
+          "themeSeed": "#19A873",
+          "wallpaper": "imported PNG",
+          "tint": 0.35,
+          "defaultSigma": 12,
+          "method": "Count unequal RGB triples in fixed rectangles of 1080 x 2280 ADB screenshots. XYWH uses zero-based coordinates from top left. Animation captures include the specified delay plus screenshot overhead."
+        },
+        "impellerBackend": "OpenGLES",
+        "freshDns": {
+          "Prefer encrypted DNS": true,
+          "Block plaintext DNS (strict)": false,
+          "Recursive Resolver": true
+        },
+        "theme": {
+          "lockedWhileDynamic": true,
+          "customHex": "#19A873",
+          "persistedAfterRestart": true
+        },
+        "wallpaper": {
+          "imported": "960 × 540 PNG",
+          "enabled": true
+        },
+        "menuClosedAfterDestinationChange": true,
+        "colorEntry": {
+          "beforeHueDrag": [
+            "#19A873",
+            "25",
+            "168",
+            "115"
+          ],
+          "afterHueDrag": [
+            "#19A8A8",
+            "25",
+            "168",
+            "168"
+          ],
+          "outOfRangeSaveDisabled": true,
+          "rgbToHex": [
+            "#19A873",
+            "25",
+            "168",
+            "115"
+          ],
+          "coldStart": true
+        },
+        "pickerReturn": {
+          "navigationChangedAfter11Seconds": 0,
+          "checksums": {
+            "picker-return": "26d7ee7b382b23ef4717b4c8e8ad1d14d9843db2da33261ed82256ee1cb5c115",
+            "imported": "26d7ee7b382b23ef4717b4c8e8ad1d14d9843db2da33261ed82256ee1cb5c115"
+          },
+          "method": "Capture 0.7 seconds after the wallpaper import control changes, then again after 11 seconds. Compare exact RGB triples in the same bar rectangle."
+        },
+        "scrollAndTrim": {
+          "regionXYWH": [
+            76,
+            1985,
+            928,
+            174
+          ],
+          "cycles": 3,
+          "changedAfterScrollingDown": 96320,
+          "changedAfterReturningToTop": 0,
+          "differenceFromSolid": 153837,
+          "pssKiB": 112703,
+          "rssKiB": 223504,
+          "changedAfterTrim": 153837,
+          "changedAfterRecovery": 0,
+          "trimDifferenceFromSolid": 12,
+          "changedDuringSwipe": 96320,
+          "swipeDifferenceFromSolid": 153846,
+          "swipeDurationMs": 2200,
+          "swipeCaptureDelayMs": 1050,
+          "checksums": {
+            "in-motion": "cd72cc15d70982243652e1631389ff53631fbba432d641ff930efbf5fd7964ca",
+            "during-scroll": "3df6170d8557d67f8fea9286bdf346a919cb66ac55addf4ea1c6e6f94f6caac2",
+            "after-scroll": "aeff05c7805a59a755f523a8d44f94f1743c87a3bf19ccdf41da68aee69b2e2b",
+            "memory-low": "00451cbbe0acd30da41d968f0087b5dbb5278117f18317fac7be5158d260ddf5",
+            "memory-recovered": "f913b0346cfbdedbbf6f7b5d46afe7e13524c66b2b239c40b35591649e66af93"
+          },
+          "publishedCrops": {
+            "file": "docs/images/navigation/scroll.png",
+            "sha256": "7370e0d942f30d931b054109655845886f142755d302124a5f9f8a56bea18a99",
+            "sizePx": [
+              928,
+              1598
+            ],
+            "dividerPx": 4,
+            "rows": [
+              "Liquid-Glass",
+              "in-motion",
+              "during-scroll",
+              "after-scroll",
+              "memory-low",
+              "memory-recovered",
+              "Solid",
+              "picker-return",
+              "imported"
+            ]
+          },
+          "method": "Three scroll and return cycles followed by am send-trim-memory RUNNING_LOW. Capture in-motion completed before the first swipe ended. The during-scroll image records the lower position after the swipe. Compare RGB triples with the initial Liquid Glass bar or the Solid reference. Recovery was sampled 11 seconds after the warning capture. PSS and RSS come from dumpsys meminfo immediately before the warning."
+        },
+        "navigation": {
+          "effects": 4,
+          "liquidSigma": [
+            0,
+            16
+          ],
+          "buttonBottomPx": [
+            2165,
+            2046
+          ],
+          "persistedAfterRestart": true
+        },
+        "background": {
+          "animated": true,
+          "static": true,
+          "plain": true,
+          "retainedImage": true
+        },
+        "navigationDrag": {
+          "labels": [
+            "Home",
+            "Proxies",
+            "Profiles",
+            "Conn.",
+            "Settings"
+          ],
+          "centresPx": [
+            [
+              148,
+              2074
+            ],
+            [
+              344,
+              2074
+            ],
+            [
+              540,
+              2074
+            ],
+            [
+              736,
+              2074
+            ],
+            [
+              932,
+              2074
+            ]
+          ],
+          "buttonBoundsLTRB": [
+            [
+              50,
+              1983,
+              246,
+              2165
+            ],
+            [
+              246,
+              1983,
+              442,
+              2165
+            ],
+            [
+              442,
+              1983,
+              638,
+              2165
+            ],
+            [
+              638,
+              1983,
+              834,
+              2165
+            ],
+            [
+              834,
+              1983,
+              1031,
+              2165
+            ]
+          ],
+          "method": "Hold one Android pointer, issue MOVE at each destination centre, then UP on Settings. Count selected-colour RGB pixels (G < 112, B < 128, G - R > 20) per button, inset 8 px horizontally and 4 px vertically. Compare the app bar title mask (G < 120, XYWH 35 90 420 105) with the initial Home frame. Check the Navigation effects row after both release and tap.",
+          "selectedColourCounts": {
+            "start": [
+              2924,
+              0,
+              0,
+              0,
+              0
+            ],
+            "move1": [
+              0,
+              2667,
+              0,
+              0,
+              0
+            ],
+            "move2": [
+              0,
+              0,
+              3527,
+              0,
+              0
+            ],
+            "move3": [
+              0,
+              0,
+              0,
+              2460,
+              0
+            ],
+            "move4": [
+              0,
+              0,
+              0,
+              0,
+              1980
+            ],
+            "released": [
+              0,
+              0,
+              0,
+              0,
+              1980
+            ],
+            "tapped": [
+              0,
+              0,
+              0,
+              0,
+              1980
+            ]
+          },
+          "changedHomeTitleMaskPixels": {
+            "start": 0,
+            "move1": 0,
+            "move2": 0,
+            "move3": 0,
+            "move4": 0,
+            "released": 8710,
+            "tapped": 8710
+          },
+          "screenshotSha256": {
+            "start": "9627d0cbd052e61a109a314276c6e04bbcab8e3fd8dc05072148b09372bdb388",
+            "move1": "a75da53cbefea5af5465102f8a75ff522dfc2d2d9c0835f96767a028aa85509a",
+            "move2": "6b94c86b3582b747181b5a0b0b417e3da6746bc34321d0175cb124b28480010e",
+            "move3": "4ada5cd6539ab1c20124266f2348c3b62d178cb3617ca34587bed8f76fb54ebf",
+            "move4": "7712d7300c2de8714bb250876886a9caac9284051b62f505767d7ec1987294be",
+            "released": "b01cb9d89e3f59b2de81efc39bc8b353eea6b9f33b712ed1e5d5a60046557135",
+            "tapped": "c52bf49f548cfe7fa6cca687ea5bb5bcc4fbd297a4a3a4677da6f6fb33621f40"
+          },
+          "routeAfterRelease": "Settings",
+          "routeAfterTap": "Settings",
+          "publishedCrops": {
+            "file": "docs/images/navigation/drag.png",
+            "sha256": "f1af25d610b2410dc1bd05f367280afadd499b20d69a9765b2e33d1969e265a3",
+            "sizePx": [
+              1594,
+              1522
+            ],
+            "sourceSizePx": [
+              1080,
+              2280
+            ],
+            "rows": [
+              "start",
+              "move1",
+              "move2",
+              "move3",
+              "move4",
+              "released",
+              "tapped"
+            ],
+            "sourceTitleXYWH": [
+              0,
+              74,
+              510,
+              144
+            ],
+            "sourceNavigationXYWH": [
+              0,
+              1967,
+              1080,
+              214
+            ],
+            "titlePaddingTopBottomPx": 35,
+            "dividerPx": 4
+          },
+          "captureDelaySeconds": 0.55,
+          "background": "animatedPetals",
+          "effect": "liquidGlass"
+        },
+        "pictureInPictureTraffic": {
+          "before": "Total: 0.0 B",
+          "whilePinned": [
+            "Total: 1.6 MB",
+            "Total: 3.2 MB"
+          ]
+        },
+        "foregroundResume": {
+          "downloadTotal": "Total: 9.3 MB",
+          "vpnActiveWhileHidden": true,
+          "nativeDownloadWhileHidden": [
+            "861 B",
+            "1.1 kB"
+          ]
+        },
+        "customFileLatency": {
+          "vpnConnected": false,
+          "response": 204,
+          "milliseconds": 15,
+          "sourceSha256": "84fcb2b98504561824ac311c8e7434d829b9b14abdc512c03482d300d5a5819d",
+          "method": "Android system picker, local HTTP CONNECT proxy over ADB reverse, one latency reading with the VPN stopped. The test endpoint returned HTTP 204."
+        },
+        "defaultFakeIp": {
+          "explicitEnhancedMode": false,
+          "overrideDns": false,
+          "probeDelaySeconds": 2,
+          "rounds": 2,
+          "passed": true,
+          "localProfileSha256": "fc58bb6c7189951303c85434843f7cf9bef0e235c6c917eb6a0d9c572223f652",
+          "vpnOwnerConfirmed": true,
+          "lease": "198.18.20.107",
+          "probes": [
+            "UDP DNS",
+            "TCP DNS",
+            "retained lease before second DNS lookup",
+            "IPv4 rule",
+            "IPv6 rule",
+            "reject route"
+          ],
+          "matchingLocalEchoes": 7,
+          "timestampUtc": "2026-12-29T07:19:57.796934+00:00",
+          "instrumentation": [
+            "READY delay_seconds=2",
+            "VPN uid=10211 network=103 interface=tun0 OK",
+            "ROUND 1",
+            "DNS UDP server=198.18.0.2 host=handover.example.org rcode=0 OK",
+            "DNS TCP server=198.18.0.2 host=handover.example.org rcode=0 OK",
+            "TCP host=198.18.20.107 result=ViaRule OK",
+            "FAKE-IP address=198.18.20.107 domain=handover.example.org OK",
+            "TCP host=192.0.2.7 result=ViaRule OK",
+            "TCP host=2001:db8::7 result=ViaRule OK",
+            "TCP host=198.51.100.77 result=RST OK",
+            "VPN uid=10211 network=103 interface=tun0 OK",
+            "ROUND 2",
+            "TCP host=198.18.20.107 result=ViaRule OK",
+            "RETAINED address=198.18.20.107 OK",
+            "DNS UDP server=198.18.0.2 host=handover.example.org rcode=0 OK",
+            "DNS TCP server=198.18.0.2 host=handover.example.org rcode=0 OK",
+            "TCP host=198.18.20.107 result=ViaRule OK",
+            "FAKE-IP address=198.18.20.107 domain=handover.example.org OK",
+            "TCP host=192.0.2.7 result=ViaRule OK",
+            "TCP host=2001:db8::7 result=ViaRule OK",
+            "TCP host=198.51.100.77 result=RST OK",
+            "VPN uid=10211 network=103 interface=tun0 OK",
+            "RESULT failures=0"
+          ],
+          "scope": "Independent probe UID, one active VPN and no physical-network switch. The test VPN was released after the probe."
+        },
+        "recursionListening": true,
+        "vpnReleased": true,
+        "wallpaperFixtureRemoved": true,
+        "pixelChecks": {
+          "sizePx": [
+            1080,
+            2280
+          ],
+          "previewRegionXYWH": [
+            65,
+            280,
+            950,
+            430
+          ],
+          "changedAnimatedPixels": 20734,
+          "changedStaticPixels": 0,
+          "staticToPlainPixels": 189050,
+          "restoredImageChangedPixels": 0,
+          "unobstructedImageRegionXYWH": [
+            65,
+            430,
+            950,
+            215
+          ],
+          "restoredUnobstructedChangedPixels": 0,
+          "unobstructedImageToPlainPixels": 204250,
+          "imageToPlainPixels": 408500,
+          "previewDelaySeconds": {
+            "animated": 2,
+            "static": 1
+          },
+          "navigationPreviewRegionXYWH": [
+            132,
+            347,
+            816,
+            190
+          ],
+          "navigationBarRegionXYWH": [
+            76,
+            1985,
+            928,
+            174
+          ],
+          "changedPixels": [
+            {
+              "pair": [
+                "Liquid-Glass",
+                "Gaussian-blur"
+              ],
+              "preview": 144651,
+              "bar": 150275
+            },
+            {
+              "pair": [
+                "Gaussian-blur",
+                "Aero-Glass"
+              ],
+              "preview": 149639,
+              "bar": 153864
+            },
+            {
+              "pair": [
+                "Aero-Glass",
+                "Solid"
+              ],
+              "preview": 149910,
+              "bar": 153878
+            }
+          ],
+          "liquidBlur": {
+            "sampleRegionXYWH": [
+              418,
+              431,
+              92,
+              18
+            ],
+            "metric": "Upper median of per-row peak absolute red-minus-blue changes across ten pixels",
+            "sigma0": 9,
+            "sigma16": 4,
+            "changedPreviewPixels": 115049,
+            "changedBarPixels": 143420
+          },
+          "screenshotSha256": {
+            "Liquid-Glass": "aeff05c7805a59a755f523a8d44f94f1743c87a3bf19ccdf41da68aee69b2e2b",
+            "Gaussian-blur": "134c4dcc521f9ca0f2d7e2a5ded6c465c25e28a5cab21d62e5f5f855b6765fe6",
+            "Aero-Glass": "0926a4a5f4d7332d4627173350bfefd05299275f870e9365b9a00169765d7d23",
+            "Solid": "d09d21ecc9c8027c6f1bf7023213fe5b4370b49f3d9c98760bdd7a6732bf143c",
+            "liquid-0": "ddf607fb16ef21f8e2862d228ad648e1fdb2d0b2b4c45cecf55734f11bb72892",
+            "liquid-16": "481b93cb45ebffc16a85fbddd857c3edffa10bb156ed4803b9819a4e7f755cb4",
+            "lift": "f767148981e94c28ad338a76ad8a90a625cbfbab34ea578b94aad53df81214fc",
+            "MD3E": "d12d314aa191ac8338cb372e415fa8cbf79a6c3483734737140ea8ce325b3d51",
+            "MD3E-later": "a00f39e6fc0e117a6ded91b517ca386de5b2a6fd83b69597b70eba173e465644",
+            "static": "2839d23048c21f4cb011e9c36a7f6cef257c1e198bc476253d48ae220f8d9b99",
+            "static-later": "2839d23048c21f4cb011e9c36a7f6cef257c1e198bc476253d48ae220f8d9b99",
+            "plain": "9ffbffe46256c8a9e8799ae5334941220bfb7080f1f000bcb069170a24c8284c",
+            "imported": "26d7ee7b382b23ef4717b4c8e8ad1d14d9843db2da33261ed82256ee1cb5c115",
+            "retained": "0cf875b4a9fa09b9e524a967c46352173ae4689b9d8c36040c076b2de75264f2"
+          },
+          "publishedCrops": {
+            "regionXYWH": [
+              0,
+              240,
+              1080,
+              408
+            ],
+            "files": [
+              {
+                "screenshot": "Liquid-Glass",
+                "file": "docs/images/navigation/liquid-glass.png",
+                "sha256": "f85b5ff72cd64b3474ada3add97fd5837fae8fb1317c7c06812ff82be6249f37"
+              },
+              {
+                "screenshot": "Gaussian-blur",
+                "file": "docs/images/navigation/gaussian-blur.png",
+                "sha256": "b61ea0b38d41bd85ca661fd77940ee6043a363879692e5b30bd660f02aa9ec02"
+              },
+              {
+                "screenshot": "Aero-Glass",
+                "file": "docs/images/navigation/aero-glass.png",
+                "sha256": "14effb50f4a821239639eca526738773fa7535c74015bc6db23cc68bd7a74cd3"
+              },
+              {
+                "screenshot": "Solid",
+                "file": "docs/images/navigation/solid.png",
+                "sha256": "f919fee5c4cd6ff6a18211dc5f9f3337086050bbd134898be29888ea9b5a600d"
+              },
+              {
+                "screenshot": "liquid-0",
+                "file": "docs/images/navigation/liquid-0.png",
+                "sha256": "ac25641406bb488e2b72c265689aa423c8ded2343c6451e7ebd5780628d11f73"
+              },
+              {
+                "screenshot": "liquid-16",
+                "file": "docs/images/navigation/liquid-16.png",
+                "sha256": "1b52b75d866bddeb7ddf07967b07816f99eb847b81d0ad012f74f79f723bf3ae"
+              }
+            ]
+          },
+          "barCrops": {
+            "file": "docs/images/navigation/finishes.png",
+            "sha256": "01ad2cb3ee6d25422aa43d653a7c47321b415abd898b74576dec06a78f9efb39",
+            "sizePx": [
+              928,
+              1064
+            ],
+            "dividerPx": 4,
+            "rows": [
+              "Liquid-Glass",
+              "Gaussian-blur",
+              "Aero-Glass",
+              "Solid",
+              "liquid-0",
+              "liquid-16"
+            ]
+          }
+        }
+      }
+    },
+    "androidNative": {
+      "jvm": {
+        "tests": 41,
+        "skipped": 0,
+        "errors": 0,
+        "failures": 0
+      },
+      "releaseLint": {
+        "Warning": 18,
+        "Error": 0,
+        "Fatal": 0
+      },
+      "targets": [
+        ":app:testDebugUnitTest",
+        ":app:lintRelease"
+      ]
+    },
+    "harmonyOS": {
+      "flutter": "3.41.10-ohos-1.0.0",
+      "analysis": "passed",
+      "targetedTests": {
+        "passed": 341,
+        "skipped": 1
+      },
+      "build": "unsigned ARM64 HAP",
+      "sha256": "0a636119742a007123fc5d4ad6fc5ccf548ef4194d4afd31c4d9642c97e550fd",
+      "compiledLensSha256": "e5ebf1d532f185426d0b1b4459277a0d688ca7412c1cd3a31d10b9cb2747019a",
+      "checks": [
+        "document channel",
+        "VPN extension",
+        "Rust bridge",
+        "profile assets"
+      ]
+    },
+    "linux": {
+      "os": "Ubuntu 24.04.5 LTS x86_64",
+      "flutter": "3.50.4",
+      "build": "Linux x64 Release",
+      "checks": [
+        "Standalone profile validation, WASM limits, cancellation, SOCKS5 routing and shutdown",
+        "QuickJS assets",
+        "Window startup under Xvfb with software GL"
+      ],
+      "environment": "QEMU WHPX snapshot. The desktop accessibility bus was unavailable under Xvfb. No Linux hardware acceleration or screen reader test.",
+      "uiAndServiceTests": {
+        "passed": 149,
+        "skipped": 0
+      },
+      "orderedRoutingTests": {
+        "passed": 15,
+        "skipped": 0
+      },
+      "sha256": "1455476f34b50151b717330cce967e0d02a93de77d14d54f1d8cc427b6dda0ae",
+      "bundleSha256": {
+        "arcadiaplus": "f128fb65403cc46f5d18f3d26ad238a79a7f8ff911885ea795df533b42adad79",
+        "arcadia-core": "296dd01624cfe148a8e5b7f7c0078825fa4fc4ffd874e40d159375635c2eade4",
+        "lib/libapp.so": "09db3123a29def2a507e4acb327f226f51651d38f08289fd54ca394589e911c5",
+        "lib/librust_lib_arcadiaplus.so": "94997600643ac8d2fa185ec344e3b62dd6555b44ca044f6f842feb9f57c9acaa",
+        "data/flutter_assets/assets/liquid_lens.frag": "c4b05f012fdfc8ac59afc762fa92b55875e0f9e350c4d6592efe6465b3d5a4b7"
+      },
+      "memoryPolicyRetest": {
+        "scope": "The Linux UI suite ran before a test-only change to timer cleanup. The memory policy file ran again with that change. These tests overlap the UI suite.",
+        "passed": 13,
+        "skipped": 0
+      }
+    },
+    "previousBuilds": {
+      "androidArm64": {
+        "sha256": "f8489cc08f2012df23ffc888cdcb70cf0764a625e6043ed91f1b6959979ddb42",
+        "physicalDevice": {
+          "model": "PLK110",
+          "apiLevel": 37,
+          "abi": "arm64-v8a",
+          "apkVerified": true,
+          "timestampUtc": "2026-12-29T05:38:38.330129+00:00",
+          "haptics": {
+            "source": "Android vibrator_manager snapshot, package-scoped completed TOUCH events by performHapticFeedback constant",
+            "counts": {
+              "27": 27,
+              "26": 14,
+              "16": 1
+            },
+            "constantNames": {
+              "16": "CONFIRM",
+              "26": "SEGMENT_TICK",
+              "27": "SEGMENT_FREQUENT_TICK"
+            }
+          },
+          "productionApkUnchanged": true,
+          "navigation": {
+            "timestampUtc": "2026-12-29T05:40:45.029372+00:00",
+            "sizePx": [
+              1272,
+              2772
+            ],
+            "densityDpi": 560,
+            "accessibilityBoundsLTRB": [
+              [
+                63,
+                2478,
+                292,
+                2709
+              ],
+              [
+                292,
+                2478,
+                521,
+                2709
+              ],
+              [
+                521,
+                2478,
+                751,
+                2709
+              ],
+              [
+                751,
+                2478,
+                980,
+                2709
+              ],
+              [
+                980,
+                2478,
+                1209,
+                2709
+              ]
+            ],
+            "minTouchSizeDp": 65.43,
+            "centreLumaP01P99": [
+              [
+                28,
+                255
+              ],
+              [
+                28,
+                255
+              ],
+              [
+                28,
+                255
+              ],
+              [
+                28,
+                255
+              ],
+              [
+                93,
+                218
+              ]
+            ],
+            "method": "ADB capture with five enabled destinations and identical accessibility bounds before and after capture. Per-button luma percentiles in central 60% of width and height, using 0.2126 R + 0.7152 G + 0.0722 B on 8-bit samples. WCAG contrast and refraction require separate measurements."
+          }
+        }
+      },
+      "androidX64BeforeTrimFix": {
+        "sha256": "c5623b0ae03fe5fda281d5438d44b07d45700cf3f50b44de779a9d721676ebad",
+        "classesDexSha256": "89787165d65c1d4f7971bb778efd7d3b5eaecf7be06fadbfa5666151cee9c99f",
+        "dartAotSha256": "8810e6c7454926fd0a663c94c30258f74100c644bb9abd1272f14ad465a8b01a",
+        "flutterSha256": "5af5d676d75a3d96cd78d971b028f5328585d4a90fe7d553223e23209fe521be",
+        "impellerBackend": "OpenGLES",
+        "pickerReturn": {
+          "navigationChangedAfter11Seconds": 153829,
+          "checksums": {
+            "picker-return": "063b25ff314675e1d60369327560e82e292ff92f17464ca57c10ee49a411df22",
+            "imported": "59c120646fbc46650ca4a2f9a0884a912b0e0df40288b40b10faf289b0a35253"
+          },
+          "regionXYWH": [
+            76,
+            1985,
+            928,
+            174
+          ],
+          "publishedCrops": {
+            "file": "docs/images/navigation/picker-before.png",
+            "sha256": "9c698d377f76088ccfd96019c46e5b171583d14eef59fc97cf52d7ca9a41431a",
+            "sizePx": [
+              928,
+              352
+            ],
+            "dividerPx": 4,
+            "rows": [
+              "picker-return",
+              "imported"
+            ]
+          }
+        }
+      },
+      "androidX64": {
+        "sha256": "6c29ac0fecbdb2208e3dcc99599572fca0a532747c6f6efaa3241395fbf1b329",
+        "defaultFakeIp": {
+          "explicitEnhancedMode": false,
+          "overrideDns": false,
+          "probeDelaySeconds": 2,
+          "rounds": 2,
+          "passed": true,
+          "localProfileSha256": "fc58bb6c7189951303c85434843f7cf9bef0e235c6c917eb6a0d9c572223f652",
+          "vpnOwnerConfirmed": true,
+          "lease": "198.18.101.29",
+          "probes": [
+            "UDP DNS",
+            "TCP DNS",
+            "retained lease before second DNS lookup",
+            "IPv4 rule",
+            "IPv6 rule",
+            "reject route"
+          ],
+          "matchingLocalEchoes": 7,
+          "timestampUtc": "2026-12-29T05:47:36.766095+00:00",
+          "firstAttempt": {
+            "timestampUtc": "2026-12-29T05:44:58.480411+00:00",
+            "probeDelaySeconds": 0,
+            "passed": false,
+            "failure": "Android rejected the first UDP DNS send with EPERM before any response was received."
+          },
+          "instrumentation": [
+            "READY delay_seconds=2",
+            "VPN uid=10211 network=102 interface=tun0 OK",
+            "ROUND 1",
+            "DNS UDP server=198.18.0.2 host=handover.example.org rcode=0 OK",
+            "DNS TCP server=198.18.0.2 host=handover.example.org rcode=0 OK",
+            "TCP host=198.18.101.29 result=ViaRule OK",
+            "FAKE-IP address=198.18.101.29 domain=handover.example.org OK",
+            "TCP host=192.0.2.7 result=ViaRule OK",
+            "TCP host=2001:db8::7 result=ViaRule OK",
+            "TCP host=198.51.100.77 result=RST OK",
+            "VPN uid=10211 network=102 interface=tun0 OK",
+            "ROUND 2",
+            "TCP host=198.18.101.29 result=ViaRule OK",
+            "RETAINED address=198.18.101.29 OK",
+            "DNS UDP server=198.18.0.2 host=handover.example.org rcode=0 OK",
+            "DNS TCP server=198.18.0.2 host=handover.example.org rcode=0 OK",
+            "TCP host=198.18.101.29 result=ViaRule OK",
+            "FAKE-IP address=198.18.101.29 domain=handover.example.org OK",
+            "TCP host=192.0.2.7 result=ViaRule OK",
+            "TCP host=2001:db8::7 result=ViaRule OK",
+            "TCP host=198.51.100.77 result=RST OK",
+            "VPN uid=10211 network=102 interface=tun0 OK",
+            "RESULT failures=0"
+          ],
+          "scope": "Independent probe UID, one active VPN and no physical-network switch. The test VPN was released after the probe."
+        }
+      }
+    },
+    "apple": {
+      "swiftSyntax": "passed",
+      "infoPlists": "passed",
+      "xcodeBuild": "pending"
+    },
+    "unverified": [
+      "PLK110 backend, per-effect refraction, wallpaper import, subjective haptic strength, local file latency and DNS data-plane retests on the current ARM64 build",
+      "HarmonyOS physical-device VPN authorization, tunnel and routing",
+      "iOS and macOS builds and device behaviour",
+      "Hosted GitHub Actions for this working tree"
+    ],
+    "androidVulkanProfile": {
+      "build": "signed isolated x86_64 Profile APK",
+      "applicationId": "com.blueokanna.arcadiaplus.devtest",
+      "sha256": "01d34c707ccdb7761f4fd16673ebf7a595da92cd5766916d81ee8c3d96b9438c",
+      "compiledLensSha256": "c4b05f012fdfc8ac59afc762fa92b55875e0f9e350c4d6592efe6465b3d5a4b7",
+      "checks": [
+        "signature",
+        "JNI exports",
+        "16 KiB alignment",
+        "profile assets"
+      ],
+      "scope": "Android 15 emulator with host graphics and Vulkan enabled. Only the isolated Profile manifest requests ImpellerBackend=vulkan. Release retains automatic selection. Profile and Release memory samples are from different build modes and graphics backends.",
+      "gpu": "NVIDIA RTX A4000 Laptop GPU",
+      "hostVulkanVersion": "1.4.357",
+      "androidVulkanFeatureVersion": 4206592,
+      "startupMessage": "Using the Impeller rendering backend (Vulkan).",
+      "emulator": {
+        "apiLevel": 35,
+        "preview": {
+          "themeSeed": "#19A873",
+          "wallpaper": "imported PNG",
+          "tint": 0.35,
+          "defaultSigma": 12,
+          "method": "Count unequal RGB triples in fixed rectangles of 1080 x 2280 ADB screenshots. XYWH uses zero-based coordinates from top left. Animation captures include the specified delay plus screenshot overhead."
+        },
+        "impellerBackend": "Vulkan",
+        "freshDns": {
+          "Prefer encrypted DNS": true,
+          "Block plaintext DNS (strict)": false,
+          "Recursive Resolver": true
+        },
+        "theme": {
+          "lockedWhileDynamic": true,
+          "customHex": "#19A873",
+          "persistedAfterRestart": true
+        },
+        "wallpaper": {
+          "imported": "960 × 540 PNG",
+          "enabled": true
+        },
+        "menuClosedAfterDestinationChange": true,
+        "pickerReturn": {
+          "navigationChangedAfter11Seconds": 0,
+          "checksums": {
+            "picker-return": "1c13d3fa356af76ab0897a557cc04c71d5c59784e25b415abae7eb459c0017cc",
+            "imported": "1c13d3fa356af76ab0897a557cc04c71d5c59784e25b415abae7eb459c0017cc"
+          },
+          "method": "Capture 0.7 seconds after the wallpaper import control changes, then again after 11 seconds. Compare exact RGB triples in the same bar rectangle."
+        },
+        "scrollAndTrim": {
+          "regionXYWH": [
+            76,
+            1985,
+            928,
+            174
+          ],
+          "cycles": 3,
+          "changedAfterScrollingDown": 96711,
+          "changedAfterReturningToTop": 0,
+          "differenceFromSolid": 153836,
+          "pssKiB": 202381,
+          "rssKiB": 306824,
+          "changedAfterTrim": 153836,
+          "changedAfterRecovery": 0,
+          "trimDifferenceFromSolid": 16,
+          "changedDuringSwipe": 96711,
+          "swipeDifferenceFromSolid": 153843,
+          "swipeDurationMs": 2200,
+          "swipeCaptureDelayMs": 1050,
+          "checksums": {
+            "in-motion": "db4678831840f7b369b77e5178c681e2887395d7e3dafda491aeedba5aadd6b8",
+            "during-scroll": "e3ae6614f3988cbebb0d47b9f7c8c7793841fa66e3d37babe05acc1405272a87",
+            "after-scroll": "fa8edb7f96aeac1d05b0cc38160bf3bf590a056f2558955ac181ed613f1184e2",
+            "memory-low": "b8bc5e05c92ff4050d45ec2f5f15b872b96d6250eefaa87e0c45e72937ba7903",
+            "memory-recovered": "fa8edb7f96aeac1d05b0cc38160bf3bf590a056f2558955ac181ed613f1184e2"
+          },
+          "publishedCrops": {
+            "file": "docs/images/navigation/scroll-vulkan.png",
+            "sha256": "bb7613c9d3d142931293628342c95d8732f01ad998cba5580f39e11f24e7c6af",
+            "sizePx": [
+              928,
+              1598
+            ],
+            "dividerPx": 4,
+            "rows": [
+              "Liquid-Glass",
+              "in-motion",
+              "during-scroll",
+              "after-scroll",
+              "memory-low",
+              "memory-recovered",
+              "Solid",
+              "picker-return",
+              "imported"
+            ]
+          },
+          "method": "Three scroll and return cycles followed by am send-trim-memory RUNNING_LOW. Capture in-motion completed before the first swipe ended. The during-scroll image records the lower position after the swipe. Compare RGB triples with the initial Liquid Glass bar or the Solid reference. Recovery was sampled 11 seconds after the warning capture. PSS and RSS come from dumpsys meminfo immediately before the warning."
+        },
+        "navigation": {
+          "effects": 4,
+          "liquidSigma": [
+            0,
+            16
+          ],
+          "buttonBottomPx": [
+            2165,
+            2046
+          ],
+          "persistedAfterRestart": true
+        },
+        "background": {
+          "animated": true,
+          "static": true,
+          "plain": true,
+          "retainedImage": true
+        },
+        "wallpaperFixtureRemoved": true,
+        "pixelChecks": {
+          "sizePx": [
+            1080,
+            2280
+          ],
+          "previewRegionXYWH": [
+            65,
+            280,
+            950,
+            430
+          ],
+          "changedAnimatedPixels": 22625,
+          "changedStaticPixels": 0,
+          "staticToPlainPixels": 189050,
+          "restoredImageChangedPixels": 0,
+          "unobstructedImageRegionXYWH": [
+            65,
+            430,
+            950,
+            215
+          ],
+          "restoredUnobstructedChangedPixels": 0,
+          "unobstructedImageToPlainPixels": 204250,
+          "imageToPlainPixels": 408500,
+          "previewDelaySeconds": {
+            "animated": 2,
+            "static": 1
+          },
+          "navigationPreviewRegionXYWH": [
+            132,
+            347,
+            816,
+            190
+          ],
+          "navigationBarRegionXYWH": [
+            76,
+            1985,
+            928,
+            174
+          ],
+          "changedPixels": [
+            {
+              "pair": [
+                "Liquid-Glass",
+                "Gaussian-blur"
+              ],
+              "preview": 144864,
+              "bar": 148747
+            },
+            {
+              "pair": [
+                "Gaussian-blur",
+                "Aero-Glass"
+              ],
+              "preview": 149641,
+              "bar": 153863
+            },
+            {
+              "pair": [
+                "Aero-Glass",
+                "Solid"
+              ],
+              "preview": 149910,
+              "bar": 153878
+            }
+          ],
+          "liquidBlur": {
+            "sampleRegionXYWH": [
+              418,
+              431,
+              92,
+              18
+            ],
+            "metric": "Upper median of per-row peak absolute red-minus-blue changes across ten pixels",
+            "sigma0": 9,
+            "sigma16": 5,
+            "changedPreviewPixels": 116265,
+            "changedBarPixels": 143531
+          },
+          "screenshotSha256": {
+            "Liquid-Glass": "45d8fd31c5ca0944af19baaf0d06d0aa4d78c71f5b5b65d2901981426ec3a7c1",
+            "Gaussian-blur": "91342b25d909d649dae13300a04e46586d6591374a37a7c22f7c13781c295be7",
+            "Aero-Glass": "8489644c61c2119c46a653fbb48c9b01182bf96ea7aff69fdef01a8755e9c948",
+            "Solid": "4b8510645435dce78191945b1937efe68b0825bcff30251f9750f55c0ec4929c",
+            "liquid-0": "86431e26eba787a773b7a304c4146cca105a9be062ff86288d1f677a98f9d669",
+            "liquid-16": "5b56c331843e3cc0ee6fbe50af4acaf5952ead4d2382bb64ef2f3d11b5c3e7c5",
+            "lift": "9abf2f489e802524fcf2f5c3f2edd7575df9c629f78e06f4ac780f5fd5ef48c7",
+            "MD3E": "82b07f33cb3a9f5f10bcb180dcf0166dcc6e1fcdceed1cb9092e2ff6d7472023",
+            "MD3E-later": "291003c90475d2895a74afeb4080d9f82b050d063035615eb7a7dd8d046bc99c",
+            "static": "e2875c92910ceac8a17b8f9d49af9a894113566aedc2e091f9e5219abe8623df",
+            "static-later": "e2875c92910ceac8a17b8f9d49af9a894113566aedc2e091f9e5219abe8623df",
+            "plain": "cf9fdeb74468f146846dddff397f17769fe6c254bf9f7526dbeb38349a901fde",
+            "imported": "1c13d3fa356af76ab0897a557cc04c71d5c59784e25b415abae7eb459c0017cc",
+            "retained": "249ba6080fdba8a43c4459c2ede34324d12650d701168648d9643b9bc176ce60"
+          },
+          "publishedCrops": {
+            "regionXYWH": [
+              0,
+              240,
+              1080,
+              408
+            ],
+            "files": [
+              {
+                "screenshot": "Liquid-Glass",
+                "file": "docs/images/navigation/vulkan-liquid-glass.png",
+                "sha256": "e10aacb39343494942b085c2b09c4f6b467f030742153a5886dfa1a90c9f660e"
+              },
+              {
+                "screenshot": "Gaussian-blur",
+                "file": "docs/images/navigation/vulkan-gaussian-blur.png",
+                "sha256": "eac54697c2be68c8c4b8aeab4d56aa26a244aa611c1e205b4834cb1ddbbf619f"
+              },
+              {
+                "screenshot": "Aero-Glass",
+                "file": "docs/images/navigation/vulkan-aero-glass.png",
+                "sha256": "2ba00fea721d9357c9f769b1cff53e44e59ff48356fe94efde819a1f38f1b411"
+              },
+              {
+                "screenshot": "Solid",
+                "file": "docs/images/navigation/vulkan-solid.png",
+                "sha256": "e1cefd38a6b9acfeaa14169d1234f7a42e239597d54e8b97c4e1bd69d06388f2"
+              },
+              {
+                "screenshot": "liquid-0",
+                "file": "docs/images/navigation/vulkan-liquid-0.png",
+                "sha256": "e290739e97fa5f6ca26c59a790279302aac7245761358b7034693e243b050f31"
+              },
+              {
+                "screenshot": "liquid-16",
+                "file": "docs/images/navigation/vulkan-liquid-16.png",
+                "sha256": "1bae98cfc1bcd3d7ef633dadc1fa399f74fc04c696284eee2fbbedb2d86b4968"
+              }
+            ]
+          },
+          "barCrops": {
+            "file": "docs/images/navigation/vulkan-finishes.png",
+            "sha256": "3282307182825e6c63921beddbbc8deb349d5e7c64ecdf1bc0769558375c249d",
+            "sizePx": [
+              928,
+              1064
+            ],
+            "dividerPx": 4,
+            "rows": [
+              "Liquid-Glass",
+              "Gaussian-blur",
+              "Aero-Glass",
+              "Solid",
+              "liquid-0",
+              "liquid-16"
+            ]
+          }
+        }
+      }
+    },
+    "androidGlassProbe": {
+      "scope": "API 35 x86_64 emulator. Host GPU acceleration and emulator Vulkan support enabled for both builds. The isolated Profile test requests Vulkan. The Release test uses automatic backend selection. Both render the same controlled scenes as the Windows glass benchmark.",
+      "target": "scripts/verify_memory_budget.dart",
+      "dartDefine": "VERIFY_ANDROID_GLASS=true",
+      "gpu": "NVIDIA RTX A4000 Laptop GPU",
+      "displayPx": [
+        1080,
+        2280
+      ],
+      "densityDpi": 440,
+      "method": "Read back the pixels of the Flutter scene with RepaintBoundary.toImage. Switch each refraction shader on and off and reverse backdrop colours. A rim sample is counted if the two red-minus-blue deltas have opposite signs and differ by at least four. Locate the zero crossing for each horizontal boundary with blur disabled.",
+      "release": {
+        "build": "release",
+        "sha256": "e7c1d6834a87f9797e060f0b721c63a43d1ab9880d0499b7671f740ae7dd76d9",
+        "applicationId": "com.blueokanna.arcadiaplus.memorybench",
+        "impellerBackend": "OpenGLES",
+        "glass": {
+          "displacedRimPixels": 553,
+          "displacedCapsulePixels": 3866,
+          "blur": true,
+          "lens": true,
+          "shaderSupported": true,
+          "redMinusBlue": [
+            -51,
+            40
+          ],
+          "scrollAtSimulatedRssBytes": 370000000,
+          "scrollRedMinusBlue": [
+            -51,
+            -51,
+            -51,
+            -51,
+            -51,
+            -51,
+            -51,
+            -51,
+            -51,
+            -49,
+            -36,
+            -14,
+            13,
+            31,
+            40,
+            40,
+            40,
+            40,
+            40,
+            40,
+            40
+          ],
+          "recoveredRedMinusBlue": -51,
+          "finishes": {
+            "localGaussianSigma": 16,
+            "dedicatedRefractionOnly": false,
+            "columns": [
+              "edgeDelta",
+              "fieldDelta",
+              "upperRedMinusBlue",
+              "lowerRedMinusBlue"
+            ],
+            "gaussianSigma0": [
+              63,
+              63,
+              27,
+              27
+            ],
+            "gaussianSigma16": [
+              15,
+              63,
+              28,
+              27
+            ],
+            "aeroSigma16": [
+              12,
+              50,
+              14,
+              15
+            ],
+            "liquidSigma0": [
+              61,
+              57,
+              23,
+              25
+            ],
+            "liquidSigma16": [
+              14,
+              57,
+              24,
+              25
+            ],
+            "solid": [
+              0,
+              0,
+              -3,
+              -3
+            ],
+            "sharpEdgeRows": [
+              16,
+              20,
+              24,
+              36,
+              44,
+              52,
+              64,
+              68,
+              72
+            ],
+            "refractedEdgeRows": [
+              15,
+              19,
+              23,
+              36,
+              44,
+              52,
+              65,
+              69,
+              73
+            ]
+          },
+          "indicator": {
+            "localGaussianSigma": 8,
+            "dedicatedRefractionOnly": true,
+            "columns": [
+              "edgeDelta",
+              "fieldDelta",
+              "upperRedMinusBlue",
+              "lowerRedMinusBlue"
+            ],
+            "gaussianSigma0": [
+              100,
+              100,
+              37,
+              37
+            ],
+            "gaussianSigma16": [
+              43,
+              100,
+              37,
+              37
+            ],
+            "aeroSigma16": [
+              34,
+              66,
+              28,
+              19
+            ],
+            "liquidSigma0": [
+              94,
+              87,
+              26,
+              28
+            ],
+            "liquidSigma16": [
+              94,
+              87,
+              26,
+              28
+            ],
+            "solid": [
+              0,
+              0,
+              -16,
+              -16
+            ],
+            "sharpEdgeRows": [
+              16,
+              20,
+              24,
+              36,
+              44,
+              52,
+              64,
+              68,
+              72
+            ],
+            "refractedEdgeRows": [
+              15,
+              19,
+              23,
+              36,
+              44,
+              52,
+              65,
+              69,
+              73
+            ]
+          }
+        },
+        "startupMessage": "Using the Impeller rendering backend (OpenGLES).",
+        "checks": [
+          "signature",
+          "JNI exports",
+          "16 KiB alignment",
+          "profile assets",
+          "installed APK SHA-256",
+          "process ID matched to backend and all three JSON records"
+        ],
+        "compiledLensSha256": "c4b05f012fdfc8ac59afc762fa92b55875e0f9e350c4d6592efe6465b3d5a4b7"
+      },
+      "profile": {
+        "build": "profile",
+        "sha256": "8198687b071dcbea6d3509f5e6f1aeca427ec717158c22b0b27595d0a8aee395",
+        "applicationId": "com.blueokanna.arcadiaplus.memorybench",
+        "impellerBackend": "Vulkan",
+        "glass": {
+          "displacedRimPixels": 553,
+          "displacedCapsulePixels": 3862,
+          "blur": true,
+          "lens": true,
+          "shaderSupported": true,
+          "redMinusBlue": [
+            -51,
+            40
+          ],
+          "scrollAtSimulatedRssBytes": 370000000,
+          "scrollRedMinusBlue": [
+            -51,
+            -51,
+            -51,
+            -51,
+            -51,
+            -51,
+            -51,
+            -51,
+            -51,
+            -49,
+            -36,
+            -14,
+            13,
+            31,
+            40,
+            40,
+            40,
+            40,
+            40,
+            40,
+            40
+          ],
+          "recoveredRedMinusBlue": -51,
+          "finishes": {
+            "localGaussianSigma": 16,
+            "dedicatedRefractionOnly": false,
+            "columns": [
+              "edgeDelta",
+              "fieldDelta",
+              "upperRedMinusBlue",
+              "lowerRedMinusBlue"
+            ],
+            "gaussianSigma0": [
+              63,
+              63,
+              27,
+              27
+            ],
+            "gaussianSigma16": [
+              15,
+              63,
+              28,
+              27
+            ],
+            "aeroSigma16": [
+              12,
+              49,
+              15,
+              15
+            ],
+            "liquidSigma0": [
+              61,
+              56,
+              22,
+              25
+            ],
+            "liquidSigma16": [
+              14,
+              56,
+              23,
+              25
+            ],
+            "solid": [
+              0,
+              0,
+              -3,
+              -3
+            ],
+            "sharpEdgeRows": [
+              16,
+              20,
+              24,
+              36,
+              44,
+              52,
+              64,
+              68,
+              72
+            ],
+            "refractedEdgeRows": [
+              15,
+              19,
+              23,
+              36,
+              44,
+              52,
+              65,
+              69,
+              73
+            ]
+          },
+          "indicator": {
+            "localGaussianSigma": 8,
+            "dedicatedRefractionOnly": true,
+            "columns": [
+              "edgeDelta",
+              "fieldDelta",
+              "upperRedMinusBlue",
+              "lowerRedMinusBlue"
+            ],
+            "gaussianSigma0": [
+              100,
+              100,
+              37,
+              37
+            ],
+            "gaussianSigma16": [
+              43,
+              100,
+              37,
+              37
+            ],
+            "aeroSigma16": [
+              34,
+              66,
+              29,
+              19
+            ],
+            "liquidSigma0": [
+              93,
+              86,
+              26,
+              28
+            ],
+            "liquidSigma16": [
+              93,
+              86,
+              26,
+              28
+            ],
+            "solid": [
+              0,
+              0,
+              -16,
+              -16
+            ],
+            "sharpEdgeRows": [
+              16,
+              20,
+              24,
+              36,
+              44,
+              52,
+              64,
+              68,
+              72
+            ],
+            "refractedEdgeRows": [
+              15,
+              19,
+              23,
+              36,
+              44,
+              52,
+              65,
+              69,
+              73
+            ]
+          }
+        },
+        "startupMessage": "Using the Impeller rendering backend (Vulkan).",
+        "checks": [
+          "signature",
+          "JNI exports",
+          "16 KiB alignment",
+          "profile assets",
+          "installed APK SHA-256",
+          "process ID matched to backend and all three JSON records"
+        ],
+        "compiledLensSha256": "c4b05f012fdfc8ac59afc762fa92b55875e0f9e350c4d6592efe6465b3d5a4b7"
+      }
+    }
+  }
+}

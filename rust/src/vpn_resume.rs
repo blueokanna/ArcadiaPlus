@@ -234,13 +234,17 @@ fn write_snapshot_with_limit(path: &Path, state: &Snapshot, limit: u64) -> Resul
 }
 
 fn read_snapshot(path: &Path) -> Result<Snapshot, String> {
-    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
-    file.take(MAX_SNAPSHOT + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > MAX_SNAPSHOT {
+    let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let metadata = file.metadata().map_err(|e| e.to_string())?;
+    if !metadata.is_file() || metadata.len() > MAX_SNAPSHOT {
         return Err("VPN restart state exceeds 32 MiB".into());
+    }
+    // Avoid geometric growth and an extra capacity increase at EOF. A
+    // concurrent replacement must never splice two snapshots together.
+    let mut bytes = vec![0; metadata.len() as usize];
+    file.read_exact(&mut bytes).map_err(|e| e.to_string())?;
+    if file.read(&mut [0]).map_err(|e| e.to_string())? != 0 {
+        return Err("VPN restart state changed while reading".into());
     }
     let snapshot: Snapshot =
         nextjson::from_slice(&bytes).map_err(|_| "Invalid VPN restart state")?;

@@ -17,7 +17,7 @@
                └─────────────────────────────────────────► └───────────────────────────────────────────────────┘
 ```
 
-VPN 扩展持有 `VpnExtensionContext`，负责创建系统 TUN、保护出站 socket 并运行 Corduit。UI 进程通过限定应用包名的 CommonEvent 收发命令和状态。VPN 运行时，流量、代理组选择、连接管理和规则命中数都来自扩展。查看规则无需在 UI 进程另建引擎。节点测速和服务停止时的规则检查仍按需加载本地引擎。
+VPN 扩展持有 `VpnExtensionContext`，负责创建系统 TUN、保护出站 socket 并运行 Corduit。UI 进程通过限定应用包名的 CommonEvent 收发命令和状态。VPN 运行时，流量、代理组选择、首页测速、连接管理和规则命中数都来自扩展。查看规则无需在 UI 进程另建引擎。代理页的节点延迟探测和服务停止时的规则检查仍按需加载本地引擎。
 
 `AppDirectories.ets` 通过 `path_provider` 通道返回应用级目录。Dart 的 `OhosPreferences` 实现 `SharedPreferencesStorePlatform`，使用 `StandardMessageCodec` 保存值类型，串行写入临时文件再原子替换。两个进程通过应用沙箱中的配置和数据库文件交换数据。
 
@@ -95,7 +95,9 @@ python ohos/scripts/build_rust_ohos.py
   flutter_rust_bridge 在 `Platform.operatingSystem == 'ohos'` 时按
   `lib$stem.so` 裸名加载，不需要额外配置路径。
 
-脚本使用 `--locked`，默认按 `rust/Cargo.lock` 构建 Corduit 0.5.1 和 Tokio 1.55.1。联调相邻的 Corduit 源码时可使用 `--sibling-corduit`。HarmonyOS 通过 VPN 扩展提供的 TUN 文件描述符接入。VPN 扩展和 Flutter 分别使用同次构建生成的静态库与动态库。发行包支持文档导入、WebDAV 和 WASM 配置转换。[本地内核联调说明](../README.md#引擎来源与本地联调)
+脚本使用 `--locked`，默认从 crates.io 加载 Corduit 0.5.2。仅在指定 `--sibling-corduit` 时使用相邻仓库。VPN 扩展和 Flutter 分别使用同次构建生成的静态库与动态库。[本地内核联调说明](../README.md#引擎来源与本地联调)
+
+VPN 运行期间，首页直连与代理测速都在持有 TUN 描述符和套接字保护回调的扩展进程执行。界面通过当前会话的 `speed-tags` 分页读取出站，用 `speed-prepare` 取得有效期 10 秒的任务票据，再由 `speed-run` 调度 NAPI 工作线程。`speed-cancel` 只取消匹配的任务。断开 VPN 时清理任务和出站快照。未连接扩展时使用本进程的 Flutter Rust Bridge。设备验收应包含 VPN 授权、网络切换、任务取消和重新连接后的两条路径。
 
 ### 2. 构建 HAP
 
@@ -104,13 +106,19 @@ flutter build hap --release --no-codesign   # 未签名（CI 默认，产物 ent
 flutter build hap --release                 # 已配置 signingConfigs 时输出签名 HAP
 ```
 
-在仓库根目录设置 `OHOS_NDK` 后执行 `python scripts/verify_ohos_hap.py build/ohos/hap/entry-default-unsigned.hap`。检查项包括压缩包校验和、VPN 扩展声明、文档通道标记、Flutter 资源、ARM64 库和动态导出。脚本比对 Flutter 桥接库与待打包 `.so` 的 `.text` 段，同时核对 VPN 扩展在链接时记录的静态库 SHA-256。可用 `--staged` 和 `--static` 指定同一构建的 `.so` 和 `.a`。检查已签名包时传入对应文件名，签名验证仍使用 `hap-sign-tool`。
+在仓库根目录设置 `OHOS_NDK` 后执行 `python scripts/verify_ohos_hap.py build/ohos/hap/entry-default-unsigned.hap`。检查项包括压缩包校验和、VPN 扩展声明、文档通道标记、Flutter 资源、ARM64 库和动态导出。脚本用同一 SDK 的 `llvm-objcopy --strip-all` 分别处理包内桥接库与待打包 `.so` 的副本，再比对完整 ELF 的 SHA-256，覆盖代码、常量和重定位数据。VPN 扩展另行核对链接时记录的静态库 SHA-256。可用 `--staged` 和 `--static` 指定同一构建的 `.so` 和 `.a`。检查已签名包时传入对应文件名，签名验证仍使用 `hap-sign-tool`。
 
 工程采用 **flutter-hvigor-plugin 模式**：根 `hvigorfile.ts` 注册
 `flutterHvigorPlugin`，由它在 hvigor 构建阶段注入 `flutter.har`、`libapp.so`、
 `flutter_assets` 与模块依赖，不再需要手工 `flutter build har` 或维护
 `overrides`/`flutter_module` 模块。调试与真机安装依旧可以用 DevEco Studio 打开
 `ohos/` 目录完成。
+
+#### Corduit 0.5.2 联调记录
+
+2026-12-30 在独立副本中用 Flutter `3.41.10-ohos-1.0.0`（`244a0e8a`）和 Dart 3.11.5 离线解析鸿蒙配置。Rust 1.97.0 通过本地路径构建 Corduit 0.5.2，使用 Courierust 1.1.4、`opt-level=1` 和 16 个代码生成单元，关闭 LTO。修正 AArch64 的 AES 和 NEON 编译条件后，Rust 发布构建无警告，静态分析和 151 项定向测试通过。此次 ARM64 未签名 HAP 的版本为 `1.1.5+1`，大小为 159,751,241 字节，SHA-256 为 `8a1fd5c3c33985efcc9c8b44a8340f4d6fd4fcee4906e45c73493790a52c5cd7`。
+
+[HAP 校验](../scripts/verify_ohos_hap.py)核对了 339 项 Flutter 资源、私有 VPN 扩展声明、Dart 和 ArkTS 两端的四条测速命令、异步 NAPI 入口、FRB 的 `SpeedProbe` 与出站列表符号、静态库摘要及动态库代码段。`check_profile_assets.py` 核对了 QuickJS Wasm 和许可。两个包内原生库均含系统 CA 目录 `/etc/security/certificates`。构建机 `hdc list targets` 返回空列表，仍需在真机上签名安装、授予 VPN 权限，并分别确认两个进程可以读取系统证书、验证 HTTPS 站点及在网络切换后继续测速。
 
 ### 3. 签名与安装
 
@@ -125,9 +133,9 @@ HarmonyOS NEXT 真机。
 
 ### 切网与扩展替换
 
-VPN 扩展在自己的进程内观察物理网络。网络事件按固定 250 ms 窗口合并，注册和链路读取分别限时 1 秒。无法确认当前链路时撤销原物理 DNS，读取成功后再发布新地址。Corduit 0.5.1 会取消旧网络上的待处理操作、清除 DNS 缓存并保留有效 Fake-IP 租约。
+VPN 扩展在自己的进程内观察物理网络。网络事件按固定 250 ms 窗口合并，注册和链路读取分别限时 1 秒。无法确认当前链路时撤销原物理 DNS，读取成功后再发布新地址。Corduit 0.5.2 会取消旧网络上的待处理操作、清除 DNS 缓存并保留有效 Fake-IP 租约。
 
-扩展替换时先等待上一实例停止数据面、清除保护回调并销毁隧道。失败的步骤会保留到下次启动时重试，清理成功前不会建立新隧道。可在仓库根目录使用 Node.js 24 或更新版本运行 `node --test scripts/tests/ohos_physical_network.test.mjs scripts/tests/ohos_vpn_lifecycle.test.mjs`。17 项测试在模拟的系统接口上执行 ArkTS 代码，覆盖连续切网、迟到结果、扩展替换和清理失败。系统授权和运营商网络行为仍需真机验证。
+扩展替换时先等待上一实例停止数据面、清除保护回调并销毁隧道。失败的步骤会保留到下次启动时重试，清理成功前不会建立新隧道。可在仓库根目录使用 Node.js 24 或更新版本运行 `node --test scripts/tests/ohos_physical_network.test.mjs scripts/tests/ohos_vpn_lifecycle.test.mjs`。18 项测试在模拟的系统接口上执行 ArkTS 代码，覆盖测速取消与会话隔离、连续切网、迟到结果、扩展替换和清理失败。系统授权和运营商网络行为仍需真机验证。
 
 ### Socket 保护
 

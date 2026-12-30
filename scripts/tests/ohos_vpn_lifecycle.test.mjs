@@ -13,6 +13,8 @@ const source = stripTypeScriptTypes(readFileSync(file, 'utf8').replace(/^import 
 function fixture() {
   const history = [];
   const statuses = [];
+  const replies = [];
+  const subscribers = new Set();
   const arcadiaCore = {
     setProtectCallback(fn) { history.push(fn ? 'protect' : 'clear'); return 0; },
     async startVpn() { history.push('start'); return 0; },
@@ -28,12 +30,18 @@ function fixture() {
     },
   };
   const Ability = runInNewContext(`${source}\nArcadiaPlusVpnAbility`, {
-    vpnExtension, arcadiaCore, process: { pid: 100 },
+    vpnExtension, arcadiaCore, process: { pid: 100 }, setTimeout, clearTimeout,
     hilog: { warn() {}, error() {}, info() {} },
     systemDateTime: { TimeType: { STARTUP: 1 }, getUptime: () => 0 },
     commonEventManager: {
-      createSubscriberSync: () => ({}), subscribe() {}, async unsubscribe() {},
-      publish(_, { parameters }, done) { statuses.push([parameters.session, parameters.state]); done(); },
+      createSubscriberSync: () => ({}),
+      subscribe(subscriber, handle) { subscriber.handle = handle; subscribers.add(subscriber); },
+      async unsubscribe(subscriber) { subscribers.delete(subscriber); },
+      publish(_, { parameters }, done) {
+        statuses.push([parameters.session, parameters.state]);
+        if (parameters.state === 'reply') replies.push([parameters.requestId, parameters.payload, parameters.error]);
+        done();
+      },
     },
     PhysicalNetwork: class { async start() {} async stop() {} },
     VpnExtensionAbility: class {
@@ -45,8 +53,42 @@ function fixture() {
     ability.onCreate({ parameters: { session, configPath, deadline: 1000, logPath: '/app/engine/engine.log' } });
     return ability;
   }
-  return { open, history, statuses, arcadiaCore, vpnExtension };
+  function request(session, command, requestId, argument) {
+    for (const subscriber of subscribers) subscriber.handle(null, { parameters: { session, command, requestId, argument } });
+  }
+  return { open, history, statuses, arcadiaCore, vpnExtension, request, replies };
 }
+
+test('speed probes yield to cancellation and never answer across VPN sessions', async () => {
+  const { open, request, replies, arcadiaCore } = fixture();
+  const ability = open('one');
+  await ability.startup;
+  const calls = [];
+  const pending = Promise.withResolvers();
+  arcadiaCore.query = (name, argument) => {
+    calls.push([name, argument]);
+    return name === 'speed-prepare' ? '123' : 'true';
+  };
+  arcadiaCore.measureSpeed = (ticket) => { calls.push(['worker', ticket]); return pending.promise; };
+  request('foreign', 'speed-prepare', 'wrong', 'null');
+  request('one', 'speed-prepare', 'a', '"edge"');
+  request('one', 'speed-run', 'b', '123');
+  request('foreign', 'speed-cancel', 'wrong', '123');
+  request('one', 'speed-cancel', 'c', '123');
+  assert.deepEqual(calls, [['speed-prepare', '"edge"'], ['worker', '123'], ['speed-cancel', '123']]);
+  assert.deepEqual(replies, [['a', '123', ''], ['c', 'true', '']]);
+  const second = open('two');
+  await second.startup;
+  pending.resolve('late result');
+  await setImmediate();
+  assert.equal(replies.length, 2);
+  arcadiaCore.measureSpeed = async () => 'current result';
+  request('two', 'speed-run', 'd', '124');
+  await setImmediate();
+  assert.deepEqual(replies.at(-1), ['d', 'current result', '']);
+  second.onDestroy();
+  await second.shutdown;
+});
 
 test('replacement waits for teardown and a late destroy cannot clear new protection', async () => {
   const { open, history, statuses, arcadiaCore } = fixture();

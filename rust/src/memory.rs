@@ -1,8 +1,9 @@
 //! Requested bytes in live allocations owned by the Rust core and its bridge.
 //! Native libraries, thread stacks and allocator overhead are outside this count.
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use core::alloc::{GlobalAlloc, Layout};
+use core::sync::atomic::{AtomicUsize, Ordering};
+use std::alloc::System;
 
 struct CoreAllocator;
 

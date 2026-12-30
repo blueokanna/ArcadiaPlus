@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui'
@@ -9,12 +10,17 @@ import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
 import 'package:arcadiaplus/src/rust/api.dart' as core;
 import 'package:arcadiaplus/src/screens/usage_notice_screen.dart';
 import 'package:arcadiaplus/src/services/config_converter.dart';
+import 'package:arcadiaplus/src/services/dashboard_diagnostics.dart';
 import 'package:arcadiaplus/src/services/native_core_service.dart';
+import 'package:arcadiaplus/src/services/network_speed_test.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/services/profile_selections.dart';
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
+import 'package:arcadiaplus/src/services/speed_test_endpoint.dart';
+import 'package:arcadiaplus/src/services/wallpaper_image.dart';
 import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
+import 'package:arcadiaplus/src/widgets/expressive_shape.dart';
 import 'package:arcadiaplus/src/widgets/wallpaper_backdrop.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -29,7 +35,13 @@ import 'verify_glass.dart';
 /// Uses a temporary provider and loopback sockets. Exit status includes the
 /// lifetime RSS high-water mark, so a spike between snapshots still fails.
 Future<void> main(List<String> arguments) async {
-  if (!kReleaseMode) throw StateError('Build this target in release mode');
+  // AndroidRuntime starts Dart without command-line arguments. The separate
+  // Profile build can select Impeller's Vulkan backend for the pixel test.
+  final androidGlass =
+      const bool.fromEnvironment('VERIFY_ANDROID_GLASS') && Platform.isAndroid;
+  if (!kReleaseMode && !(kProfileMode && androidGlass)) {
+    throw StateError('Memory measurements require a Release build');
+  }
   WidgetsFlutterBinding.ensureInitialized();
   final support = await getApplicationSupportDirectory();
   final isolated = Platform.isWindows
@@ -64,9 +76,24 @@ Future<void> main(List<String> arguments) async {
       await _verifyRoutingRestart(write: arguments.contains('--write-global'));
       exit(0);
     }
-    if (arguments.contains('--glass')) {
+    if (androidGlass || arguments.contains('--glass')) {
       final sample = await verifyGlass();
-      debugPrint('ARCADIA_GLASS ${jsonEncode(sample)}');
+      // Android can truncate long Flutter log lines. Publish each surface as
+      // complete JSON and emit the summary last so a reader can detect loss.
+      if (Platform.isAndroid) {
+        for (final surface in ['finishes', 'indicator']) {
+          final values = sample.remove(surface);
+          debugPrintSynchronously(
+            'ARCADIA_GLASS_${surface.toUpperCase()} ${jsonEncode(values)}',
+          );
+        }
+      }
+      debugPrintSynchronously('ARCADIA_GLASS ${jsonEncode(sample)}');
+      exit(0);
+    }
+    if (arguments.contains('--wallpaper-cache')) {
+      final sample = await _measureWallpaperCache();
+      debugPrint('ARCADIA_WALLPAPER ${jsonEncode(sample)}');
       exit(0);
     }
 
@@ -129,6 +156,32 @@ Future<void> main(List<String> arguments) async {
     }
     debugPrint('ARCADIA_RENDERER ${jsonEncode(graphics)}');
     if (await core.isProxyRunning()) throw StateError('Engine already active');
+    if (arguments.contains('--service-status')) {
+      final result = await _measureServices();
+      debugPrintSynchronously('ARCADIA_SERVICES ${jsonEncode(result)}');
+      exit(
+        result['withinBudget'] == true && result['bothPathsCompleted'] == true
+            ? 0
+            : 1,
+      );
+    }
+    if (arguments.contains('--network-speed')) {
+      final nodes = arguments
+          .where((value) => value.startsWith('--server='))
+          .map((value) => value.substring(9))
+          .toSet();
+      final candidates = SpeedTestEndpoint.public
+          .where((server) => nodes.isEmpty || nodes.contains(server.id))
+          .toList();
+      if (candidates.isEmpty) throw ArgumentError('Unknown speed test server');
+      final result = await _measureNetwork(candidates);
+      debugPrintSynchronously('ARCADIA_SPEED ${jsonEncode(result)}');
+      exit(
+        result['withinBudget'] == true && result['bothPathsCompleted'] == true
+            ? 0
+            : 1,
+      );
+    }
     if (arguments.contains('--frames') || wallpaperFrames) {
       if (wallpaperFixture case final file?) {
         Object? failure;
@@ -141,7 +194,9 @@ Future<void> main(List<String> arguments) async {
           throw StateError('Could not decode wallpaper: $failure');
         }
       }
-      final timings = await _measureNavigation(wallpaper: wallpaperFrames);
+      final timings = await _measureNavigation(
+        wallpaperPath: wallpaperFixture?.path,
+      );
       final peak = ProcessInfo.maxRss;
       timings['peakRssBytes'] = peak;
       timings['budgetBytes'] = AppMemoryPolicy.processBudgetBytes;
@@ -206,6 +261,7 @@ Future<void> main(List<String> arguments) async {
       ruleProviderPaths: report.paths,
       requireCompleteRules: true,
     );
+    AppMemoryPolicy.prepareRuleBuild(report.entryCount);
     await core.initializeCorduit(configJson: config);
     initialized = true;
     final initializedPeak = ProcessInfo.maxRss;
@@ -263,6 +319,114 @@ Future<void> main(List<String> arguments) async {
       peak > 0 && peak <= AppMemoryPolicy.processBudgetBytes;
   debugPrint('ARCADIA_MEMORY ${jsonEncode(measurement)}');
   exit(peak > 0 && peak <= AppMemoryPolicy.processBudgetBytes ? 0 : 1);
+}
+
+Future<Map<String, Object?>> _measureNetwork(
+  List<SpeedTestEndpoint> candidates,
+) => _measureProbePaths((port) async {
+  final timer = Stopwatch()..start();
+  final diagnostics = _configureDiagnostics(port);
+  try {
+    await diagnostics.measureSpeed(candidates);
+    final reading = diagnostics.reading(SpeedPath.current);
+    return {
+      'completed': reading.phase == SpeedTestPhase.complete,
+      'phase': reading.phase.name,
+      'server': reading.server?.id,
+      'httpLatencyUs': reading.latency?.inMicroseconds,
+      'downloadMbps': reading.downloadMbps,
+      'uploadMbps': reading.uploadMbps,
+      'exitAddressReturned': reading.identity != null,
+      'exitOrganizationReturned': reading.identity?.report.organization != null,
+      'exitLocationReturned': reading.identity?.report.location != null,
+      'exitSeenByTestServer': reading.identity?.sameServer,
+      'elapsedMs': timer.elapsedMilliseconds,
+      'peakRssBytes': ProcessInfo.maxRss,
+    };
+  } finally {
+    diagnostics.dispose();
+  }
+});
+
+Future<Map<String, Object?>> _measureServices() =>
+    _measureProbePaths((port) async {
+      final timer = Stopwatch()..start();
+      final diagnostics = _configureDiagnostics(port);
+      try {
+        await diagnostics.checkServices();
+        final samples = [
+          for (final service in DashboardService.values)
+            if (diagnostics.observation(service) case final sample?)
+              {
+                'service': service.name,
+                'httpStatus': sample.status,
+                'elapsedUs': sample.elapsed.inMicroseconds,
+                'timedOut': sample.timedOut,
+              },
+        ];
+        return {
+          'completed': samples.length == DashboardService.values.length,
+          'observations': samples,
+          'responses': samples
+              .where((sample) => sample['httpStatus'] != null)
+              .length,
+          'elapsedMs': timer.elapsedMilliseconds,
+          'peakRssBytes': ProcessInfo.maxRss,
+        };
+      } finally {
+        diagnostics.dispose();
+      }
+    });
+
+DashboardDiagnostics _configureDiagnostics(int? port) =>
+    DashboardDiagnostics()..configure((
+      proxy: port != null,
+      listener: port == null
+          ? null
+          : (host: '127.0.0.1', port: port, user: null, password: null),
+      mode: ProxyMode.rule,
+    ), visible: true);
+
+Future<Map<String, Object?>> _measureProbePaths(
+  Future<Map<String, Object?>> Function(int? port) measure,
+) async {
+  final before = ProcessInfo.maxRss;
+  final direct = await measure(null);
+  final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  final port = socket.port;
+  await socket.close();
+  await core.initializeCorduit(
+    configJson: ConfigConverter.convertClashYamlToJson(
+      jsonEncode({
+        'bind-address': '127.0.0.1',
+        'mixed-port': port,
+        'dns': {'enable': false},
+        'rules': ['MATCH,DIRECT'],
+      }),
+    ),
+  );
+  Map<String, Object?> proxy;
+  try {
+    await core.startCorduit();
+    proxy = await measure(port);
+    final rules = await core.getRulesWindow(offset: 0, limit: 1, refresh: true);
+    proxy['listenerRuleHits'] = rules.rules.first.matchedCount.toInt();
+  } finally {
+    await core.stopCorduit();
+  }
+  final peak = ProcessInfo.maxRss;
+  return {
+    'startingPeakRssBytes': before,
+    'peakRssBytes': peak,
+    'budgetBytes': AppMemoryPolicy.processBudgetBytes,
+    'withinBudget': peak > 0 && peak <= AppMemoryPolicy.processBudgetBytes,
+    'bothPathsCompleted':
+        direct['completed'] == true &&
+        proxy['completed'] == true &&
+        (proxy['listenerRuleHits'] as int) > 0,
+    'direct': direct,
+    'localProxy': proxy,
+  };
 }
 
 /// Run the two phases in separate processes with the real Windows preference
@@ -373,7 +537,8 @@ rules: ["MATCH,REJECT"]
   }
 }
 
-Future<Map<String, Object>> _measureNavigation({bool wallpaper = false}) async {
+Future<Map<String, Object>> _measureNavigation({String? wallpaperPath}) async {
+  final wallpaper = wallpaperPath != null;
   final binding = WidgetsBinding.instance;
   final context = app.navigatorKey.currentContext!;
   final view = View.of(context);
@@ -400,6 +565,28 @@ Future<Map<String, Object>> _measureNavigation({bool wallpaper = false}) async {
   ];
   await navigate('/settings', () => router.go('/settings'));
   if (!wallpaper) await navigate('/', () => router.go('/'));
+  // Check the rendered layer outside the timed section. A stale preference
+  // or a resource fallback must not produce a mislabeled workload.
+  Animation<double>? petals;
+  var hasPicture = false;
+  void inspect(Element element) {
+    final widget = element.widget;
+    if (widget is ExpressiveShape &&
+        widget.key == const ValueKey('wallpaper-petals')) {
+      petals = widget.progress;
+    }
+    if (widget case Image(image: WallpaperImage(:final path))
+        when path == wallpaperPath) {
+      hasPicture = true;
+    }
+    element.visitChildren(inspect);
+  }
+
+  binding.rootElement!.visitChildren(inspect);
+  final initialPetalPhase = petals?.value;
+  if (wallpaper ? !hasPicture : initialPetalPhase == null) {
+    throw StateError('The expected background did not render');
+  }
   final frames = <FrameTiming>[];
   final collect = frames.addAll;
   final start = binding.platformDispatcher.frameData.frameNumber;
@@ -415,6 +602,9 @@ Future<Map<String, Object>> _measureNavigation({bool wallpaper = false}) async {
       }
     }
     final last = binding.platformDispatcher.frameData.frameNumber;
+    if (!wallpaper && petals!.value == initialPetalPhase) {
+      throw StateError('Petal animation did not advance during navigation');
+    }
     // Release batches frame timings. Keep the callback until the last frame
     // has reached the raster thread and its timing has arrived.
     final drain = Stopwatch()..start();
@@ -440,6 +630,7 @@ Future<Map<String, Object>> _measureNavigation({bool wallpaper = false}) async {
   final budgetUs = Duration.microsecondsPerSecond / hz;
   return {
     'transitions': 10,
+    'background': wallpaper ? 'image' : 'animatedPetals',
     if (wallpaper) 'wallpaperPages': sections,
     'frames': frames.length,
     'refreshHz': hz,
@@ -457,14 +648,88 @@ Future<Map<String, Object>> _measureNavigation({bool wallpaper = false}) async {
   };
 }
 
-Future<File> _writeWallpaperFixture(Directory directory) async {
+/// Count the actual decoded frames for one window and its framing preview.
+/// Run in an isolated process without other images in the Flutter cache.
+Future<Map<String, Object>> _measureWallpaperCache() async {
+  runApp(const SizedBox.shrink());
+  await WidgetsBinding.instance.endOfFrame;
+  final directory = await Directory.systemTemp.createTemp('arcadia-frames-');
+  final cache = PaintingBinding.instance.imageCache;
+  AppMemoryPolicy.configure(cache);
+  try {
+    final file = await _writeWallpaperFixture(
+      directory,
+      width: 1536,
+      height: 1536,
+    );
+    final samples = <Map<String, Object>>[];
+    for (final (blur, constrained) in [
+      (0.0, false),
+      (18.0, false),
+      (18.0, true),
+    ]) {
+      AppMemoryPolicy.sample(cache, constrained ? 370000000 : 100000000);
+      final provider = WallpaperBackdrop.imageProvider(
+        file.path,
+        blur: blur,
+        constrained: AppMemoryPolicy.constrained.value,
+      );
+      final window = provider.resolve(ImageConfiguration.empty);
+      final preview = provider.resolve(ImageConfiguration.empty);
+      final ready = Completer<int>();
+      final listener = ImageStreamListener((info, _) {
+        if (!ready.isCompleted) ready.complete(info.sizeBytes);
+        info.dispose();
+      }, onError: ready.completeError);
+      window.addListener(listener);
+      preview.addListener(listener);
+      final bytes = await ready.future.timeout(const Duration(seconds: 10));
+      if (window.completer != preview.completer ||
+          bytes != 4 * provider.extent * provider.extent) {
+        throw StateError('Unexpected wallpaper sharing or decode size');
+      }
+      window.removeListener(listener);
+      if (!cache.statusForKey(provider).live) {
+        throw StateError('The preview lost its live frame');
+      }
+      final retained = cache.currentSizeBytes;
+      preview.removeListener(listener);
+      if (!cache.statusForKey(provider).untracked ||
+          cache.currentSizeBytes != 0) {
+        throw StateError('A stale wallpaper frame remains in the cache');
+      }
+      samples.add({
+        'blur': blur,
+        'constrained': constrained,
+        'extent': provider.extent,
+        'frameBytes': bytes,
+        'sharedByPreview': true,
+        'cachedWithPreviewBytes': retained,
+        'cachedAfterReleaseBytes': cache.currentSizeBytes,
+      });
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    return {
+      'sourcePx': [1536, 1536],
+      'samples': samples,
+    };
+  } finally {
+    await directory.delete(recursive: true);
+  }
+}
+
+Future<File> _writeWallpaperFixture(
+  Directory directory, {
+  int width = 1080,
+  int height = 720,
+}) async {
   await directory.create(recursive: true);
   final recorder = PictureRecorder();
   final canvas = Canvas(recorder)
     ..drawColor(const Color(0xff06242f), BlendMode.src);
   final paint = Paint()..color = const Color(0xfffefefe);
-  for (var y = 0; y < 720; y += 120) {
-    for (var x = y % 240; x < 1080; x += 240) {
+  for (var y = 0; y < height; y += 120) {
+    for (var x = y % 240; x < width; x += 240) {
       canvas.drawRect(
         Rect.fromLTWH(x.toDouble(), y.toDouble(), 120, 120),
         paint,
@@ -473,7 +738,7 @@ Future<File> _writeWallpaperFixture(Directory directory) async {
   }
   final picture = recorder.endRecording();
   try {
-    final image = await picture.toImage(1080, 720);
+    final image = await picture.toImage(width, height);
     try {
       final bytes = (await image.toByteData(format: ImageByteFormat.png))!;
       return await File('${directory.path}/navigation-wallpaper.png')

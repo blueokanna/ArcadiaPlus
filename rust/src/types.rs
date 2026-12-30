@@ -170,6 +170,43 @@ pub struct ProxyGroupDto {
     pub selected: String,
 }
 
+/// Only the measured metadata crosses the bridge. Payload buffers stay in Corduit.
+#[frb]
+#[derive(Debug, Clone)]
+pub struct SpeedMeasurement {
+    pub tag: Option<String>,
+    pub ip: String,
+    pub isp: Option<String>,
+    pub city: Option<String>,
+    pub server_operator: String,
+    pub server_city: Option<String>,
+    pub colo: Option<String>,
+    pub latency_ms: f64,
+    pub download_mbps: f64,
+    pub upload_mbps: f64,
+    pub download_bytes: u64,
+    pub upload_bytes: u64,
+}
+
+impl From<engine::engine::speed::Measurement> for SpeedMeasurement {
+    fn from(value: engine::engine::speed::Measurement) -> Self {
+        Self {
+            tag: value.tag,
+            ip: value.ip,
+            isp: value.isp,
+            city: value.city,
+            server_operator: value.server_operator,
+            server_city: value.server_city,
+            colo: value.colo,
+            latency_ms: value.latency_ms,
+            download_mbps: value.download_mbps,
+            upload_mbps: value.upload_mbps,
+            download_bytes: value.download_bytes,
+            upload_bytes: value.upload_bytes,
+        }
+    }
+}
+
 /// Proxy latency DTO.
 #[frb]
 #[derive(Debug, Clone)]

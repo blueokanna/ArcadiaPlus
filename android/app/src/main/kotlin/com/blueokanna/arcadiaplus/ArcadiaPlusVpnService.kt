@@ -565,20 +565,16 @@ class ArcadiaPlusVpnService : VpnService() {
                             .setBlocking(false)
 
             if (interceptDns) builder.addDnsServer("198.18.0.2")
-            if (_protectDns) {
-                builder.addDnsServer("fd7a:115c:a1e0::2")
+            if (_protectDns) builder.addDnsServer("fd7a:115c:a1e0::2")
+            val exclusions = VpnRoutes.exclusions(_captureLan, _protectDns)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 builder.addRoute("0.0.0.0", 0)
                 builder.addRoute("::", 0)
-            } else if (_captureLan || Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                builder.addRoute("0.0.0.0", 0)
-                builder.addRoute("::", 0)
-                if (!_captureLan && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    for ((address, prefixLength) in VpnRoutes.lanPrefixes) {
-                        builder.excludeRoute(IpPrefix(address, prefixLength))
-                    }
+                for ((address, prefixLength) in exclusions) {
+                    builder.excludeRoute(IpPrefix(address, prefixLength))
                 }
             } else {
-                for ((address, prefixLength) in VpnRoutes.withoutLan()) {
+                for ((address, prefixLength) in VpnRoutes.withoutLan(exclusions)) {
                     builder.addRoute(address, prefixLength)
                 }
             }

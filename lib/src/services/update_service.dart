@@ -15,6 +15,8 @@ import 'maintenance_http.dart';
 
 enum UpdatePackage {
   apk('android', 'android-release.apk'),
+  apkArmv7('android', 'android-armeabi-v7a-release.apk'),
+  apkArm64('android', 'android-arm64-v8a-release.apk'),
   windowsSetup('windows', 'windows-x64-setup.exe'),
   windowsZip('windows', 'windows-x64-portable.zip'),
   macosPkg('macos', 'macos-universal.pkg'),
@@ -30,6 +32,7 @@ enum UpdatePackage {
   final String suffix;
 
   bool get isHarmony => platform == 'ohos';
+  bool get isApk => platform == 'android';
   String filename(String tag) => 'ArcadiaPlus-$tag-$suffix';
 }
 
@@ -143,7 +146,9 @@ class UpdateService {
     Dio? dio,
     String? operatingSystem,
     String? executable,
+    Abi? abi,
   }) : _client = client ?? MaintenanceHttp.client(),
+       _abi = abi ?? Abi.current(),
        _dio = dio ?? MaintenanceHttp.dio(),
        _executable = executable ?? Platform.resolvedExecutable,
        _platform = switch (operatingSystem ?? Platform.operatingSystem) {
@@ -166,6 +171,7 @@ class UpdateService {
   static const _harmonyProxy = MethodChannel('com.arcadiaplus/ohos_proxy');
 
   final String _platform;
+  final Abi _abi;
   final String _executable;
   final http.Client _client;
   final Dio _dio;
@@ -332,13 +338,26 @@ class UpdateService {
 
   // The OHOS Flutter host runner can return a non-canonical Abi object.
   // Compare its full OS and architecture name, keeping the x64 restriction.
-  static bool _isAbi(Abi expected) =>
-      Abi.current().toString() == expected.toString();
+  bool _isAbi(Abi expected) => _abi.toString() == expected.toString();
+
+  // Use the running process ABI. A 64-bit CPU can host a 32-bit Android OS.
+  UpdatePackage? get _androidSplit {
+    if (_isAbi(Abi.androidArm64)) return UpdatePackage.apkArm64;
+    if (_isAbi(Abi.androidArm)) return UpdatePackage.apkArmv7;
+    return null;
+  }
+
+  bool _compatible(UpdateAsset asset, String tag) =>
+      asset.package.platform == _platform &&
+      asset.name == asset.package.filename(tag) &&
+      (!asset.package.isApk ||
+          asset.package == UpdatePackage.apk ||
+          asset.package == _androidSplit);
 
   Future<List<UpdatePackage>> _supportedPackages() async {
     switch (_platform) {
       case 'android':
-        return [UpdatePackage.apk];
+        return [?_androidSplit, UpdatePackage.apk];
       case 'windows' when _isAbi(Abi.windowsX64):
         final installed = await _windowsUpdater.invokeMethod<bool>(
           'isInstallerManaged',
@@ -384,7 +403,7 @@ class UpdateService {
     final asset = update.asset;
     if (asset == null ||
         !update.canDownload ||
-        asset.name != asset.package.filename(update.tag)) {
+        !_compatible(asset, update.tag)) {
       throw const UpdateInstallException(UpdateInstallBlock.unsupported);
     }
     final cache = _platform == 'android'
@@ -457,7 +476,7 @@ class UpdateService {
   Future<UpdateInstallResult> install(File file, AvailableUpdate update) async {
     final asset = update.asset;
     if (asset == null ||
-        asset.package.platform != _platform ||
+        !_compatible(asset, update.tag) ||
         !update.canDownload ||
         file.uri.pathSegments.last != asset.name) {
       throw const UpdateInstallException(UpdateInstallBlock.unsupported);
@@ -465,6 +484,8 @@ class UpdateService {
     await _validateDownload(file, asset);
     switch (asset.package) {
       case UpdatePackage.apk:
+      case UpdatePackage.apkArm64:
+      case UpdatePackage.apkArmv7:
         await _installApk(file);
         return UpdateInstallResult.installerOpened;
       case UpdatePackage.windowsSetup:

@@ -662,7 +662,6 @@ class RuleProviderService {
         final state = await _storeNormalised(
           spec,
           cache,
-          null,
           updatedAt: DateTime.now(),
         );
         if (fingerprint != null && state.ready) {
@@ -774,7 +773,7 @@ class RuleProviderService {
       final state = await _storeNormalised(
         spec,
         cache,
-        source.openRead(),
+        localFile: source,
         updatedAt: await source.lastModified(),
       );
       if (!state.ready) {
@@ -910,7 +909,7 @@ class RuleProviderService {
       final state = await _storeNormalised(
         spec,
         cache,
-        streamed.stream,
+        download: streamed.stream,
         updatedAt: DateTime.now(),
       );
       if (!state.ready) {
@@ -1030,21 +1029,27 @@ class RuleProviderService {
   /// instead of waiting for its own interval.
   Future<RuleProviderState> _storeNormalised(
     RuleProviderSpec spec,
-    _RuleCache cache,
-    Stream<List<int>>? source, {
+    _RuleCache cache, {
+    File? localFile,
+    Stream<List<int>>? download,
     required DateTime updatedAt,
     int? cachedEntries,
   }) async {
+    assert(localFile == null || download == null);
     final staging = await cache.directory.createTemp('incoming-');
     try {
       final raw = File('${staging.path}/source');
       final signature = <int>[];
-      if (source != null) {
+      if (localFile != null) {
+        signature.addAll(
+          await compute(_stageLocal, (localFile.path, raw.path)),
+        );
+      } else if (download != null) {
         var size = 0;
         final sink = raw.openWrite();
         try {
           await sink.addStream(
-            source.map((chunk) {
+            download.map((chunk) {
               size += chunk.length;
               if (size > _maxPayloadBytes) {
                 throw const FormatException(
@@ -1139,8 +1144,56 @@ class RuleProviderService {
     return count;
   }
 
-  static Future<String> _contentDigest(String path) async {
-    final digest = await sha256.bind(File(path).openRead()).first;
+  // Worker isolates borrow one buffer for all synchronous reads. Check the
+  // running byte count as well as the initial length in case the file grows.
+  static void _readBlocks(String path, void Function(Uint8List, int) consume) {
+    final source = File(path).openSync();
+    try {
+      const oversized = FormatException('rule set exceeds the 32 MiB limit');
+      final size = source.lengthSync();
+      if (size > _maxPayloadBytes) throw oversized;
+      final buffer = Uint8List(size.clamp(4096, 64 << 10));
+      var total = 0;
+      while (true) {
+        final length = source.readIntoSync(buffer);
+        if (length == 0) return;
+        total += length;
+        if (total > _maxPayloadBytes) throw oversized;
+        consume(buffer, length);
+      }
+    } finally {
+      source.closeSync();
+    }
+  }
+
+  static List<int> _stageLocal((String, String) paths) {
+    final (source, target) = paths;
+    final signature = <int>[];
+    final output = File(target).openSync(mode: FileMode.write);
+    try {
+      _readBlocks(source, (buffer, length) {
+        for (var i = 0; i < length && signature.length < 4; i++) {
+          signature.add(buffer[i]);
+        }
+        output.writeFromSync(buffer, 0, length);
+      });
+    } finally {
+      output.closeSync();
+    }
+    return signature;
+  }
+
+  static String _contentDigest(String path) {
+    late Digest digest;
+    final sink = sha256.startChunkedConversion(
+      ChunkedConversionSink<Digest>.withCallback(
+        (values) => digest = values.single,
+      ),
+    );
+    _readBlocks(path, (buffer, length) {
+      sink.addSlice(buffer, 0, length, false);
+    });
+    sink.close();
     return digest.toString();
   }
 
@@ -1154,6 +1207,8 @@ class RuleProviderService {
       return expected.length == 16
           ? digest.startsWith(expected)
           : digest == expected;
+    } on FormatException {
+      return false;
     } on FileSystemException {
       return false;
     }
@@ -1387,7 +1442,7 @@ class RuleProviderService {
       }
       await packed.rename(text.path);
     }
-    return (count, await _contentDigest(outputPath));
+    return (count, _contentDigest(outputPath));
   }
 
   /// Plain lists and simple YAML are normalized in one pass. Complex YAML
@@ -1711,7 +1766,7 @@ class RuleProviderService {
       final migrated = await _storeNormalised(
         spec,
         cache,
-        File(path).openRead(),
+        localFile: File(path),
         updatedAt: updatedAt,
         cachedEntries: entries,
       );

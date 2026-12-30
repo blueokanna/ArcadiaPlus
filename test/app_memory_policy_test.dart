@@ -36,13 +36,20 @@ void main() {
       lifecycle.didChangeAppLifecycleState(AppLifecycleState.inactive);
       await tester.pump(const Duration(seconds: 1));
       expect(progress.value, greaterThan(first));
+      final pausedAt = progress.value;
       lifecycle.didChangeAppLifecycleState(AppLifecycleState.hidden);
       await tester.pump();
       expect(petals, findsNothing);
       expect(tester.binding.transientCallbackCount, 0);
+      await tester.pump(const Duration(seconds: 12));
+      expect(progress.value, pausedAt);
       lifecycle.didChangeAppLifecycleState(AppLifecycleState.inactive);
       await tester.pump();
       expect(petals, findsOneWidget);
+      expect(tester.widget<ExpressiveShape>(petals).progress.value, pausedAt);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(progress.value, closeTo(pausedAt + 1 / 32, .0001));
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
@@ -118,10 +125,10 @@ void main() {
     await tester.pump();
     final bytes = cache.currentSizeBytes;
     expect(bytes, greaterThan(0));
-    AppMemoryPolicy.maintain(cache);
+    AppMemoryPolicy.sample(cache, 100000000);
     expect(cache.currentSizeBytes, bytes);
     cache.maximumSizeBytes = bytes;
-    AppMemoryPolicy.maintain(cache);
+    AppMemoryPolicy.sample(cache, 100000000);
     expect(cache.currentSizeBytes, bytes);
     expect(AppMemoryPolicy.releaseImageCache(cache), bytes);
     expect(cache.currentSizeBytes, 0);
@@ -147,12 +154,12 @@ void main() {
       expect(cache.maximumSizeBytes, 3 << 20);
       AppMemoryPolicy.sample(cache, AppMemoryPolicy.softBudgetBytes - 1);
       expect(cache.maximumSizeBytes, 3 << 20);
-      AppMemoryPolicy.sample(cache, 270000000);
+      AppMemoryPolicy.sample(cache, 240000000);
       expect(AppMemoryPolicy.constrained.value, isTrue);
       expect(cache.maximumSizeBytes, 1 << 20);
-      AppMemoryPolicy.sample(cache, 250000000);
-      expect(AppMemoryPolicy.constrained.value, isTrue);
       AppMemoryPolicy.sample(cache, 230000000);
+      expect(AppMemoryPolicy.constrained.value, isTrue);
+      AppMemoryPolicy.sample(cache, 205000000);
       expect(AppMemoryPolicy.constrained.value, isFalse);
       expect(cache.maximumSizeBytes, 3 << 20);
       AppMemoryPolicy.sample(cache, 110000000);
@@ -160,6 +167,26 @@ void main() {
       AppMemoryPolicy.sample(cache, null, pressure: true);
       expect(AppMemoryPolicy.constrained.value, isTrue);
       expect(cache.maximumSize, 8);
+    },
+  );
+
+  test(
+    'repeated system warnings extend visual relief independently of RSS trims',
+    () {
+      final cache = ImageCache();
+      AppMemoryPolicy.configure(cache, platform: TargetPlatform.android);
+      addTearDown(() => AppMemoryPolicy.configure(cache));
+      AppMemoryPolicy.sample(cache, 375000000);
+      expect(AppMemoryPolicy.constrained.value, isTrue);
+      expect(AppMemoryPolicy.underPressure.value, isFalse);
+      for (var i = 0; i < 2; i++) {
+        AppMemoryPolicy.sample(cache, null, pressure: true);
+        AppMemoryPolicy.sample(cache, 375000000);
+        expect(AppMemoryPolicy.underPressure.value, isTrue);
+      }
+      AppMemoryPolicy.sample(cache, null);
+      expect(AppMemoryPolicy.underPressure.value, isFalse);
+      expect(cache.maximumSizeBytes, 1 << 20);
     },
   );
 
@@ -183,10 +210,18 @@ void main() {
                 '/wallpaper.jpg',
                 constrained: true,
               );
-              expect(first.extent, 1024);
+              expect(first.extent, 768);
               expect(blurred, first);
               expect(sharp.extent, 1536);
-              expect(limited.extent, 768);
+              expect(limited, first);
+              expect(
+                WallpaperBackdrop.imageProvider(
+                  '/wallpaper.jpg',
+                  blur: 8,
+                  constrained: true,
+                ).extent,
+                512,
+              );
               return const SizedBox.shrink();
             },
           ),
@@ -194,6 +229,106 @@ void main() {
       ),
     );
   });
+
+  testWidgets(
+    'the last wallpaper listener releases the decoded variant alone',
+    (tester) async {
+      final cache = PaintingBinding.instance.imageCache;
+      await tester.runAsync(() async {
+        final directory = await Directory.systemTemp.createTemp(
+          'arcadia-live-',
+        );
+        try {
+          final recorder = ui.PictureRecorder();
+          Canvas(recorder).drawColor(Colors.teal, BlendMode.src);
+          final picture = recorder.endRecording();
+          final image = await picture.toImage(64, 64);
+          picture.dispose();
+          final png = await image.toByteData(format: ui.ImageByteFormat.png);
+          image.dispose();
+          final file = await File('${directory.path}/image.png').writeAsBytes(
+            png!.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
+          );
+          Future<(ImageStream, ImageStreamListener)> mount(
+            WallpaperImage key,
+          ) async {
+            final ready = Completer<void>();
+            final stream = key.resolve(ImageConfiguration.empty);
+            final listener = ImageStreamListener((info, _) {
+              info.dispose();
+              ready.complete();
+            }, onError: ready.completeError);
+            stream.addListener(listener);
+            await ready.future;
+            return (stream, listener);
+          }
+
+          final original = WallpaperImage(file.path, 64);
+          final smaller = WallpaperImage(file.path, 32);
+          final (backdrop, first) = await mount(original);
+          final (preview, second) = await mount(original);
+          expect(preview.completer, same(backdrop.completer));
+          final (next, third) = await mount(smaller);
+          backdrop.removeListener(first);
+          expect(cache.statusForKey(original).live, isTrue);
+          expect(cache.statusForKey(original).keepAlive, isTrue);
+          preview.removeListener(second);
+          expect(cache.statusForKey(original).untracked, isTrue);
+          expect(cache.statusForKey(smaller).live, isTrue);
+          next.removeListener(third);
+          expect(cache.statusForKey(smaller).untracked, isTrue);
+        } finally {
+          await directory.delete(recursive: true);
+        }
+      });
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'blurred wallpaper buffers stay within their decoded size limits',
+    (tester) async {
+      await tester.runAsync(() async {
+        final directory = await Directory.systemTemp.createTemp(
+          'arcadia-blur-',
+        );
+        try {
+          final recorder = ui.PictureRecorder();
+          Canvas(recorder).drawColor(Colors.green, BlendMode.src);
+          final picture = recorder.endRecording();
+          final large = await picture.toImage(1536, 1536);
+          picture.dispose();
+          final png = await large.toByteData(format: ui.ImageByteFormat.png);
+          large.dispose();
+          final file = await File('${directory.path}/背景.png').writeAsBytes(
+            png!.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
+          );
+          for (final (constrained, expectedBytes) in [
+            (false, 2359296),
+            (true, 1048576),
+          ]) {
+            final provider = WallpaperBackdrop.imageProvider(
+              file.path,
+              blur: 18,
+              constrained: constrained,
+            );
+            final frame = await WallpaperImage.readFrame(
+              file.path,
+              provider.extent,
+            );
+            try {
+              expect(frame.width * frame.height * 4, expectedBytes);
+            } finally {
+              frame.dispose();
+            }
+          }
+        } finally {
+          await directory.delete(recursive: true);
+        }
+      });
+    },
+  );
 
   testWidgets('backgrounding pauses the image cache monitor until resume', (
     tester,
@@ -225,29 +360,81 @@ void main() {
   });
 
   testWidgets(
-    'system memory pressure clears retained image accounting automatically',
+    'hidden trims release the cache without delaying glass on resume',
     (tester) async {
-      addTearDown(AppMemoryPolicy.stop);
+      final binding = tester.binding;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       AppMemoryPolicy.start();
-      final cache = PaintingBinding.instance.imageCache;
-      final recorder = ui.PictureRecorder();
-      Canvas(recorder).drawColor(Colors.blue, BlendMode.src);
-      final picture = recorder.endRecording();
-      final image = await tester.runAsync(() => picture.toImage(16, 16));
-      picture.dispose();
-      cache.putIfAbsent(
-        'pressure-image',
-        () => OneFrameImageStreamCompleter(
-          Future.value(ImageInfo(image: image!)),
-        ),
-      );
-      await tester.pump();
-      AppMemoryPolicy.maintain(cache);
-      expect(AppMemoryPolicy.retainedBytes.value, greaterThan(0));
-      tester.binding.handleMemoryPressure();
-      expect(cache.currentSizeBytes, 0);
-      expect(AppMemoryPolicy.retainedBytes.value, 0);
-      AppMemoryPolicy.stop();
+      try {
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        binding.handleMemoryPressure();
+        expect(PaintingBinding.instance.imageCache.currentSizeBytes, 0);
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        expect(AppMemoryPolicy.underPressure.value, isFalse);
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        binding.handleMemoryPressure();
+        expect(AppMemoryPolicy.underPressure.value, isTrue);
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        binding.handleMemoryPressure();
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        expect(AppMemoryPolicy.underPressure.value, isTrue);
+        await tester.pump(const Duration(seconds: 5));
+        expect(AppMemoryPolicy.underPressure.value, isFalse);
+      } finally {
+        AppMemoryPolicy.stop();
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        AppMemoryPolicy.configure(PaintingBinding.instance.imageCache);
+      }
+    },
+  );
+
+  testWidgets('system memory pressure clears retained images automatically', (
+    tester,
+  ) async {
+    addTearDown(AppMemoryPolicy.stop);
+    AppMemoryPolicy.start();
+    final cache = PaintingBinding.instance.imageCache;
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawColor(Colors.blue, BlendMode.src);
+    final picture = recorder.endRecording();
+    final image = await tester.runAsync(() => picture.toImage(16, 16));
+    picture.dispose();
+    cache.putIfAbsent(
+      'pressure-image',
+      () =>
+          OneFrameImageStreamCompleter(Future.value(ImageInfo(image: image!))),
+    );
+    await tester.pump();
+    expect(cache.currentSizeBytes, greaterThan(0));
+    tester.binding.handleMemoryPressure();
+    expect(cache.currentSizeBytes, 0);
+    AppMemoryPolicy.stop();
+  });
+
+  testWidgets(
+    'RSS is sampled immediately and published every ten seconds while visible',
+    (tester) async {
+      final binding = tester.binding;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      AppMemoryPolicy.start();
+      try {
+        final first = AppMemoryPolicy.memory.value;
+        expect(first.residentBytes, greaterThan(0));
+        await tester.pump(const Duration(seconds: 9));
+        expect(AppMemoryPolicy.memory.value, same(first));
+        await tester.pump(const Duration(seconds: 1));
+        final second = AppMemoryPolicy.memory.value;
+        expect(second.peakBytes, greaterThanOrEqualTo(first.peakBytes!));
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        await tester.pump(const Duration(seconds: 30));
+        expect(AppMemoryPolicy.memory.value, same(second));
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        expect(AppMemoryPolicy.memory.value.residentBytes, greaterThan(0));
+      } finally {
+        AppMemoryPolicy.stop();
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        AppMemoryPolicy.configure(PaintingBinding.instance.imageCache);
+      }
     },
   );
 

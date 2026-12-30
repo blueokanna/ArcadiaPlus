@@ -1,0 +1,1328 @@
+{
+  "timestampUtc": "2026-12-29T10:42:52.345531+00:00",
+  "baseRevision": "3cc128544057f08c2471966ca05401bd8b02fdc7",
+  "previousDashboard": "2026-12-29-dashboard.json",
+  "processBudgetBytes": 300000000,
+  "flutter": "3.50.4",
+  "core": "Corduit 0.5.1",
+  "sourcesNormalizedLF": {
+    "lib/src/screens/home_screen.dart": "8e3374e9d485ccff12444dd3d3858651b99b1c554b46bbd64cf7312b6b130843",
+    "lib/src/services/dashboard_layout.dart": "26e5162a1fd1a4378dea08713fb20a4d3306595e596b6483608df4894717a337",
+    "lib/src/services/exit_ip_service.dart": "ee09890339a27554efff2ffcefb194af929fe9a8fc440bd62be3cdb2548da7f2",
+    "lib/src/services/ip_probe_client.dart": "2c949c81b54d02d4cc0e7c27a12ef8a6191babe6aa4ec08f3cd837cf47bd50e0",
+    "lib/src/utils/app_memory_policy.dart": "b353d94b2247e15e0f74a3d0d8c93f8d0d4a503e2afffcb94f128f7c907c7677",
+    "lib/src/utils/app_render_policy.dart": "b26f0dafa22c7ab824fbc4b0b996001a5d5fefad00dfe01379eca7861687b67d",
+    "lib/src/widgets/status_card.dart": "ba699b0cd0aa7e687d138884842a0882ee4849ec6c6307ec637668d150a22a35",
+    "lib/src/widgets/exit_globe.dart": "29bcac009b9db1ff00341bc45075dc0cb2f489209ef11b0f11e1b97866312921",
+    "lib/src/widgets/dashboard_surface.dart": "ff1e6f832b09df219d5d5c7e0e39d93483106eb60836ec248f8e409bb4bd4bfa",
+    "lib/src/widgets/memory_usage_tile.dart": "b73b8dca0dc91904df528a418f0af68882e235f6786795ac5dcbcda1d0906487",
+    "lib/src/widgets/ip_assessment_card.dart": "17ec2516b51cf7b4ee2b8793191617826329f4c1c518cedee37c8c1cdb94e33a",
+    "lib/src/widgets/traffic_summary_card.dart": "c36180146ce72efe0373bb8a039e91a318fc984ee0b4373c1b00cc98b5452a41",
+    "lib/src/widgets/quick_actions.dart": "f6faa7a925405d2c2a9428d724e08981f9b44b02d837293f6db4c9a2cbddd1ad",
+    "lib/src/widgets/service_checks_card.dart": "3f02e7bd29f927ae3f5f53b67203ec183b385a10886c6f99d946405c00306ae5",
+    "scripts/verify_memory_budget.dart": "350e9ab6059e215dcc91b5826b9f64146a31aed0a69148e0ae4f7f6703f9e1a4",
+    "pubspec.lock": "b853066683f434cc73eb882ead186138b895c776e7af9c899aca51a616a5858b",
+    "rust/Cargo.lock": "38b120730a878ffe3d69344c36750c5a0fd4d7394af1d0d558b62908a3def8bf"
+  },
+  "windows": {
+    "timestampUtc": "2026-12-29T09:55:53.906222+00:00",
+    "scope": "Same isolated Windows runner, Flutter DLL and native bridge. Independent processes alternated AB and BA for each workload.",
+    "backend": "OpenGLESSDF",
+    "gpu": "NVIDIA RTX A4000 Laptop GPU",
+    "budgetBytes": 300000000,
+    "beforeDartAotSha256": "22bf69cf56b6b0914534a1022439d791373e5f281512c8dd9b974cec7236a191",
+    "afterDartAotSha256": "2b8822cf9b984c0157a55cd39d455f4e66af84a90121f813e748274688617192",
+    "runnerSha256": "310aa57795460bdfeda77f1bb28570678a29e16d3bb39088c8f2113f83cebc75",
+    "nativeBridgeSha256": "15f67aff1ff57e5fd464990a6b0d919b34d9fc3b71ff59dbbc0c7e0515a81a7a",
+    "flutterWindowsSha256": "e86193402203c58a54ac1e870d7a791bad8bc1936105368a0b1048a723b5c38e",
+    "workloads": {
+      "rules": {
+        "samples": [
+          {
+            "build": "before",
+            "pair": 1,
+            "cpuMilliseconds": 3515.625,
+            "wallMilliseconds": 2314,
+            "engine": "Corduit v0.5.1",
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "noticePeakBytes": 111030272,
+            "firstDashboardPeakBytes": 162086912,
+            "dashboardPeakBytes": 168497152,
+            "providerPeakBytes": 181182464,
+            "initializedPeakBytes": 181182464,
+            "startedPeakBytes": 181182464,
+            "coreHeapBytes": 2662999,
+            "peakRssBytes": 189030400,
+            "budgetBytes": 300000000,
+            "withinBudget": true
+          },
+          {
+            "build": "after",
+            "pair": 1,
+            "cpuMilliseconds": 3203.125,
+            "wallMilliseconds": 2333,
+            "engine": "Corduit v0.5.1",
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "noticePeakBytes": 110338048,
+            "firstDashboardPeakBytes": 162058240,
+            "dashboardPeakBytes": 168726528,
+            "providerPeakBytes": 179245056,
+            "initializedPeakBytes": 179245056,
+            "startedPeakBytes": 179245056,
+            "coreHeapBytes": 2658880,
+            "peakRssBytes": 185913344,
+            "budgetBytes": 300000000,
+            "withinBudget": true
+          },
+          {
+            "build": "after",
+            "pair": 2,
+            "cpuMilliseconds": 2640.625,
+            "wallMilliseconds": 1629,
+            "engine": "Corduit v0.5.1",
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "noticePeakBytes": 110731264,
+            "firstDashboardPeakBytes": 142831616,
+            "dashboardPeakBytes": 150876160,
+            "providerPeakBytes": 176173056,
+            "initializedPeakBytes": 177504256,
+            "startedPeakBytes": 177676288,
+            "coreHeapBytes": 2695628,
+            "peakRssBytes": 184393728,
+            "budgetBytes": 300000000,
+            "withinBudget": true
+          },
+          {
+            "build": "before",
+            "pair": 2,
+            "cpuMilliseconds": 3015.625,
+            "wallMilliseconds": 2035,
+            "engine": "Corduit v0.5.1",
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "noticePeakBytes": 111095808,
+            "firstDashboardPeakBytes": 161902592,
+            "dashboardPeakBytes": 162590720,
+            "providerPeakBytes": 180002816,
+            "initializedPeakBytes": 180002816,
+            "startedPeakBytes": 180002816,
+            "coreHeapBytes": 2679383,
+            "peakRssBytes": 186687488,
+            "budgetBytes": 300000000,
+            "withinBudget": true
+          },
+          {
+            "build": "before",
+            "pair": 3,
+            "cpuMilliseconds": 2390.625,
+            "wallMilliseconds": 1526,
+            "engine": "Corduit v0.5.1",
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "noticePeakBytes": 110768128,
+            "firstDashboardPeakBytes": 141475840,
+            "dashboardPeakBytes": 150863872,
+            "providerPeakBytes": 178016256,
+            "initializedPeakBytes": 180793344,
+            "startedPeakBytes": 180793344,
+            "coreHeapBytes": 2658983,
+            "peakRssBytes": 188006400,
+            "budgetBytes": 300000000,
+            "withinBudget": true
+          },
+          {
+            "build": "after",
+            "pair": 3,
+            "cpuMilliseconds": 2328.125,
+            "wallMilliseconds": 1456,
+            "engine": "Corduit v0.5.1",
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "noticePeakBytes": 110587904,
+            "firstDashboardPeakBytes": 142852096,
+            "dashboardPeakBytes": 150896640,
+            "providerPeakBytes": 175366144,
+            "initializedPeakBytes": 177852416,
+            "startedPeakBytes": 177852416,
+            "coreHeapBytes": 2695775,
+            "peakRssBytes": 184233984,
+            "budgetBytes": 300000000,
+            "withinBudget": true
+          },
+          {
+            "build": "after",
+            "pair": 4,
+            "cpuMilliseconds": 2859.375,
+            "wallMilliseconds": 2163,
+            "engine": "Corduit v0.5.1",
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "noticePeakBytes": 111054848,
+            "firstDashboardPeakBytes": 160088064,
+            "dashboardPeakBytes": 166924288,
+            "providerPeakBytes": 178155520,
+            "initializedPeakBytes": 178155520,
+            "startedPeakBytes": 178155520,
+            "coreHeapBytes": 2707884,
+            "peakRssBytes": 186552320,
+            "budgetBytes": 300000000,
+            "withinBudget": true
+          },
+          {
+            "build": "before",
+            "pair": 4,
+            "cpuMilliseconds": 2843.75,
+            "wallMilliseconds": 1952,
+            "engine": "Corduit v0.5.1",
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "noticePeakBytes": 110989312,
+            "firstDashboardPeakBytes": 161075200,
+            "dashboardPeakBytes": 166977536,
+            "providerPeakBytes": 181219328,
+            "initializedPeakBytes": 181219328,
+            "startedPeakBytes": 181219328,
+            "coreHeapBytes": 2708319,
+            "peakRssBytes": 188387328,
+            "budgetBytes": 300000000,
+            "withinBudget": true
+          }
+        ],
+        "median": {
+          "before": {
+            "peakRssBytes": 188196864.0,
+            "cpuMilliseconds": 2929.6875,
+            "wallMilliseconds": 1993.5
+          },
+          "after": {
+            "peakRssBytes": 185153536.0,
+            "cpuMilliseconds": 2750.0,
+            "wallMilliseconds": 1896.0
+          }
+        }
+      },
+      "petals": {
+        "samples": [
+          {
+            "build": "before",
+            "pair": 1,
+            "cpuMilliseconds": 6562.5,
+            "wallMilliseconds": 9066,
+            "transitions": 10,
+            "background": "animatedPetals",
+            "frames": 488,
+            "refreshHz": 144.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 1538,
+            "rasterP95Us": 4156,
+            "overBudget": 1,
+            "peakRssBytes": 184446976,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "after",
+            "pair": 1,
+            "cpuMilliseconds": 5578.125,
+            "wallMilliseconds": 9072,
+            "transitions": 10,
+            "background": "animatedPetals",
+            "frames": 483,
+            "refreshHz": 144.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 1182,
+            "rasterP95Us": 3982,
+            "overBudget": 2,
+            "peakRssBytes": 181764096,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "after",
+            "pair": 2,
+            "cpuMilliseconds": 6078.125,
+            "wallMilliseconds": 10061,
+            "transitions": 10,
+            "background": "animatedPetals",
+            "frames": 481,
+            "refreshHz": 144.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 1117,
+            "rasterP95Us": 3943,
+            "overBudget": 1,
+            "peakRssBytes": 182251520,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "before",
+            "pair": 2,
+            "cpuMilliseconds": 5390.625,
+            "wallMilliseconds": 9182,
+            "transitions": 10,
+            "background": "animatedPetals",
+            "frames": 489,
+            "refreshHz": 144.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 1561,
+            "rasterP95Us": 4489,
+            "overBudget": 4,
+            "peakRssBytes": 184487936,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "before",
+            "pair": 3,
+            "cpuMilliseconds": 5593.75,
+            "wallMilliseconds": 9092,
+            "transitions": 10,
+            "background": "animatedPetals",
+            "frames": 491,
+            "refreshHz": 144.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 1539,
+            "rasterP95Us": 4362,
+            "overBudget": 5,
+            "peakRssBytes": 182149120,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "after",
+            "pair": 3,
+            "cpuMilliseconds": 7312.5,
+            "wallMilliseconds": 9165,
+            "transitions": 10,
+            "background": "animatedPetals",
+            "frames": 474,
+            "refreshHz": 144.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 1232,
+            "rasterP95Us": 4088,
+            "overBudget": 5,
+            "peakRssBytes": 184037376,
+            "budgetBytes": 300000000
+          }
+        ],
+        "median": {
+          "before": {
+            "peakRssBytes": 184446976,
+            "cpuMilliseconds": 5593.75,
+            "wallMilliseconds": 9092,
+            "buildP95Us": 1539,
+            "rasterP95Us": 4362,
+            "overBudget": 4
+          },
+          "after": {
+            "peakRssBytes": 182251520,
+            "cpuMilliseconds": 6078.125,
+            "wallMilliseconds": 9165,
+            "buildP95Us": 1182,
+            "rasterP95Us": 3982,
+            "overBudget": 2
+          }
+        }
+      },
+      "wallpaper": {
+        "samples": [
+          {
+            "build": "before",
+            "pair": 1,
+            "cpuMilliseconds": 3375.0,
+            "wallMilliseconds": 8493,
+            "transitions": 10,
+            "background": "image",
+            "wallpaperPages": [
+              "/basic-config",
+              "/dns-settings",
+              "/about",
+              "/wallpaper",
+              "/sniffer-settings"
+            ],
+            "frames": 343,
+            "refreshHz": 144.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 1316,
+            "rasterP95Us": 4275,
+            "overBudget": 7,
+            "peakRssBytes": 187510784,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "after",
+            "pair": 1,
+            "cpuMilliseconds": 3328.125,
+            "wallMilliseconds": 9252,
+            "transitions": 10,
+            "background": "image",
+            "wallpaperPages": [
+              "/basic-config",
+              "/dns-settings",
+              "/about",
+              "/wallpaper",
+              "/sniffer-settings"
+            ],
+            "frames": 333,
+            "refreshHz": 144.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 1457,
+            "rasterP95Us": 4876,
+            "overBudget": 11,
+            "peakRssBytes": 189947904,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "after",
+            "pair": 2,
+            "cpuMilliseconds": 6765.625,
+            "wallMilliseconds": 8754,
+            "transitions": 10,
+            "background": "image",
+            "wallpaperPages": [
+              "/basic-config",
+              "/dns-settings",
+              "/about",
+              "/wallpaper",
+              "/sniffer-settings"
+            ],
+            "frames": 343,
+            "refreshHz": 144.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 1308,
+            "rasterP95Us": 4276,
+            "overBudget": 8,
+            "peakRssBytes": 190205952,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "before",
+            "pair": 2,
+            "cpuMilliseconds": 3109.375,
+            "wallMilliseconds": 9516,
+            "transitions": 10,
+            "background": "image",
+            "wallpaperPages": [
+              "/basic-config",
+              "/dns-settings",
+              "/about",
+              "/wallpaper",
+              "/sniffer-settings"
+            ],
+            "frames": 339,
+            "refreshHz": 144.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 1320,
+            "rasterP95Us": 4365,
+            "overBudget": 5,
+            "peakRssBytes": 189071360,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "before",
+            "pair": 3,
+            "cpuMilliseconds": 5234.375,
+            "wallMilliseconds": 9509,
+            "transitions": 10,
+            "background": "image",
+            "wallpaperPages": [
+              "/basic-config",
+              "/dns-settings",
+              "/about",
+              "/wallpaper",
+              "/sniffer-settings"
+            ],
+            "frames": 339,
+            "refreshHz": 144.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 1401,
+            "rasterP95Us": 4235,
+            "overBudget": 7,
+            "peakRssBytes": 189026304,
+            "budgetBytes": 300000000
+          },
+          {
+            "build": "after",
+            "pair": 3,
+            "cpuMilliseconds": 5125.0,
+            "wallMilliseconds": 8319,
+            "transitions": 10,
+            "background": "image",
+            "wallpaperPages": [
+              "/basic-config",
+              "/dns-settings",
+              "/about",
+              "/wallpaper",
+              "/sniffer-settings"
+            ],
+            "frames": 339,
+            "refreshHz": 144.0,
+            "widthPx": 1184.0,
+            "heightPx": 761.0,
+            "buildP95Us": 1299,
+            "rasterP95Us": 4090,
+            "overBudget": 8,
+            "peakRssBytes": 184889344,
+            "budgetBytes": 300000000
+          }
+        ],
+        "median": {
+          "before": {
+            "peakRssBytes": 189026304,
+            "cpuMilliseconds": 3375.0,
+            "wallMilliseconds": 9509,
+            "buildP95Us": 1320,
+            "rasterP95Us": 4275,
+            "overBudget": 7
+          },
+          "after": {
+            "peakRssBytes": 189947904,
+            "cpuMilliseconds": 5125.0,
+            "wallMilliseconds": 8754,
+            "buildP95Us": 1308,
+            "rasterP95Us": 4276,
+            "overBudget": 8
+          }
+        }
+      }
+    },
+    "largeRuleLoad": {
+      "beforeDartAotSha256": "2fd2702cf6e0982e03aaf44e61582edc96e6aeaa253eab6494df130c3d4c3653",
+      "afterDartAotSha256": "91160caef29db05b9172985dca741c164032561edd01e4cb2e59ca4f8771ff71",
+      "domainCount": 1000000,
+      "entries": 1000001,
+      "budgetBytes": 300000000,
+      "samples": [
+        {
+          "build": "before",
+          "pair": 1,
+          "engine": "Corduit v0.5.1",
+          "entries": 1000001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 110530560,
+          "firstDashboardPeakBytes": 161603584,
+          "dashboardPeakBytes": 168075264,
+          "providerPeakBytes": 182099968,
+          "initializedPeakBytes": 205107200,
+          "startedPeakBytes": 205107200,
+          "coreHeapBytes": 13550145,
+          "peakRssBytes": 205107200,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "build": "after",
+          "pair": 1,
+          "engine": "Corduit v0.5.1",
+          "entries": 1000001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 110477312,
+          "firstDashboardPeakBytes": 139378688,
+          "dashboardPeakBytes": 153206784,
+          "providerPeakBytes": 178184192,
+          "initializedPeakBytes": 199622656,
+          "startedPeakBytes": 199622656,
+          "coreHeapBytes": 13551602,
+          "peakRssBytes": 199622656,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "build": "after",
+          "pair": 2,
+          "engine": "Corduit v0.5.1",
+          "entries": 1000001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 110923776,
+          "firstDashboardPeakBytes": 158273536,
+          "dashboardPeakBytes": 164478976,
+          "providerPeakBytes": 178688000,
+          "initializedPeakBytes": 198348800,
+          "startedPeakBytes": 198348800,
+          "coreHeapBytes": 13546506,
+          "peakRssBytes": 198348800,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "build": "before",
+          "pair": 2,
+          "engine": "Corduit v0.5.1",
+          "entries": 1000001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 110960640,
+          "firstDashboardPeakBytes": 162123776,
+          "dashboardPeakBytes": 169721856,
+          "providerPeakBytes": 177061888,
+          "initializedPeakBytes": 197120000,
+          "startedPeakBytes": 197120000,
+          "coreHeapBytes": 13546533,
+          "peakRssBytes": 197165056,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "build": "before",
+          "pair": 3,
+          "engine": "Corduit v0.5.1",
+          "entries": 1000001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 111198208,
+          "firstDashboardPeakBytes": 137756672,
+          "dashboardPeakBytes": 146694144,
+          "providerPeakBytes": 180363264,
+          "initializedPeakBytes": 203329536,
+          "startedPeakBytes": 203329536,
+          "coreHeapBytes": 13546285,
+          "peakRssBytes": 203452416,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        },
+        {
+          "build": "after",
+          "pair": 3,
+          "engine": "Corduit v0.5.1",
+          "entries": 1000001,
+          "requests": 16,
+          "ruleHits": 16,
+          "noticePeakBytes": 110641152,
+          "firstDashboardPeakBytes": 143183872,
+          "dashboardPeakBytes": 150982656,
+          "providerPeakBytes": 176984064,
+          "initializedPeakBytes": 197414912,
+          "startedPeakBytes": 197414912,
+          "coreHeapBytes": 13550521,
+          "peakRssBytes": 197414912,
+          "budgetBytes": 300000000,
+          "withinBudget": true
+        }
+      ],
+      "maxPeakRssBytes": {
+        "before": 205107200,
+        "after": 199622656
+      },
+      "medianPeakRssBytes": {
+        "before": 203452416,
+        "after": 198348800
+      }
+    },
+    "production": {
+      "artifact": "ArcadiaPlus-dashboard-v2-windows-x64-portable.zip",
+      "sha256": "857e7a8a06de25607ccaeb3fc6ca903867b52a48e17180dd5eca22acb5cb80d4",
+      "files": {
+        "arcadiaplus.exe": "c1430c2e026a1454d8144cc8de3cca5aca841d1defa25212a92c869ced5aee1c",
+        "arcadia-core.exe": "c630c65980f0cbfaa30e865057dd391ed1fe3eb5722cbbef71dc90783920e121",
+        "flutter_windows.dll": "e86193402203c58a54ac1e870d7a791bad8bc1936105368a0b1048a723b5c38e",
+        "rust_lib_arcadiaplus.dll": "15f67aff1ff57e5fd464990a6b0d919b34d9fc3b71ff59dbbc0c7e0515a81a7a",
+        "data/app.so": "399a2f368a30a3b6d3f09f80c5771c4d5e22e9e3aa14fdadc21d2dc6b8e1b11f",
+        "data/flutter_assets/assets/liquid_lens.frag": "c4b05f012fdfc8ac59afc762fa92b55875e0f9e350c4d6592efe6465b3d5a4b7"
+      },
+      "packagingChecks": [
+        "QuickJS WASM guest and license",
+        "standalone core profile validation and loopback forwarding"
+      ]
+    }
+  },
+  "validation": {
+    "windowsFlutter": {
+      "passed": 750,
+      "skipped": 5,
+      "analysis": "passed",
+      "nativeLibraryAndStandaloneWorkerLoaded": true
+    },
+    "python": {
+      "passed": 110
+    },
+    "apple": {
+      "swiftSyntaxFiles": 6,
+      "plistAndEntitlementFiles": 9,
+      "scope": "Windows host syntax and property-list parsing"
+    },
+    "gallery": {
+      "images": 24,
+      "manifestSha256": "f93cfed0d7500d36e77410c53673abb230dbaadb0a290fade4af6efa9bc75529",
+      "sourceSha256": "4e0d80a48ba41097878d182a4525cc02ea771583c71030f995965b9b559c1b83"
+    },
+    "rustSec": {
+      "databaseRevision": "488409539a41dad06af92ce9b896740d80d25e19",
+      "knownAdvisoriesChecked": 1698,
+      "matchedAdvisories": 0,
+      "warnings": {}
+    },
+    "osvPub": {
+      "checked": 130,
+      "findings": []
+    },
+    "androidPackages": {
+      "arm64": {
+        "artifact": "ArcadiaPlus-dashboard-v2-android-arm64-devtest-release.apk",
+        "sha256": "639957847663d29093bfc58b5a5d0c559aa03bddda8787b74b59ca7fab96fb88",
+        "abi": "arm64-v8a",
+        "libraries": {
+          "libapp.so": {
+            "beforeSha256": "47104b05953c46424e79b4ce7b18a11ce82e35e86944977e8090e25c1192675d",
+            "afterSha256": "f3a75bf3279870c354c2debb72e322bd49f274e70bffa449e72e1e3acee549bc"
+          },
+          "libflutter.so": {
+            "beforeSha256": "f96eed2914eced887c4cece145330a0e6fabe877ca0f397e96135b7c7d116d64",
+            "afterSha256": "f96eed2914eced887c4cece145330a0e6fabe877ca0f397e96135b7c7d116d64"
+          },
+          "librust_lib_arcadiaplus.so": {
+            "beforeSha256": "d3272bec9809af3673bb61c2b2122448673f8c954bf0af73a3265f90bc2c57ac",
+            "afterSha256": "d3272bec9809af3673bb61c2b2122448673f8c954bf0af73a3265f90bc2c57ac"
+          }
+        },
+        "matchingDexSha256": {
+          "classes.dex": "dd9b4a64590d9e7bf78cf44c1106b64ef10152573e43e5823fe049a5777c5080",
+          "classes2.dex": "aec5267dd214149219a12f4cc01bf28e30c8e5f029b30940c1a70c40820e0b0a"
+        },
+        "applicationId": "com.blueokanna.arcadiaplus.devtest",
+        "validatedPackaging": [
+          "APK signature",
+          "16 KiB alignment",
+          "10 native libraries",
+          "classifier and VPN JNI exports",
+          "QuickJS WASM guest and license"
+        ]
+      },
+      "x64": {
+        "artifact": "ArcadiaPlus-dashboard-v2-android-x64-devtest-release.apk",
+        "sha256": "bac8a9837220bda1ecbadffd6847482d0ae846c1da87992b97f91f0b88242391",
+        "abi": "x86_64",
+        "libraries": {
+          "libapp.so": {
+            "beforeSha256": "722494a0dd1b28c0067e3ce3f27ac59316e93b87ba2857d49b8431ef29c41563",
+            "afterSha256": "c542ada08852eb4870fcb0f87ed1d71c4585be54e78752b9dcf21b3cd606e0d2"
+          },
+          "libflutter.so": {
+            "beforeSha256": "5af5d676d75a3d96cd78d971b028f5328585d4a90fe7d553223e23209fe521be",
+            "afterSha256": "5af5d676d75a3d96cd78d971b028f5328585d4a90fe7d553223e23209fe521be"
+          },
+          "librust_lib_arcadiaplus.so": {
+            "beforeSha256": "1506141e79837e85e1d77476fe97e55e0980c8043ee1ae29d6bca6ab0eb39aa6",
+            "afterSha256": "1506141e79837e85e1d77476fe97e55e0980c8043ee1ae29d6bca6ab0eb39aa6"
+          }
+        },
+        "matchingDexSha256": {
+          "classes.dex": "dd9b4a64590d9e7bf78cf44c1106b64ef10152573e43e5823fe049a5777c5080",
+          "classes2.dex": "aec5267dd214149219a12f4cc01bf28e30c8e5f029b30940c1a70c40820e0b0a"
+        },
+        "applicationId": "com.blueokanna.arcadiaplus.devtest",
+        "validatedPackaging": [
+          "APK signature",
+          "16 KiB alignment",
+          "10 native libraries",
+          "classifier and VPN JNI exports",
+          "QuickJS WASM guest and license"
+        ]
+      }
+    },
+    "harmonyOSLifecycle": {
+      "nodeTestsPassed": 17
+    },
+    "androidStandardVpn": {
+      "timestampUtc": "2026-12-29T10:41:59.711365+00:00",
+      "apiLevel": 35,
+      "guestRamMiB": 1792,
+      "guestCores": 2,
+      "scope": "Cold launches with fresh storage, standard VPN, a foreground/PiP stream and a background TUN stream.",
+      "budgetBytes": 300000000,
+      "emulatorRestartedBetweenPairs": true,
+      "runs": [
+        {
+          "mode": "before",
+          "round": 1,
+          "sha256": "cc1f7f700fd3fa502cc36b55dcf2e7bd4a9bdb4abdb393b81fd837130490467a",
+          "impellerBackend": "OpenGLES",
+          "startTotalTimeMs": 816,
+          "samplesKiB": {
+            "dashboard": {
+              "VmHWM": 223672,
+              "VmRSS": 211848
+            },
+            "beforeStart": {
+              "VmHWM": 225608,
+              "VmRSS": 225608
+            },
+            "vpnConnected": {
+              "VmHWM": 240264,
+              "VmRSS": 228824
+            },
+            "pictureInPictureTraffic": {
+              "VmHWM": 240264,
+              "VmRSS": 230824
+            },
+            "foregroundResume": {
+              "VmHWM": 240264,
+              "VmRSS": 231424
+            },
+            "afterStop": {
+              "VmHWM": 240264,
+              "VmRSS": 232180
+            }
+          },
+          "beforeStart": true,
+          "vpnConnected": true,
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 1.5 MB",
+              "Total: 2.7 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 5.8 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "450 B",
+              "574 B"
+            ]
+          },
+          "peakRssBytes": 246030336,
+          "withinBudget": true
+        },
+        {
+          "mode": "after",
+          "round": 1,
+          "sha256": "bac8a9837220bda1ecbadffd6847482d0ae846c1da87992b97f91f0b88242391",
+          "impellerBackend": "OpenGLES",
+          "startTotalTimeMs": 1020,
+          "samplesKiB": {
+            "dashboard": {
+              "VmHWM": 223244,
+              "VmRSS": 210964
+            },
+            "beforeStart": {
+              "VmHWM": 228136,
+              "VmRSS": 227284
+            },
+            "vpnConnected": {
+              "VmHWM": 237436,
+              "VmRSS": 229964
+            },
+            "pictureInPictureTraffic": {
+              "VmHWM": 237436,
+              "VmRSS": 231720
+            },
+            "foregroundResume": {
+              "VmHWM": 237436,
+              "VmRSS": 232456
+            },
+            "afterStop": {
+              "VmHWM": 237436,
+              "VmRSS": 233032
+            }
+          },
+          "memoryTile": [
+            "Process RSS",
+            "217.1 MB",
+            "Peak 228.6 MB / 300 MB"
+          ],
+          "beforeStart": true,
+          "vpnConnected": true,
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 1.1 MB",
+              "Total: 3.0 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 6.9 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "410 B",
+              "534 B"
+            ]
+          },
+          "peakRssBytes": 243134464,
+          "withinBudget": true
+        },
+        {
+          "mode": "after",
+          "round": 2,
+          "sha256": "bac8a9837220bda1ecbadffd6847482d0ae846c1da87992b97f91f0b88242391",
+          "impellerBackend": "OpenGLES",
+          "startTotalTimeMs": 3040,
+          "samplesKiB": {
+            "dashboard": {
+              "VmHWM": 224148,
+              "VmRSS": 211424
+            },
+            "beforeStart": {
+              "VmHWM": 225808,
+              "VmRSS": 225808
+            },
+            "vpnConnected": {
+              "VmHWM": 235928,
+              "VmRSS": 228088
+            },
+            "pictureInPictureTraffic": {
+              "VmHWM": 235928,
+              "VmRSS": 207284
+            },
+            "foregroundResume": {
+              "VmHWM": 235928,
+              "VmRSS": 208008
+            },
+            "afterStop": {
+              "VmHWM": 235928,
+              "VmRSS": 208324
+            }
+          },
+          "memoryTile": [
+            "Process RSS",
+            "224.5 MB",
+            "Peak 226.2 MB / 300 MB"
+          ],
+          "beforeStart": true,
+          "vpnConnected": true,
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 816.0 KB",
+              "Total: 2.3 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 5.4 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "702 B",
+              "1.1 kB"
+            ]
+          },
+          "peakRssBytes": 241590272,
+          "withinBudget": true
+        },
+        {
+          "mode": "before",
+          "round": 2,
+          "sha256": "cc1f7f700fd3fa502cc36b55dcf2e7bd4a9bdb4abdb393b81fd837130490467a",
+          "impellerBackend": "OpenGLES",
+          "startTotalTimeMs": 1079,
+          "samplesKiB": {
+            "dashboard": {
+              "VmHWM": 223216,
+              "VmRSS": 211408
+            },
+            "beforeStart": {
+              "VmHWM": 228048,
+              "VmRSS": 227348
+            },
+            "vpnConnected": {
+              "VmHWM": 242340,
+              "VmRSS": 230312
+            },
+            "pictureInPictureTraffic": {
+              "VmHWM": 242340,
+              "VmRSS": 232268
+            },
+            "foregroundResume": {
+              "VmHWM": 242340,
+              "VmRSS": 232864
+            },
+            "afterStop": {
+              "VmHWM": 242340,
+              "VmRSS": 233400
+            }
+          },
+          "beforeStart": true,
+          "vpnConnected": true,
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 1.1 MB",
+              "Total: 1.9 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 4.6 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "490 B",
+              "2.4 kB"
+            ]
+          },
+          "peakRssBytes": 248156160,
+          "withinBudget": true
+        }
+      ],
+      "medianPeakRssBytes": {
+        "before": 247093248.0,
+        "after": 242362368.0
+      }
+    },
+    "androidRulesAndVpn": {
+      "timestampUtc": "2026-12-29T10:18:05.060113+00:00",
+      "apiLevel": 35,
+      "guestRamMiB": 1792,
+      "guestCores": 2,
+      "scope": "Cold launches with fresh storage, 150,001 local provider entries, standard VPN, 16 concurrent CONNECT echoes, a foreground/PiP stream and a background TUN stream.",
+      "budgetBytes": 300000000,
+      "runs": [
+        {
+          "mode": "before",
+          "round": 1,
+          "sha256": "cc1f7f700fd3fa502cc36b55dcf2e7bd4a9bdb4abdb393b81fd837130490467a",
+          "impellerBackend": "OpenGLES",
+          "startTotalTimeMs": 2032,
+          "samplesKiB": {
+            "dashboard": {
+              "VmHWM": 222772,
+              "VmRSS": 212376
+            },
+            "beforeStart": {
+              "VmHWM": 222772,
+              "VmRSS": 202672
+            },
+            "vpnConnected": {
+              "VmHWM": 222772,
+              "VmRSS": 211872
+            },
+            "completedParallelEchoes": {
+              "VmHWM": 222772,
+              "VmRSS": 212368
+            },
+            "pictureInPictureTraffic": {
+              "VmHWM": 222772,
+              "VmRSS": 217808
+            },
+            "foregroundResume": {
+              "VmHWM": 222772,
+              "VmRSS": 218140
+            },
+            "afterStop": {
+              "VmHWM": 222772,
+              "VmRSS": 216096
+            }
+          },
+          "beforeStart": true,
+          "vpnConnected": true,
+          "completedParallelEchoes": 16,
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 2.3 MB",
+              "Total: 4.3 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 8.3 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "820 B",
+              "2.5 kB"
+            ]
+          },
+          "ruleWorkload": {
+            "entries": 150001,
+            "parallelEchoes": 16,
+            "matchedLastDomain": true,
+            "source": "file",
+            "matchedDomain": "node-150000.dashboard.test",
+            "providerYamlSha256": "d9f314ba80abe8a6dcfc831956659b208e5f8e72c2c4cb3c5b203e1827ea5653"
+          },
+          "peakRssBytes": 228118528,
+          "withinBudget": true
+        },
+        {
+          "mode": "after",
+          "round": 1,
+          "sha256": "bac8a9837220bda1ecbadffd6847482d0ae846c1da87992b97f91f0b88242391",
+          "impellerBackend": "OpenGLES",
+          "startTotalTimeMs": 782,
+          "samplesKiB": {
+            "dashboard": {
+              "VmHWM": 224956,
+              "VmRSS": 212448
+            },
+            "beforeStart": {
+              "VmHWM": 232148,
+              "VmRSS": 230508
+            },
+            "vpnConnected": {
+              "VmHWM": 259396,
+              "VmRSS": 248400
+            },
+            "completedParallelEchoes": {
+              "VmHWM": 259396,
+              "VmRSS": 248776
+            },
+            "pictureInPictureTraffic": {
+              "VmHWM": 259396,
+              "VmRSS": 245068
+            },
+            "foregroundResume": {
+              "VmHWM": 259396,
+              "VmRSS": 245688
+            },
+            "afterStop": {
+              "VmHWM": 259396,
+              "VmRSS": 243896
+            }
+          },
+          "memoryTile": [
+            "Process RSS",
+            "227.5 MB",
+            "Peak 227.5 MB / 300 MB"
+          ],
+          "beforeStart": true,
+          "vpnConnected": true,
+          "completedParallelEchoes": 16,
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 1.2 MB",
+              "Total: 2.3 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 4.7 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "2.0 kB",
+              "2.2 kB"
+            ]
+          },
+          "ruleWorkload": {
+            "entries": 150001,
+            "parallelEchoes": 16,
+            "matchedLastDomain": true,
+            "source": "file",
+            "matchedDomain": "node-150000.dashboard.test",
+            "providerYamlSha256": "d9f314ba80abe8a6dcfc831956659b208e5f8e72c2c4cb3c5b203e1827ea5653"
+          },
+          "peakRssBytes": 265621504,
+          "withinBudget": true
+        },
+        {
+          "mode": "after",
+          "round": 2,
+          "sha256": "bac8a9837220bda1ecbadffd6847482d0ae846c1da87992b97f91f0b88242391",
+          "impellerBackend": "OpenGLES",
+          "startTotalTimeMs": 1025,
+          "samplesKiB": {
+            "dashboard": {
+              "VmHWM": 225356,
+              "VmRSS": 213764
+            },
+            "beforeStart": {
+              "VmHWM": 227816,
+              "VmRSS": 227816
+            },
+            "vpnConnected": {
+              "VmHWM": 246452,
+              "VmRSS": 237668
+            },
+            "completedParallelEchoes": {
+              "VmHWM": 246452,
+              "VmRSS": 237920
+            },
+            "pictureInPictureTraffic": {
+              "VmHWM": 246452,
+              "VmRSS": 238060
+            },
+            "foregroundResume": {
+              "VmHWM": 246452,
+              "VmRSS": 238616
+            },
+            "afterStop": {
+              "VmHWM": 246452,
+              "VmRSS": 238648
+            }
+          },
+          "memoryTile": [
+            "Process RSS",
+            "226.6 MB",
+            "Peak 226.6 MB / 300 MB"
+          ],
+          "beforeStart": true,
+          "vpnConnected": true,
+          "completedParallelEchoes": 16,
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 1.2 MB",
+              "Total: 2.3 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 5.5 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "450 B",
+              "534 B"
+            ]
+          },
+          "ruleWorkload": {
+            "entries": 150001,
+            "parallelEchoes": 16,
+            "matchedLastDomain": true,
+            "source": "file",
+            "matchedDomain": "node-150000.dashboard.test",
+            "providerYamlSha256": "d9f314ba80abe8a6dcfc831956659b208e5f8e72c2c4cb3c5b203e1827ea5653"
+          },
+          "peakRssBytes": 252366848,
+          "withinBudget": true
+        },
+        {
+          "mode": "before",
+          "round": 2,
+          "sha256": "cc1f7f700fd3fa502cc36b55dcf2e7bd4a9bdb4abdb393b81fd837130490467a",
+          "impellerBackend": "OpenGLES",
+          "startTotalTimeMs": 758,
+          "samplesKiB": {
+            "dashboard": {
+              "VmHWM": 223952,
+              "VmRSS": 212152
+            },
+            "beforeStart": {
+              "VmHWM": 228188,
+              "VmRSS": 228188
+            },
+            "vpnConnected": {
+              "VmHWM": 250804,
+              "VmRSS": 239060
+            },
+            "completedParallelEchoes": {
+              "VmHWM": 250804,
+              "VmRSS": 239308
+            },
+            "pictureInPictureTraffic": {
+              "VmHWM": 250804,
+              "VmRSS": 238260
+            },
+            "foregroundResume": {
+              "VmHWM": 250804,
+              "VmRSS": 238484
+            },
+            "afterStop": {
+              "VmHWM": 250804,
+              "VmRSS": 238516
+            }
+          },
+          "beforeStart": true,
+          "vpnConnected": true,
+          "completedParallelEchoes": 16,
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 1.2 MB",
+              "Total: 2.3 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 5.2 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "2.0 kB",
+              "2.2 kB"
+            ]
+          },
+          "ruleWorkload": {
+            "entries": 150001,
+            "parallelEchoes": 16,
+            "matchedLastDomain": true,
+            "source": "file",
+            "matchedDomain": "node-150000.dashboard.test",
+            "providerYamlSha256": "d9f314ba80abe8a6dcfc831956659b208e5f8e72c2c4cb3c5b203e1827ea5653"
+          },
+          "peakRssBytes": 256823296,
+          "withinBudget": true
+        }
+      ],
+      "medianPeakRssBytes": {
+        "after": 258994176.0,
+        "before": 242470912.0
+      }
+    },
+    "androidDashboardControls": {
+      "rssLabelsBefore": [
+        "Process RSS",
+        "227.3 MB",
+        "Peak 227.3 MB / 300 MB"
+      ],
+      "rssLabelsAfter": [
+        "Process RSS",
+        "215.9 MB",
+        "Peak 229 MB / 300 MB"
+      ],
+      "buttonPixels": [
+        359,
+        143
+      ],
+      "buttonMaskDeltaWhilePressed": 2557,
+      "buttonMaskDeltaAfterCancel": 0,
+      "exitCardReachedByScroll": true,
+      "addressDisplayedInline": true,
+      "sha256": "bac8a9837220bda1ecbadffd6847482d0ae846c1da87992b97f91f0b88242391",
+      "impellerBackend": "OpenGLES"
+    },
+    "linux": {
+      "passed": 92,
+      "skipped": 0,
+      "routingPassed": 15,
+      "platform": "Ubuntu 24.04.5 LTS x64",
+      "artifact": "ArcadiaPlus-dashboard-v2-linux-x64.tar.gz",
+      "sha256": "4f8e0c58bc96b884e5930778ceabbfeb8559be11e1ae3fe4b0ccaf46b54c2fe2",
+      "sourceOverlaySha256": "533164d778b3faa5c73deab0239564e383137908f0f0e285899da930521fbf8a",
+      "window": "Xvfb software rendering",
+      "startupPixels": {
+        "width": 1200,
+        "height": 800,
+        "distinctColors": 219,
+        "attempt": 5,
+        "backend": "OpenGLESSDF",
+        "startupFrameTimeoutWarnings": 2
+      },
+      "files": {
+        "arcadiaplus": "f128fb65403cc46f5d18f3d26ad238a79a7f8ff911885ea795df533b42adad79",
+        "lib/libapp.so": "c94552f65990f1575eb7285abe0557b941c51063fe0ef8693b17fcb9a320f063",
+        "data/flutter_assets/assets/liquid_lens.frag": "c4b05f012fdfc8ac59afc762fa92b55875e0f9e350c4d6592efe6465b3d5a4b7"
+      }
+    },
+    "harmonyOS": {
+      "passed": 92,
+      "skipped": 0,
+      "sdk": "Flutter 3.41.10-ohos-1.0.0",
+      "artifact": "ArcadiaPlus-dashboard-v2-harmonyos-arm64-unsigned.hap",
+      "sha256": "30353609cda4c9abe3635d14fdc85de401dba8532c34237b9bb999c4232cfac1",
+      "scope": "Unsigned ARM64 package, native exports and package assets"
+    }
+  },
+  "standaloneWindows": {
+    "historicalReport": "2026-12-29-dashboard.json",
+    "verifiedCurrentExecutableSha256": "c630c65980f0cbfaa30e865057dd391ed1fe3eb5722cbbef71dc90783920e121",
+    "scope": "Windows TCP loopback tests of standalone kernels"
+  },
+  "localArtifactsSha256": {
+    "ArcadiaPlus-dashboard-v2-android-arm64-devtest-release.apk": "639957847663d29093bfc58b5a5d0c559aa03bddda8787b74b59ca7fab96fb88",
+    "ArcadiaPlus-dashboard-v2-android-x64-devtest-release.apk": "bac8a9837220bda1ecbadffd6847482d0ae846c1da87992b97f91f0b88242391",
+    "ArcadiaPlus-dashboard-v2-harmonyos-arm64-unsigned.hap": "30353609cda4c9abe3635d14fdc85de401dba8532c34237b9bb999c4232cfac1",
+    "ArcadiaPlus-dashboard-v2-linux-x64.tar.gz": "4f8e0c58bc96b884e5930778ceabbfeb8559be11e1ae3fe4b0ccaf46b54c2fe2",
+    "ArcadiaPlus-dashboard-v2-windows-x64-portable.zip": "857e7a8a06de25607ccaeb3fc6ca903867b52a48e17180dd5eca22acb5cb80d4"
+  }
+}

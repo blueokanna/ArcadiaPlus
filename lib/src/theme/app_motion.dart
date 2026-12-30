@@ -1,5 +1,7 @@
 import 'package:arcadia_expressive/material.dart';
 
+import '../utils/app_render_policy.dart';
+
 /// Motion is measured in time, independent of the display refresh rate.
 abstract final class AppMotion {
   static const short = Duration(milliseconds: 160);
@@ -27,8 +29,10 @@ abstract final class AppMotion {
       !MediaQuery.disableAnimationsOf(context) &&
       TickerMode.valuesOf(context).enabled;
 
-  static Duration duration(BuildContext context, [Duration value = standard]) =>
-      enabled(context) ? value : Duration.zero;
+  static Duration duration(BuildContext context, [Duration value = standard]) {
+    if (!enabled(context)) return Duration.zero;
+    return AppRenderPolicy.limited.value && value > short ? short : value;
+  }
 
   /// A zero-duration AnimatedSize may invalidate itself during layout.
   static Widget resize(

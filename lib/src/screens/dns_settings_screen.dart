@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:arcadia_expressive/material.dart';
 
 import '../utils/animation_utils.dart';
+import '../utils/platform_utils.dart';
 
 import '../widgets/adaptive_dialog.dart';
 
@@ -55,6 +56,8 @@ class DnsSettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final app = context.watch<AppStateProvider?>();
+    final supportsRecursion = !PlatformUtils.isOHOS;
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
 
     return Scaffold(
       appBar: AppBar(
@@ -66,13 +69,17 @@ class DnsSettingsScreen extends StatelessWidget {
       ),
       body: Consumer<DnsSettingsProvider>(
         builder: (context, dnsSettings, child) {
+          final busy =
+              dnsSettings.isLoading ||
+              dnsSettings.isSaving ||
+              (app?.isLoading ?? false);
           return ListView(
             padding: PageInsets.scroll(context, const EdgeInsets.all(16)),
             children: [
               if (dnsSettings.saveError != null)
                 _Notice(
                   message:
-                      '${Localizations.localeOf(context).languageCode == 'zh' ? 'DNS 设置未保存，保留原设置' : 'DNS settings were not saved; previous settings retained'}: ${dnsSettings.saveError}',
+                      '${zh ? 'DNS 设置未保存，已保留原设置。' : 'Could not save DNS settings. Previous settings retained.'} ${dnsSettings.saveError}',
                 ),
               _SectionHeader(
                 title: l10n?.basicSettings ?? 'Basic Settings',
@@ -160,24 +167,18 @@ class DnsSettingsScreen extends StatelessWidget {
                 icon: Icons.tune_outlined,
               ),
               Card(
+                semanticContainer: false,
                 elevation: 0,
                 child: Column(
                   children: [
                     SwitchListTile(
-                      title: Text(
-                        Localizations.localeOf(context).languageCode == 'zh'
-                            ? '优先加密 DNS'
-                            : 'Prefer encrypted DNS',
-                      ),
+                      title: Text(zh ? '优先加密 DNS' : 'Prefer encrypted DNS'),
                       subtitle: Text(
-                        Localizations.localeOf(context).languageCode == 'zh'
-                            ? '将支持的公共解析器升级为经过证书验证的加密连接。私有和不支持的地址保留订阅配置，可能使用明文；本机递归仍可启用。'
-                            : 'Upgrade supported public resolvers with verified encryption. Private and unsupported endpoints keep subscription settings and may use plaintext. Local recursion remains available.',
+                        zh ? '对支持的公共上游启用证书校验和加密。私有或不支持的解析器仍按配置连接，可能使用明文。' : 'Use verified encryption for supported public resolvers. Private or unsupported resolvers keep their configured transport and may use plaintext.',
                       ),
                       secondary: const Icon(Icons.enhanced_encryption_outlined),
                       value: dnsSettings.preferEncryptedDns,
-                      onChanged:
-                          dnsSettings.isSaving || (app?.isLoading ?? false)
+                      onChanged: busy
                           ? null
                           : (value) async {
                               AnimationUtils.selectionHaptic();
@@ -192,12 +193,10 @@ class DnsSettingsScreen extends StatelessWidget {
                     if (dnsSettings.preferEncryptedDns)
                       SwitchListTile(
                         title: Text(
-                          Localizations.localeOf(context).languageCode == 'zh'
-                              ? '禁止明文 DNS（严格）'
-                              : 'Block plaintext DNS (strict)',
+                          zh ? '禁止明文 DNS（严格）' : 'Block plaintext DNS (strict)',
                         ),
                         subtitle: Text(
-                          Localizations.localeOf(context).languageCode == 'zh'
+                          zh
                               ? (Platform.isAndroid
                                     ? '接管 IPv4、IPv6 和局域网 DNS。仅保留加密上游。仅有明文解析器的分域策略将被阻断。更改后自动重连。'
                                     : '仅使用加密上游，关闭本机递归。仅有明文解析器的分域策略将被阻断。')
@@ -206,8 +205,7 @@ class DnsSettingsScreen extends StatelessWidget {
                                     : 'Require encrypted upstreams and disable local recursion. Plaintext-only split DNS routes are blocked.'),
                         ),
                         value: dnsSettings.requireEncryptedDns,
-                        onChanged:
-                            dnsSettings.isSaving || (app?.isLoading ?? false)
+                        onChanged: busy
                             ? null
                             : (value) {
                                 AnimationUtils.selectionHaptic();
@@ -221,33 +219,35 @@ class DnsSettingsScreen extends StatelessWidget {
                     if (!dnsSettings.requireEncryptedDns)
                       const _AppendSystemDnsTile(),
                     _divider(),
-                    AdaptiveListTile(
+                    SwitchListTile(
                       title: Text(
                         l10n?.recursiveResolver ?? 'Recursive Resolver',
                       ),
                       subtitle: Text(
-                        Localizations.localeOf(context).languageCode == 'zh'
-                            ? '优先从根服务器递归解析，失败时使用已配置上游。需要 UDP/TCP 53 可达；可与优先加密共用，但不能与严格模式共用。'
-                            : 'Prefer root recursion; configured servers recover failures. Requires UDP/TCP 53. Compatible with preferred encryption, but not strict mode.',
+                        !supportsRecursion
+                            ? (zh
+                                  ? 'HarmonyOS VPN 扩展使用配置中的上游，当前不支持本机递归。'
+                                  : 'The HarmonyOS VPN extension uses configured upstreams. Local recursion is unavailable.')
+                            : zh
+                            ? '优先从根服务器开始递归查询，失败时使用已配置的上游。递归查询通过 UDP/TCP 53 明文发送，严格模式会关闭此功能。'
+                            : 'Query from the DNS root first, with configured upstreams as fallback. Recursion uses plaintext UDP/TCP port 53. Strict mode disables it.',
                       ),
-                      leading: _leadingIcon(context, Icons.hub_outlined),
-                      trailing: Switch(
-                        value: dnsSettings.useRecursiveResolver,
-                        onChanged: dnsSettings.requireEncryptedDns
-                            ? null
-                            : AnimationUtils.withSelectionFeedback(
-                                dnsSettings.setUseRecursiveResolver,
-                              ),
-                      ),
+                      secondary: const Icon(Icons.hub_outlined),
+                      value:
+                          supportsRecursion && dnsSettings.useRecursiveResolver,
+                      onChanged:
+                          !supportsRecursion ||
+                              busy ||
+                              dnsSettings.requireEncryptedDns
+                          ? null
+                          : AnimationUtils.withSelectionFeedback(
+                              dnsSettings.setUseRecursiveResolver,
+                            ),
                     ),
                     DnsApplyCard(
                       settings: dnsSettings.settings,
                       running: app?.isServiceRunning ?? false,
-                      busy:
-                          (app?.isLoading ?? false) ||
-                          dnsSettings.isLoading ||
-                          dnsSettings.isSaving ||
-                          dnsSettings.saveError != null,
+                      busy: busy || dnsSettings.saveError != null,
                       serviceError: app?.serviceError,
                       onApply: app == null
                           ? null
@@ -263,13 +263,14 @@ class DnsSettingsScreen extends StatelessWidget {
                               }
                             },
                     ),
-                    DnsStatusCard(
-                      enabled: dnsSettings.useRecursiveResolver,
-                      encrypted: dnsSettings.requireEncryptedDns,
-                      busy: app?.isLoading ?? false,
-                      serviceRunning: app?.isServiceRunning,
-                      startupError: app?.recursiveDnsWarning,
-                    ),
+                    if (supportsRecursion)
+                      DnsStatusCard(
+                        enabled: dnsSettings.useRecursiveResolver,
+                        encrypted: dnsSettings.requireEncryptedDns,
+                        busy: app?.isLoading ?? false,
+                        serviceRunning: app?.isServiceRunning,
+                        startupError: app?.recursiveDnsWarning,
+                      ),
                     _divider(),
                     SettingsPicker(
                       label: l10n?.dnsMode ?? 'DNS Mode',

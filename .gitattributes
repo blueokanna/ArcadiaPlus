@@ -16,6 +16,9 @@
 *.json5 text eol=lf
 *.patch text eol=lf
 
+# The Corduit validation records include SHA-256 digests of the exported reports.
+docs/benchmarks/2026-12-30-android-api35-*.json text eol=lf
+
 *.png binary
 *.jpg binary
 *.jar binary

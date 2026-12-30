@@ -1,21 +1,23 @@
-import '../widgets/page_insets.dart';
-
-import 'package:arcadiaplus/src/theme/app_typography.dart';
-
 import 'package:arcadia_expressive/material.dart';
-
-import '../utils/animation_utils.dart';
-
-import '../widgets/adaptive_dialog.dart';
-
 import 'package:provider/provider.dart';
-import 'package:arcadiaplus/src/providers/wallpaper_provider.dart';
-import 'package:arcadiaplus/src/services/storage_service.dart';
-import 'package:arcadiaplus/src/theme/app_theme.dart';
-import 'package:arcadiaplus/src/utils/navigation.dart';
-import 'package:arcadiaplus/src/widgets/adaptive_list_tile.dart';
-import 'package:arcadiaplus/src/widgets/wallpaper_backdrop.dart';
-import 'package:arcadiaplus/src/l10n/app_localizations.dart';
+
+import '../l10n/app_localizations.dart';
+import '../l10n/appearance_strings.dart';
+import '../providers/wallpaper_provider.dart';
+import '../services/storage_service.dart';
+import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
+import '../utils/animation_utils.dart';
+import '../utils/app_lifecycle.dart';
+import '../utils/navigation.dart';
+import '../utils/settings_feedback.dart';
+import '../widgets/adaptive_dialog.dart';
+import '../widgets/adaptive_list_tile.dart';
+import '../widgets/appearance_slider.dart';
+import '../widgets/expressive_shape.dart';
+import '../widgets/page_insets.dart';
+import '../widgets/settings_picker.dart';
+import '../widgets/wallpaper_backdrop.dart';
 
 /// Wallpaper settings, with a preview of the result.
 ///
@@ -64,11 +66,26 @@ class WallpaperScreen extends StatelessWidget {
             );
           }
 
+          final strings = AppearanceStrings.of(context);
+          final settings = wallpaper.settings;
+          final editable = !wallpaper.isPicking && !wallpaper.isLoading;
           return ListView(
             padding: PageInsets.scroll(context, const EdgeInsets.all(16)),
             children: [
-              _FramingPreview(wallpaper: wallpaper),
-              if (wallpaper.settings.hasImage) ...[
+              ValueListenableBuilder<bool>(
+                valueListenable: AppLifecycle.instance.visible,
+                child: _FramingPreview(wallpaper: wallpaper),
+                builder: (context, visible, preview) => SizedBox(
+                  height: settings.isVisible ? 220 : 184,
+                  child: visible ? preview : null,
+                ),
+              ),
+              if (wallpaper.saveFailed)
+                Text(
+                  l10n?.settingSaveFailed ?? 'Could not save this setting.',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              if (settings.isVisible) ...[
                 const SizedBox(height: 8),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -81,25 +98,41 @@ class WallpaperScreen extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 24),
+              const SizedBox(height: 12),
               Card(
+                semanticContainer: false,
                 elevation: 0,
                 child: Column(
                   children: [
-                    if (wallpaper.settings.hasImage) ...[
-                      AdaptiveListTile(
-                        title: Text(l10n?.wallpaper ?? 'Wallpaper'),
-                        subtitle: Text(l10n?.wallpaperDesc ?? ''),
-                        leading: _icon(context, Icons.wallpaper_outlined),
-                        trailing: Switch(
-                          value: wallpaper.settings.enabled,
-                          onChanged: AnimationUtils.withSelectionFeedback(
-                            wallpaper.setEnabled,
-                          ),
-                        ),
-                      ),
-                      const Divider(height: 1, indent: 16, endIndent: 16),
+                    SettingsPicker(
+                      key: const ValueKey('background-mode'),
+                      label: strings.background,
+                      leading: Icons.wallpaper_rounded,
+                      value: settings.mode.name,
+                      options: {
+                        for (final mode in BackgroundMode.values)
+                          mode.name: strings.mode(mode),
+                      },
+                      onChanged: !editable
+                          ? null
+                          : (name) {
+                              final mode = BackgroundMode.values.byName(name);
+                              if (mode == BackgroundMode.image &&
+                                  !settings.hasImage) {
+                                _pick(context, wallpaper);
+                              } else {
+                                saveSetting(
+                                  context,
+                                  wallpaper.setBackground(mode: mode),
+                                );
+                              }
+                            },
+                    ),
+                    if (settings.mode == BackgroundMode.expressive) ...[
+                      const Divider(height: 1),
+                      _PetalControls(wallpaper: wallpaper, enabled: editable),
                     ],
+                    const Divider(height: 1),
                     AdaptiveListTile(
                       title: Text(
                         wallpaper.settings.hasImage
@@ -124,7 +157,7 @@ class WallpaperScreen extends StatelessWidget {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.chevron_right),
-                      enabled: !wallpaper.isPicking,
+                      enabled: editable,
                       onTap: () => _pick(context, wallpaper),
                     ),
                     if (wallpaper.settings.hasImage) ...[
@@ -138,53 +171,60 @@ class WallpaperScreen extends StatelessWidget {
                           color: Theme.of(context).colorScheme.error,
                         ),
                         trailing: const Icon(Icons.chevron_right),
+                        enabled: editable,
                         onTap: () => _confirmRemoval(context, wallpaper),
                       ),
                     ],
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
-              Card(
-                elevation: 0,
-                child: Column(
-                  children: [
-                    _Slider(
-                      icon: Icons.blur_on_outlined,
-                      label: l10n?.wallpaperBlur ?? 'Blur',
-                      description: l10n?.wallpaperBlurDesc ?? '',
-                      valueLabel: '${wallpaper.blur.round()}',
-                      value: wallpaper.blur,
-                      max: WallpaperSettings.maxBlur,
-                      enabled: wallpaper.settings.hasImage,
-                      onChanged: wallpaper.setBlur,
-                    ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
-                    _Slider(
-                      icon: Icons.brightness_4_outlined,
-                      label: l10n?.wallpaperDim ?? 'Dim',
-                      description: l10n?.wallpaperDimDesc ?? '',
-                      valueLabel: '${(wallpaper.dim * 100).round()}%',
-                      value: wallpaper.dim,
-                      max: WallpaperSettings.maxDim,
-                      enabled: wallpaper.settings.hasImage,
-                      onChanged: wallpaper.setDim,
-                    ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
-                    _Slider(
-                      icon: Icons.zoom_out_map_outlined,
-                      label: l10n?.wallpaperZoom ?? 'Zoom',
-                      description: '',
-                      valueLabel: '${(wallpaper.zoom * 10).round() / 10}×',
-                      value: wallpaper.zoom,
-                      min: WallpaperSettings.minZoom,
-                      max: WallpaperSettings.maxZoom,
-                      enabled: wallpaper.settings.hasImage,
-                      onChanged: wallpaper.setZoom,
-                    ),
-                  ],
+              if (settings.isVisible) ...[
+                const SizedBox(height: 8),
+                Card(
+                  semanticContainer: false,
+                  elevation: 0,
+                  child: Column(
+                    children: [
+                      AppearanceSlider(
+                        icon: Icons.blur_on_outlined,
+                        label: l10n?.wallpaperBlur ?? 'Blur',
+                        description: l10n?.wallpaperBlurDesc ?? '',
+                        formatValue: (value) => '${value.round()}',
+                        value: wallpaper.blur,
+                        max: WallpaperSettings.maxBlur,
+                        enabled: editable,
+                        onChanged: wallpaper.setBlur,
+                        onChangeEnd: wallpaper.flush,
+                      ),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      AppearanceSlider(
+                        icon: Icons.brightness_4_outlined,
+                        label: l10n?.wallpaperDim ?? 'Dim',
+                        description: l10n?.wallpaperDimDesc ?? '',
+                        formatValue: AppearanceSlider.percent,
+                        value: wallpaper.dim,
+                        max: WallpaperSettings.maxDim,
+                        enabled: editable,
+                        onChanged: wallpaper.setDim,
+                        onChangeEnd: wallpaper.flush,
+                      ),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      AppearanceSlider(
+                        icon: Icons.zoom_out_map_outlined,
+                        label: l10n?.wallpaperZoom ?? 'Zoom',
+                        description: '',
+                        formatValue: (value) => '${value.toStringAsFixed(1)}×',
+                        value: wallpaper.zoom,
+                        min: WallpaperSettings.minZoom,
+                        max: WallpaperSettings.maxZoom,
+                        enabled: editable,
+                        onChanged: wallpaper.setZoom,
+                        onChangeEnd: wallpaper.flush,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+              ],
               const SizedBox(height: 32),
             ],
           );
@@ -237,7 +277,16 @@ class WallpaperScreen extends StatelessWidget {
       ),
     );
 
-    if (confirmed ?? false) await wallpaper.clearImage();
+    if (confirmed != true) return;
+    await wallpaper.clearImage();
+    if (!context.mounted || wallpaper.lastError == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          l10n?.settingSaveFailed ?? 'Could not save this setting.',
+        ),
+      ),
+    );
   }
 }
 
@@ -267,88 +316,78 @@ class _FramingPreviewState extends State<_FramingPreview> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final l10n = AppLocalizations.of(context);
-    final path = wallpaper.imagePath;
+    final settings = wallpaper.settings;
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
-      child: SizedBox(
-        height: 220,
-        child: path == null
-            ? Stack(
-                fit: StackFit.expand,
-                children: [
-                  ColoredBox(
-                    color: scheme.surfaceContainerHighest,
-                    child: Center(
-                      child: Icon(
-                        Icons.landscape_outlined,
-                        size: 56,
-                        color: scheme.onSurfaceVariant,
-                      ),
+      child: !settings.isVisible
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(color: scheme.surface),
+                if (settings.mode == BackgroundMode.expressive)
+                  PetalBackdrop(shape: settings.shape, preview: true),
+                _previewCard(context),
+              ],
+            )
+          : LayoutBuilder(
+              builder: (context, constraints) => GestureDetector(
+                onDoubleTap: wallpaper.resetFraming,
+                onScaleEnd: (_) => wallpaper.flush(),
+                onScaleStart: (details) {
+                  _gestureZoom = wallpaper.zoom;
+                  _gestureAlignment = Offset(
+                    wallpaper.alignmentX,
+                    wallpaper.alignmentY,
+                  );
+                  _gestureFocalPoint = details.localFocalPoint;
+                },
+                onScaleUpdate: (details) {
+                  final pan = details.localFocalPoint - _gestureFocalPoint;
+                  wallpaper.setFraming(
+                    alignmentX:
+                        _gestureAlignment.dx -
+                        (constraints.maxWidth <= 0
+                            ? 0
+                            : 2 * pan.dx / constraints.maxWidth),
+                    alignmentY:
+                        _gestureAlignment.dy -
+                        (constraints.maxHeight <= 0
+                            ? 0
+                            : 2 * pan.dy / constraints.maxHeight),
+                    zoom: _gestureZoom * details.scale,
+                  );
+                },
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    WallpaperBackdrop.picture(
+                      wallpaper.settings,
+                      errorColor: scheme.surfaceContainerHighest,
                     ),
-                  ),
-                  _previewCard(context),
-                ],
-              )
-            : LayoutBuilder(
-                builder: (context, constraints) => GestureDetector(
-                  onDoubleTap: wallpaper.resetFraming,
-                  onScaleStart: (details) {
-                    _gestureZoom = wallpaper.zoom;
-                    _gestureAlignment = Offset(
-                      wallpaper.alignmentX,
-                      wallpaper.alignmentY,
-                    );
-                    _gestureFocalPoint = details.localFocalPoint;
-                  },
-                  onScaleUpdate: (details) {
-                    final pan = details.localFocalPoint - _gestureFocalPoint;
-                    wallpaper.setFraming(
-                      alignmentX:
-                          _gestureAlignment.dx -
-                          (constraints.maxWidth <= 0
-                              ? 0
-                              : 2 * pan.dx / constraints.maxWidth),
-                      alignmentY:
-                          _gestureAlignment.dy -
-                          (constraints.maxHeight <= 0
-                              ? 0
-                              : 2 * pan.dy / constraints.maxHeight),
-                      zoom: _gestureZoom * details.scale,
-                    );
-                  },
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      WallpaperBackdrop.picture(
-                        wallpaper.settings,
-                        errorColor: scheme.surfaceContainerHighest,
-                      ),
-                      ColoredBox(
-                        color: WallpaperBackdrop.scrim(scheme, wallpaper.dim),
-                      ),
-                      _previewCard(context),
-                      Positioned(
-                        top: 8,
-                        right: 8,
-                        child: IconButton(
-                          tooltip:
-                              l10n?.wallpaperResetFraming ?? 'Reset framing',
-                          onPressed: wallpaper.resetFraming,
-                          icon: const Icon(Icons.center_focus_strong_outlined),
-                          style: IconButton.styleFrom(
-                            backgroundColor: scheme.surface.withValues(
-                              alpha: 0.6,
-                            ),
-                            foregroundColor: scheme.onSurface,
+                    ColoredBox(
+                      color: WallpaperBackdrop.scrim(scheme, wallpaper.dim),
+                    ),
+                    _previewCard(context),
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: IconButton(
+                        tooltip: l10n?.wallpaperResetFraming ?? 'Reset framing',
+                        onPressed: wallpaper.resetFraming,
+                        icon: const Icon(Icons.center_focus_strong_outlined),
+                        style: IconButton.styleFrom(
+                          backgroundColor: scheme.surface.withValues(
+                            alpha: 0.6,
                           ),
+                          foregroundColor: scheme.onSurface,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-      ),
+            ),
     );
   }
 
@@ -361,22 +400,31 @@ class _FramingPreviewState extends State<_FramingPreview> {
     final veil = theme.extension<WallpaperSurface>();
     final l10n = AppLocalizations.of(context);
 
-    return Center(
+    return Align(
+      alignment: const AlignmentDirectional(-.8, .72),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Card(
           elevation: 0,
           color:
               veil?.veil(scheme.surfaceContainerLow) ??
               scheme.surfaceContainerLow,
-          child: AdaptiveListTile(
-            title: Text(l10n?.wallpaperPreview ?? 'Preview'),
-            subtitle: Text(
-              l10n?.wallpaperDesc ?? '',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.wallpaper_rounded, color: scheme.primary),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    l10n?.wallpaperPreview ?? 'Preview',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
-            leading: Icon(Icons.wallpaper_outlined, color: scheme.primary),
           ),
         ),
       ),
@@ -384,92 +432,80 @@ class _FramingPreviewState extends State<_FramingPreview> {
   }
 }
 
-class _Slider extends StatelessWidget {
-  const _Slider({
-    required this.icon,
-    required this.label,
-    required this.description,
-    required this.valueLabel,
-    required this.value,
-    this.min = 0,
-    required this.max,
-    required this.enabled,
-    required this.onChanged,
-  });
-
-  final IconData icon;
-  final String label;
-  final String description;
-  final String valueLabel;
-  final double value;
-  final double min;
-  final double max;
+class _PetalControls extends StatelessWidget {
+  const _PetalControls({required this.wallpaper, required this.enabled});
+  final WallpaperProvider wallpaper;
   final bool enabled;
-  final ValueChanged<double> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
+    final strings = AppearanceStrings.of(context);
+    final settings = wallpaper.settings;
+    void toggle(bool value) {
+      AnimationUtils.selectionHaptic();
+      saveSetting(context, wallpaper.setBackground(animateShapes: value));
+    }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      children: [
+        MergeSemantics(
+          child: AdaptiveListTile(
+            title: Text(strings.animate),
+            leading: const Icon(Icons.animation_rounded),
+            enabled: enabled,
+            trailing: Switch(
+              key: const ValueKey('animate-petals'),
+              value: settings.animateShapes,
+              onChanged: enabled ? toggle : null,
+            ),
+            onTap: () => toggle(!settings.animateShapes),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Icon(
-                icon,
-                color: enabled ? scheme.primary : scheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: enabled
-                            ? scheme.onSurface
+              for (final shape in PetalShape.values)
+                IconButton.filledTonal(
+                  key: ValueKey('petal-${shape.name}'),
+                  tooltip: strings.shape(shape),
+                  isSelected: shape == settings.shape,
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(52, 52),
+                    backgroundColor: shape == settings.shape
+                        ? scheme.primary
+                        : scheme.surfaceContainerHighest,
+                  ),
+                  icon: ExpressiveShape.petals(
+                    shape: shape,
+                    progress: const AlwaysStoppedAnimation(0),
+                    child: SizedBox.square(
+                      dimension: 32,
+                      child: ColoredBox(
+                        color: shape == settings.shape
+                            ? scheme.onPrimary
                             : scheme.onSurfaceVariant,
                       ),
                     ),
-                    if (description.isNotEmpty)
-                      Text(
-                        description,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
+                  ),
+                  onPressed: !enabled
+                      ? null
+                      : () {
+                          if (shape == settings.shape) return;
+                          AnimationUtils.selectionHaptic();
+                          saveSetting(
+                            context,
+                            wallpaper.setBackground(shape: shape),
+                          );
+                        },
                 ),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                valueLabel,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
             ],
           ),
-          Slider(
-            value: value,
-            min: min,
-            max: max,
-            onChangeStart: enabled
-                ? (_) => AnimationUtils.selectionHaptic()
-                : null,
-            onChangeEnd: enabled
-                ? (_) => AnimationUtils.selectionHaptic()
-                : null,
-            onChanged: enabled ? onChanged : null,
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

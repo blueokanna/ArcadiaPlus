@@ -23,8 +23,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     required super.portManager,
   });
 
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_SpeedProbePtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbePtr;
+
+  @protected
+  SpeedProbe
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    dynamic raw,
+  );
+
+  @protected
+  SpeedProbe
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    dynamic raw,
+  );
+
   @protected
   Map<String, List<String>> dco_decode_Map_String_list_String_None(dynamic raw);
+
+  @protected
+  SpeedProbe
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    dynamic raw,
+  );
 
   @protected
   String dco_decode_String(dynamic raw);
@@ -188,6 +210,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RuleWindowDto dco_decode_rule_window_dto(dynamic raw);
 
   @protected
+  SpeedMeasurement dco_decode_speed_measurement(dynamic raw);
+
+  @protected
   SystemInfo dco_decode_system_info(dynamic raw);
 
   @protected
@@ -215,10 +240,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void dco_decode_unit(dynamic raw);
 
   @protected
+  BigInt dco_decode_usize(dynamic raw);
+
+  @protected
   UwpLoopbackEntry dco_decode_uwp_loopback_entry(dynamic raw);
 
   @protected
+  SpeedProbe
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SpeedProbe
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Map<String, List<String>> sse_decode_Map_String_list_String_None(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SpeedProbe
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
     SseDeserializer deserializer,
   );
 
@@ -416,6 +462,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RuleWindowDto sse_decode_rule_window_dto(SseDeserializer deserializer);
 
   @protected
+  SpeedMeasurement sse_decode_speed_measurement(SseDeserializer deserializer);
+
+  @protected
   SystemInfo sse_decode_system_info(SseDeserializer deserializer);
 
   @protected
@@ -441,6 +490,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  BigInt sse_decode_usize(SseDeserializer deserializer);
 
   @protected
   UwpLoopbackEntry sse_decode_uwp_loopback_entry(SseDeserializer deserializer);
@@ -692,6 +744,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int cst_encode_u_64(BigInt raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return raw.toSigned(64).toInt();
+  }
+
+  @protected
+  int cst_encode_usize(BigInt raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
     return raw.toSigned(64).toInt();
   }
@@ -998,6 +1056,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  void cst_api_fill_to_wire_speed_measurement(
+    SpeedMeasurement apiObj,
+    wire_cst_speed_measurement wireObj,
+  ) {
+    wireObj.tag = cst_encode_opt_String(apiObj.tag);
+    wireObj.ip = cst_encode_String(apiObj.ip);
+    wireObj.isp = cst_encode_opt_String(apiObj.isp);
+    wireObj.city = cst_encode_opt_String(apiObj.city);
+    wireObj.server_operator = cst_encode_String(apiObj.serverOperator);
+    wireObj.server_city = cst_encode_opt_String(apiObj.serverCity);
+    wireObj.colo = cst_encode_opt_String(apiObj.colo);
+    wireObj.latency_ms = cst_encode_f_64(apiObj.latencyMs);
+    wireObj.download_mbps = cst_encode_f_64(apiObj.downloadMbps);
+    wireObj.upload_mbps = cst_encode_f_64(apiObj.uploadMbps);
+    wireObj.download_bytes = cst_encode_u_64(apiObj.downloadBytes);
+    wireObj.upload_bytes = cst_encode_u_64(apiObj.uploadBytes);
+  }
+
+  @protected
   void cst_api_fill_to_wire_system_info(
     SystemInfo apiObj,
     wire_cst_system_info wireObj,
@@ -1063,6 +1140,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  int
+  cst_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe raw,
+  );
+
+  @protected
+  int
+  cst_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe raw,
+  );
+
+  @protected
+  int
+  cst_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe raw,
+  );
+
+  @protected
   bool cst_encode_bool(bool raw);
 
   @protected
@@ -1084,8 +1179,29 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void cst_encode_unit(void raw);
 
   @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_Map_String_list_String_None(
     Map<String, List<String>> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe self,
     SseSerializer serializer,
   );
 
@@ -1327,6 +1443,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_rule_window_dto(RuleWindowDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_speed_measurement(
+    SpeedMeasurement self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_system_info(SystemInfo self, SseSerializer serializer);
 
   @protected
@@ -1355,6 +1477,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_usize(BigInt self, SseSerializer serializer);
 
   @protected
   void sse_encode_uwp_loopback_entry(
@@ -1909,6 +2034,40 @@ class RustLibWire implements BaseWire {
   late final _dummy_method_to_enforce_bundling =
       _dummy_method_to_enforce_bundlingPtr.asFunction<int Function()>();
 
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbePtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_arcadiaplus_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbePtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbePtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_arcadiaplus_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbePtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
   void store_dart_post_cobject(DartPostCObjectFnType ptr) {
     return _store_dart_post_cobject(ptr);
   }
@@ -1919,6 +2078,65 @@ class RustLibWire implements BaseWire {
       );
   late final _store_dart_post_cobject = _store_dart_post_cobjectPtr
       .asFunction<void Function(DartPostCObjectFnType)>();
+
+  WireSyncRust2DartDco wire__crate__api__SpeedProbe_cancel(int that) {
+    return _wire__crate__api__SpeedProbe_cancel(that);
+  }
+
+  late final _wire__crate__api__SpeedProbe_cancelPtr =
+      _lookup<ffi.NativeFunction<WireSyncRust2DartDco Function(ffi.UintPtr)>>(
+        'frbgen_arcadiaplus_wire__crate__api__SpeedProbe_cancel',
+      );
+  late final _wire__crate__api__SpeedProbe_cancel =
+      _wire__crate__api__SpeedProbe_cancelPtr
+          .asFunction<WireSyncRust2DartDco Function(int)>();
+
+  void wire__crate__api__SpeedProbe_default(int port_) {
+    return _wire__crate__api__SpeedProbe_default(port_);
+  }
+
+  late final _wire__crate__api__SpeedProbe_defaultPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Int64)>>(
+        'frbgen_arcadiaplus_wire__crate__api__SpeedProbe_default',
+      );
+  late final _wire__crate__api__SpeedProbe_default =
+      _wire__crate__api__SpeedProbe_defaultPtr.asFunction<void Function(int)>();
+
+  void wire__crate__api__SpeedProbe_measure(
+    int port_,
+    int that,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> tag,
+  ) {
+    return _wire__crate__api__SpeedProbe_measure(port_, that, tag);
+  }
+
+  late final _wire__crate__api__SpeedProbe_measurePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.UintPtr,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >('frbgen_arcadiaplus_wire__crate__api__SpeedProbe_measure');
+  late final _wire__crate__api__SpeedProbe_measure =
+      _wire__crate__api__SpeedProbe_measurePtr
+          .asFunction<
+            void Function(int, int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
+          >();
+
+  WireSyncRust2DartDco wire__crate__api__SpeedProbe_new() {
+    return _wire__crate__api__SpeedProbe_new();
+  }
+
+  late final _wire__crate__api__SpeedProbe_newPtr =
+      _lookup<ffi.NativeFunction<WireSyncRust2DartDco Function()>>(
+        'frbgen_arcadiaplus_wire__crate__api__SpeedProbe_new',
+      );
+  late final _wire__crate__api__SpeedProbe_new =
+      _wire__crate__api__SpeedProbe_newPtr
+          .asFunction<WireSyncRust2DartDco Function()>();
 
   void wire__crate__api__clear_android_vpn_fd(int port_) {
     return _wire__crate__api__clear_android_vpn_fd(port_);
@@ -2901,6 +3119,17 @@ class RustLibWire implements BaseWire {
           .asFunction<
             void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
           >();
+
+  void wire__crate__api__speed_proxy_tags(int port_) {
+    return _wire__crate__api__speed_proxy_tags(port_);
+  }
+
+  late final _wire__crate__api__speed_proxy_tagsPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Int64)>>(
+        'frbgen_arcadiaplus_wire__crate__api__speed_proxy_tags',
+      );
+  late final _wire__crate__api__speed_proxy_tags =
+      _wire__crate__api__speed_proxy_tagsPtr.asFunction<void Function(int)>();
 
   void wire__crate__api__start_android_vpn(int port_) {
     return _wire__crate__api__start_android_vpn(port_);
@@ -4496,6 +4725,65 @@ final class wire_cst_rule_window_dto extends ffi.Struct {
     ..ref.offset = offset
     ..ref.total_matches = total_matches
     ..ref.rules = rules;
+}
+
+final class wire_cst_speed_measurement extends ffi.Struct {
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> tag;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> ip;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> isp;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> city;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> server_operator;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> server_city;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> colo;
+
+  @ffi.Double()
+  external double latency_ms;
+
+  @ffi.Double()
+  external double download_mbps;
+
+  @ffi.Double()
+  external double upload_mbps;
+
+  @ffi.Uint64()
+  external int download_bytes;
+
+  @ffi.Uint64()
+  external int upload_bytes;
+
+  static ffi.Pointer<wire_cst_speed_measurement> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> tag,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> ip,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> isp,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> city,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> server_operator,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> server_city,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> colo,
+    required double latency_ms,
+    required double download_mbps,
+    required double upload_mbps,
+    required int download_bytes,
+    required int upload_bytes,
+  }) => $allocator<wire_cst_speed_measurement>()
+    ..ref.tag = tag
+    ..ref.ip = ip
+    ..ref.isp = isp
+    ..ref.city = city
+    ..ref.server_operator = server_operator
+    ..ref.server_city = server_city
+    ..ref.colo = colo
+    ..ref.latency_ms = latency_ms
+    ..ref.download_mbps = download_mbps
+    ..ref.upload_mbps = upload_mbps
+    ..ref.download_bytes = download_bytes
+    ..ref.upload_bytes = upload_bytes;
 }
 
 final class wire_cst_system_info extends ffi.Struct {

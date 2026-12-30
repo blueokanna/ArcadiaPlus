@@ -56,6 +56,7 @@ export default class ArcadiaPlusVpnAbility extends VpnExtensionAbility {
   private session = '';
   private profileId = '';
   private pageTimer = -1;
+  private speedTagsTimer = -1;
   private ruleTimer = -1;
   private ruleReads = 0;
   private startup: Promise<void> | null = null;
@@ -81,6 +82,7 @@ export default class ArcadiaPlusVpnAbility extends VpnExtensionAbility {
   private closeTunnel(failure: string): void {
     if (this.shutdown !== null) return;
     this.closing = true;
+    if (this.speedTagsTimer !== -1) clearTimeout(this.speedTagsTimer);
     if (this.pageTimer !== -1) clearTimeout(this.pageTimer);
     if (this.ruleTimer !== -1) clearTimeout(this.ruleTimer);
     this.shutdown = this.releaseTunnel(failure);
@@ -287,6 +289,18 @@ export default class ArcadiaPlusVpnAbility extends VpnExtensionAbility {
     if (!arcadiaCore.isRunning()) throw new Error('VPN worker exited during startup');
   }
 
+  private async measureSpeed(requestId: string, ticket: string): Promise<void> {
+    let reply: string | null = null;
+    try {
+      reply = await arcadiaCore.measureSpeed(ticket);
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, 'Cannot schedule a speed test');
+    }
+    if (!this.closing) {
+      this.publishStatus('reply', reply === null ? 'Speed test failed' : '', requestId, reply ?? '');
+    }
+  }
+
   private async readRules(requestId: string, argument: string): Promise<void> {
     if (this.ruleTimer !== -1) clearTimeout(this.ruleTimer);
     this.ruleReads++;
@@ -343,6 +357,10 @@ export default class ArcadiaPlusVpnAbility extends VpnExtensionAbility {
         this.readRules(requestId, parameters?.argument?.toString() ?? '');
         return;
       }
+      if (command === 'speed-run') {
+        this.measureSpeed(requestId, parameters?.argument?.toString() ?? '');
+        return;
+      }
       let reply: string | null = null;
       try {
         if (command === 'selector') {
@@ -352,6 +370,15 @@ export default class ArcadiaPlusVpnAbility extends VpnExtensionAbility {
         } else if (command === 'set-mode') {
           const mode = parameters?.mode?.toString() ?? '';
           reply = arcadiaCore.setProxyMode(mode) === 0 ? mode : null;
+        } else if (command === 'speed-tags' || command === 'speed-prepare' || command === 'speed-cancel') {
+          if (command === 'speed-tags') {
+            if (this.speedTagsTimer !== -1) clearTimeout(this.speedTagsTimer);
+            this.speedTagsTimer = setTimeout(() => {
+              this.speedTagsTimer = -1;
+              arcadiaCore.query('discard-speed-tags', '');
+            }, 5000);
+          }
+          reply = arcadiaCore.query(command, parameters?.argument?.toString() ?? '');
         } else if (command === 'status' || command === 'connections' || command === 'close' || command === 'close-all') {
           if (command === 'connections') {
             if (this.pageTimer !== -1) clearTimeout(this.pageTimer);

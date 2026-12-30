@@ -376,6 +376,36 @@ pub async fn get_selected_proxy_in_group(
 
 // ============== Latency probes ==============
 
+#[frb]
+pub async fn speed_proxy_tags() -> Result<Vec<String>, String> {
+    run(engine::api::speed_proxy_tags).await
+}
+
+/// A per-run token lets Home stop a transfer without cancelling a later test.
+#[frb(opaque)]
+#[derive(Default)]
+pub struct SpeedProbe {
+    cancel: engine::common::CancellationToken,
+}
+
+impl SpeedProbe {
+    #[frb(sync)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A missing tag uses direct egress, even when a proxy is running.
+    pub async fn measure(&self, tag: Option<String>) -> Result<SpeedMeasurement, String> {
+        let cancel = self.cancel.clone();
+        run(move || engine::api::measure_speed(tag.as_deref(), &cancel).map(Into::into)).await
+    }
+
+    #[frb(sync)]
+    pub fn cancel(&self) {
+        self.cancel.cancel();
+    }
+}
+
 /// Round-trip to `test_url` through the named outbound; returns millis.
 #[frb]
 pub async fn test_proxy_latency_dto(

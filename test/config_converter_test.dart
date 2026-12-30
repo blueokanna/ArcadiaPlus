@@ -150,6 +150,7 @@ void main() {
         '0.4.9',
         '0.5.0',
         'Corduit v0.5.1',
+        'Corduit v0.5.2',
       ]) {
         final names = ConfigConverter.protocolsFor(version);
         final folded = names.map((name) => name.toLowerCase()).toList();
@@ -157,14 +158,19 @@ void main() {
         expect(folded.toSet(), hasLength(names.length));
         expect(names, containsAll(ConfigConverter.supportedProtocols));
       }
-      final latest = ConfigConverter.protocolsFor('0.5.1');
+      final latest = ConfigConverter.protocolsFor('0.5.2');
       expect(
         latest,
         containsAll([
           'AnyConnect (CSTP)',
           'GlobalProtect (GPST)',
           'Shadowsocks 2022',
+          'Tsubasa v2 (IP)',
         ]),
+      );
+      expect(
+        ConfigConverter.protocolsFor('0.5.1'),
+        isNot(contains('Tsubasa v2 (IP)')),
       );
       expect(
         ConfigConverter.protocolsFor('0.5.0'),
@@ -206,6 +212,25 @@ rules: ['MATCH,DIRECT']
       () => ConfigConverter.convertClashYaml(
         source.replaceFirst('  dns_hijack:', '  dns-hijack: []\n  dns_hijack:'),
         androidVpn: false,
+      ),
+      throwsFormatException,
+    );
+  });
+
+  test('IPv6 proxy literals keep the port separate', () {
+    for (final host in ['[2001:db8::17]', '2001:db8::17']) {
+      final profile = convert(
+        "proxies: [{name: v6, type: socks5, server: '$host', port: 1080}]",
+      );
+      final node = (profile['outbounds'] as List).singleWhere(
+        (n) => n['tag'] == 'v6',
+      );
+      expect(node['server'], '2001:db8::17');
+      expect(node['port'], 1080);
+    }
+    expect(
+      () => convert(
+        "proxies: [{name: bad, type: http, server: '[host]', port: 80}]",
       ),
       throwsFormatException,
     );
@@ -921,6 +946,81 @@ rules: []
     );
   });
 
+  test('Tsubasa preserves dual-stack endpoints and isolates validation credentials', () {
+    const source = '''
+proxies:
+  - {name: tunnel, type: tsubasa, server: '[2001:db8::8]', port: 15300, password: private-token, ip: 10.9.0.2, ipv6: 'fd09::2', mtu: 1280, udp: true}
+rules: ['MATCH,tunnel']
+''';
+    final probes = <String>[];
+    ConfigConverter.validateSubscription(
+      source,
+      requireEveryNode: true,
+      onTransportCheck: probes.add,
+    );
+    expect(probes.single, contains('tsubasa'));
+    for (final value in [
+      'private-token',
+      '2001:db8::8',
+      '10.9.0.2',
+      'fd09::2',
+    ]) {
+      expect(probes.single, isNot(contains(value)));
+    }
+    final proxy = ConfigConverter.parseProxyConfig(source).proxies.single;
+    expect(proxy.displayType, 'Tsubasa');
+    expect(proxy.options, isNot(contains('password')));
+    final node = (convert(source)['outbounds'] as List).singleWhere(
+      (v) => v['tag'] == 'tunnel',
+    );
+    expect(node['outbound_type'], 'tsubasa');
+    expect(node['server'], '2001:db8::8');
+    expect(node['port'], 15300);
+    expect(optionsOf(node['options']), {
+      'password': 'private-token',
+      'ip': '10.9.0.2',
+      'ipv6': 'fd09::2',
+      'mtu': 1280,
+    });
+    ConfigConverter.validateSubscription(
+      source.replaceFirst("ipv6: 'fd09::2', mtu: 1280", 'mtu: 576'),
+    );
+    ConfigConverter.validateSubscription(
+      source.replaceFirst('ip: 10.9.0.2, ', ''),
+    );
+    for (final invalid in [
+      source.replaceFirst('password: private-token, ', ''),
+      source.replaceFirst("ip: 10.9.0.2, ipv6: 'fd09::2', ", ''),
+      source.replaceFirst('10.9.0.2', '10.9.0.2/32'),
+      source.replaceFirst('10.9.0.2', '127.0.0.1'),
+      source.replaceFirst('15300', '65536'),
+      source.replaceFirst('[2001:db8::8]', 'user@server'),
+      for (final ip in [
+        '::',
+        'fe80::1',
+        'fd09::2%1',
+        '::ffff:10.0.0.1',
+        'ff02::1',
+        '10.0.0.1',
+      ])
+        source.replaceFirst('fd09::2', ip),
+      for (final mtu in ['1279', '1501', 'true'])
+        source.replaceFirst('1280', mtu),
+      for (final value in [
+        'udp: false',
+        'streams: true',
+        'fec: 1',
+        'multipath: true',
+      ])
+        source.replaceFirst('udp: true', value),
+    ]) {
+      expect(
+        () => ConfigConverter.validateSubscription(invalid),
+        throwsFormatException,
+      );
+    }
+  });
+
   test('Corduit 0.4.8 tunnel outbounds and aliases survive conversion', () {
     const yaml = '''
 proxies:
@@ -1212,7 +1312,7 @@ rules: []
         convert(
               yaml,
               dnsSettings: DnsSettings(
-                requireEncryptedDns: false,
+                preferEncryptedDns: false,
                 overrideDns: true,
                 nameservers: const ['223.5.5.5'],
                 bootstrap: const ['119.29.29.29'],

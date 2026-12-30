@@ -148,6 +148,9 @@ Future<bool> selectProxyInGroup({
 Future<String?> getSelectedProxyInGroup({required String groupName}) =>
     RustLib.instance.api.crateApiGetSelectedProxyInGroup(groupName: groupName);
 
+Future<List<String>> speedProxyTags() =>
+    RustLib.instance.api.crateApiSpeedProxyTags();
+
 /// Round-trip to `test_url` through the named outbound; returns millis.
 Future<BigInt> testProxyLatencyDto({
   required String tag,
@@ -467,3 +470,16 @@ Future<bool> startAndroidVpn() =>
     RustLib.instance.api.crateApiStartAndroidVpn();
 
 Future<bool> stopAndroidVpn() => RustLib.instance.api.crateApiStopAndroidVpn();
+
+// Rust type: RustOpaqueNom<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SpeedProbe>>
+abstract class SpeedProbe implements RustOpaqueInterface {
+  void cancel();
+
+  static Future<SpeedProbe> default_() =>
+      RustLib.instance.api.crateApiSpeedProbeDefault();
+
+  /// A missing tag uses direct egress, even when a proxy is running.
+  Future<SpeedMeasurement> measure({String? tag});
+
+  factory SpeedProbe() => RustLib.instance.api.crateApiSpeedProbeNew();
+}

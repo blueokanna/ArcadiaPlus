@@ -89,14 +89,17 @@ class ProxiesProvider extends ChangeNotifier {
   List<ParsedProxy> get proxies => _config?.proxies ?? const [];
   ParsedProxyGroup? get selectedGroup => _groupsByName[_selectedGroupName];
   bool _ipTunnelProbe = false;
+  bool _tsubasaProbe = false;
   String? _coreVersion;
 
   void setCoreVersion(String version) {
     if (_coreVersion == version) return;
     _coreVersion = version;
     final supported = ConfigConverter.supportsCorduit048(version);
-    if (_ipTunnelProbe == supported) return;
+    final tsubasa = ConfigConverter.supportsTsubasa(version);
+    if (_ipTunnelProbe == supported && _tsubasaProbe == tsubasa) return;
     _ipTunnelProbe = supported;
+    _tsubasaProbe = tsubasa;
     _measurementGeneration++;
     _latencyResults.removeWhere((name, _) => !supportsProbe(name));
     _notify();
@@ -104,6 +107,7 @@ class ProxiesProvider extends ChangeNotifier {
 
   bool supportsProbe(String name) {
     final proxy = _proxiesByName[name];
+    if (proxy?.engineType == 'tsubasa') return _tsubasaProbe;
     return proxy?.supportsHttpProbe == true ||
         (_ipTunnelProbe &&
             ConfigConverter.ipTunnelProtocols.contains(proxy?.engineType)) ||

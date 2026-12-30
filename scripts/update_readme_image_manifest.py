@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {
     'android': (412, 915), 'ios': (390, 844),
     'windows': (1440, 960), 'macos': (1440, 960),
-    'linux': (1440, 960), 'tablet': (1024, 1366),
+    'linux': (1440, 960), 'tablet': (1024, 1792),
 }
 
 
@@ -31,7 +31,8 @@ def main():
                                'sha256': hashlib.sha256(data).hexdigest()})
     sources = sorted({
         *ROOT.glob('lib/**/*.dart'), *ROOT.glob('packages/**/*.dart'),
-        *ROOT.glob('assets/fonts/*'),
+        *ROOT.glob('assets/fonts/*'), ROOT / 'assets/liquid_lens.frag',
+        *ROOT.glob('assets/service_marks/*.png'),
         ROOT / 'pubspec.yaml', ROOT / 'pubspec.lock',
         ROOT / 'test/readme_showcase_test.dart',
         ROOT / 'test/support/test_fonts.dart',
@@ -44,8 +45,9 @@ def main():
     revision = subprocess.check_output(
         ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     manifest = {
-        'kind': 'Flutter widget render; not native device screenshots',
-        'state': 'Offline, stopped service, no active profile, zero traffic',
+        'kind': 'Flutter widget render on Windows',
+        'state': 'Offline, stopped service, untested service and speed cards, zero traffic, synthetic IPv4 and IPv6 reports',
+        'appearance': 'Material 3 Expressive dashboard with reduced motion and default navigation',
         'base_revision': revision,
         'render_sources_sha256': digest.hexdigest(),
         'source_files': len(sources),

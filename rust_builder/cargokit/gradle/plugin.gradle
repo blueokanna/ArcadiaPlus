@@ -157,7 +157,9 @@ class CargoKitPlugin implements Plugin<Project> {
                 )
             }
 
-            def cargoBuildDir = "${project.buildDir}/build"
+            // Cargo fingerprints the absolute -L paths. Use native separators so
+            // Gradle and direct CargoKit builds share the same Windows cache.
+            def cargoBuildDir = new File(project.buildDir, 'build').absolutePath
             def isApplication = plugin.project.plugins.hasPlugin('com.android.application')
             def variants = isApplication ? plugin.project.android.applicationVariants : plugin.project.android.libraryVariants
 

@@ -72,6 +72,14 @@ final class SubscriptionTransports {
   final _vless = <(String, String?, bool, String?)>{};
 
   void add(String type, Map<String, dynamic> options) {
+    if (type == 'tsubasa') {
+      _advanced[type] = {
+        'ip': '10.1.0.2',
+        'ipv6': 'fd01::2',
+        'password': 'probe',
+      };
+      return;
+    }
     if (type == 'anyconnect') {
       _advanced[type] = {'cookie': 'probe'};
       return;

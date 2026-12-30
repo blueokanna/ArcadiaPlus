@@ -17,10 +17,13 @@ fun androidVersionCode(versionName: String?, buildNumber: Int?): Int {
     require(build in 0..9_999) {
         "build number $build does not fit the version-code layout (0..9999)"
     }
-    return parts[0]!! * 100_000_000 +
+    require(parts[1]!! < 100 && parts[2]!! < 100) { "Android minor and patch must fit two digits" }
+    val code = parts[0]!! * 100_000_000L +
         parts[1]!! * 1_000_000 +
         parts[2]!! * 10_000 +
         build
+    require(code in 1..2_100_000_000L) { "Android version code out of range" }
+    return code.toInt()
 }
 
 val releaseSigningValues = mapOf(
@@ -45,6 +48,12 @@ val requestedAbis = providers.gradleProperty("target-platform").orNull
         }
     }.orEmpty()
 val splitPerAbi = providers.gradleProperty("split-per-abi").orNull.toBoolean()
+
+// Only a full build can produce a universal APK. A single-target build must
+// never pick up foreign ABIs from plugin AARs or an earlier Rust build.
+if (splitPerAbi && requestedAbis.toSet() == setOf("armeabi-v7a", "arm64-v8a", "x86_64")) {
+    androidComponents.finalizeDsl { it.splits.abi.isUniversalApk = true }
+}
 
 android {
     namespace = "com.blueokanna.arcadiaplus"
@@ -113,6 +122,9 @@ android {
         jniLibs {
             // The engine and privileged classifier both map from the installed APK.
             useLegacyPackaging = false
+            // Camera and scanner AARs also ship 32-bit x86. A universal APK
+            // must only advertise ABIs with a matching Flutter and Rust runtime.
+            excludes += "lib/x86/**"
         }
     }
 }

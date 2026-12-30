@@ -99,7 +99,7 @@ dns:
     '+.private.example': tcp://resolver.private.example:8080
 rules: ['MATCH,DIRECT']
 ''';
-      final settings = DnsSettings(requireEncryptedDns: false);
+      final settings = DnsSettings(preferEncryptedDns: false);
       final restored = DnsSettings.fromJson(settings.toJson());
       final dns =
           jsonDecode(

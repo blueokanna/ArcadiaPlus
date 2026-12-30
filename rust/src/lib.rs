@@ -28,6 +28,7 @@ mod frb_generated;
 mod geo_database;
 mod logging;
 mod memory;
+mod portable;
 
 #[cfg(any(target_os = "android", test))]
 mod android_dns;

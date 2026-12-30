@@ -27,6 +27,10 @@
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:supportsRtl="true">
+
+        <!-- Impeller probes Vulkan on supported devices and retains its driver fallback. -->
+        <meta-data android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="true" />
         
         <!-- 主 Activity -->
         <activity

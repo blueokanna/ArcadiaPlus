@@ -174,10 +174,17 @@ class WindowsSystemProxy {
     final original = saved == null ? previous : _validate(saved);
     final port = Uri.parse('http://$endpoint').port;
     final alreadyOwned = saved is Map && _owns(saved, previous, port);
+    // Keep the user's active exceptions while the local endpoint is selected.
+    // Derive each update from the snapshot so removed app entries stay removed.
+    final base = alreadyOwned ? original : previous;
+    final effectiveBypass = <String>{
+      ..._normalizedEntries(bypass),
+      if (enabled(base)) ..._normalizedEntries(base['bypass']),
+    }.join(';');
     final desired = <String, Object>{
       'flags': 3,
       'server': endpoint,
-      'bypass': bypass,
+      'bypass': effectiveBypass,
       'autoConfigUrl': '',
     };
     // Keep both owned states until Windows has committed the new endpoint.
@@ -208,7 +215,7 @@ class WindowsSystemProxy {
           ) &&
           (listEquals(
                 _normalizedEntries(current['bypass']),
-                _normalizedEntries(bypass),
+                _normalizedEntries(effectiveBypass),
               ) ||
               listEquals(
                 _normalizedEntries(current['bypass']),

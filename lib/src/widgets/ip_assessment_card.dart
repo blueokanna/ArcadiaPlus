@@ -1,135 +1,14 @@
 import 'package:arcadia_expressive/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_localizations.dart';
+import '../services/checkip.dart' show AsnTraffic;
 import '../services/exit_ip_service.dart';
-import '../theme/app_motion.dart';
 import '../theme/app_shapes.dart';
-
-String _percent(int? n) => n == null ? '—' : '$n%';
-
-class RiskSummary extends StatelessWidget {
-  const RiskSummary({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final zh = Localizations.localeOf(context).languageCode == 'zh';
-    final exit = context.watch<ExitIpController>();
-    final details = exit.report?.assessment;
-    final theme = Theme.of(context);
-    final c = theme.colorScheme;
-    final score = details?.overall;
-    if (details == null) {
-      return Row(
-        spacing: 12,
-        children: [
-          Icon(Icons.shield_outlined, color: c.onSurfaceVariant),
-          Expanded(
-            child: Text(
-              exit.loading
-                  ? (zh ? '正在查询网络风险…' : 'Checking network risk…')
-                  : (zh
-                        ? '暂无多源风险评估'
-                        : 'No multi-source risk assessment available'),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: c.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    final label = switch (details.level?.toLowerCase()) {
-      'low' => zh ? '低风险' : 'Low risk',
-      'medium' || 'moderate' => zh ? '中风险' : 'Medium risk',
-      'high' => zh ? '高风险' : 'High risk',
-      'very_high' || 'critical' => zh ? '极高风险' : 'Very high risk',
-      _ => details.level,
-    };
-    Widget metric(
-      IconData icon,
-      String name,
-      String value,
-      List<String> lines,
-      Color color,
-    ) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          spacing: 6,
-          children: [
-            Icon(icon, size: 18, color: color),
-            Expanded(
-              child: Text(
-                name,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: c.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Text(
-          value,
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: color,
-          ),
-        ),
-        const SizedBox(height: 5),
-        for (final line in lines)
-          Text(
-            line,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: c.onSurfaceVariant,
-            ),
-          ),
-      ],
-    );
-    final risk = metric(
-      Icons.shield_outlined,
-      zh ? '综合风险' : 'Overall risk',
-      score == null ? '—' : '$score / 100',
-      [?label, '${zh ? '置信度' : 'Confidence'}  ${_percent(details.confidence)}'],
-      const {
-            'high',
-            'very_high',
-            'critical',
-          }.contains(details.level?.toLowerCase())
-          ? c.error
-          : c.primary,
-    );
-    final usage = metric(
-      Icons.hub_outlined,
-      zh ? '网络用途共识' : 'Network usage consensus',
-      details.consensus == null ? '—' : details.networkLabel!,
-      [
-        '${zh ? '一致率' : 'Agreement'}  ${_percent(details.agreement)}',
-        '${zh ? '可用来源' : 'Available sources'}  ${details.sources ?? '—'}',
-      ],
-      c.tertiary,
-    );
-    return LayoutBuilder(
-      builder: (context, size) {
-        if (size.maxWidth < MediaQuery.textScalerOf(context).scale(308)) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 16,
-            children: [risk, usage],
-          );
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12,
-          children: [
-            Expanded(flex: 9, child: risk),
-            Expanded(flex: 11, child: usage),
-          ],
-        );
-      },
-    );
-  }
-}
+import 'dashboard_surface.dart';
+import 'exit_globe.dart';
+import 'region_flag.dart';
 
 class IpAssessmentCard extends StatelessWidget {
   const IpAssessmentCard({super.key});
@@ -138,171 +17,182 @@ class IpAssessmentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final exit = context.watch<ExitIpController>();
     final report = exit.report;
-    final info = report?.assessment;
-    final radar = report?.traffic;
-    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final l10n =
+        AppLocalizations.of(context) ??
+        AppLocalizations(Localizations.localeOf(context));
     final theme = Theme.of(context);
     final c = theme.colorScheme;
-    final score = report?.riskScore;
-    final pure = score == null ? null : 100 - score;
-    final date = info?.updatedAt;
-    final fields = <(String, String?)>[
-      (zh ? '公网 IP' : 'Public IP', report?.ip),
-      if (exit.ipv4 != null && exit.ipv4 != report) ('IPv4', exit.ipv4?.ip),
-      if (exit.ipv6 != null && exit.ipv6 != report) ('IPv6', exit.ipv6?.ip),
-      (zh ? '位置' : 'Location', info?.location ?? report?.countryCode),
-      ('ASN', info?.asn),
-      (zh ? 'ASN 所有者' : 'ASN owner', info?.owner),
-      (zh ? '公司' : 'Company', info?.company ?? report?.organization),
-      (zh ? 'IP 类型（单源）' : 'IP type (single source)', info?.ipType),
-      (
-        zh ? '原生 IP' : 'Native IP',
-        switch (info?.native) {
-          true => zh ? '是' : 'Yes',
-          false => zh ? '否' : 'No',
-          null => null,
-        },
-      ),
-      (
-        zh ? '单源风险评分' : 'Single-source risk score',
-        _percent(info?.score ?? (info == null ? score : null)),
-      ),
-      (
-        zh ? '经度 / 纬度' : 'Longitude / latitude',
-        info?.longitude != null && info?.latitude != null
-            ? '${info!.longitude!.toStringAsFixed(4)} / ${info.latitude!.toStringAsFixed(4)}'
-            : null,
-      ),
-    ];
-    return Card(
-      elevation: 0,
-      color: c.surfaceContainerLow,
-      shape: const RoundedRectangleBorder(borderRadius: AppShapes.extraLarge),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.travel_explore_rounded, color: c.primary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    zh ? '出口 IP 质量' : 'IP reputation',
-                    style: theme.textTheme.titleMedium,
+    return DashboardSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: DashboardStyle.gap,
+        children: [
+          DashboardHeading(
+            title: l10n.dashboardExit,
+            icon: Icons.public_rounded,
+            action: IconButton(
+              tooltip: l10n.exitRefresh,
+              onPressed: exit.canRefresh ? exit.refresh : null,
+              icon: Icon(
+                exit.loading
+                    ? Icons.hourglass_top_rounded
+                    : Icons.refresh_rounded,
+              ),
+            ),
+          ),
+          if (report == null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  exit.loading ? l10n.exitChecking : l10n.exitUnavailable,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: c.onSurfaceVariant,
                   ),
                 ),
-                IconButton.filledTonal(
-                  tooltip: zh ? '重新检测' : 'Check again',
-                  onPressed: exit.canRefresh ? exit.refresh : null,
-                  icon: const Icon(Icons.refresh_rounded),
+              ),
+            )
+          else
+            _ExitReportContent(
+              report: report,
+              alternate: identical(report, exit.ipv4) ? exit.ipv6 : exit.ipv4,
+              l10n: l10n,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExitReportContent extends StatelessWidget {
+  const _ExitReportContent({
+    required this.report,
+    required this.alternate,
+    required this.l10n,
+  });
+  final ExitIpReport report;
+  final ExitIpReport? alternate;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final info = report.assessment;
+    final radar = report.traffic;
+    final location = report.location ?? report.countryCode;
+    final network = _networkLabel(report, l10n);
+    final caption = [?location, ?network].join(' · ');
+    final identity = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 6,
+      children: [
+        _ExitAddress(ip: report.ip, prominent: true, copy: l10n.copy),
+        if (caption.isNotEmpty)
+          Row(
+            spacing: 5,
+            children: [
+              if (report.countryCode != null)
+                RegionFlag(
+                  countryCode: report.countryCode,
+                  fallback: const SizedBox.shrink(),
+                ),
+              Flexible(
+                child: Text(
+                  caption,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: c.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        _RiskBadge(report: report, l10n: l10n),
+      ],
+    );
+    final organization = {
+      for (final value in [?info?.owner, ?info?.company, ?report.organization])
+        value.toLowerCase(): value,
+    }.values.join(' · ');
+    final facts = <(String, String)>[
+      if (info?.asn case final asn?) ('ASN', asn),
+      if (organization.isNotEmpty) (l10n.exitProvider, organization),
+      if (info?.confidence case final confidence?)
+        (l10n.exitConfidence, '$confidence%'),
+      if (info?.agreement case final agreement?)
+        (l10n.exitAgreement, '$agreement%'),
+      if (info?.sources case final sources?) (l10n.exitSources, sources),
+      if (info?.native case final native?)
+        (l10n.exitNativeIp, native ? l10n.yes : l10n.no),
+    ];
+    final when = info?.updatedAt ?? report.checkedAt;
+    final date = MaterialLocalizations.of(context).formatShortDate(when);
+    final time = TimeOfDay.fromDateTime(when).format(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: DashboardStyle.contentGap,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final diameter = (constraints.maxWidth * .29).clamp(88.0, 144.0);
+            if (constraints.maxWidth - diameter <
+                MediaQuery.textScalerOf(context).scale(186)) {
+              return identity;
+            }
+            return Row(
+              spacing: DashboardStyle.contentGap,
+              children: [
+                Expanded(child: identity),
+                SizedBox.square(
+                  dimension: diameter,
+                  child: ExitGlobe(
+                    coordinates: report.coordinates,
+                    interactive: true,
+                  ),
                 ),
               ],
+            );
+          },
+        ),
+        if (alternate case final address?)
+          _ExitAddress(ip: address.ip, prominent: false, copy: l10n.copy),
+        if (facts.isNotEmpty)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: c.surfaceContainer,
+              borderRadius: AppShapes.large,
             ),
-            const SizedBox(height: 12),
-            if (report == null) ...[
-              if (exit.loading && AppMotion.enabled(context))
-                const LinearProgressIndicator(),
-              const SizedBox(height: 8),
-              Text(
-                exit.loading
-                    ? (zh ? '正在查询公网地址…' : 'Looking up public IP…')
-                    : (zh ? '暂时无法获取公网地址' : 'Public IP unavailable'),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: c.onSurfaceVariant,
-                ),
-              ),
-            ] else ...[
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: c.secondaryContainer,
-                  borderRadius: AppShapes.medium,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 10,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            _percent(pure),
-                            style: theme.textTheme.headlineMedium?.copyWith(
-                              color: c.onSecondaryContainer,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            zh ? '参考纯净度' : 'Estimated purity',
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: c.onSecondaryContainer,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (pure != null || exit.loading) ...[
-                        const SizedBox(height: 8),
-                        if (pure != null)
-                          _MeasuredBar(
-                            value: pure / 100,
-                            track: c.surfaceContainerLow,
-                          )
-                        else if (AppMotion.enabled(context))
-                          const LinearProgressIndicator(),
-                      ],
-                      const SizedBox(height: 8),
-                      Text(
-                        pure == null
-                            ? (exit.loading
-                                  ? (zh ? '正在检测出口' : 'Checking IP')
-                                  : (zh ? '暂无风险评分' : 'No risk score available'))
-                            : '${report.source} · 100 − ${info?.overall == null ? (zh ? '单源风险分' : 'single-source risk') : (zh ? '综合风险分' : 'overall risk')}',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: c.onSecondaryContainer,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              LayoutBuilder(
+            child: Padding(
+              padding: DashboardStyle.tilePadding,
+              child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-                  final columns = (constraints.maxWidth / (160 * scale))
+                  final minWidth = MediaQuery.textScalerOf(context).scale(132);
+                  final columns = (constraints.maxWidth / minWidth)
                       .floor()
                       .clamp(1, 3);
+                  final width =
+                      (constraints.maxWidth -
+                          (columns - 1) * DashboardStyle.contentGap) /
+                      columns;
                   return Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
+                    spacing: DashboardStyle.contentGap,
+                    runSpacing: DashboardStyle.gap,
                     children: [
-                      for (final (name, value) in fields)
-                        Container(
-                          width:
-                              (constraints.maxWidth - 6 * (columns - 1)) /
-                              columns,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: c.surfaceContainer,
-                            borderRadius: AppShapes.medium,
-                          ),
+                      for (final (label, value) in facts)
+                        SizedBox(
+                          width: width,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: 4,
+                            spacing: 2,
                             children: [
                               Text(
-                                name,
+                                label,
                                 style: theme.textTheme.labelMedium?.copyWith(
                                   color: c.onSurfaceVariant,
                                 ),
                               ),
-                              Text(
-                                value ?? '—',
-                                style: theme.textTheme.titleSmall,
-                              ),
+                              Text(value, style: theme.textTheme.bodyMedium),
                             ],
                           ),
                         ),
@@ -310,72 +200,196 @@ class IpAssessmentCard extends StatelessWidget {
                   );
                 },
               ),
-              const Divider(height: 26),
+            ),
+          ),
+        if (radar != null) _RadarSummary(traffic: radar, l10n: l10n),
+        Wrap(
+          spacing: DashboardStyle.gap,
+          runSpacing: 4,
+          children: [
+            Text(report.source, style: theme.textTheme.labelMedium),
+            Text(
+              '$date $time',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: c.onSurfaceVariant,
+              ),
+            ),
+            if (info?.partial == true)
               Text(
-                '${zh ? 'ASN 流量' : 'ASN traffic'}${radar == null ? '' : ' · Cloudflare Radar ${radar.window}'}',
-                style: theme.textTheme.labelLarge,
-              ),
-              const SizedBox(height: 10),
-              if (radar != null)
-                _MeasuredBar(value: radar.human / 100, track: c.tertiary),
-              const SizedBox(height: 6),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: 10,
-                children: [
-                  Text(
-                    '${zh ? '人类' : 'Human'}  ${radar == null ? '—' : '${radar.human.toStringAsFixed(1)}%'}',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: c.primary,
-                    ),
-                  ),
-                  Text(
-                    '${zh ? '机器' : 'Bot'}  ${radar == null ? '—' : '${radar.bot.toStringAsFixed(1)}%'}',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: c.tertiary,
-                    ),
-                  ),
-                ],
-              ),
-              if (date != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  '${info!.partial ? (zh ? '部分快照' : 'Partial snapshot') : 'CheckIP'} · ${MaterialLocalizations.of(context).formatShortDate(date)} ${TimeOfDay.fromDateTime(date).format(context)}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: c.onSurfaceVariant,
-                  ),
+                l10n.exitPartial,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: c.onSurfaceVariant,
                 ),
-              ],
-            ],
+              ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+class _ExitAddress extends StatelessWidget {
+  const _ExitAddress({
+    required this.ip,
+    required this.prominent,
+    required this.copy,
+  });
+  final String ip, copy;
+  final bool prominent;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final ipv6 = ip.contains(':');
+    final family = ipv6 ? 'IPv6' : 'IPv4';
+    final row = Row(
+      mainAxisSize: prominent ? MainAxisSize.min : MainAxisSize.max,
+      spacing: 4,
+      children: [
+        Flexible(
+          fit: prominent ? FlexFit.loose : FlexFit.tight,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                family,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: c.onSurfaceVariant,
+                ),
+              ),
+              Text(
+                ip,
+                textDirection: TextDirection.ltr,
+                style: DashboardStyle.number(
+                  prominent && !ipv6
+                      ? theme.textTheme.titleLarge
+                      : theme.textTheme.bodyMedium,
+                  c.onSurface,
+                ),
+              ),
+            ],
+          ),
+        ),
+        IconButton(
+          tooltip: '$copy $family',
+          onPressed: () => Clipboard.setData(ClipboardData(text: ip)),
+          icon: const Icon(Icons.content_copy_rounded, size: 17),
+        ),
+      ],
+    );
+    return prominent
+        ? row
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              color: c.surfaceContainerLow,
+              borderRadius: AppShapes.large,
+            ),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+              child: row,
+            ),
+          );
+  }
+}
+
+class _RiskBadge extends StatelessWidget {
+  const _RiskBadge({required this.report, required this.l10n});
+  final ExitIpReport report;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final score = report.riskScore;
+    final details = report.assessment;
+    final level = details?.level?.toLowerCase();
+    final severe =
+        level == 'high' || level == 'very_high' || level == 'critical';
+    final fg = severe ? c.onErrorContainer : c.onSecondaryContainer;
+    final label = score == null
+        ? l10n.exitUnrated
+        : details?.overall != null
+        ? l10n.exitOverallRisk
+        : l10n.exitSingleRisk;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: severe ? c.errorContainer : c.secondaryContainer,
+        shape: AppShapes.control,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        child: Text.rich(
+          TextSpan(
+            text: label,
+            children: [
+              if (score != null)
+                TextSpan(
+                  text: '  $score/100',
+                  style: DashboardStyle.number(theme.textTheme.labelMedium, fg),
+                ),
+            ],
+          ),
+          style: theme.textTheme.labelMedium?.copyWith(color: fg),
         ),
       ),
     );
   }
 }
 
-/// Only the indicator interpolates. Its accessible value and the adjacent
-/// numeric label always describe the latest completed observation.
-class _MeasuredBar extends StatelessWidget {
-  const _MeasuredBar({required this.value, required this.track});
-  final double value;
-  final Color track;
+class _RadarSummary extends StatelessWidget {
+  const _RadarSummary({required this.traffic, required this.l10n});
+  final AsnTraffic traffic;
+  final AppLocalizations l10n;
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: RepaintBoundary(
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(end: value.clamp(0.0, 1.0)),
-        duration: AppMotion.duration(context),
-        curve: AppMotion.standardCurve,
-        builder: (context, fraction, _) => LinearProgressIndicator(
-          value: fraction,
-          color: Theme.of(context).colorScheme.primary,
-          backgroundColor: track,
-          minHeight: 8,
-          borderRadius: AppShapes.medium,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 6,
+      children: [
+        Text(
+          '${l10n.exitAsnTraffic} · Cloudflare Radar${traffic.window.isEmpty ? '' : ' · ${traffic.window}'}',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: c.onSurfaceVariant,
+          ),
         ),
-      ),
-    ),
-  );
+        ExcludeSemantics(
+          child: LinearProgressIndicator(
+            value: traffic.human / 100,
+            color: c.primary,
+            backgroundColor: c.surfaceContainerHighest,
+            borderRadius: AppShapes.small,
+            minHeight: 4,
+          ),
+        ),
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            Text(
+              '${l10n.exitHuman} ${traffic.human.toStringAsFixed(1)}%',
+              style: theme.textTheme.bodySmall,
+            ),
+            Text(
+              '${l10n.exitBot} ${traffic.bot.toStringAsFixed(1)}%',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
+
+String? _networkLabel(ExitIpReport report, AppLocalizations l10n) =>
+    switch (report.network) {
+      IpNetworkKind.residentialCandidate => l10n.exitResidential,
+      IpNetworkKind.mobile => l10n.exitMobile,
+      IpNetworkKind.hosting => l10n.exitHosting,
+      IpNetworkKind.proxy => l10n.exitProxy,
+      IpNetworkKind.unknown => report.assessment?.networkLabel,
+    };

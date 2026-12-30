@@ -156,6 +156,10 @@ export class ArcadiaPlusPlugin implements FlutterPlugin, MethodCallHandler {
         this.requestStatus();
         break;
       case 'selector':
+      case 'speed-tags':
+      case 'speed-prepare':
+      case 'speed-run':
+      case 'speed-cancel':
       case 'rules':
       case 'connections':
       case 'close':
@@ -356,7 +360,8 @@ export class ArcadiaPlusPlugin implements FlutterPlugin, MethodCallHandler {
     const request = `${Date.now()}-${++this.sequence}`;
     const pending: PendingCommand = {
       result: result,
-      timer: setTimeout(() => this.settleCommand(request, '', 'VPN command timed out'), 5000),
+      timer: setTimeout(() => this.settleCommand(request, '', 'VPN command timed out'),
+        call.method === 'speed-run' ? 55000 : 5000),
     };
     this.commands.set(request, pending);
     this.sendCommand({

@@ -11,24 +11,26 @@ import 'package:arcadiaplus/src/services/wallpaper_service.dart';
 /// The provider is deliberately the only thing that writes the record: the
 /// backdrop widget reads it, the settings screen edits it, and neither touches
 /// the file that [WallpaperService] keeps in step with the stored path.
-class WallpaperProvider extends ChangeNotifier {
+class WallpaperProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// Stored settings are written on a slider drag, which fires many times a
   /// second. Persisting every frame would trade disk writes for nothing, so
   /// writes are coalesced over this window and the UI still updates at once.
   static const Duration saveDebounce = Duration(milliseconds: 250);
 
   WallpaperSettings _settings = const WallpaperSettings();
+  WallpaperSettings _committed = const WallpaperSettings();
+  bool _saveFailed = false;
   bool _isLoading = true;
   bool _isPicking = false;
   Object? _lastError;
   Timer? _pendingSave;
-  late final Future<void> _initialization;
+  late final Future<void> ready;
 
   WallpaperSettings get settings => _settings;
 
-  /// False until the stored record has been read, so the backdrop does not
-  /// flash an empty layer on the first frame and then redraw.
+  /// True until the stored record and its image path have been checked.
   bool get isLoading => _isLoading;
+  bool get saveFailed => _saveFailed;
 
   /// True while the picker dialog is open.
   bool get isPicking => _isPicking;
@@ -60,7 +62,8 @@ class WallpaperProvider extends ChangeNotifier {
   String? get imagePath => _settings.imagePath;
 
   WallpaperProvider() {
-    _initialization = _load();
+    WidgetsBinding.instance.addObserver(this);
+    ready = _load();
   }
 
   bool _disposed = false;
@@ -71,14 +74,15 @@ class WallpaperProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _disposed = true;
-    // A drag that ends just as the provider goes away still gets written;
-    // dropping it would lose the last thing the user did.
-    if (_pendingSave != null) {
-      _pendingSave!.cancel();
-      _persist();
-    }
+    flush();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) flush();
   }
 
   Future<void> _load() async {
@@ -86,9 +90,7 @@ class WallpaperProvider extends ChangeNotifier {
       final stored = await StorageService.instance.getWallpaperSettings();
       if (stored.hasImage &&
           !await WallpaperService.instance.isReadable(stored.imagePath!)) {
-        debugPrint(
-          'Stored wallpaper "${stored.imagePath}" is gone; forgetting it',
-        );
+        debugPrint('Stored wallpaper is no longer available');
         _settings = stored.copyWith(imagePath: null);
         await StorageService.instance.saveWallpaperSettings(_settings);
       } else {
@@ -98,6 +100,7 @@ class WallpaperProvider extends ChangeNotifier {
       debugPrint('Failed to load the wallpaper settings: $error');
       _lastError = error;
     } finally {
+      _committed = _settings;
       _isLoading = false;
       notifyListeners();
     }
@@ -115,7 +118,7 @@ class WallpaperProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _initialization;
+      await ready;
       if (_disposed) return false;
       final service = WallpaperService.instance;
       final path = await service.pickAndStore();
@@ -128,7 +131,7 @@ class WallpaperProvider extends ChangeNotifier {
       final previous = _settings.imagePath;
       final next = _settings.copyWith(
         imagePath: path,
-        enabled: true,
+        mode: BackgroundMode.image,
         alignmentX: 0,
         alignmentY: 0,
         zoom: WallpaperSettings.minZoom,
@@ -153,24 +156,56 @@ class WallpaperProvider extends ChangeNotifier {
     }
   }
 
-  void setEnabled(bool value) {
-    if (_isPicking) return;
-    _settings = _settings.copyWith(enabled: value);
+  Future<void> setBackground({
+    BackgroundMode? mode,
+    PetalShape? shape,
+    bool? animateShapes,
+  }) async {
+    await ready;
+    if (_disposed || _isPicking) return;
+    if (mode == BackgroundMode.image && !_settings.hasImage) return;
+    final next = _settings.copyWith(
+      mode: mode,
+      shape: shape,
+      animateShapes: animateShapes,
+    );
+    _pendingSave?.cancel();
+    _pendingSave = null;
+    _settings = next;
+    _saveFailed = false;
     notifyListeners();
-    _scheduleSave();
+    await _writePreview(next, reportFailure: true);
+  }
+
+  // Storage orders the writes. A rejected edit can only roll back its own
+  // preview, and the destination must be the last successful revision.
+  Future<void> _writePreview(
+    WallpaperSettings next, {
+    bool reportFailure = false,
+  }) async {
+    try {
+      await StorageService.instance.saveWallpaperSettings(next);
+      _committed = next;
+    } catch (error) {
+      if (!_disposed && identical(_settings, next)) {
+        _settings = _committed;
+        _saveFailed = !reportFailure;
+        notifyListeners();
+      }
+      if (reportFailure) rethrow;
+      debugPrint('Failed to save wallpaper adjustments: $error');
+    }
   }
 
   void setBlur(double value) {
-    if (_isPicking) return;
+    if (_isLoading || _isPicking || _disposed) return;
     _settings = _settings.copyWith(blur: value);
-    notifyListeners();
     _scheduleSave();
   }
 
   void setDim(double value) {
-    if (_isPicking) return;
+    if (_isLoading || _isPicking || _disposed) return;
     _settings = _settings.copyWith(dim: value);
-    notifyListeners();
     _scheduleSave();
   }
 
@@ -185,7 +220,7 @@ class WallpaperProvider extends ChangeNotifier {
     required double alignmentY,
     required double zoom,
   }) {
-    if (_isPicking) return;
+    if (_isLoading || _isPicking || _disposed) return;
     final next = _settings.copyWith(
       alignmentX: alignmentX,
       alignmentY: alignmentY,
@@ -197,7 +232,6 @@ class WallpaperProvider extends ChangeNotifier {
       return;
     }
     _settings = next;
-    notifyListeners();
     _scheduleSave();
   }
 
@@ -218,6 +252,7 @@ class WallpaperProvider extends ChangeNotifier {
 
   /// Forgets the picture and deletes the app's copy of it.
   Future<void> clearImage() async {
+    await ready;
     if (_isPicking || _disposed) return;
     final previous = _settings.imagePath;
     if (previous == null) return;
@@ -243,7 +278,8 @@ class WallpaperProvider extends ChangeNotifier {
     _pendingSave = null;
     try {
       await StorageService.instance.saveWallpaperSettings(next);
-      _settings = next;
+      _settings = _committed = next;
+      _saveFailed = false;
     } catch (_) {
       if (hadPendingSave && !_disposed) _scheduleSave();
       rethrow;
@@ -253,24 +289,16 @@ class WallpaperProvider extends ChangeNotifier {
   /// Coalesces the writes a slider drag would otherwise make: one write per
   /// gesture instead of one per frame.
   void _scheduleSave() {
+    _saveFailed = false;
     _pendingSave?.cancel();
-    _pendingSave = Timer(saveDebounce, _persist);
+    _pendingSave = Timer(saveDebounce, flush);
+    notifyListeners();
   }
 
-  /// Writes the current record.
-  ///
-  /// Fire-and-forget on purpose: the UI already reflects the in-memory record,
-  /// and a failed write is not something a user can act on mid-drag. It is
-  /// logged rather than swallowed silently.
-  void _persist() {
+  void flush() {
+    if (_pendingSave == null) return;
+    _pendingSave!.cancel();
     _pendingSave = null;
-    unawaited(
-      StorageService.instance
-          .saveWallpaperSettings(_settings)
-          .catchError(
-            (Object error) =>
-                debugPrint('Failed to save the wallpaper settings: $error'),
-          ),
-    );
+    unawaited(_writePreview(_settings));
   }
 }

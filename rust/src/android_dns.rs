@@ -1,9 +1,9 @@
 //! Android strict DNS. The stopped dashboard uses a private resolver without
 //! listeners. Root netfilter redirects local DNS to one ephemeral UDP/TCP pair.
 use corduit::{CorduitError, dns::DnsServer, engine::config::DnsConfig};
+use core::net::Ipv4Addr;
 use nextjson::{NsonDeserialize, Value};
 use parking_lot::Mutex;
-use std::net::Ipv4Addr;
 
 #[derive(NsonDeserialize)]
 struct Profile {

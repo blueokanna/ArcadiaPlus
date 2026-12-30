@@ -44,6 +44,43 @@ Future<void> pumpScreen(
 }
 
 void main() {
+  testWidgets(
+    'fresh DNS settings allow preferred encryption and recursion together',
+    (tester) async {
+      final dns = DnsSettingsProvider(
+        read: () async => DnsSettings(),
+        write: (_) async {},
+      );
+      await pumpScreen(tester, const DnsSettingsScreen(), dnsProvider: dns);
+      final switches = <String, bool>{
+        'Prefer encrypted DNS': true,
+        'Block plaintext DNS (strict)': false,
+        'Recursive Resolver': true,
+      };
+      for (final entry in switches.entries) {
+        final tile = find
+            .widgetWithText(SwitchListTile, entry.key)
+            .hitTestable();
+        await tester.scrollUntilVisible(
+          tile,
+          190,
+          scrollable: find.byType(Scrollable).first,
+        );
+        final control = tester.widget<SwitchListTile>(tile);
+        expect(control.value, entry.value);
+        expect(control.onChanged, isNotNull);
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(SwitchListTile, 'Recursive Resolver').hitTestable(),
+      );
+      await tester.pumpAndSettle();
+      expect(dns.useRecursiveResolver, isFalse);
+      expect(dns.preferEncryptedDns, isTrue);
+      expect(dns.requireEncryptedDns, isFalse);
+    },
+  );
+
   testWidgets('DNS Material 3 picker fits a narrow screen with large text', (
     tester,
   ) async {
@@ -179,21 +216,22 @@ void main() {
     expect(dns.bootstrap, [address]);
   });
 
-  testWidgets('the wallpaper screen draws its preview and controls', (
+  testWidgets('the wallpaper editor opens on animated petals with no image', (
     tester,
   ) async {
     await pumpScreen(tester, const WallpaperScreen());
 
     expect(find.text('Preview'), findsOneWidget);
-    expect(find.text('Blur'), findsOneWidget);
-    expect(find.text('Dim'), findsOneWidget);
-    expect(find.text('Zoom'), findsOneWidget);
+    expect(find.text('Material 3 Expressive'), findsOneWidget);
+    expect(
+      tester.widget<Switch>(find.byKey(const ValueKey('animate-petals'))).value,
+      isTrue,
+    );
+    for (final shape in PetalShape.values) {
+      expect(find.byKey(ValueKey('petal-${shape.name}')), findsOneWidget);
+    }
     expect(find.text('Choose image'), findsOneWidget);
-
-    // With no picture chosen, the adjustments are inert rather than absent.
-    final sliders = tester.widgetList<Slider>(find.byType(Slider));
-    expect(sliders, hasLength(3));
-    expect(sliders.every((slider) => slider.onChanged == null), isTrue);
+    expect(find.byType(Slider), findsNothing);
 
     expect(tester.takeException(), isNull);
   });

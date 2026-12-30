@@ -203,9 +203,15 @@ ${config()}
       addTearDown(core.stopCorduit);
       final peer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => peer.close(force: true));
+      final pinned = await HttpServer.bind(
+        InternetAddress.loopbackIPv6,
+        0,
+        v6Only: true,
+      );
+      addTearDown(() => pinned.close(force: true));
       final methods = <String>[];
-      peer.listen((request) async {
-        methods.add(request.method);
+      Future<void> respond(HttpRequest request) async {
+        methods.add('${request.method} ${request.connectionInfo!.localPort}');
         final socket = await request.response.detachSocket(writeHeaders: false);
         try {
           socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
@@ -220,14 +226,22 @@ ${config()}
         } finally {
           socket.destroy();
         }
-      });
+      }
+
+      peer.listen(respond);
+      pinned.listen(respond);
       final profile =
           '''
-dns: {enable: false, fake-ip-range: 'fd00::/64'}
+dns:
+  enable: false
+  ipv6: true
+  fake-ip-range: 'fd00::/64'
+  proxy-server-hosts: {edge.fixture.invalid: '::1'}
 proxies:
   - {name: local-node, type: http, server: 127.0.0.1, port: ${peer.port}}
+  - {name: pinned-node, type: http, server: edge.fixture.invalid, port: ${pinned.port}}
 proxy-groups:
-  - {name: local-group, type: select, proxies: [local-node], url: 'http://latency.fixture.invalid/probe'}
+  - {name: local-group, type: select, proxies: [local-node, pinned-node], url: 'http://latency.fixture.invalid/probe'}
 rules: ['MATCH,DIRECT']
 ''';
       final configured = ConfiguredProxyEngine(const _ReadyNativeEngine());
@@ -246,13 +260,15 @@ rules: ['MATCH,DIRECT']
       )..loadFromYaml(profile);
       addTearDown(provider.dispose);
       expect(provider.canTestLatency, isFalse);
-      await provider.testLatency('local-node');
-      expect(
-        provider.getLatency('local-node')?.isSuccess,
-        isTrue,
-        reason: provider.error ?? provider.getLatency('local-node')?.error,
-      );
-      expect(methods, ['CONNECT']);
+      for (final tag in ['local-node', 'pinned-node']) {
+        await provider.testLatency(tag);
+        expect(
+          provider.getLatency(tag)?.isSuccess,
+          isTrue,
+          reason: provider.error ?? provider.getLatency(tag)?.error,
+        );
+      }
+      expect(methods, ['CONNECT ${peer.port}', 'CONNECT ${pinned.port}']);
       expect(await core.isProxyRunning(), isFalse);
       expect((await core.getDnsConfig()).enhancedMode, 'normal');
     },

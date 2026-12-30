@@ -1681,26 +1681,6 @@ class ResponsiveUtils {
 
     return baseHeight;
   }
-
-  static double getTrafficChartHeight(BuildContext context) {
-    final screenType = getScreenSizeType(context);
-    final isTall = isTallScreen(context);
-
-    double baseHeight;
-    switch (screenType) {
-      case ScreenSizeType.compact:
-        baseHeight = isTall ? 180 : 160;
-        break;
-      case ScreenSizeType.medium:
-        baseHeight = 200;
-        break;
-      case ScreenSizeType.expanded:
-        baseHeight = 220;
-        break;
-    }
-
-    return baseHeight;
-  }
 }
 
 class ResponsiveBuilder extends StatelessWidget {

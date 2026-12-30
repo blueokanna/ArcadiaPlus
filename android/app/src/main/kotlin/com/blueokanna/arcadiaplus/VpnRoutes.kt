@@ -5,6 +5,13 @@ import java.net.Inet6Address
 import java.net.InetAddress
 
 internal object VpnRoutes {
+    // VPN unicast policy must never take ownership of LAN discovery groups.
+    val discoveryPrefixes = listOf(
+        "224.0.0.0" to 4,
+        "255.255.255.255" to 32,
+        "ff00::" to 8,
+    ).map { (host, prefix) -> InetAddress.getByName(host) to prefix }
+
     val lanPrefixes = listOf(
         "10.0.0.0" to 8,
         "169.254.0.0" to 16,
@@ -12,14 +19,17 @@ internal object VpnRoutes {
         "192.168.0.0" to 16,
         "fc00::" to 7,
         "fe80::" to 10,
-    ).map { (host, prefix) -> InetAddress.getByName(host) to prefix }
+    ).map { (host, prefix) -> InetAddress.getByName(host) to prefix } + discoveryPrefixes
+
+    fun exclusions(captureLan: Boolean, protectDns: Boolean) =
+        if (captureLan || protectDns) discoveryPrefixes else lanPrefixes
 
     /** Android 7–12 can express the same policy using included CIDRs. */
-    fun withoutLan(): List<Pair<InetAddress, Int>> = buildList {
+    fun withoutLan(exclusions: List<Pair<InetAddress, Int>> = lanPrefixes): List<Pair<InetAddress, Int>> = buildList {
         for (bytes in listOf(4, 16)) {
             val bits = bytes * 8
             val end = BigInteger.ONE.shiftLeft(bits)
-            val excluded = lanPrefixes.mapNotNull { (address, prefix) ->
+            val excluded = exclusions.mapNotNull { (address, prefix) ->
                 if (address.address.size == bytes) BigInteger(1, address.address) to prefix else null
             }.sortedBy { it.first }
 

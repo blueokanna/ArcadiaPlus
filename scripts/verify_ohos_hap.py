@@ -17,12 +17,15 @@ BRIDGE = 'librust_lib_arcadiaplus.so'
 STATIC = Path('ohos/entry/src/main/cpp/thirdparty/arm64-v8a/librust_lib_arcadiaplus.a')
 ARCHIVE_ID = b'arcadia-rust-archive-sha256='
 CHANNEL = b'com.arcadiaplus/profile_documents'
+SPEED_COMMANDS = (b'speed-tags', b'speed-prepare', b'speed-run', b'speed-cancel')
+SYSTEM_CA_DIRECTORY = b'/etc/security/certificates'
 VPN = {'arcadia_ohos_start', 'arcadia_ohos_stop', 'arcadia_ohos_set_protect_callback',
        'arcadia_ohos_set_proxy_mode', 'arcadia_ohos_archive_id',
        'arcadia_ohos_running', 'arcadia_ohos_query', 'arcadia_ohos_selector', 'arcadia_network_changed',
        'arcadia_ohos_network_changed'}
 FRB = {'frbgen_arcadiaplus_wire__crate__api__' + name for name in
-       ('profile_scripts_available', 'transform_profile', 'generate_age_key', 'preview_qx_resources')}
+       ('profile_scripts_available', 'transform_profile', 'generate_age_key', 'preview_qx_resources',
+        'speed_proxy_tags', 'SpeedProbe_new', 'SpeedProbe_measure', 'SpeedProbe_cancel')}
 
 
 def tool(name):
@@ -56,16 +59,19 @@ def check_exports(path, required):
         raise ValueError(f'{path.name} is missing exports {sorted(missing)}')
 
 
-def text_digest(library, directory):
-    # Hvigor can strip debug and symbol sections. Compare executable code only.
-    # Always supply an output file so objcopy cannot rewrite its input.
-    section = directory / 'code.bin'
-    section.unlink(missing_ok=True)
-    subprocess.run([tool('llvm-objcopy'), '--dump-section', f'.text={section}',
-                    library, directory / 'copy.so'], check=True)
-    if not section.stat().st_size:
-        raise ValueError(f'Empty code section in {library}')
-    return hashlib.sha256(section.read_bytes()).digest()
+def stripped_digest(library, directory):
+    # Hvigor strips the staged library. Use the same SDK on both inputs so the
+    # comparison also covers constants, dynamic symbols and relocation data.
+    stripped = directory / 'stripped.so'
+    stripped.unlink(missing_ok=True)
+    subprocess.run([tool('llvm-objcopy'), '--strip-all', library, stripped], check=True)
+    with stripped.open('rb') as stream:
+        header = stream.read(64)
+        check_elf(header, library)
+        digest = hashlib.sha256(header)
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(block)
+    return digest.digest()
 
 
 def check_archive(data, static):
@@ -92,7 +98,8 @@ def verify(hap, staged, static=STATIC):
         require_markers(archive.read('ets/modules.abc'), 'ArkTS',
                         (CHANNEL, b'DocumentViewPicker', b'pickModule', b'pickRules', b'scanRules',
                          b'networkChanged', b'netConnectionPropertiesChange', b'getDefaultNet',
-                         b'Previous VPN cleanup failed', b'VPN worker stop failed'))
+                         b'Previous VPN cleanup failed', b'VPN worker stop failed',
+                         b'measureSpeed', *SPEED_COMMANDS))
         assets = 'resources/rawfile/flutter_assets/'
         with archive.open(assets + 'assets/profile-js.wasm') as guest:
             if guest.read(8) != b'\x00asm\x01\x00\x00\x00':
@@ -106,15 +113,18 @@ def verify(hap, staged, static=STATIC):
             check_elf(data, name)
             if name == 'libapp.so':
                 require_markers(data, name, (CHANNEL, b'pickModule', b'WebDAV', b'pickRules', b'scanRules',
-                                             b'/age-key', b'/sniffer-settings', b'qx-filter'))
+                                             b'/age-key', b'/sniffer-settings', b'qx-filter', *SPEED_COMMANDS))
             if name in (BRIDGE, 'libarcadia_core.so'):
+                require_markers(data, name, (SYSTEM_CA_DIRECTORY,))
                 path = directory / name
                 path.write_bytes(data)
                 check_exports(path, FRB if name == BRIDGE else VPN)
-                if name == BRIDGE and text_digest(path, directory) != text_digest(staged, directory):
+                if name == BRIDGE and stripped_digest(path, directory) != stripped_digest(staged, directory):
                     raise ValueError('HAP bridge differs from the staged Rust engine')
                 if name == 'libarcadia_core.so':
-                    require_markers(data, name, (b'networkChanged',))
+                    # Only speed-run has a dedicated async NAPI handler. Other
+                    # commands go through query and Rust may inline the match.
+                    require_markers(data, name, (b'networkChanged', b'measureSpeed', b'speed-run'))
                     check_archive(data, static)
         return manifest['app'], sum(n.startswith(assets) and not n.endswith('/') for n in names)
 
@@ -128,7 +138,7 @@ def main():
     try:
         app, assets = verify(args.hap, args.staged, args.static)
         print(f"{app['bundleName']} {app['versionName']}+{app['versionCode']}, ARM64, "
-              f'{assets} Flutter assets. Document channel, VPN archive and Rust bridge checks passed.')
+              f'{assets} Flutter assets. Document channel, speed commands, VPN archive and Rust bridge checks passed.')
     except (OSError, KeyError, ValueError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         parser.exit(1, f'HAP verification failed. {error}\n')
 

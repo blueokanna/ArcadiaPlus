@@ -147,7 +147,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Custom colour'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '#19A873');
+      await tester.enterText(
+        find.byKey(const ValueKey('color-hex')),
+        '#19A873',
+      );
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(find.byType(ThemePicker), findsNothing);
@@ -445,6 +448,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('Forest Green'), 180);
+      await tester.pumpAndSettle();
       expect(find.text('Forest Green'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await capture(tester, boundary, 'theme-picker-$scale');

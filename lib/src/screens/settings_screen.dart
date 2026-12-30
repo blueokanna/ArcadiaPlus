@@ -9,6 +9,8 @@ import '../widgets/font_settings_tile.dart';
 import '../widgets/region_flag.dart';
 import '../widgets/layout_picker.dart';
 import '../providers/layout_preferences.dart';
+import '../providers/navigation_preferences.dart';
+import '../l10n/appearance_strings.dart';
 
 import 'package:arcadiaplus/src/widgets/theme_picker.dart';
 import 'package:arcadia_expressive/material.dart';
@@ -61,6 +63,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final textTheme = Theme.of(context).textTheme;
     final l10n = AppLocalizations.of(context);
     final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final appearance = AppearanceStrings.of(context);
 
     final appState = context.read<AppStateProvider>();
     final (themeMode, running, autoSystemProxy, version, buildInfo) = context
@@ -166,9 +169,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             return AdaptiveListTile(
                               title: Text(l10n?.wallpaper ?? 'Wallpaper'),
                               subtitle: Text(
-                                wallpaper.isVisible
-                                    ? (l10n?.enabled ?? 'Enabled')
-                                    : (l10n?.disabled ?? 'Disabled'),
+                                appearance.mode(wallpaper.settings.mode),
                               ),
                               leading: Icon(
                                 Icons.wallpaper_outlined,
@@ -181,6 +182,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         const Divider(height: 1, indent: 16, endIndent: 16),
                       ],
+                      Selector<NavigationPreferences?, NavigationEffect>(
+                        selector: (_, prefs) =>
+                            prefs?.value.effect ?? NavigationEffect.liquidGlass,
+                        builder: (context, effect, _) => AdaptiveListTile(
+                          leading: const Icon(Icons.blur_circular_rounded),
+                          title: Text(appearance.navigation),
+                          subtitle: Text(appearance.effect(effect)),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => context.push('/navigation-appearance'),
+                        ),
+                      ),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
                       const LayoutPicker(page: LayoutPage.profileImport),
                       const Divider(height: 1, indent: 16, endIndent: 16),
                       const LayoutPicker(page: LayoutPage.proxies),

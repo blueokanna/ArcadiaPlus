@@ -60,8 +60,11 @@ void main() {
       source,
       contains('cargo test --manifest-path rust/Cargo.toml --workspace'),
     );
-    expect(source, contains('flutter build apk --debug'));
-    expect(source, contains('flutter build apk --release'));
+    for (final abi in ['', '-armeabi-v7a', '-arm64-v8a']) {
+      for (final mode in ['debug', 'release']) {
+        expect(source, contains('"ArcadiaPlus-\${TAG}-android$abi-$mode.apk"'));
+      }
+    }
     expect(source, contains('flutter build hap --release'));
     expect(source, contains('flutter build windows --release'));
     expect(source, contains('flutter build macos --release'));
@@ -259,6 +262,15 @@ void main() {
     );
     final script = manifest['run'] as String;
     expect(
+      RegExp(r'asset android "([^"]+)"').allMatches(script).map((m) => m[1]),
+      [
+        r'ArcadiaPlus-${TAG}-android-release.apk',
+        r'ArcadiaPlus-${TAG}-android-armeabi-v7a-release.apk',
+        r'ArcadiaPlus-${TAG}-android-arm64-v8a-release.apk',
+      ],
+    );
+    expect(script, contains('sha256sum --check --strict SHA256SUMS'));
+    expect(
       script,
       contains(r'asset ios "ArcadiaPlus-${TAG}-ios-arm64-ad-hoc.ipa" ad-hoc'),
     );
@@ -338,7 +350,7 @@ void main() {
       );
       expect(source, contains('flutter analyze'));
       expect(source, contains('flutter test'));
-      expect(source, contains('flutter build apk --debug'));
+      expect(source, contains('scripts/verify_android_apks.py'));
       expect(source, contains('./gradlew :app:lintRelease'));
       expect(source, isNot(contains('run: ./gradlew lintRelease')));
       expect(source, contains('cargo fmt --all -- --check'));
@@ -413,9 +425,9 @@ void main() {
 
   test('Android CI and release cache Gradle and retry transient downloads', () {
     const gradleSetup = './.github/actions/setup-android-gradle';
-    for (final (file, job, apkCount) in [
-      ('.github/workflows/ci.yml', 'flutter', 1),
-      ('.github/workflows/release.yml', 'android', 2),
+    for (final (file, job) in [
+      ('.github/workflows/ci.yml', 'flutter'),
+      ('.github/workflows/release.yml', 'android'),
     ]) {
       final workflow = loadYaml(File(file).readAsStringSync()) as YamlMap;
       final definition = (workflow['jobs'] as YamlMap)[job] as YamlMap;
@@ -425,26 +437,34 @@ void main() {
       );
       expect(setupIndex, greaterThanOrEqualTo(0), reason: file);
       final commands = [for (final step in steps) step['run'] as String? ?? ''];
-      final apkBuilds = commands.where(
+      final build = commands.singleWhere(
         (run) => run.contains('flutter build apk'),
       );
-      expect(apkBuilds, hasLength(apkCount), reason: file);
-      final verify = commands.singleWhere(
-        (run) => run.contains('scripts/check_android_page_sizes.py'),
-      );
-      expect(verify, contains(r'--llvm-nm "$ANDROID_NDK_NM"'), reason: file);
+      expect(commands.indexOf(build), greaterThan(setupIndex), reason: file);
+      expect(build, contains('for mode in debug release; do'));
       expect(
-        verify,
-        contains('--classifier-dir build/app/generated/arcadia-classifier'),
-        reason: file,
+        build,
+        contains(
+          r'retry_gradle_network.py flutter build apk "--$mode" --no-pub',
+        ),
       );
-      for (final run in apkBuilds) {
-        expect(commands.indexOf(run), greaterThan(setupIndex), reason: file);
-        expect(run, contains('retry_gradle_network.py flutter build apk'));
-        expect(commands.indexOf(verify), greaterThan(commands.indexOf(run)));
-        final mode = run.contains('--release') ? 'release' : 'debug';
-        expect(verify, contains('build/app/outputs/flutter-apk/app-$mode.apk'));
-      }
+      expect(
+        build,
+        contains(
+          '--split-per-abi --target-platform android-arm,android-arm64,android-x64',
+        ),
+      );
+      final verify = commands.singleWhere(
+        (run) => run.contains('scripts/verify_android_apks.py'),
+      );
+      expect(commands.indexOf(verify), greaterThan(commands.indexOf(build)));
+      expect(verify, contains(r'--llvm-nm "$ANDROID_NDK_NM"'), reason: file);
+      expect(verify, isNot(contains('--mode')), reason: file);
+      expect(verify.contains(r'--stage-tag "$TAG"'), job == 'android');
+      expect(
+        commands.singleWhere((run) => run.contains(':app:testDebugUnitTest')),
+        contains('retry_gradle_network.py ./gradlew :app:testDebugUnitTest'),
+      );
       expect(
         commands.singleWhere((run) => run.contains(':app:lintRelease')),
         contains('retry_gradle_network.py ./gradlew :app:lintRelease'),

@@ -10,6 +10,7 @@ import 'package:arcadiaplus/src/services/profile_rule_overrides.dart';
 import 'package:arcadiaplus/src/services/rule_catalog.dart';
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:arcadiaplus/src/services/subscription_content.dart';
+import 'package:arcadiaplus/src/utils/release_version.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
@@ -202,6 +203,15 @@ proxy-groups:
 rules:
   - MATCH,ordered''',
 );
+const tsubasaChain = '''
+mixed-port: 17890
+proxies:
+  - {name: tunnel, type: tsubasa, server: 192.0.2.11, port: 15300, password: fixture, ip: 10.9.0.2, ipv6: 'fd09::2'}
+  - {name: exit, type: http, server: 'fd09::1', port: 3128}
+proxy-groups:
+  - {name: ordered, type: relay, proxies: [tunnel, exit]}
+rules: ['MATCH,ordered']
+''';
 final ikev2Chain = profile
     .replaceFirst(
       'type: socks5, server: 127.0.0.1, port: 1080',
@@ -549,6 +559,33 @@ void main() {
       );
     }
   });
+  test(
+    'Tsubasa starts a relay only with a distinct peer in a configured family',
+    () {
+      ConfigConverter.validateSubscription(tsubasaChain);
+      ConfigConverter.validateSubscription(
+        tsubasaChain.replaceFirst('fd09::1', '10.9.0.1'),
+      );
+      for (final source in [
+        tsubasaChain.replaceFirst(", ipv6: 'fd09::2'", ''),
+        tsubasaChain.replaceFirst('[tunnel, exit]', '[exit, tunnel]'),
+        for (final host in [
+          'fd09::2',
+          '10.9.0.2',
+          '::1',
+          'ff02::1',
+          'exit.invalid',
+        ])
+          tsubasaChain.replaceFirst('fd09::1', host),
+      ]) {
+        expect(
+          () => ConfigConverter.validateSubscription(source),
+          throwsFormatException,
+        );
+      }
+    },
+  );
+
   test('WireGuard relay needs a reachable numeric second hop', () {
     ConfigConverter.validateSubscription(wireGuardChain);
     ConfigConverter.validateSubscription(
@@ -919,7 +956,18 @@ rules:
     );
     addTearDown(RustLib.dispose);
     final version = await core.getVersion();
-    if (version == 'Corduit v0.5.1') {
+    final engine = ReleaseVersion.parse(version.replaceFirst('Corduit v', ''));
+    if (engine.compareTo(const ReleaseVersion(0, 5, 2)) >= 0) {
+      final probes = <String>[];
+      ConfigConverter.validateSubscription(
+        tsubasaChain,
+        onTransportCheck: probes.add,
+      );
+      expect(await core.testConfig(configJson: probes.single), isTrue);
+      expect(await core.testConfig(configJson: wire(tsubasaChain)), isTrue);
+    }
+    final supports051 = engine.compareTo(const ReleaseVersion(0, 5, 1)) >= 0;
+    if (supports051) {
       await exerciseReleaseProtocols();
     }
     await checkShareLinks();
@@ -1176,7 +1224,7 @@ rules: ['DOMAIN,local.test,DIRECT', 'MATCH,出口']'''),
       core.validateSrs(bytes: payload, behavior: 'ipcidr'),
       throwsA(anything),
     );
-    if (version == 'Corduit v0.5.1') {
+    if (supports051) {
       final sparse = File('${root.path}/oversized.srs')
           .openSync(mode: FileMode.write);
       try {
@@ -1236,6 +1284,7 @@ Future<void> exerciseReleaseProtocols() async {
   final source =
       '''
 dns: {enable: false}
+hosts: {origin.fixture.invalid: 127.0.0.1}
 listeners:
   - {name: front, type: http, port: ${ports[0]}}
   - {tag: ss-in, type: ss, port: ${ports[1]}, cipher: 2022-blake3-aes-128-gcm, password: 'AQEBAQEBAQEBAQEBAQEBAQ==', udp: false}
@@ -1293,12 +1342,8 @@ rules: ['IN-NAME,ss-in,DIRECT', 'IN-NAME,snell-in,DIRECT', 'IN-NAME,front,mark',
       throwsFormatException,
     );
   }
-  final origin = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-  origin.listen((request) async {
-    request.response.write('via ${request.uri.path}');
-    await request.response.close();
-  });
   final client = HttpClient()..findProxy = (_) => 'PROXY 127.0.0.1:${ports[0]}';
+  final origins = <HttpServer>[];
   String compile(String text) => ConfigConverter.convertClashYamlToJson(
     text,
     allowLocalListeners: true,
@@ -1310,16 +1355,32 @@ rules: ['IN-NAME,ss-in,DIRECT', 'IN-NAME,snell-in,DIRECT', 'IN-NAME,front,mark',
     expect(await core.testConfig(configJson: wire), isTrue);
     await core.initializeCorduit(configJson: wire);
     await core.startCorduit();
-    for (final (path, node) in [('ss', 'ss-local'), ('snell', 'snell-local')]) {
-      if (node == 'snell-local') {
+    for (final path in ['ss', 'snell', 'local']) {
+      if (path == 'snell') {
         await core.reloadCorduit(
           configJson: compile(
             source.replaceFirst('selected,ss-local', 'selected,snell-local'),
           ),
         );
       }
+      // Keep the ports distinct while earlier tunnels finish closing. Read
+      // the live tracker before sending a response on the new connection.
+      final origin = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      origins.add(origin);
+      final routes = <String>[];
+      origin.listen((request) async {
+        for (final flow in await core.getActiveConnections()) {
+          if (flow.destinationPort == origin.port) {
+            routes.add('${flow.inboundTag}/${flow.outboundTag}');
+          }
+        }
+        request.response.write('via ${request.uri.path}');
+        await request.response.close();
+      });
+      // A numeric loopback address deliberately bypasses proxy routes.
+      final host = path == 'local' ? '127.0.0.1' : 'origin.fixture.invalid';
       final request = await client.getUrl(
-        Uri.parse('http://127.0.0.1:${origin.port}/$path'),
+        Uri.http('$host:${origin.port}', '/$path'),
       );
       request.persistentConnection = false;
       final response = await request.close().timeout(
@@ -1327,10 +1388,21 @@ rules: ['IN-NAME,ss-in,DIRECT', 'IN-NAME,snell-in,DIRECT', 'IN-NAME,front,mark',
       );
       expect(response.statusCode, 200);
       expect(await utf8.decoder.bind(response).join(), 'via /$path');
+      expect(
+        routes,
+        unorderedEquals(
+          path == 'local'
+              ? ['front/DIRECT']
+              : ['front/$path-local', '$path-in/DIRECT'],
+        ),
+      );
+      stdout.writeln(jsonEncode({'request': path, 'routes': routes..sort()}));
     }
   } finally {
     client.close(force: true);
-    await core.stopCorduit();
-    await origin.close(force: true);
+    await Future.wait([
+      core.stopCorduit(),
+      for (final origin in origins) origin.close(force: true),
+    ]);
   }
 }

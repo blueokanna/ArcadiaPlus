@@ -1,5 +1,5 @@
 # Keep local builds, cargokit, rustfmt and CI Clippy on one toolchain.
-# Corduit 0.5.1 and parking_lot 0.13.0 declare Rust 1.95 as their minimum.
+# Corduit 0.5.2 and parking_lot 0.13.0 declare Rust 1.95 as their minimum.
 # CI checks that compiler floor separately from the pinned release toolchain.
 
 [toolchain]

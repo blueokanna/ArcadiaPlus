@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate 64-bit ELF and APK ZIP alignment and optionally check ArcadiaPlus JNI.
+"""Validate ELF and APK ZIP alignment and optionally check ArcadiaPlus JNI.
 
 The alignment check reads ELF headers with the standard library. With --llvm-nm,
 also inspect ArcadiaPlus assets, the bridge and classifier for every ABI, including ARMv7.
@@ -17,9 +17,10 @@ PAGE = 16384
 PT_LOAD = 1
 PT_GNU_RELRO = 0x6474E552
 JNI = "Java_com_blueokanna_arcadiaplus_"
-PROFILE_EXPORTS = {
+BRIDGE_EXPORTS = {
     "frbgen_arcadiaplus_wire__crate__api__" + method
-    for method in ("profile_scripts_available", "transform_profile", "generate_age_key", "preview_qx_resources")
+    for method in ("profile_scripts_available", "transform_profile", "generate_age_key", "preview_qx_resources",
+                   "speed_proxy_tags", "SpeedProbe_new", "SpeedProbe_measure", "SpeedProbe_cancel")
 }
 # ELF class and e_machine from the Android NDK ELF ABI definitions.
 ABI_HEADERS = {"arm64-v8a": (2, 183), "armeabi-v7a": (1, 40), "x86_64": (2, 62)}
@@ -32,7 +33,7 @@ REQUIRED_EXPORTS = {
             "StopRootTransparentProxy", "StartRootDns", "StopRootDns", "ConfigFingerprint",
             "ResolveProbeHost", "NetworkChanged",
         )
-    } | PROFILE_EXPORTS,
+    } | BRIDGE_EXPORTS,
 }
 
 
@@ -43,35 +44,46 @@ def read_exact(stream, count):
     return value
 
 
-def check_elf(stream):
+def check_elf(stream, abi=None):
     header = read_exact(stream, 64)
-    if header[:6] != b"\x7fELF\x02\x01":
-        raise ValueError("Expected a little-endian ELF64 library")
-    phoff = struct.unpack_from("<Q", header, 32)[0]
-    phentsize, phnum = struct.unpack_from("<HH", header, 54)
-    if phentsize != 56 or not 0 < phnum <= 1024 or phoff > 1024 * 1024:
+    bits, machine = ABI_HEADERS[abi] if abi else (2, None)
+    if header[:6] != b"\x7fELF" + bytes((bits, 1)):
+        raise ValueError(f"Expected a little-endian ELF{bits * 32} library")
+    if machine is not None and struct.unpack_from('<HH', header, 16) != (3, machine):
+        raise ValueError(f"Expected a {abi} shared library")
+    # Android's 16 KiB page-size requirement applies to 64-bit devices.
+    page = PAGE if bits == 2 else 4096
+    phoff = struct.unpack_from('<Q', header, 32)[0] if bits == 2 else struct.unpack_from('<I', header, 28)[0]
+    phentsize, phnum = struct.unpack_from('<HH', header, 54 if bits == 2 else 42)
+    if phentsize != (56 if bits == 2 else 32) or not 0 < phnum <= 1024 or phoff > 1024 * 1024:
         raise ValueError("Invalid ELF program header table")
     stream.seek(phoff)
-    segments = [struct.unpack("<IIQQQQQQ", read_exact(stream, 56)) for _ in range(phnum)]
+    segments = []
+    for _ in range(phnum):
+        if bits == 2:
+            segments.append(struct.unpack('<IIQQQQQQ', read_exact(stream, 56)))
+        else:
+            kind, off, addr, phys, size, mem, flags, align = struct.unpack('<8I', read_exact(stream, 32))
+            segments.append((kind, flags, off, addr, phys, size, mem, align))
     loads = [segment for segment in segments if segment[0] == PT_LOAD]
     if not loads:
         raise ValueError("ELF has no loadable segments")
     for _, _, offset, address, _, _, _, alignment in loads:
-        if alignment < PAGE or alignment & (alignment - 1):
-            raise ValueError(f"PT_LOAD alignment {alignment} is below 16 KiB or invalid")
-        if (address - offset) % PAGE:
-            raise ValueError("PT_LOAD offset and address are not congruent modulo 16 KiB")
+        if alignment < page or alignment & (alignment - 1):
+            raise ValueError(f"PT_LOAD alignment {alignment} is below {page} bytes or invalid")
+        if (address - offset) % page:
+            raise ValueError(f"PT_LOAD offset and address differ modulo {page}")
     for segment in segments:
         if segment[0] != PT_GNU_RELRO:
             continue
         end = segment[3] + segment[6]
         # A partial RELRO page may protect writable data following it in the
         # same LOAD segment. NDK 28 / common-page-size=16384 pads this boundary.
-        if end % PAGE and any(
+        if end % page and any(
             load[1] & 2 and load[3] <= segment[3] and end < load[3] + load[6]
             for load in loads
         ):
-            raise ValueError("GNU_RELRO ends inside a writable 16 KiB page")
+            raise ValueError(f"GNU_RELRO ends inside a writable {page}-byte page")
 
 
 def check_app_assets(archive, source_root=None):
@@ -159,10 +171,10 @@ def check_bridge(archive, llvm_nm, classifier_dir=None):
                 raise ValueError(f"{name} lacks native exports: {', '.join(sorted(missing))}")
             if library == "libarcadia_bpf.so" and symbols != required:
                 raise ValueError(f"Unexpected exports in privileged classifier {name}")
-        print(f"PASS {abi}: classifier, VPN service JNI and profile script exports verified")
+        print(f"PASS {abi}: classifier, VPN service JNI, profile and speed test exports verified")
 
 
-def check_apk(path, llvm_nm=None, classifier_dir=None):
+def check_apk(path, llvm_nm=None, classifier_dir=None, *, expected_abis=None):
     if classifier_dir is not None and not llvm_nm:
         raise ValueError('--classifier-dir requires --llvm-nm')
     checked = 0
@@ -173,15 +185,19 @@ def check_apk(path, llvm_nm=None, classifier_dir=None):
             check_bridge(archive, llvm_nm, classifier_dir)
         libraries = [
             entry for entry in archive.infolist()
-            if entry.filename.startswith(("lib/arm64-v8a/", "lib/x86_64/"))
-            and entry.filename.endswith(".so")
+            if re.fullmatch(r'lib/[^/]+/[^/]+\.so', entry.filename)
         ]
         if not libraries:
-            raise ValueError("APK contains no arm64-v8a or x86_64 native libraries")
+            raise ValueError("APK contains no native libraries")
+        abis = {entry.filename.split('/')[1] for entry in libraries}
+        if not abis <= ABI_HEADERS.keys() or (expected_abis is not None and abis != expected_abis):
+            raise ValueError(f'Unexpected APK architectures {sorted(abis)} for {path.name}')
         for entry in libraries:
             try:
+                abi = entry.filename.split('/')[1]
+                page = 4096 if abi == 'armeabi-v7a' else PAGE
                 with archive.open(entry) as library:
-                    check_elf(library)
+                    check_elf(library, abi)
                 raw.seek(entry.header_offset)
                 local = read_exact(raw, 30)
                 if local[:4] != b"PK\x03\x04":
@@ -190,8 +206,8 @@ def check_apk(path, llvm_nm=None, classifier_dir=None):
                 offset = entry.header_offset + 30 + name_size + extra_size
                 if entry.compress_type != zipfile.ZIP_STORED:
                     raise ValueError("Native library must be stored uncompressed for mmap loading")
-                if offset % PAGE:
-                    raise ValueError(f"ZIP data offset {offset} is not 16 KiB aligned")
+                if offset % page:
+                    raise ValueError(f"ZIP data offset {offset} is not aligned to {page} bytes")
                 checked += 1
                 print(f"PASS {path.name}: {entry.filename}")
             except (ValueError, OSError, struct.error) as error:

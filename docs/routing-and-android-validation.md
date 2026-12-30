@@ -1,10 +1,101 @@
 # 分流与 Android 验证记录
 
+## 2026-12-30 Corduit 0.5.2 本地联调
+
+本节记录使用相邻工作区的 Corduit 0.5.2、Courierust 1.1.4 和 Fastun 0.2.0 的联调构建。`1.1.5+2` 的默认构建已锁定 crates.io 发行包，可单独检出 ArcadiaPlus。
+
+### Windows x64 的实际代理路径
+
+使用 Rust 1.97.0 构建的默认和全特性 DLL 各通过 65 项 Rust 测试，忽略 5 项。两版均通过 Clippy、57 项 Flutter 原生联调和 1 项独立的打包 Wasm 校验。[路由测试](../test/ordered_routes_test.dart)分别将合成的 Tsubasa 订阅探针和双栈多跳配置交给 `core.testConfig`，另验证超过 32 MiB 一字节的 SRS 被拒绝。实际隧道流量由 Corduit 的 Linux 对端测试覆盖。
+
+修复 Windows TCP 半关闭前后均通过静态分析，Flutter 全套各通过 768 项，跳过 14 项。并发报告中出现重复的布局名称，随后以单个工作线程复测[协议目录](../test/sniffer_age_test.dart)。320、360、412 和 960 逻辑像素宽度与两个内核版本的八种组合全部通过。内核降级到 0.5.1 后，目录隐藏 Tsubasa，已有节点的测速状态失效。构建摘要及路由记录见相邻仓库 `Corduit/benches/relay/2026-12-30-recovery/` 中的 `windows-hot15-arcadia.txt` 和 `windows-hot24-arcadia.txt`。
+
+三个 HTTP 源站同时保留不同端口。代理按静态映射将 `origin.fixture.invalid` 解析为回环地址。源站回复前以目标端口筛选实时连接，两版结果一致。
+
+| 请求 | 实时入站和出站 | 源站响应 |
+| --- | --- | --- |
+| 域名 `/ss` | `front/ss-local`、`ss-in/DIRECT` | `via /ss` |
+| 热重载后使用域名 `/snell` | `front/snell-local`、`snell-in/DIRECT` | `via /snell` |
+| 数字地址 `127.0.0.1` 的 `/local` | `front/DIRECT` | `via /local` |
+
+### 首页测速
+
+[本地 HTTPS 测试](../test/network_speed_test.dart)只监听 `127.0.0.1`，在测试客户端的独立 `SecurityContext` 中信任 `test/fixtures/speed_test` 下的自签证书。配套密钥仅用于回环测试。证书和密钥均未列入 Flutter 发布资源。
+
+[公网测试](../test/core_speed_live_test.dart)先取消一个停在 TLS 握手的请求，再分别测直连和指定代理。sing-box 1.14.11 只监听 `::1`。本机系统 DNS 将测速主机的 IPv4 地址解析到回环，两个公网 IPv6 地址的 TCP 连接均超时。早期两版 DLL 都在直连建连和代理 CONNECT 后的 TLS 阶段失败。Corduit RPC 两轮均在相同阶段失败，首次用时 10,038 / 10,057 ms，修复半关闭后用时 10,030 / 10,056 ms。
+
+临时配置使用 AliDNS DoH 和 IPv4，Flutter 测试通过 `--dart-define=ARCADIA_SPEED_ALIDNS_IPV4=true` 启用。RPC 和两个 DLL 都取得出口 IPv4、ISP、用户城市及测速节点城市。每次下载 8 MiB、上传 2 MiB，表中省略出口身份。机房和时段不同，速率差不能代表代理开销。产品默认 DNS 未更改。两轮记录分别见相邻仓库 `Corduit/benches/relay/2026-12-30-recovery/` 中的 `windows-hot15-speed.txt` 和 `windows-hot24-speed.txt`。
+
+| 测试入口 | 路径 | CONNECT 次数 | Cloudflare 机房 | 下载 Mbps | 上传 Mbps |
+| --- | --- | ---: | --- | ---: | ---: |
+| hot24 RPC | 直连 | 0 | 伦敦 LHR | 28.97 | 8.24 |
+| hot24 RPC | 代理 | 1 | 香港 HKG | 106.89 | 98.50 |
+| hot24 默认 | 直连 | 0 | 香港 HKG | 109.01 | 92.96 |
+| hot24 默认 | 代理 | 1 | 伦敦 LHR | 29.47 | 8.41 |
+| hot24 全特性 | 直连 | 0 | 伦敦 LHR | 25.67 | 8.67 |
+| hot24 全特性 | 代理 | 1 | 伦敦 LHR | 34.59 | 10.09 |
+| hot15 默认 | 直连 | 0 | 伦敦 LHR | 31.78 | 8.60 |
+| hot15 默认 | 代理 | 1 | 香港 HKG | 106.44 | 83.70 |
+| hot15 全特性 | 直连 | 0 | 伦敦 LHR | 29.93 | 8.57 |
+| hot15 全特性 | 代理 | 1 | 伦敦 LHR | 27.40 | 8.56 |
+| 早期默认 | 直连 | 0 | 伦敦 LHR | 27.17 | 8.03 |
+| 早期默认 | 代理 | 1 | 香港 HKG | 91.30 | 95.10 |
+| 早期全特性 | 直连 | 0 | 香港 HKG | 111.18 | 86.72 |
+| 早期全特性 | 代理 | 1 | 伦敦 LHR | 20.90 | 8.67 |
+
+### Android 构建
+
+隔离构建使用 Rust 1.97.0、NDK 28.2.13676358 和锁定依赖。构建时逐字节核对了 ArcadiaPlus 的 316 份输入及 Corduit 的 641 份输入。此后仅 `src/common/socket.rs` 增加两段受 `#[cfg(windows)]` 限制的代码，分别用于确认对端和测试半关闭。两个新版 Debug APK 的三个桥接库均包含 Tsubasa、测速主机名、Conscrypt APEX 与旧版系统 CA 目录。[产物检查](../scripts/check_android_page_sizes.py)验证了 ARM64、ARMv7 和 x86_64 的分类器、VPN JNI、配置导入与测速导出，以及两种 64 位 ABI 共 19 个库的 16 KiB 对齐。
+
+| Debug APK | 字节 | SHA-256 |
+| --- | ---: | --- |
+| 上一版 | 389,028,815 | `a10f4fe175c1d6e8e4f0848fd5152d12358f4c1784a681cae0bd101e3cdb0485` |
+| 新版增量构建 | 487,424,813 | `b2df7d967fac7bd0b3e675425d5c9b3cbaa40b3b00e830980492f054c0cd5d9e` |
+| 新版重新对齐 | 389,547,869 | `79cea5fcee11027fb1bb412198d7a43fdc6a61958706ab20f1e7492ea8d4beb4` |
+
+增量打包在已替换的 ZIP 条目之间留下空隙。使用 SDK Build Tools 37.0.0 的 `zipalign -P 16 4` 重排后，以同一调试证书重新签名，文件缩小 97,876,944 字节。两个新版均通过 v2 验签，1,302 个条目的名称、压缩方式、解压长度及内容 SHA-256 完全一致。此差值衡量安装包占用。运行时内存需要单独测量。记录见相邻仓库 `Corduit/benches/relay/2026-12-30-recovery/android-hot19-packaging.txt`。
+
+### Android API 35 的 VPN 与切网
+
+新版增量包首次切网时，15 次 CONNECT 均收到回显，Fake-IP 租约保持不变。关闭 Wi-Fi 后，首个未绑定接口的 UDP 套接字连接 `224.0.0.167:53317` 时返回 `ENETUNREACH`，没有发出发现报文。当轮只保存了 VPN 表，无法判断底层 IPv4 默认路由是否就绪。失败记录见相邻仓库 `Corduit/benches/relay/2026-12-30-recovery/android-hot15-initial.txt`。
+
+增量包复测与重新对齐的 APK 首次切网后，Android 均报告 `Active default network: none`，仅 `lo` 和 `tun0` 持有 IPv4 地址。等待 45 秒后，`eth0` 仍无默认路由，未执行第二组发现探测及停机检查。每轮 15 次 CONNECT 均通过 ADB 反向映射访问宿主上的回环服务，无法据此判断移动数据是否可用。路由快照摘要见 `Corduit/benches/relay/2026-12-30-recovery/` 中的 `android-hot15-no-underlay.txt` 和 `android-hot19-no-underlay.txt`。
+
+增加安装前的移动网络预检后，一次模拟器冷启动在安装前就因缺少移动路由而中止。另一次使用重新对齐的 APK，切网后已确认移动网络 101、VPN 102 及 `eth0` 默认路由，但 ADB 在发现探测期间离线。两轮均未验证移动接口的组播发送和停机清理，记录见同目录 `android-radio-initial.txt`。
+
+[增量包普通模式复测](benchmarks/2026-12-30-android-api35-corduit-0.5.2-hot15.json)在安装前重新注册了模拟器移动网络。底层默认网络从 Wi-Fi 102 切换到移动网络 101，VPN 保持 103。切网前已分配的 Fake-IP 在重新查询 DNS 前仍能访问原目标。15 次 CONNECT 全部回显，`wlan0` 与 `eth0` 各发出 10 个发现标记。停机后确认 VPN 释放、计数链移除和 ADB 反向映射清理。另一轮冷启动在安装前未找到电话服务，见 `android-radio-retry.txt`。
+
+[重新对齐的 APK 普通模式复测](benchmarks/2026-12-30-android-api35-corduit-0.5.2-hot19.json)等待电话服务与 SIM 就绪，安装前已同时连接 Wi-Fi 和移动网络。本轮首次注册成功。默认网络从 Wi-Fi 102 切至移动网络 101，VPN 保持 103，Fake-IP `198.18.221.92` 在重新解析前仍可用。15 次 CONNECT 全部回显，两个接口各发出 10 个发现标记。两份新版普通模式报告均记录探测前后的 IPv4 默认路由接口。相邻仓库的 `android-hot19-routes.txt` 另列三轮默认网络快照，最早的增量包严格模式仅有探针记录。
+
+上一版 Debug APK 在全新 x86_64 模拟器上冷启动，导入本地订阅，通过系统 VPN 授权。独立应用 UID 在开启和关闭 Wi-Fi 后各执行两轮探测。四轮里，IPv4 和 IPv6 目标各成功回显 4 次，未匹配的地址均收到复位。UDP 和 TCP 查询均返回同一 Fake-IP。切网后在第一次重新解析之前，已有地址仍可访问原目标。域名共收到 7 次回显。全部 15 次 CONNECT 都走 `ViaRule`，每次 Host 都与请求目标相符。
+
+在同一 VPN 上，LocalSend、mDNS、LLMNR、SSDP 和受限广播每个目标各发两次，关闭 Wi-Fi 后重复。20 个标记均在 VPN 外计到，源接口从 `wlan0` 切换到模拟器的 `eth0`，`tun+` 命中为零。`ff02::fb` 的路由保持排除。VPN 网络编号保持为 102，停止服务后释放。[原始探针输出和两端事件](benchmarks/2026-12-30-android-api35-corduit-0.5.2.json) · [复测方法与限制](#android-vpn-的局域网发现)
+
+### 严格 DNS 与发现路由
+
+分别在全新的 API 35 x86_64 模拟器上安装[增量包](benchmarks/2026-12-30-android-api35-strict-0.5.2-hot15.json)和[重新对齐的 APK](benchmarks/2026-12-30-android-api35-strict-0.5.2-hot19.json)，导入[故意不可用的 DoT 配置](#android-vpn-的-dns-隔离)，从设置页开启严格模式。两轮均确认 `requireEncryptedDns=true` 已保存，VPN 会话中 `interceptDns=true`、`protectDns=true`、`allowLan=false`。[上一版探针输出、计数和路由表](benchmarks/2026-12-30-android-api35-strict-0.5.2.json)
+
+独立应用用 TCP 和 UDP 分别查询 `10.0.2.2` 和 `fd00::53`。两轮中，静态记录 8 次均返回 `192.0.2.53`，未配置的名称 8 次均返回 `SERVFAIL`。完成双栈回环对照并清零后，探测期间 `tun+` 外发往 53 端口的 TCP、UDP 报文和 12 个名称计数均为零。宿主收到 IPv4 TCP 和 UDP 对照标记各 2 个，两种传输发往 853 的标记均未到达。853 未测 IPv6。
+
+关闭 Wi-Fi 前后，VPN 均保留双栈默认路由，排除 `224.0.0.0/4`、`255.255.255.255` 和 `ff00::/8`。20 个 IPv4 发现标记均从 VPN 外发出，接口由 `wlan0` 切换为模拟器的 `eth0`。此次切网复测覆盖发现与路由，DNS 查询和 853 对照在关闭 Wi-Fi 前执行。停机后检查了 VPN 释放、计数链移除及 ADB 反向映射清理。
+
+### HarmonyOS ARM64
+
+Rust 1.97.0 与 Flutter `3.41.10-ohos-1.0.0` 构建的未签名 Release HAP 为 160,004,937 字节，SHA-256 为 `e1e8a1e01ec3091290eabf825d11433d83b0c98e53635e8ab9357152de34c6e9`。此次 Rust 编译采用 `opt-level=1`、16 个代码生成单元并关闭 LTO。两个原生库均包含 Tsubasa。[产物检查](../scripts/verify_ohos_hap.py)覆盖 VPN 扩展、桥接导出、文档通道、测速指令和 339 个 Flutter 资源，另核对了 QuickJS Wasm 及许可。
+
+Windows 宿主上的 Flutter-OHOS 静态分析通过，专项测试通过 189 项、跳过 1 项。使用同一 SDK 剥离元数据后，桥接库打包前后的完整 ELF 摘要一致。验证程序识别出 `.rodata` 副本中的单字节改动。HDC 未发现设备，签名部署、系统证书读取、VPN 授权、套接字保护及切网仍需真机验收。记录见相邻仓库 `Corduit/benches/relay/2026-12-30-recovery/` 下的 `ohos-hot15-arm64.txt` 和 `ohos-hot15-bridge.txt`。
+
+### Corduit 原生测试的范围
+
+在全新 API 35 x86_64 模拟器上，`scripts/check_android_runtime.py` 通过首次切网、87 项主测试和 19 项官方 Tailscale `derper` 1.104.4 互通。主套件用时 25.34 秒，包含 TCP 竞争拨号、Tsubasa、系统 CA、两条本地 HTTPS 测速路径及取消。DERP 套件用时 95.83 秒，覆盖跨区回程和延迟注册。三设备发现另测五次，每次用时 0.91 至 1.40 秒。ADB 反向映射已恢复。
+
+记录位于相邻仓库 `Corduit/benches/relay/2026-12-30-recovery/android-hot15-runtime.txt`。早期 Gossip 超时、跨区断言失败及 ADB 中断分别见 `2026-12-29-direct/android-052-runtime.txt` 和 `2026-12-30-recovery/android-runtime.txt`。原生测试使用 UID 2000，APK 授权、应用 UID 和切网另测。ARM 真机及运营商 NAT 仍待验收。
+
 ## 2026-12-28 协议适配与内存复测
 
 发行锁使用 Corduit 0.5.1 和 Fastun 0.2.0。对照 crates.io 发行版的枚举，客户端覆盖 30 种代理出站，对应 53 个配置名称。11 种监听类型由本地配置声明，对应 18 个配置名称。TUN 由平台接管入口启动。[协议表](../README.md#协议与监听)
 
-- Flutter 使用实际桥接库校验 CSTP、GPST、Shadowsocks 2022、SOCKS4a 的 UDP-over-TCP 与 `rematch`。回环测试从本地 HTTP 监听接入，由 `rematch` 切换到子规则表，经 Shadowsocks 2022 转发。热重载后，同一监听通过 Snell v6 完成转发。[集成测试](../test/ordered_routes_test.dart)
+- Flutter 使用实际桥接库校验 CSTP、GPST、Shadowsocks 2022、SOCKS4a 的 UDP-over-TCP 与 `rematch`。旧回环测试在热重载前后均收到 HTTP 成功响应，但目标为 `127.0.0.1`，可能命中本地直连。该记录只能证明源站可达。新版[集成测试](../test/ordered_routes_test.dart)改用域名和实时连接记录核对两段路径。
 - Corduit 的 14 项 SSL VPN 测试通过。独立 TLS 对端验证 CSTP 与 GPST 的双栈 TCP、UDP 多回复及会话终止。用例包括证书错误拒绝、隧道内 DNS 和网关路由限制。[上游用例](https://github.com/blueokanna/Corduit/blob/6a6464fc7d6f2bbe58316390e46103cf1616bf79/src/engine/outbound/ssl_vpn/tests.rs)
 - Windows Release 桥接库与同一独立 Go 对端通过四组互通测试。CSTP 和 GPST 分别用 TLS 1.2 与 1.3 建立会话，SOCKS5 客户端用域名访问网关内的 IPv4 和 IPv6 服务。两种地址族均通过 TCP 回显、UDP 多回复与会话终止验证。私网 IP 字面量由 Corduit 走本地路由，域名由隧道内 DNS 解析。[参考对端](https://github.com/blueokanna/Corduit/tree/6a6464fc7d6f2bbe58316390e46103cf1616bf79/tests/fixtures/cstp)
 - Windows x64 Release 的八组交替测试均加载 150,001 条域名规则，16 个并发回环请求全部命中。进程峰值 RSS 中位数从 151.58 MiB 降至 147.85 MiB。新构建的样本范围为 145.85–162.41 MiB。[原始数据](benchmarks/2026-12-28-corduit-0.5.1-protocol-memory.json)
@@ -60,7 +151,7 @@ The rollback samples use the same generated rule map in both builds. The sample 
 
 ## 2026-12-28 Corduit 0.5.1 与 Fastun 0.2.0 联调
 
-本节的 Windows x64 联调构建使用相邻 Corduit 提交 `195b015` 和 Fastun 0.2.0。当时用于对照的发行锁使用 Corduit 0.5.0，两种构建的 Rust 测试均通过。本地源码构建还通过了全特性 Clippy 和 Android arm64 编译检查。现行发行锁使用 Corduit 0.5.1（`6a6464f`）与 Fastun 0.2.0（`9dae468`）。[锁定依赖与复测命令](../README.md#引擎来源与本地联调)
+本节的 Windows x64 联调构建使用相邻 Corduit 提交 `195b015` 和 Fastun 0.2.0。当时用于对照的发行锁使用 Corduit 0.5.0，两种构建的 Rust 测试均通过。本地源码构建还通过了全特性 Clippy 和 Android arm64 编译检查。12 月 28 日的发行锁使用 Corduit 0.5.1（`6a6464f`）与 Fastun 0.2.0（`9dae468`）。[锁定依赖与复测命令](../README.md#引擎来源与本地联调)
 
 Windows Release 独立执行器实际完成配置校验、带预算与无预算的 WASM/JS 转换、匿名管道取消、SOCKS5 回环分流和停机。桌面 TUN 参数的 Flutter 回归通过原生 DLL 验证配置。TUN 接管仍由应用在用户启用时启动。[独立执行器测试](../scripts/check_standalone.py)
 
@@ -81,6 +172,41 @@ HarmonyOS arm64 未签名 Release HAP 已构建并检查 Flutter 资源、QuickJ
 Windows x64 使用 crates.io 锁定的 Corduit 0.4.8 重建原生库。Flutter 回归验证了混合配置中的 IKEv2、SSTP、Tailscale、EasyTier 和 ShadowTLS 类型、监听启动、SRS 与 WASM 分流、IKEv2 首跳校验及热重载失败回退。Rust 回归覆盖了带 SSTP 节点的 VPN 快照与选中成员恢复。
 
 Android ARM64 和 x86_64 Debug APK 通过 JNI 导出和页面对齐检查。API 37 x86_64 离线模拟器加载含五种协议的测试配置，启动普通 VPN，显示对应节点名称，停止后释放 VPN 网络。对离线测试节点发起批量测速时，四种隧道显示失败，独立 ShadowTLS 显示协议名称且无 HTTP 测速结果。这轮设备测试覆盖应用集成，公网服务端互通未在此轮验证。
+
+## Android VPN 的局域网发现
+
+在独立的 `userdebug` 模拟器上连接普通 VPN。`--serial` 必须显式指定，脚本会检查模拟器身份。`--apk` 指向实际安装的单体 APK，探测前后均核对 SHA-256。
+
+```sh
+python scripts/verify_android_device.py --serial "$ANDROID_SERIAL" --apk "$APK" \
+  --lan-discovery --discovery-interface wlan0 --delay 2 --rounds 2 \
+  --output .build/android-validation/discovery-wifi.json
+```
+
+先确认模拟器的移动数据可用，再关闭 Wi-Fi。待移动数据接管后，将接口改为 `eth0`，另存一份报告。`ipv4_default_interfaces` 分别记录发包前后具备 IPv4 默认路由的接口名。指定 `--discovery-interface` 后，两次快照均须包含该接口，所有 IPv4 发送也必须使用该接口。脚本不会绑定网卡或改写路由。省略该选项可在未指定出口的情况下排查发现故障。
+
+探针以独立的普通应用 UID 检查 VPN 所有者、网络编号及双栈路由。Android 13 及以上检查最长匹配路由的 `RTN_UNICAST` 和 `RTN_THROW` 类型，低版本检查补集路由。探针用未绑定网卡的 UDP 套接字向 LocalSend、mDNS、LLMNR、SSDP 和受限广播地址发送随机标记，记录源接口。脚本在 `iptables` 的 `OUTPUT` 链按本次标记计数，只添加无裁决规则并在退出时删除。每个目标的 VPN 外计数应等于轮数，`tun+` 计数应为零。
+
+IPv6 链路本地组播需要指定作用域，`ff02::fb` 只核对路由。出站计数无法证明同一局域网里的另一台设备收到报文。无线接入点隔离、对端防火墙与应用发现仍需分开验证。
+
+### Android 双端 LocalSend 文件校验
+
+[API 35 双模拟器实测](benchmarks/2026-12-30-android-api35-localsend-0.5.2-hot19.json)使用官方 LocalSend 1.19.1 和重新对齐的三 ABI Debug APK。无 VPN、普通 VPN、严格 DNS 各传输两个方向，合计六份文件，均与发送端原件逐字节一致。仅第一台运行 ArcadiaPlus，使用 `MATCH,DIRECT`。普通 VPN 编号为 102，严格 DNS 为 103，各自保持至双向传输完成。两端在 `wlan0` 上对 `224.0.0.167:53317` 的 UDP 组播和对端 TCP 53317 分别计数，文件走 IPv4。停机后复核两端全部文件的 SHA-256，确认 VPN、计数规则及 ADB 反向映射均已清理。
+
+模拟器使用界面探针操作官方应用，并通过 `userdebug` 权限添加无裁决计数规则。早期对照曾在文件选择和 ADB 回读时中断，首次严格 DNS 测试误点底部导航栏，在 VPN 启动前中止。原始记录保留在 Corduit 的 `benches/relay/2026-12-30-recovery/`。上述结果不覆盖实体无线接入点、客户端隔离或 IPv6 文件传输。
+
+#### 真机复测
+
+两台设备接入同一 Wi-Fi，各自安装 LocalSend，保存目录使用 `Download` 或 `Download/LocalSend`。第一台运行与 `--apk` 相符的 ArcadiaPlus 单体 APK 并连接 VPN，第二台关闭 VPN。两台均须通过 ADB 授权，`wlan0` 各持有一个不同的 IPv4 地址。运行前检查 `adb reverse --list`，有反向映射时校验程序会退出。
+
+```sh
+python scripts/verify_android_localsend.py --vpn-device "$ANDROID_SERIAL" --peer "$PEER_SERIAL" \
+  --apk "$APK" --output .build/android-validation/localsend-normal.json
+```
+
+程序仅将本轮随机文件写入发送端的 `Download`。在 LocalSend 中按文件名选择该文件，点选附近设备列表中的对端别名，在对端核对文件名后接收。第一轮完成后交换方向，第二轮使用新的文件和内容。每个文件 1,048,579 字节。程序核对两端的 SHA-256，再从接收端分 65 块回读，每块最多 16 KiB，与宿主原件逐字节比较。每次传输前后均检查 VPN 网络编号、Wi-Fi 地址和反向映射。默认每个方向等待 180 秒，分块回读共用该期限。严格 DNS 模式复测使用不同的 `--output` 路径，已有报告不会覆盖。
+
+此流程无需 root。报告省略序列号和 IP 地址，保留文件名、摘要及失败阶段已完成的校验。设备上的随机文件可按报告列出的名称删除。设备状态快照与文件校验无法识别发现协议或证明具体出口，组播及 TCP 端口计数需另行采集。
 
 ## Android VPN 的 DNS 隔离
 
@@ -323,14 +449,11 @@ Runtime conversion rejects unsupported modifiers and malformed fields. The `src`
 
 `bundled_geoip` 测试要求内核将随包数据库识别为 `Mmdb`，并验证样本中的国内地址命中 `DIRECT`、国外地址命中代理出口。
 
-发行检查使用 `rust/Cargo.lock` 中的 Corduit 0.5.1 与 Fastun 0.2.0。联调相邻 Corduit 源码时，从发行锁初始化 `.build/sibling-corduit/Cargo.lock`。两条路径都通过 crates.io 解析 Fastun 与 NextJson。[本地联调步骤](../README.md#引擎来源与本地联调)
+正式构建由 `rust/Cargo.lock` 锁定 crates.io 的 Corduit 0.5.2、Fastun 0.2.0 和 NextJson 0.1.6。相邻源码使用独立锁文件。[本地联调步骤](../README.md#引擎来源与本地联调)
 
 ```powershell
 python scripts/check_engine_dependencies.py
 cargo test --manifest-path rust/Cargo.toml --all-features --locked
-cargo +stable --config .cargo/sibling-corduit.toml update --manifest-path rust/Cargo.toml -p corduit --precise 0.5.1
-python scripts/check_engine_dependencies.py --sibling-corduit
-cargo +stable --config .cargo/sibling-corduit.toml test --manifest-path rust/Cargo.toml --all-features --locked -- --test-threads=1
 ```
 
 ## Corduit 0.4.5 与 NextJson 0.1.6 验证
@@ -396,7 +519,17 @@ python scripts/verify_android_device.py --serial $serial --local-route $route
 
 使用单独的测试模拟器、按发行锁构建的 APK、普通 VPN 和规则模式。保持 DNS 接管开启。第一个终端运行 `python scripts/android_vpn_fixture.py --serial $serial --fake-ip`，在应用中导入并选择 `http://127.0.0.1:39601/sub`，然后启动 VPN。测试服务只回显指定目标的随机字符串。
 
-在第二个终端指定同一模拟器和已安装的 APK。首轮报告保存租约，后续每次改变模拟器上的物理网络并确认新状态后，用首轮地址复测。
+如需验证应用的默认 DNS 模式，在第一个终端将 `--fake-ip` 替换为 `--default-dns`，关闭应用的「覆盖 DNS」，重新导入测试订阅并选中该配置。此选项仅省略 `enhanced-mode`，保留同一地址池、域名规则和回环出口。第二个终端的探针仍使用 `--fake-ip`，以验证 UDP 与 TCP 查询得到相同的合成地址，并在下一轮查询前使用旧地址连接原出口。测试包有独立应用 ID 时，向探针传入 `--vpn-package` 和对应包名。
+
+2026-12-29 的 API 35 默认模式复测使用以下命令。首次启动时「优先加密 DNS」和「本机递归解析」均开启，「禁止明文 DNS（严格）」关闭。探针延迟 2 秒启动，两轮 UDP 和 TCP DNS 查询均返回 `198.18.20.107`，共收到 7 次符合规则的回显。第二轮在再次查询前通过原租约访问指定出口。复测使用同一条物理链路，测试结束后释放了 VPN。应用的 DNS 状态卡显示 RecurseX 在回环地址监听。合成地址的探测仅验证 Fake-IP 租约和路由，无法证明递归查询已到达根服务器。
+
+[验证记录](benchmarks/2026-12-29-navigation-effects.json)的 `validation.androidX64.emulator.defaultFakeIp` 保存本次探测结果。此前另一版 APK 在未设置延时时，首次发送 UDP 数据报曾收到 `EPERM`。该次失败及延迟复测的记录另存于 `validation.previousBuilds.androidX64.defaultFakeIp`，两版 APK 的 SHA-256 分别列出。
+
+```powershell
+python scripts/verify_android_device.py --serial $serial --apk $apk --vpn-package com.blueokanna.arcadiaplus.devtest --local-route rule --fake-ip --rounds 2 --delay 2 --output default-dns.json
+```
+
+切网测试在第二个终端指定同一模拟器和已安装的 APK。首轮报告保存租约，后续每次改变模拟器上的物理网络并确认新状态后，用首轮地址复测。
 
 ```powershell
 python scripts/verify_android_device.py --serial $serial --apk $apk --local-route rule --fake-ip --rounds 2 --output first.json

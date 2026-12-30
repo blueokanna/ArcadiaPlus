@@ -1,0 +1,139 @@
+{
+  "corduit": "0.5.2",
+  "build": "debug",
+  "apk_sha256": "79cea5fcee11027fb1bb412198d7a43fdc6a61958706ab20f1e7492ea8d4beb4",
+  "localsend": "1.19.1",
+  "localsend_apk_sha256": "137205a00e0b4fe73886f6e1e4bbb5d5569786020f042568e0df0a541f69631a",
+  "api": 35,
+  "abi": "x86_64",
+  "emulators": 2,
+  "interface": "wlan0",
+  "port": 53317,
+  "discovery": "224.0.0.167",
+  "read_block": 16384,
+  "verifier_sha256": "b6b1b655133ce55c8f84906e5dc8e580d3dda53f307e5bae0a26daeddfab96e5",
+  "sessions": [
+    {
+      "mode": "control",
+      "network": null,
+      "settings": null,
+      "transfers": [
+        {
+          "direction": "out",
+          "bytes": 1048579,
+          "sha256": "60ab91b369bd2e0600cb550464b97f71393b13aa0ab07c5d8c7d7b5bcfdad3ea",
+          "receiver_sha256": "60ab91b369bd2e0600cb550464b97f71393b13aa0ab07c5d8c7d7b5bcfdad3ea",
+          "by_alias": true,
+          "filename_checked": true,
+          "ip_version": 4,
+          "sender_tcp_bytes": 1070300,
+          "receiver_tcp_bytes": 1103632,
+          "sender_multicast_packets": 4,
+          "receiver_multicast_packets": 9
+        },
+        {
+          "direction": "in",
+          "bytes": 1048579,
+          "sha256": "0563b166a4bbadca451c9f46800b94f625d9e4a67bf0fd3ff077d53bf64a9663",
+          "receiver_sha256": "0563b166a4bbadca451c9f46800b94f625d9e4a67bf0fd3ff077d53bf64a9663",
+          "by_alias": true,
+          "filename_checked": true,
+          "ip_version": 4,
+          "sender_tcp_bytes": 1070682,
+          "receiver_tcp_bytes": 1103286,
+          "sender_multicast_packets": 3,
+          "receiver_multicast_packets": 7
+        }
+      ],
+      "adb_reverse": false,
+      "vpn_released": true,
+      "counters_removed": true,
+      "record": "android-twin7-control.txt",
+      "record_sha256": "c383022c6328f86cb5eb6428b066d37bcc49a18d2d73b87febb56f7eeaca19b9"
+    },
+    {
+      "mode": "normal",
+      "network": "102",
+      "settings": {
+        "allowLan": "false",
+        "interceptDns": "true",
+        "protectDns": "false"
+      },
+      "transfers": [
+        {
+          "direction": "out",
+          "bytes": 1048579,
+          "sha256": "889c6c551f06363921b97ca74f6bdee8f69c69447b2d6a7b8c853d30a8815956",
+          "receiver_sha256": "889c6c551f06363921b97ca74f6bdee8f69c69447b2d6a7b8c853d30a8815956",
+          "by_alias": true,
+          "filename_checked": true,
+          "ip_version": 4,
+          "sender_tcp_bytes": 1074748,
+          "receiver_tcp_bytes": 1107820,
+          "sender_multicast_packets": 4,
+          "receiver_multicast_packets": 9
+        },
+        {
+          "direction": "in",
+          "bytes": 1048579,
+          "sha256": "fa5c8efe3c76cd11947c374544d5a02a3bfae730b0cc546e5b78298025d103a4",
+          "receiver_sha256": "fa5c8efe3c76cd11947c374544d5a02a3bfae730b0cc546e5b78298025d103a4",
+          "by_alias": true,
+          "filename_checked": true,
+          "ip_version": 4,
+          "sender_tcp_bytes": 1071064,
+          "receiver_tcp_bytes": 1103200,
+          "sender_multicast_packets": 3,
+          "receiver_multicast_packets": 7
+        }
+      ],
+      "adb_reverse": false,
+      "vpn_released": true,
+      "counters_removed": true,
+      "record": "android-twin8-normal.txt",
+      "record_sha256": "ace512c078fcedf226c5fd7b7be154fd6c95cdd8028551515d518838efcaa7e1"
+    },
+    {
+      "mode": "strict",
+      "network": "103",
+      "settings": {
+        "allowLan": "false",
+        "interceptDns": "true",
+        "protectDns": "true"
+      },
+      "transfers": [
+        {
+          "direction": "out",
+          "bytes": 1048579,
+          "sha256": "0d66d04117d197fd1cfa24a7f93366dbae188f2225d10d69150c56a22145f24c",
+          "receiver_sha256": "0d66d04117d197fd1cfa24a7f93366dbae188f2225d10d69150c56a22145f24c",
+          "by_alias": true,
+          "filename_checked": true,
+          "ip_version": 4,
+          "sender_tcp_bytes": 1073542,
+          "receiver_tcp_bytes": 1107830,
+          "sender_multicast_packets": 4,
+          "receiver_multicast_packets": 8
+        },
+        {
+          "direction": "in",
+          "bytes": 1048579,
+          "sha256": "32c33b9bdbebb545616c2272d40b12cf34ce640ebc4372797ccd1f58236eac60",
+          "receiver_sha256": "32c33b9bdbebb545616c2272d40b12cf34ce640ebc4372797ccd1f58236eac60",
+          "by_alias": true,
+          "filename_checked": true,
+          "ip_version": 4,
+          "sender_tcp_bytes": 1070944,
+          "receiver_tcp_bytes": 1103288,
+          "sender_multicast_packets": 3,
+          "receiver_multicast_packets": 7
+        }
+      ],
+      "adb_reverse": false,
+      "vpn_released": true,
+      "counters_removed": true,
+      "record": "android-twin10-strict.txt",
+      "record_sha256": "f6bf218f876fc729c6245a3987503ced77ec71e7e839a92e7c839f912f156713"
+    }
+  ]
+}

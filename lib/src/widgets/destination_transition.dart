@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../theme/app_motion.dart';
+import '../utils/app_memory_policy.dart';
 import '../utils/navigation.dart';
 import '../utils/route_page_state.dart';
 import 'fluid_page.dart';
@@ -30,10 +31,32 @@ class _DestinationTransitionState extends State<DestinationTransition> {
   bool _enabled = true;
 
   @override
+  void initState() {
+    super.initState();
+    AppMemoryPolicy.constrained.addListener(_trimOutgoing);
+  }
+
+  void _trimOutgoing() {
+    if (AppMemoryPolicy.constrained.value && _children.length > 1) {
+      setState(
+        () => _children.removeWhere((key, _) => key != widget.destination),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    AppMemoryPolicy.constrained.removeListener(_trimOutgoing);
+    super.dispose();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _enabled = AppMotion.enabled(context);
-    if (!_enabled) _children.removeWhere((key, _) => key != widget.destination);
+    if (!_enabled || AppMemoryPolicy.constrained.value) {
+      _children.removeWhere((key, _) => key != widget.destination);
+    }
   }
 
   @override
@@ -51,7 +74,9 @@ class _DestinationTransitionState extends State<DestinationTransition> {
           : -1;
     }
     _children[widget.destination] = widget.child;
-    if (!_enabled) _children.removeWhere((key, _) => key != widget.destination);
+    if (!_enabled || AppMemoryPolicy.constrained.value) {
+      _children.removeWhere((key, _) => key != widget.destination);
+    }
   }
 
   @override
@@ -124,6 +149,9 @@ class _DestinationSurfaceState extends State<_DestinationSurface> {
   Widget build(BuildContext context) => SpringMotion(
     initialValue: widget.firstEntrance ? 1 : 0,
     target: widget.active ? 1 : 0,
+    spring: AppMemoryPolicy.constrained.value
+        ? AppMotion.fastSpatialSpring
+        : AppMotion.spatialSpring,
     onSettled: widget.active ? null : widget.onExited,
     builder: (position, child) {
       _position = position;

@@ -12,9 +12,9 @@ SPEC.loader.exec_module(engine)
 class DependencyChecks(unittest.TestCase):
     def setUp(self):
         self.expected = {
-            "corduit": "0.5.1",
+            "corduit": "0.5.2",
             "recurse-x": "0.2.7",
-            "courierust": "1.1.3",
+            "courierust": "1.1.4",
             "nextjson": "0.1.6",
             "nextjson-derive": "0.1.6",
             "tokio": "1.55.1",
@@ -88,7 +88,7 @@ class DependencyChecks(unittest.TestCase):
         engine.validate_graph(self.metadata, self.expected)
 
     def test_local_manifest_override_is_rejected(self):
-        self.manifest["dependencies"]["corduit"]["path"] = "../../Corduit"
+        self.manifest["dependencies"]["corduit"]["path"] = "../../Other"
         with self.assertRaisesRegex(ValueError, "crates.io version"):
             engine.validate_manifest(self.manifest)
 
@@ -190,10 +190,18 @@ class DependencyChecks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "patch or replace"):
                 engine.validate_manifest(manifest)
 
-    def test_checked_in_manifest_and_lock_use_registry_releases(self):
+    def test_sibling_override_cannot_leak_into_release_manifest(self):
+        self.manifest['dependencies']['corduit']['path'] = '../../Corduit'
+        with self.assertRaisesRegex(ValueError, 'crates.io version'):
+            engine.validate_manifest(self.manifest)
+
+    def test_checked_in_manifest_matches_lock(self):
         rust = SCRIPT.parents[1] / "rust"
-        engine.validate_manifest(engine.read_toml(rust / "Cargo.toml"))
-        locked = engine.validate_lock(engine.read_toml(rust / "Cargo.lock"))
+        manifest = engine.read_toml(rust / 'Cargo.toml')
+        engine.validate_manifest(manifest)
+        locked = engine.validate_lock(engine.read_toml(rust / 'Cargo.lock'))
+        self.assertEqual(manifest['dependencies']['corduit']['version'], '=' + locked['corduit'])
+        self.assertEqual(locked['courierust'], self.expected['courierust'])
         self.assertEqual(set(locked), set(engine.PACKAGES))
         self.assertEqual(locked['corduit'], self.expected['corduit'])
         self.assertEqual(locked['tokio'], self.expected['tokio'])

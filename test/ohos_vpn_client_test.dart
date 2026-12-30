@@ -1,5 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:arcadiaplus/src/services/core_speed_test.dart';
+import 'package:arcadiaplus/src/services/dashboard_diagnostics.dart';
+import 'package:arcadiaplus/src/services/network_speed_test.dart';
 import 'package:arcadiaplus/src/services/ohos_vpn_client.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/utils/applied_configuration.dart';
@@ -48,6 +52,130 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+  test('VPN probe selection, measurements and cancellation stay in the owning process', () async {
+    final diagnostics =
+        DashboardDiagnostics(
+          coreFactory: () => throw StateError('unexpected local probe'),
+          proxyTags: () => throw StateError('unexpected local engine'),
+        )..configure(
+          null,
+          visible: true,
+          coreAvailable: true,
+          proxyRunning: true,
+          vpn: client,
+        );
+    addTearDown(diagnostics.dispose);
+    final selected = <String?>[];
+    final cancellations = <String>[];
+    final late = Completer<String>();
+    final started = Completer<void>();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final args = call.arguments as Map;
+      expect(args['session'], 'active');
+      final argument = args['argument'] as String?;
+      switch (call.method) {
+        case 'speed-tags':
+          return argument == null
+              ? '{"tags":["A"],"next":"1"}'
+              : '{"tags":["出口"]}';
+        case 'speed-prepare':
+          selected.add(jsonDecode(argument!) as String?);
+          return selected.length.toString();
+        case 'speed-run':
+          expect(argument, selected.length.toString());
+          if (selected.length == 3) {
+            started.complete();
+            return late.future;
+          }
+          return jsonEncode({
+            'path': selected.last == null ? 'direct' : 'proxy',
+            'tag': selected.last,
+            'ip': '2001:db8::1',
+            'city': 'Exit',
+            'isp': 'ISP',
+            'server_operator': 'Cloudflare',
+            'server_city': 'Site',
+            'colo': 'TST',
+            'latency_ms': 1.25,
+            'download_mbps': 25,
+            'upload_mbps': 12,
+            'download_bytes': 8 << 20,
+            'upload_bytes': 2 << 20,
+          });
+        case 'speed-cancel':
+          cancellations.add(argument!);
+          return 'true';
+        default:
+          fail('Unexpected ${call.method}');
+      }
+    });
+    await diagnostics.measureDirect();
+    await diagnostics.measureProxy((tags) async {
+      expect(tags, ['A', '出口']);
+      return tags.last;
+    });
+    expect(selected, [null, '出口']);
+    expect(diagnostics.reading(SpeedPath.proxy).tag, '出口');
+    expect(
+      diagnostics.reading(SpeedPath.direct).identity?.report.ip,
+      '2001:db8::1',
+    );
+    expect(
+      diagnostics.reading(SpeedPath.proxy).site,
+      'Cloudflare · Site · TST',
+    );
+    final pending = diagnostics.measureDirect();
+    await started.future;
+    diagnostics.configure(
+      null,
+      visible: true,
+      coreAvailable: true,
+      proxyRunning: true,
+      vpn: const OhosVpnClient(channel, 'new'),
+    );
+    late.complete('{}');
+    await pending;
+    expect(cancellations, ['3']);
+    expect(diagnostics.reading(SpeedPath.direct).phase, SpeedTestPhase.idle);
+  });
+
+  test(
+    'cancelling while a VPN ticket is in transit never dispatches a worker',
+    () async {
+      final pending = Completer<String>();
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'speed-prepare') return pending.future;
+        expect((call.arguments as Map)['argument'], '34');
+        return 'true';
+      });
+      final test = VpnSpeedTest(client);
+      final result = test.measure('edge');
+      test.cancel();
+      pending.complete('34');
+      await expectLater(result, throwsStateError);
+      expect(calls, ['speed-prepare', 'speed-cancel']);
+    },
+  );
+
+  test(
+    'invalid cursors and a direct result for a VPN proxy fail closed',
+    () async {
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'speed-tags'
+            ? '{"tags":["A"],"next":"11"}'
+            : '{"path":"direct"}',
+      );
+      await expectLater(client.speedProxyTags(), throwsFormatException);
+      await expectLater(
+        client.measureSpeed('1', 'edge'),
+        throwsFormatException,
+      );
+    },
+  );
 
   test('only matching rollback content is trusted and uint64 survives IPC', () {
     final status = OhosVpnSnapshot.decode(sample('active'));

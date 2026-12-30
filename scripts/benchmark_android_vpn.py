@@ -34,13 +34,13 @@ LABELS = {
 
 
 def address_label(text):
-    # ExitIdentity abbreviates IPv6 addresses longer than 16 characters.
+    # Recognize the historical prefixed labels and current unprefixed addresses.
     if text.startswith("IPv6  ") and re.fullmatch(r"[0-9a-fA-F:.]{12}…[0-9a-fA-F:.]{4}", text[6:]):
         return ":" in text[6:18]
-    if not text.startswith(("IPv4  ", "IPv6  ")):
-        return False
+    family = int(text[3]) if text.startswith(("IPv4  ", "IPv6  ")) else None
     try:
-        return ipaddress.ip_address(text[6:]).version == int(text[3])
+        address = ipaddress.ip_address(text if family is None else text[6:])
+        return family is None or address.version == family
     except ValueError:
         return False
 

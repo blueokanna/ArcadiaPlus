@@ -109,7 +109,7 @@ class AppTheme {
     final key = '$themeName:${brightness.name}';
     final themes = _themes[typography] ??= {};
     return themes[key] ??= _AppThemeBuilder(typography)
-        .build(_generateColorScheme(themeName, brightness), brightness);
+        .build(previewScheme(themeName, brightness), brightness);
   }
 
   static final _themes = Expando<Map<String, ThemeData>>('named themes');
@@ -158,8 +158,13 @@ class AppTheme {
 
   static final _petalThemes = Expando<ThemeData>('petal backgrounds');
 
-  static ThemeData withPetalBackdrop(ThemeData base) => _petalThemes[base] ??=
-      base.copyWith(scaffoldBackgroundColor: Colors.transparent);
+  static ThemeData withPetalBackdrop(ThemeData base) =>
+      _petalThemes[base] ??= base.copyWith(
+        scaffoldBackgroundColor: Colors.transparent,
+        cardTheme: base.cardTheme.copyWith(
+          color: base.colorScheme.surfaceContainerLow.withValues(alpha: .90),
+        ),
+      );
 
   /// Returns [base] with its background layers made translucent, so a wallpaper
   /// drawn behind the app shows through.
@@ -292,7 +297,7 @@ class _AppThemeBuilder {
             shape: AppShapes.card,
           ),
           textStyle: _textStyle(
-            fontSize: 12,
+            fontSize: 13,
             color: colorScheme.onInverseSurface,
           ),
           waitDuration: const Duration(milliseconds: 500),
@@ -348,69 +353,69 @@ class _AppThemeBuilder {
         color: colorScheme.onSurface,
       ),
       headlineLarge: _textStyle(
-        fontSize: 32,
-        fontWeight: FontWeight.w700,
+        fontSize: 33,
+        fontWeight: FontWeight.w800,
         color: colorScheme.onSurface,
       ),
       headlineMedium: _textStyle(
-        fontSize: 28,
-        fontWeight: FontWeight.w700,
+        fontSize: 29,
+        fontWeight: FontWeight.w800,
         color: colorScheme.onSurface,
       ),
       headlineSmall: _textStyle(
-        fontSize: 24,
-        fontWeight: FontWeight.w600,
+        fontSize: 25,
+        fontWeight: FontWeight.w700,
         color: colorScheme.onSurface,
       ),
       titleLarge: _textStyle(
-        fontSize: 22,
-        fontWeight: FontWeight.w500,
+        fontSize: 23,
+        fontWeight: FontWeight.w700,
         color: colorScheme.onSurface,
       ),
       titleMedium: _textStyle(
-        fontSize: 16,
-        fontWeight: FontWeight.w500,
+        fontSize: 17,
+        fontWeight: FontWeight.w700,
         letterSpacing: 0.15,
         color: colorScheme.onSurface,
       ),
       titleSmall: _textStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
+        fontSize: 15,
+        fontWeight: FontWeight.w700,
         letterSpacing: 0.1,
         color: colorScheme.onSurface,
       ),
       labelLarge: _textStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
         letterSpacing: 0.1,
         color: colorScheme.onSurface,
       ),
       labelMedium: _textStyle(
-        fontSize: 12,
+        fontSize: 13,
         fontWeight: FontWeight.w500,
         letterSpacing: 0.1,
         color: colorScheme.onSurface,
       ),
       labelSmall: _textStyle(
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: FontWeight.w500,
         letterSpacing: 0.1,
         color: colorScheme.onSurface,
       ),
       bodyLarge: _textStyle(
-        fontSize: 16,
+        fontSize: 17,
         fontWeight: FontWeight.w400,
         letterSpacing: 0.15,
         color: colorScheme.onSurface,
       ),
       bodyMedium: _textStyle(
-        fontSize: 14,
+        fontSize: 15,
         fontWeight: FontWeight.w400,
         letterSpacing: 0,
         color: colorScheme.onSurface,
       ),
       bodySmall: _textStyle(
-        fontSize: 12,
+        fontSize: 13,
         fontWeight: FontWeight.w400,
         letterSpacing: 0.1,
         color: colorScheme.onSurfaceVariant,
@@ -428,8 +433,8 @@ class _AppThemeBuilder {
       surfaceTintColor: Colors.transparent,
       shadowColor: Colors.transparent,
       titleTextStyle: _textStyle(
-        fontSize: 20,
-        fontWeight: FontWeight.w600,
+        fontSize: 21,
+        fontWeight: FontWeight.w700,
         color: colorScheme.onSurface,
       ),
       iconTheme: IconThemeData(color: colorScheme.onSurface),

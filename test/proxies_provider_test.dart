@@ -69,6 +69,34 @@ rules: ["NETWORK,udp,route", "MATCH,REJECT"]
       expect(provider.hasProbeTargets, isFalse);
     },
   );
+  test(
+    'Tsubasa probes require Corduit 0.5.2 and expire on downgrade',
+    () async {
+      provider.loadFromYaml('''
+proxies:
+  - {name: tunnel, type: tsubasa, server: 192.0.2.11, port: 15300, password: fixture, ip: 10.1.0.2}
+proxy-groups:
+  - {name: route, type: select, proxies: [tunnel]}
+rules: ['MATCH,route']
+''');
+      await flush();
+      engine.isReady = true;
+      provider.selectGroup('route');
+      provider.setCoreVersion('Corduit v0.5.1');
+      expect(provider.hasProbeTargets, isFalse);
+      provider.setCoreVersion('Corduit v0.5.2');
+      expect(provider.hasProbeTargets, isTrue);
+      final batch = provider.testAllLatencies();
+      await flush();
+      engine.measures['tunnel']!.complete(19);
+      await batch;
+      expect(provider.getLatency('tunnel')?.latencyMs, 19);
+      provider.setCoreVersion('Corduit v0.5.1');
+      expect(provider.getLatency('tunnel'), isNull);
+      expect(provider.hasProbeTargets, isFalse);
+    },
+  );
+
   test('Corduit 0.4.8 tunnel protocols share the HTTP probe path', () async {
     provider.loadFromYaml('''
 proxies:

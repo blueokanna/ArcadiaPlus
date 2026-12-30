@@ -12,6 +12,7 @@ import 'encrypted_dns_policy.dart';
 import 'profile_metadata_migration.dart';
 import 'profile_rule_overrides.dart';
 import 'sniffer_settings.dart';
+import 'string_preference.dart';
 
 enum TunDnsMode { auto, disabled, native, hijack }
 
@@ -110,16 +111,18 @@ class DnsSettings {
     this.enable = true,
     this.overrideDns = false,
     this.listen = '127.0.0.1:53',
-    this.useRecursiveResolver = false,
+    bool useRecursiveResolver = true,
     this.requireEncryptedDns = false,
-    this.preferEncryptedDns = false,
+    bool preferEncryptedDns = true,
     this.dnsMode = defaultMode,
     this.tunDnsMode = TunDnsMode.hijack,
     this.nameservers = defaultNameservers,
     this.fallback = const [],
     this.bootstrap = const [],
     this.nameserversRevision = nameserverDefaultsRevision,
-  }) : assert(
+  }) : useRecursiveResolver = useRecursiveResolver && !requireEncryptedDns,
+       preferEncryptedDns = preferEncryptedDns || requireEncryptedDns,
+       assert(
          modes.contains(dnsMode),
          'dnsMode must be one of ${DnsSettings.modes}',
        );
@@ -143,9 +146,9 @@ class DnsSettings {
     enable: json['enable'] as bool? ?? true,
     overrideDns: json['overrideDns'] as bool? ?? false,
     listen: json['listen'] as String? ?? '127.0.0.1:53',
-    useRecursiveResolver: json['useRecursiveResolver'] as bool? ?? false,
+    useRecursiveResolver: json['useRecursiveResolver'] as bool? ?? true,
     requireEncryptedDns: json['requireEncryptedDns'] as bool? ?? false,
-    preferEncryptedDns: json['preferEncryptedDns'] as bool? ?? false,
+    preferEncryptedDns: json['preferEncryptedDns'] as bool? ?? true,
     dnsMode: normaliseMode(json['dnsMode']),
     tunDnsMode:
         TunDnsMode.values
@@ -249,6 +252,7 @@ class GeneralSettings {
   final SnifferSettings sniffer;
   final int tcpKeepAliveInterval;
   final String speedTestUrl;
+  final String networkSpeedServer;
   final int httpPort;
   final int socksPort;
   final int mixedPort;
@@ -270,6 +274,7 @@ class GeneralSettings {
     this.sniffer = const SnifferSettings(),
     this.tcpKeepAliveInterval = 30,
     this.speedTestUrl = defaultSpeedTestUrl,
+    this.networkSpeedServer = '',
     this.httpPort = 7890,
     this.socksPort = 7891,
     this.mixedPort = 7897,
@@ -292,6 +297,7 @@ class GeneralSettings {
     if (!sniffer.isEmpty) 'sniffer': sniffer.toJson(),
     'tcpKeepAliveInterval': tcpKeepAliveInterval,
     'speedTestUrl': speedTestUrl,
+    if (networkSpeedServer.isNotEmpty) 'networkSpeedServer': networkSpeedServer,
     'httpPort': httpPort,
     'socksPort': socksPort,
     'mixedPort': mixedPort,
@@ -328,6 +334,9 @@ class GeneralSettings {
       sniffer: SnifferSettings.fromJson(json['sniffer']),
       tcpKeepAliveInterval: json['tcpKeepAliveInterval'] as int? ?? 30,
       speedTestUrl: json['speedTestUrl'] as String? ?? defaultSpeedTestUrl,
+      networkSpeedServer: json['networkSpeedServer'] is String
+          ? json['networkSpeedServer'] as String
+          : '',
       httpPort: json['httpPort'] as int? ?? 7890,
       socksPort: json['socksPort'] as int? ?? 7891,
       mixedPort: json['mixedPort'] as int? ?? 7897,
@@ -351,6 +360,7 @@ class GeneralSettings {
     SnifferSettings? sniffer,
     int? tcpKeepAliveInterval,
     String? speedTestUrl,
+    String? networkSpeedServer,
     int? httpPort,
     int? socksPort,
     int? mixedPort,
@@ -372,6 +382,7 @@ class GeneralSettings {
       sniffer: sniffer ?? this.sniffer,
       tcpKeepAliveInterval: tcpKeepAliveInterval ?? this.tcpKeepAliveInterval,
       speedTestUrl: speedTestUrl ?? this.speedTestUrl,
+      networkSpeedServer: networkSpeedServer ?? this.networkSpeedServer,
       httpPort: httpPort ?? this.httpPort,
       socksPort: socksPort ?? this.socksPort,
       mixedPort: mixedPort ?? this.mixedPort,
@@ -518,8 +529,12 @@ class NetworkSettings {
     '172.16.0.0/12',
     '192.168.0.0/16',
     '169.254.0.0/16',
+    'fc00::/7',
+    'fe80::/10',
+    'ff00::/8',
     '*.local',
     '*.lan',
+    '*.home.arpa',
   ];
 
   /// Revision of [defaultBypassDomains] an install has been brought up to.
@@ -528,7 +543,7 @@ class NetworkSettings {
   /// [StorageService.getNetworkSettings] then merges the missing entries once
   /// and stamps the record, so an entry the user deletes afterwards stays gone
   /// until the default list itself next changes.
-  static const int bypassDefaultsRevision = 2;
+  static const int bypassDefaultsRevision = 3;
 
   final bool systemProxy;
   final List<String> bypassDomains;
@@ -617,7 +632,9 @@ class WallpaperSettings {
   static const double maxZoom = 3.0;
 
   final String? imagePath;
-  final bool enabled;
+  final BackgroundMode _mode;
+  final bool animateShapes;
+  final PetalShape shape;
   final double blur;
   final double dim;
 
@@ -632,23 +649,34 @@ class WallpaperSettings {
 
   const WallpaperSettings({
     this.imagePath,
-    this.enabled = true,
+    bool enabled = true,
+    BackgroundMode? mode,
+    this.animateShapes = true,
+    this.shape = PetalShape.flower,
     this.blur = 18,
     this.dim = 0.35,
     this.alignmentX = 0,
     this.alignmentY = 0,
     this.zoom = minZoom,
-  });
+  }) : _mode =
+           mode ?? (enabled ? BackgroundMode.image : BackgroundMode.expressive);
 
   /// Whether a picture exists to draw.
   bool get hasImage => (imagePath ?? '').isNotEmpty;
 
-  /// Whether the picture should be drawn right now.
-  bool get isVisible => enabled && hasImage;
+  BackgroundMode get mode => _mode == BackgroundMode.image && !hasImage
+      ? BackgroundMode.expressive
+      : _mode;
+
+  bool get enabled => mode == BackgroundMode.image;
+  bool get isVisible => enabled;
 
   Map<String, dynamic> toJson() => {
     'imagePath': imagePath,
     'enabled': enabled,
+    'mode': mode.name,
+    'animateShapes': animateShapes,
+    'shape': shape.name,
     'blur': blur,
     'dim': dim,
     'alignmentX': alignmentX,
@@ -656,20 +684,27 @@ class WallpaperSettings {
     'zoom': zoom,
   };
 
-  factory WallpaperSettings.fromJson(Map<String, dynamic> json) =>
-      WallpaperSettings(
-        imagePath: json['imagePath'] as String?,
-        enabled: json['enabled'] as bool? ?? true,
-        blur: _clamp(json['blur'] as num?, 0, maxBlur, 18),
-        dim: _clamp(json['dim'] as num?, 0, maxDim, 0.35),
-        alignmentX: _clamp(json['alignmentX'] as num?, -1, 1, 0),
-        alignmentY: _clamp(json['alignmentY'] as num?, -1, 1, 0),
-        zoom: _clamp(json['zoom'] as num?, minZoom, maxZoom, minZoom),
-      );
+  factory WallpaperSettings.fromJson(
+    Map<String, dynamic> json,
+  ) => WallpaperSettings(
+    imagePath: json['imagePath'] is String ? json['imagePath'] as String : null,
+    enabled: json['enabled'] != false,
+    mode: BackgroundMode.values.asNameMap()[json['mode']],
+    animateShapes: json['animateShapes'] != false,
+    shape: PetalShape.values.asNameMap()[json['shape']] ?? PetalShape.flower,
+    blur: _clamp(json['blur'], 0, maxBlur, 18),
+    dim: _clamp(json['dim'], 0, maxDim, 0.35),
+    alignmentX: _clamp(json['alignmentX'], -1, 1, 0),
+    alignmentY: _clamp(json['alignmentY'], -1, 1, 0),
+    zoom: _clamp(json['zoom'], minZoom, maxZoom, minZoom),
+  );
 
   WallpaperSettings copyWith({
     Object? imagePath = _unset,
     bool? enabled,
+    BackgroundMode? mode,
+    bool? animateShapes,
+    PetalShape? shape,
     double? blur,
     double? dim,
     double? alignmentX,
@@ -678,7 +713,15 @@ class WallpaperSettings {
   }) {
     return WallpaperSettings(
       imagePath: imagePath == _unset ? this.imagePath : imagePath as String?,
-      enabled: enabled ?? this.enabled,
+      mode:
+          mode ??
+          (enabled == null
+              ? _mode
+              : enabled
+              ? BackgroundMode.image
+              : BackgroundMode.expressive),
+      animateShapes: animateShapes ?? this.animateShapes,
+      shape: shape ?? this.shape,
       blur: _clamp(blur, 0, maxBlur, this.blur),
       dim: _clamp(dim, 0, maxDim, this.dim),
       alignmentX: _clamp(alignmentX, -1, 1, this.alignmentX),
@@ -691,13 +734,17 @@ class WallpaperSettings {
   ///
   /// A slider whose value is out of range throws at build time, and these
   /// numbers outlive the code that wrote them, so they are bounded on read.
-  static double _clamp(num? value, double min, double max, double fallback) {
-    if (value == null) return fallback;
+  static double _clamp(Object? value, double min, double max, double fallback) {
+    if (value is! num) return fallback;
     final number = value.toDouble();
     if (number.isNaN || number.isInfinite) return fallback;
     return number.clamp(min, max);
   }
 }
+
+enum BackgroundMode { plain, expressive, image }
+
+enum PetalShape { flower, clover8, cookie12, clover4 }
 
 /// Distinguishes an omitted optional setting from an explicit request to clear it.
 const Object _unset = Object();
@@ -778,25 +825,11 @@ class StorageService {
     }
   }
 
-  // SharedPreferences updates its in-memory copy before the platform write.
-  // Restore both if the write or a dependent file replacement fails.
   Future<void> _savePreference(
     String key,
     String? value, {
     Future<void> Function()? afterWrite,
-  }) async {
-    final prefs = _prefs!;
-    final previous = prefs.getString(key);
-    Future<bool> write(String? data) =>
-        data == null ? prefs.remove(key) : prefs.setString(key, data);
-    try {
-      if (!await write(value)) throw StateError('Could not save $key');
-      await afterWrite?.call();
-    } catch (_) {
-      if (!await write(previous)) throw StateError('Could not restore $key');
-      rethrow;
-    }
-  }
+  }) => writeStringPreference(_prefs!, key, value, afterWrite: afterWrite);
 
   Future<void> saveProfiles(
     List<ProfileConfig> profiles, {
@@ -1074,8 +1107,8 @@ class StorageService {
   // ==================== Wallpaper ====================
 
   Future<WallpaperSettings> getWallpaperSettings() async {
-    final json = _prefs?.getString('wallpaperSettings');
-    if (json == null) return const WallpaperSettings();
+    final json = _prefs?.get('wallpaperSettings');
+    if (json is! String) return const WallpaperSettings();
 
     try {
       return WallpaperSettings.fromJson(jsonDecode(json));
@@ -1087,13 +1120,13 @@ class StorageService {
 
   Future<void> saveWallpaperSettings(WallpaperSettings settings) =>
       _wallpaperChanges.run(() async {
-        final saved = await _prefs?.setString(
+        if (_prefs == null) {
+          throw StateError('Wallpaper storage is not initialized');
+        }
+        await _savePreference(
           'wallpaperSettings',
           jsonEncode(settings.toJson()),
         );
-        if (saved != true) {
-          throw StateError('Wallpaper settings were not saved');
-        }
       });
 
   // ==================== Data Directory ====================

@@ -15,12 +15,14 @@ class ExpressiveSegmentedControl<T> extends StatelessWidget {
     required this.selected,
     required this.onChanged,
     this.pending = false,
+    this.tonal = false,
   });
 
   final List<ButtonSegment<T>> segments;
   final T selected;
   final ValueChanged<T>? onChanged;
   final bool pending;
+  final bool tonal;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -42,6 +44,7 @@ class ExpressiveSegmentedControl<T> extends StatelessWidget {
             key: ValueKey(segment.value),
             selected: segment.value == selected,
             pending: pending,
+            tonal: tonal,
             onPressed: onChanged == null || !segment.enabled
                 ? null
                 : () {
@@ -106,6 +109,7 @@ class _Segment extends StatelessWidget {
     super.key,
     required this.selected,
     required this.pending,
+    required this.tonal,
     required this.onPressed,
     required this.tooltip,
     required this.child,
@@ -113,6 +117,7 @@ class _Segment extends StatelessWidget {
 
   final bool selected;
   final bool pending;
+  final bool tonal;
   final VoidCallback? onPressed;
   final String? tooltip;
   final Widget child;
@@ -122,14 +127,16 @@ class _Segment extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final enabled = onPressed != null;
     final motion = AppMotion.enabled(context);
+    final selectedFill = tonal ? colors.secondaryContainer : colors.primary;
+    final activeText = tonal ? colors.onSecondaryContainer : colors.onPrimary;
+    final idleText = tonal
+        ? colors.onSurfaceVariant
+        : colors.onSecondaryContainer;
     final activeFill = enabled || pending
-        ? colors.primary
-        : Color.alphaBlend(
-            colors.surface.withValues(alpha: .28),
-            colors.primary,
-          );
+        ? selectedFill
+        : Color.alphaBlend(colors.surface.withValues(alpha: .28), selectedFill);
     final idleFill = enabled || pending
-        ? colors.secondaryContainer
+        ? (tonal ? colors.surfaceContainer : colors.secondaryContainer)
         : colors.surfaceContainerHighest;
     return MergeSemantics(
       child: Semantics(
@@ -150,9 +157,7 @@ class _Segment extends StatelessWidget {
                   press: press,
                   selectedColor: activeFill,
                   idleColor: idleFill,
-                  foreground: selected
-                      ? colors.onPrimary
-                      : colors.onSecondaryContainer,
+                  foreground: selected ? activeText : idleText,
                   enabled: enabled,
                   focused: interaction.focused,
                   hovered: interaction.hovered,
@@ -176,8 +181,8 @@ class _Segment extends StatelessWidget {
                     selection: selection,
                     activeFill: activeFill,
                     idleFill: idleFill,
-                    activeText: colors.onPrimary,
-                    idleText: colors.onSecondaryContainer,
+                    activeText: activeText,
+                    idleText: idleText,
                     child: child,
                   ),
                 ),

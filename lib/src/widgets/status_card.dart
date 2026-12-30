@@ -1,15 +1,15 @@
 import 'package:arcadia_expressive/material.dart';
-import 'package:arcadiaplus/src/rust/types.dart';
-import 'package:arcadiaplus/src/utils/responsive_utils.dart';
-import 'package:arcadiaplus/src/utils/animation_utils.dart';
-import 'package:arcadiaplus/src/l10n/app_localizations.dart';
-import 'package:arcadiaplus/src/theme/app_motion.dart';
-import 'package:arcadiaplus/src/theme/app_shapes.dart';
 
-import 'expressive_status_shape.dart';
+import '../l10n/app_localizations.dart';
+import '../theme/app_motion.dart';
+import '../theme/app_shapes.dart';
+import '../utils/animation_utils.dart';
+import 'dashboard_surface.dart';
+import 'expressive_shape.dart';
 import 'material_press.dart';
+import 'memory_usage_tile.dart';
+import 'spring_motion.dart';
 
-/// One compact, accessible action; the shape is the control, not decoration.
 class StatusCard extends StatelessWidget {
   const StatusCard({
     super.key,
@@ -18,171 +18,187 @@ class StatusCard extends StatelessWidget {
     required this.onStartStop,
     this.statusUnavailable = false,
     this.setupAction,
-    this.identity,
+    this.hint,
     this.error,
     this.errorAction,
-    this.serviceLabel,
     this.startingLabel,
+    this.stats,
   });
-  final bool isRunning;
-  final bool isLoading;
-  final bool statusUnavailable;
+
+  final bool isRunning, isLoading, statusUnavailable;
   final VoidCallback onStartStop;
-  final String? setupAction;
-  final Widget? identity;
-  final String? error;
-  final Widget? errorAction;
-  final String? serviceLabel;
-  final String? startingLabel;
+  final String? setupAction, hint, error, startingLabel;
+  final Widget? errorAction, stats;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final c = theme.colorScheme;
-    final l10n = AppLocalizations.of(context);
+    final l10n =
+        AppLocalizations.of(context) ??
+        AppLocalizations(Localizations.localeOf(context));
+    final running = isRunning && !statusUnavailable;
     final status = isLoading
-        ? (isRunning
-              ? (l10n?.stopping ?? 'Stopping...')
-              : (startingLabel ?? l10n?.starting ?? 'Starting...'))
+        ? (isRunning ? l10n.stopping : startingLabel ?? l10n.starting)
         : statusUnavailable
-        ? (l10n?.vpnStatusUnavailable ?? 'VPN status unavailable')
-        : (isRunning
-              ? (l10n?.running ?? 'Running')
-              : (l10n?.stopped ?? 'Stopped'));
-    final action = isLoading
-        ? status
-        : isRunning
-        ? (l10n?.stopService ?? 'Stop Service')
-        : (setupAction ?? l10n?.startService ?? 'Start Service');
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: c.surfaceContainerLow,
-        borderRadius: AppShapes.extraLarge,
+        ? l10n.vpnStatusUnavailable
+        : running
+        ? l10n.running
+        : l10n.stopped;
+    final action = isRunning
+        ? l10n.stopService
+        : setupAction ?? l10n.startService;
+    final (fill, ink, icon) = switch ((statusUnavailable, isLoading, running)) {
+      (true, false, _) => (
+        c.errorContainer,
+        c.onErrorContainer,
+        Icons.info_outline_rounded,
+      ),
+      (_, true, _) => (
+        c.secondaryContainer,
+        c.onSecondaryContainer,
+        Icons.hourglass_top_rounded,
+      ),
+      (_, _, true) => (
+        c.primaryContainer,
+        c.onPrimaryContainer,
+        Icons.check_rounded,
+      ),
+      _ => (
+        c.surfaceContainerHigh,
+        c.onSurfaceVariant,
+        Icons.power_settings_new_rounded,
+      ),
+    };
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 5,
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                l10n.dashboardEngine,
+                style: theme.textTheme.headlineSmall,
+              ),
+            ),
+            Semantics(
+              liveRegion: true,
+              child: DecoratedBox(
+                decoration: ShapeDecoration(color: fill, shape: AppShapes.pill),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 5,
+                    children: [
+                      Icon(icon, size: 16, color: ink),
+                      Flexible(
+                        child: Text(
+                          status,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (hint case final detail?)
+          Text(
+            detail,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: c.onSurfaceVariant,
+            ),
+          ),
+        if (running) ?stats,
+      ],
+    );
+    final control = _EngineButton(
+      label: action,
+      busy: isLoading,
+      running: running,
+      icon: isLoading
+          ? Icons.hourglass_top_rounded
+          : isRunning
+          ? Icons.stop_rounded
+          : setupAction != null
+          ? Icons.add_rounded
+          : Icons.play_arrow_rounded,
+      onPressed: onStartStop,
+    );
+    return DashboardSurface(
+      color: Color.alphaBlend(
+        c.primary.withValues(alpha: running ? .23 : .125),
+        theme.cardTheme.color ?? c.surfaceContainerLow,
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        spacing: DashboardStyle.contentGap,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                serviceLabel ?? l10n?.serviceStatus ?? 'Service status',
-                style: theme.textTheme.labelLarge,
-              ),
-              if (identity != null)
-                Semantics(
-                  liveRegion: true,
-                  child: AnimatedContainer(
-                    duration: AppMotion.duration(context),
-                    curve: AppMotion.standardCurve,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    decoration: ShapeDecoration(
-                      color: isRunning
-                          ? c.primaryContainer
-                          : c.surfaceContainerHighest,
-                      shape: const StadiumBorder(),
-                    ),
-                    child: Text(
-                      status,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: isRunning
-                            ? c.onPrimaryContainer
-                            : c.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child:
-                    identity ??
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(status, style: theme.textTheme.headlineSmall),
-                    ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 64,
-                height: 64,
-                child: ExpressiveStatusShape(
-                  running: isRunning && !statusUnavailable,
-                  busy: isLoading,
-                  child: Material(
-                    color: c.primary,
-                    child: MaterialPress(
-                      enabled: !isLoading,
-                      builder: (states, _) => IconButton(
-                        statesController: states,
-                        key: const ValueKey('service-toggle'),
-                        tooltip: action,
-                        onPressed: isLoading
-                            ? null
-                            : () {
-                                AnimationUtils.mediumHaptic();
-                                onStartStop();
-                              },
-                        style: IconButton.styleFrom(
-                          foregroundColor: c.onPrimary,
-                          disabledForegroundColor: c.onPrimary.withValues(
-                            alpha: .55,
-                          ),
-                          padding: EdgeInsets.zero,
-                        ),
-                        icon: AnimatedSwitcher(
-                          duration: AppMotion.duration(
-                            context,
-                            AppMotion.short,
-                          ),
-                          switchInCurve: AppMotion.standardCurve,
-                          switchOutCurve: Curves.easeOut,
-                          transitionBuilder: (child, animation) =>
-                              FadeTransition(
-                                opacity: animation,
-                                child: ScaleTransition(
-                                  scale: Tween<double>(
-                                    begin: .8,
-                                    end: 1,
-                                  ).animate(animation),
-                                  child: child,
-                                ),
-                              ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+              final inline = constraints.maxWidth >= 292 * scale;
+              if (!inline) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: DashboardStyle.contentGap,
+                  children: [heading, control],
+                );
+              }
+              return Row(
+                spacing: DashboardStyle.contentGap,
+                children: [
+                  if (constraints.maxWidth >= 476 * scale)
+                    AnimatedExpressiveShape(
+                      progress: isLoading
+                          ? .45
+                          : running
+                          ? 1
+                          : 0,
+                      pair: ExpressiveShapePair.empty,
+                      child: ColoredBox(
+                        color: running ? c.primary : c.secondaryContainer,
+                        child: SizedBox.square(
+                          dimension: 60,
                           child: Icon(
-                            isLoading
-                                ? Icons.hourglass_top_rounded
-                                : isRunning
-                                ? Icons.pause_rounded
-                                : setupAction != null
-                                ? Icons.playlist_add_rounded
-                                : Icons.play_arrow_rounded,
-                            size: 28,
-                            key: ValueKey((
-                              isRunning,
-                              isLoading,
-                              setupAction != null,
-                            )),
+                            running
+                                ? Icons.verified_user_rounded
+                                : Icons.shield_outlined,
+                            color: running
+                                ? c.onPrimary
+                                : c.onSecondaryContainer,
+                            size: 30,
                           ),
                         ),
                       ),
                     ),
+                  Expanded(child: heading),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * .48,
+                    ),
+                    child: control,
                   ),
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
-          if (error != null) ...[
-            const SizedBox(height: 16),
+          const MemoryUsageTile(),
+          if (error != null)
             Semantics(
               liveRegion: true,
               child: SelectableText(
@@ -190,128 +206,83 @@ class StatusCard extends StatelessWidget {
                 style: theme.textTheme.bodyMedium?.copyWith(color: c.error),
               ),
             ),
-            ?errorAction,
-          ],
+          ?errorAction,
         ],
       ),
     );
   }
 }
 
-class ServiceStatsCard extends StatelessWidget {
-  final ProxyStatus? proxyStatus;
-  final Widget? assessment;
-
-  const ServiceStatsCard({
-    super.key,
-    required this.proxyStatus,
-    this.assessment,
+class _EngineButton extends StatelessWidget {
+  const _EngineButton({
+    required this.label,
+    required this.icon,
+    required this.busy,
+    required this.running,
+    required this.onPressed,
   });
+
+  final String label;
+  final IconData icon;
+  final bool busy, running;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context);
-    final spacing = ResponsiveUtils.getSpacing(context);
-    final borderRadius = ResponsiveUtils.getBorderRadius(context);
-
-    return Card(
-      elevation: 0,
-      color: colorScheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(borderRadius),
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(spacing * 2),
-        child: Column(
-          children: [
-            if (proxyStatus case final status?) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildStatItem(
-                      context,
-                      Icons.link_rounded,
-                      Localizations.localeOf(context).languageCode == 'zh'
-                          ? '活动连接'
-                          : 'Active connections',
-                      status.connectionCount.toString(),
-                      colorScheme.tertiary,
-                    ),
+    final colors = Theme.of(context).colorScheme;
+    return MaterialPress(
+      enabled: !busy,
+      scale: false,
+      builder: (states, interaction) => SpringMotion(
+        target: interaction.pressed
+            ? 1
+            : busy || running
+            ? .64
+            : 0,
+        spring: AppMotion.pressSpring,
+        builder: (radius, child) => AnimatedBuilder(
+          animation: radius,
+          child: child,
+          builder: (context, child) {
+            final t = radius.value.clamp(0.0, 1.0);
+            return FilledButton.icon(
+              key: const ValueKey('service-toggle'),
+              statesController: states,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(48, 52),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                backgroundColor: running
+                    ? colors.secondaryContainer
+                    : colors.primary,
+                foregroundColor: running
+                    ? colors.onSecondaryContainer
+                    : colors.onPrimary,
+                disabledBackgroundColor: colors.surfaceContainerHighest,
+                disabledForegroundColor: colors.onSurfaceVariant,
+                animationDuration: Duration.zero,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadiusDirectional.horizontal(
+                    start: Radius.circular(26 - 14 * t),
+                    end: Radius.circular(20 - 8 * t),
                   ),
-                  _buildDivider(colorScheme),
-                  Expanded(
-                    child: _buildStatItem(
-                      context,
-                      Icons.timer_outlined,
-                      l10n?.uptime ?? 'Uptime',
-                      _formatUptime(status.uptime),
-                      colorScheme.primary,
-                    ),
-                  ),
-                ],
+                ),
               ),
-              if (assessment != null) const Divider(height: 28),
-            ],
-            ?assessment,
-          ],
+              onPressed: busy
+                  ? null
+                  : () {
+                      AnimationUtils.mediumHaptic();
+                      onPressed();
+                    },
+              icon: Icon(icon, size: 21),
+              label: child!,
+            );
+          },
         ),
+        child: Text(label, textAlign: TextAlign.center),
       ),
     );
-  }
-
-  Widget _buildDivider(ColorScheme colorScheme) {
-    return Container(
-      width: 1,
-      height: 40,
-      color: colorScheme.outlineVariant.withValues(alpha: 0.3),
-    );
-  }
-
-  Widget _buildStatItem(
-    BuildContext context,
-    IconData icon,
-    String label,
-    String value,
-    Color color,
-  ) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 20, color: color),
-        const SizedBox(height: 6),
-        Text(
-          value,
-          style: textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: colorScheme.onSurface,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: textTheme.labelSmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-  }
-
-  String _formatUptime(BigInt uptimeBigInt) {
-    final seconds = uptimeBigInt.toInt();
-    final hours = seconds ~/ 3600;
-    final minutes = (seconds % 3600) ~/ 60;
-
-    if (hours > 0) {
-      return '${hours}h ${minutes}m';
-    } else if (minutes > 0) {
-      return '${minutes}m';
-    } else {
-      return '${seconds}s';
-    }
   }
 }

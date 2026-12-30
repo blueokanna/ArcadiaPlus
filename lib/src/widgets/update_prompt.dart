@@ -86,7 +86,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
 
     if (_requestedInstall &&
         result == UpdateInstallResult.installerOpened &&
-        package == UpdatePackage.apk) {
+        package?.isApk == true) {
       _dismiss();
     }
 

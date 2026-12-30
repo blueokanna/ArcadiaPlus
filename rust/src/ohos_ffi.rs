@@ -301,6 +301,7 @@ impl Drop for StartingSession {
 /// Stop both stages even if one fails. Keep the socket guard until the last dial.
 #[unsafe(no_mangle)]
 pub extern "C" fn arcadia_ohos_stop() -> c_int {
+    crate::ohos_snapshot::clear();
     let engine = guarded(|| match corduit::api::stop_corduit() {
         Ok(()) => 0,
         Err(error) => {
@@ -315,7 +316,6 @@ pub extern "C" fn arcadia_ohos_stop() -> c_int {
             -6
         }
     });
-    crate::ohos_snapshot::clear();
     crate::rule_index::invalidate();
     corduit::api::clear_ohos_vpn_fd();
     corduit::api::set_ohos_process_protected(false);

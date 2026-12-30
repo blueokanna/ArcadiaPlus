@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -1145,6 +1147,51 @@ rule-providers:
     expect(state.entries, 1);
     expect(File(state.path!).readAsStringSync(), '198.18.0.0/15\n');
   });
+
+  test(
+    'local staging preserves the signature, full blocks and short tail',
+    () async {
+      final file = File('${sandbox.path}/local.rules');
+      final bytes = Uint8List((128 << 10) + 17)..setAll(0, [83, 82, 83, 1]);
+      for (var i = 4; i < bytes.length; i++) {
+        bytes[i] = i % 251;
+      }
+      await file.writeAsBytes(bytes);
+      var validations = 0;
+      final service = RuleProviderService(
+        storageRoot: () async => support,
+        srsValidator: ({required bytes, required behavior}) async {
+          expect(behavior, 'domain');
+          expect(bytes, await file.readAsBytes());
+          validations++;
+          return 7;
+        },
+      );
+      addTearDown(service.dispose);
+      final profile = fileProfile(
+        file.path.replaceAll(r'\', '/'),
+        behavior: 'domain',
+      );
+      final report = await service.prepare('blocks', profile);
+      expect(report.entryCount, 7);
+      expect(validations, 1);
+      final copy = File(report.paths['manual']!);
+      expect(
+        copy.path,
+        endsWith('.${sha256.convert(bytes).toString().substring(0, 16)}.rules'),
+      );
+      expect(await copy.readAsBytes(), bytes);
+      await file.delete();
+      expect((await service.prepare('blocks', profile)).paths, report.paths);
+      final handle = await copy.open(mode: FileMode.append);
+      try {
+        await handle.truncate(32 * 1024 * 1024 + 1);
+      } finally {
+        await handle.close();
+      }
+      expect((await service.prepare('blocks', profile)).paths, isEmpty);
+    },
+  );
 
   test(
     'startup can recover verified local rules after a rejected file change',

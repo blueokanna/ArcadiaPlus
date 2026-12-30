@@ -2,7 +2,7 @@ import 'package:arcadia_expressive/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:arcadiaplus/src/utils/app_lifecycle.dart';
 import 'package:arcadiaplus/src/widgets/app_motion_scope.dart';
-import 'package:arcadiaplus/src/widgets/expressive_status_shape.dart';
+import 'package:arcadiaplus/src/widgets/expressive_shape.dart';
 import 'package:arcadiaplus/src/widgets/spring_press.dart';
 
 void main() {
@@ -36,7 +36,10 @@ void main() {
             builder: (_, value, child) => Center(
               child: SpringPress(
                 pressed: value,
-                child: ExpressiveStatusShape(running: value, child: child!),
+                child: AnimatedExpressiveShape(
+                  progress: value ? 1 : 0,
+                  child: child!,
+                ),
               ),
             ),
           ),

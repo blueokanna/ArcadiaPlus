@@ -40,7 +40,7 @@ class _FluidPageState extends State<FluidPage>
     if (_controller != null) return;
     final controller = _controller = AnimationController(
       vsync: this,
-      duration: AppMotion.pageEntrance,
+      duration: AppMotion.duration(context, AppMotion.pageEntrance),
       value: _started ? 1 : 0,
     );
     final curve = _curve = CurvedAnimation(

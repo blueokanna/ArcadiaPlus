@@ -4,6 +4,8 @@ use nextjson::{NsonDeserialize, NsonSerialize};
 use parking_lot::Mutex;
 use std::sync::Arc;
 
+mod speed;
+
 const PAGE_BYTES: usize = 24 * 1024;
 static FINGERPRINT: Mutex<String> = Mutex::new(String::new());
 static PAGES: Mutex<Pages> = Mutex::new(Pages::new());
@@ -13,6 +15,7 @@ pub(crate) fn installed(hash: [u8; 32]) {
 }
 
 pub(crate) fn clear() {
+    speed::clear();
     FINGERPRINT.lock().clear();
     PAGES.lock().discard();
 }
@@ -191,7 +194,7 @@ fn rules(argument: &str) -> Option<String> {
     }
     if let Some(needle) = request.needle {
         let end = request.offset.checked_add(request.limit)?;
-        if end > crate::rule_index::MAX_SEARCH {
+        if end > crate::portable::MAX_SEARCH {
             return None;
         }
         let found = crate::rule_index::search(&needle, end).ok()?;
@@ -204,6 +207,11 @@ fn rules(argument: &str) -> Option<String> {
 
 pub(crate) fn query(command: &str, argument: &str) -> Option<String> {
     match command {
+        "speed-tags" => speed::tags(argument),
+        "discard-speed-tags" => speed::discard_tags(),
+        "speed-prepare" => speed::prepare(argument),
+        "speed-run" => speed::run(argument),
+        "speed-cancel" => speed::cancel(argument),
         "status" => status(),
         "rules" => rules(argument),
         "discard-rules" => {

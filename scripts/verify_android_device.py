@@ -7,6 +7,7 @@ active VPN and DNS address before making requests with platform TLS validation.
 Optional exit checks compare both families with known addresses and omit the
 observed addresses from the report.
 Use --local-route with android_vpn_fixture.py to verify routing offline.
+Use --lan-discovery on an isolated userdebug emulator for UDP route checks.
 On a userdebug emulator only, --dns-wire counts TCP/UDP packets addressed to
 port 53 outside the VPN and checks selected plaintext names separately.
 """
@@ -40,6 +41,10 @@ WIRE_NAMES = (
     "api.github.com", "github.com", "release-assets.githubusercontent.com",
 )
 WIRE_TOTALS = ("tcp_53_packets", "udp_53_packets")
+DISCOVERY_TARGETS = {
+    '224.0.0.167': 53317, '224.0.0.251': 5353, '224.0.0.252': 5355,
+    '239.255.255.250': 1900, '255.255.255.255': 53317,
+}
 
 
 def run(command, timeout=90, check=True):
@@ -122,6 +127,53 @@ def fake_ip_evidence(output, network, rounds, previous):
     actual = [line.replace('host=198.51.100.77 result=RST OK', 'host=198.51.100.77 result=EOF OK')
               for line in lines[lines.index(vpn[0]):]]
     return address if actual == expected else None
+
+
+def discovery_interface(name):
+    return (re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}', name) is not None and
+            name != 'lo' and not name.startswith(('tun', 'dummy')))
+
+
+def default_ipv4_interfaces(routes):
+    """Keep only interface names. Android may have multiple active routing tables."""
+    names = set()
+    for line in routes.splitlines():
+        fields = line.split()
+        if fields[:1] != ['default'] or 'dev' not in fields or 'linkdown' in fields:
+            continue
+        i = fields.index('dev') + 1
+        if i < len(fields) and discovery_interface(fields[i]):
+            names.add(fields[i])
+    return sorted(names)
+
+
+def complete_discovery_probe(output, network, rounds, interface=None):
+    """Require both VPN defaults and every discovery exception on the same VPN."""
+    lines = output.splitlines()
+    vpn = next((line for line in lines if line.startswith('VPN ')), '')
+    match = re.fullmatch(rf'VPN uid=\d+ network={re.escape(network)} interface=(\S+) OK', vpn)
+    if not match:
+        return False
+    expected = [vpn]
+    for i in range(1, rounds + 1):
+        expected.extend([f'ROUND {i}', 'ROUTE 192.0.2.7 captured OK', 'ROUTE 2001:db8::7 captured OK',
+                         'ROUTE ff02::fb excluded OK'])
+        for target in DISCOVERY_TARGETS:
+            expected.append(f'ROUTE {target} excluded sent=physical OK')
+        expected.append(vpn)
+    expected.append('RESULT failures=0')
+    actual = []
+    for line in lines[lines.index(vpn):]:
+        if ' sent=' in line:
+            prefix, _, result = line.partition(' sent=')
+            iface = result.removesuffix(' OK')
+            if iface == result or not discovery_interface(iface) or iface == match[1]:
+                return False
+            if interface is not None and iface != interface:
+                return False
+            line = prefix + ' sent=physical OK'
+        actual.append(line)
+    return actual == expected
 
 
 def complete_dns_probe(output, network, rounds, guard_port=None):
@@ -232,6 +284,35 @@ def require_wire_emulator(adb, operation="--dns-wire"):
         raise RuntimeError(f"{operation} requires an isolated userdebug Android emulator")
 
 
+def discovery_counters(stack, adb):
+    """Count only this probe's UDP markers. No rule changes a packet verdict."""
+    require_wire_emulator(adb, '--lan-discovery')
+    nonce = secrets.token_hex(16)
+    chain = 'AP_LAN_' + secrets.token_hex(5)
+
+    def firewall(*args):
+        return run(adb + ['shell', 'su', '0', 'iptables', '-w', '3', *args], timeout=30).stdout
+
+    firewall('-N', chain)
+    stack.callback(firewall, '-X', chain)
+    stack.callback(firewall, '-F', chain)
+    firewall('-A', chain, '-o', 'tun+')
+    for host, port in DISCOVERY_TARGETS.items():
+        firewall('-A', chain, '!', '-o', 'tun+', '-p', 'udp', '-d', host, '--dport', str(port))
+    jump = ['-p', 'udp', '-m', 'string', '--algo', 'kmp', '--string', nonce, '-j', chain]
+    firewall('-I', 'OUTPUT', '1', *jump)
+    stack.callback(firewall, '-D', 'OUTPUT', *jump)
+
+    def read():
+        listing = firewall('-nxvL', chain)
+        counts = [int(line.split()[0]) for line in listing.splitlines() if re.match(r'^\s*\d+\s+\d+', line)]
+        if len(counts) != len(DISCOVERY_TARGETS) + 1:
+            raise RuntimeError('Incomplete discovery counters')
+        return dict(zip(('tun', *DISCOVERY_TARGETS), counts, strict=True))
+
+    return nonce, read
+
+
 def dns_wire_counters(stack, adb):
     """Count all port 53 traffic and selected names without recording packets or changing verdicts."""
     # The device may have reconnected during the APK build.
@@ -302,6 +383,10 @@ def main():
                          help="Check the selected route with the offline VPN fixture and skip public requests")
     fixture.add_argument("--dns-boundary", action="store_true",
                          help="Check IPv4 and IPv6 DNS interception and failure with the offline DNS profile")
+    fixture.add_argument('--lan-discovery', action='store_true',
+                         help='Check VPN routes and send local UDP markers on an isolated userdebug emulator')
+    parser.add_argument('--discovery-interface',
+                        help='With --lan-discovery, require an IPv4 default route and every send on this interface')
     parser.add_argument('--fake-ip', nargs='?', const='new', type=lambda value: value if value == 'new' else fixture_ip(value),
                         help='With --local-route rule, verify the Fake-IP fixture. Supply an earlier address to dial before DNS.')
     parser.add_argument("--dns-guard", action="store_true",
@@ -317,7 +402,10 @@ def main():
     args = parser.parse_args()
     if args.fake_ip is not None and args.local_route != 'rule':
         parser.error('--fake-ip requires --local-route rule and the Fake-IP fixture')
-    if (args.local_route or args.dns_boundary) and (args.expect_ipv4 or args.expect_ipv6):
+    if args.discovery_interface is not None and (not args.lan_discovery or
+                                                 not discovery_interface(args.discovery_interface)):
+        parser.error('--discovery-interface requires --lan-discovery and a physical interface name')
+    if (args.local_route or args.dns_boundary or args.lan_discovery) and (args.expect_ipv4 or args.expect_ipv6):
         parser.error("Public exit checks require an online test")
     sdk = args.sdk or Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME") or
                            (Path(os.environ.get("LOCALAPPDATA", "")) / "Android/Sdk"))
@@ -334,6 +422,10 @@ def main():
     if args.dns_wire and (not args.dns_boundary or not args.serial):
         parser.error("--dns-wire requires --dns-boundary and an explicit emulator --serial")
     adb = [adb_binary, "-s", serial]
+    if args.lan_discovery:
+        if not args.serial:
+            parser.error('--lan-discovery requires an explicit emulator --serial')
+        require_wire_emulator(adb, '--lan-discovery')
     if args.dns_wire:
         require_wire_emulator(adb)
     network = vpn_network(run(adb + ["shell", "dumpsys", "connectivity"]).stdout, args.vpn_package)
@@ -395,6 +487,14 @@ def main():
                 extras += ["-e", option, str(address)]
         with ExitStack() as stack:
             guard_port = None
+            if args.lan_discovery:
+                def defaults():
+                    routes = run(adb + ['shell', 'su', '0', 'ip', '-4', 'route', 'show', 'table', 'all'])
+                    return default_ipv4_interfaces(routes.stdout)
+
+                nonce, read_discovery = discovery_counters(stack, adb)
+                extras += ['-e', 'lanDiscovery', nonce]
+                interfaces = {'before': defaults()}
             if args.dns_wire:
                 read_wire = dns_wire_counters(stack, adb)
             if args.dns_guard:
@@ -415,11 +515,19 @@ def main():
                 raise RuntimeError("Guard listener stopped during the probe")
             if args.dns_wire:
                 wire = read_wire()
+            if args.lan_discovery:
+                interfaces['after'] = defaults()
+                discovery = read_discovery()
         still_owned = network == vpn_network(run(adb + ["shell", "dumpsys", "connectivity"]).stdout, args.vpn_package)
         passed = not timed_out and 'INSTRUMENTATION_RESULT: failures=0' in test_output.splitlines() and still_owned
         output = test_output.split('INSTRUMENTATION_RESULT:', 1)[0].strip()
         if args.dns_boundary:
             passed = passed and complete_dns_probe(output, network, args.rounds, guard_port)
+        if args.lan_discovery:
+            passed = passed and complete_discovery_probe(output, network, args.rounds, args.discovery_interface)
+            passed = passed and discovery == {'tun': 0, **dict.fromkeys(DISCOVERY_TARGETS, args.rounds)}
+            if args.discovery_interface:
+                passed = passed and all(args.discovery_interface in names for names in interfaces.values())
         report = {
             "time_utc": datetime.now(timezone.utc).isoformat(),
             "model": run(adb + ["shell", "getprop", "ro.product.model"]).stdout.strip(),
@@ -434,6 +542,12 @@ def main():
             report["apk_sha256"] = digest
         if args.local_route:
             report["local_route"] = args.local_route
+        if args.lan_discovery:
+            report['lan_discovery'] = discovery
+            report['ipv4_default_interfaces'] = interfaces
+            report['expected_interface'] = args.discovery_interface
+            print('IPv4 default interfaces', interfaces)
+            print('Discovery UDP counters', discovery)
         if args.fake_ip is not None:
             address = fake_ip_evidence(output, network, args.rounds, args.fake_ip)
             passed = passed and address is not None

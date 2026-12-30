@@ -10,13 +10,17 @@ import 'package:provider/provider.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/network_settings_provider.dart';
-import 'package:arcadiaplus/src/utils/responsive_utils.dart';
 import 'package:arcadiaplus/src/utils/animation_utils.dart';
 import 'package:arcadiaplus/src/utils/platform_utils.dart';
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 
+import '../theme/app_shapes.dart';
+import 'dashboard_surface.dart';
+
 class QuickActions extends StatefulWidget {
-  const QuickActions({super.key});
+  const QuickActions({super.key, this.onBusyChanged});
+
+  final ValueChanged<bool>? onBusyChanged;
 
   @override
   State<QuickActions> createState() => _QuickActionsState();
@@ -51,6 +55,8 @@ class _QuickActionsState extends State<QuickActions> {
       _isProxyLoading = true;
       _isUpdating = true;
     });
+    final onBusyChanged = widget.onBusyChanged;
+    onBusyChanged?.call(true);
 
     try {
       await networkSettings.setSystemProxy(enable);
@@ -73,6 +79,7 @@ class _QuickActionsState extends State<QuickActions> {
         isError: true,
       );
     } finally {
+      onBusyChanged?.call(false);
       if (mounted) {
         setState(() {
           _isProxyLoading = false;
@@ -92,6 +99,8 @@ class _QuickActionsState extends State<QuickActions> {
       _isTunLoading = true;
       _isUpdating = true;
     });
+    final onBusyChanged = widget.onBusyChanged;
+    onBusyChanged?.call(true);
 
     try {
       await networkSettings.setTunEnabled(enable);
@@ -109,6 +118,7 @@ class _QuickActionsState extends State<QuickActions> {
         isError: true,
       );
     } finally {
+      onBusyChanged?.call(false);
       if (mounted) {
         setState(() {
           _isTunLoading = false;
@@ -125,6 +135,8 @@ class _QuickActionsState extends State<QuickActions> {
     setState(() {
       _isUpdating = true;
     });
+    final onBusyChanged = widget.onBusyChanged;
+    onBusyChanged?.call(true);
 
     try {
       final success = await appState.setProxyMode(mode);
@@ -139,6 +151,7 @@ class _QuickActionsState extends State<QuickActions> {
       }
       AnimationUtils.selectionHaptic();
     } finally {
+      onBusyChanged?.call(false);
       if (mounted) {
         setState(() {
           _isUpdating = false;
@@ -162,8 +175,6 @@ class _QuickActionsState extends State<QuickActions> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final spacing = ResponsiveUtils.getSpacing(context);
     final isMobile =
         PlatformUtils.isOHOS ||
         defaultTargetPlatform == TargetPlatform.android ||
@@ -182,63 +193,60 @@ class _QuickActionsState extends State<QuickActions> {
         );
     final network = context.watch<NetworkSettingsProvider>();
     final l10n = AppLocalizations.of(context);
+    final routeAction = state.mode == ProxyMode.direct
+        ? null
+        : TextButton.icon(
+            onPressed: () => state.mode == ProxyMode.global
+                ? context.go('/proxies?group=GLOBAL')
+                : context.push('/rules'),
+            icon: Icon(
+              state.mode == ProxyMode.global
+                  ? Icons.dns_outlined
+                  : Icons.rule_outlined,
+              size: 18,
+            ),
+            label: Text(
+              state.mode == ProxyMode.global
+                  ? '${l10n?.proxies ?? 'Proxies'} · GLOBAL'
+                  : l10n?.rulesOpen ?? 'Rule diagnostics',
+            ),
+          );
+    final rootCapture =
+        Platform.isAndroid &&
+        (network.rootActive || network.rootCleanupPending);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: DashboardStyle.gap,
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                RoutingModeSelector(
-                  mode: state.mode,
-                  mobile: isMobile,
-                  pending: _isUpdating,
-                  onChanged: _isUpdating || state.loading
-                      ? null
-                      : _switchProxyMode,
-                ),
-                const SizedBox(height: 12),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(switch (state.mode) {
-                    ProxyMode.rule =>
-                      l10n?.ruleModeDesc ??
-                          'Route traffic using the active profile rules.',
-                    ProxyMode.global =>
-                      l10n?.globalModeDesc ??
-                          'Route traffic through the selected proxy.',
-                    ProxyMode.direct => l10n?.directModeName ?? 'Direct Mode',
-                  }, style: Theme.of(context).textTheme.bodySmall),
-                ),
-                if (state.mode != ProxyMode.direct)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton.icon(
-                      onPressed: () => state.mode == ProxyMode.global
-                          ? context.go('/proxies?group=GLOBAL')
-                          : context.push('/rules'),
-                      icon: Icon(
-                        state.mode == ProxyMode.global
-                            ? Icons.dns_outlined
-                            : Icons.rule_outlined,
-                      ),
-                      label: Text(
-                        state.mode == ProxyMode.global
-                            ? '${l10n?.proxies ?? 'Proxies'} · GLOBAL'
-                            : l10n?.rulesOpen ?? 'Rule diagnostics',
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+        RoutingModeSelector(
+          mode: state.mode,
+          mobile: isMobile,
+          tonal: true,
+          pending: _isUpdating,
+          onChanged: _isUpdating || state.loading ? null : _switchProxyMode,
         ),
-        const SizedBox(height: 12),
-        if (Platform.isAndroid &&
-            (network.rootActive || network.rootCleanupPending))
-          Card(
+        if (isMobile && !rootCapture)
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: DashboardStyle.gap,
+            children: [
+              ?routeAction,
+              _CaptureSummary(
+                isRunning: state.running,
+                isTunEnabled: network.tunEnabled,
+              ),
+            ],
+          )
+        else if (routeAction != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: routeAction,
+          ),
+        if (rootCapture)
+          Card.filled(
+            margin: EdgeInsets.zero,
+            shape: AppShapes.largeControl,
             child: ListTile(
               leading: Icon(
                 network.rootCleanupPending
@@ -253,38 +261,28 @@ class _QuickActionsState extends State<QuickActions> {
                           'New IPv4 TCP connections only'),
               ),
             ),
-          )
-        else if (isMobile)
-          _ServiceStatusCard(
-            isRunning: state.running,
-            isTunEnabled: network.tunEnabled,
-            currentMode: state.mode,
-          )
-        else
-          _buildDesktopLayout(colorScheme, spacing),
+          ),
+        if (!isMobile) _buildDesktopLayout(network, state.running),
       ],
     );
   }
 
-  Widget _buildDesktopLayout(ColorScheme colorScheme, double spacing) {
+  Widget _buildDesktopLayout(
+    NetworkSettingsProvider networkSettings,
+    bool isServiceRunning,
+  ) {
     final l10n = AppLocalizations.of(context);
-    final networkSettings = context.watch<NetworkSettingsProvider>();
-    final isServiceRunning = context.select<AppStateProvider, bool>(
-      (state) => state.isServiceRunning,
-    );
 
     // Both switches configure a route to the local mixed port, so with the
     // engine stopped they would only point this machine at a port nobody
     // listens on. Offering them anyway is how "the proxy is on" and "the
     // internet is gone" come together.
-    final stoppedHint =
-        l10n?.serviceNotRunning ?? 'ArcadiaPlus service is not running';
     final systemProxyCard = _ProxyCard(
       icon: Icons.language_rounded,
       title: l10n?.systemProxy ?? 'System Proxy',
       description: isServiceRunning || networkSettings.systemProxy
           ? (l10n?.setSystemHttpSocksProxy ?? 'Set system HTTP/SOCKS proxy')
-          : stoppedHint,
+          : null,
       isEnabled: networkSettings.systemProxy,
       isLoading: _isProxyLoading,
       enabled: isServiceRunning,
@@ -295,7 +293,7 @@ class _QuickActionsState extends State<QuickActions> {
       title: l10n?.tunMode ?? 'TUN Mode',
       description: isServiceRunning || networkSettings.tunEnabled
           ? (l10n?.tunModeDesc ?? 'Requires administrator privileges')
-          : stoppedHint,
+          : null,
       isEnabled: networkSettings.tunEnabled,
       isLoading: _isTunLoading,
       enabled: isServiceRunning,
@@ -304,22 +302,19 @@ class _QuickActionsState extends State<QuickActions> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < 620 ||
-            MediaQuery.textScalerOf(context).scale(14) > 19) {
+        if (constraints.maxWidth <
+            MediaQuery.textScalerOf(context).scale(360)) {
           return Column(
-            children: [
-              systemProxyCard,
-              SizedBox(height: spacing * 1.5),
-              tunCard,
-            ],
+            spacing: DashboardStyle.gap,
+            children: [systemProxyCard, tunCard],
           );
         }
 
         return Row(
+          spacing: DashboardStyle.gap,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(child: systemProxyCard),
-            SizedBox(width: spacing * 1.5),
             Expanded(child: tunCard),
           ],
         );
@@ -328,20 +323,16 @@ class _QuickActionsState extends State<QuickActions> {
   }
 }
 
-class _ServiceStatusCard extends StatelessWidget {
-  const _ServiceStatusCard({
-    required this.isRunning,
-    required this.isTunEnabled,
-    required this.currentMode,
-  });
+class _CaptureSummary extends StatelessWidget {
+  const _CaptureSummary({required this.isRunning, required this.isTunEnabled});
   final bool isRunning;
   final bool isTunEnabled;
-  final ProxyMode currentMode;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final unavailable =
         PlatformUtils.isOHOS &&
         context.select<AppStateProvider, bool>(
@@ -350,36 +341,41 @@ class _ServiceStatusCard extends StatelessWidget {
     final localOnly =
         !PlatformUtils.isOHOS && defaultTargetPlatform == TargetPlatform.iOS;
     final active = !unavailable && isRunning && (localOnly || isTunEnabled);
-    final mode = switch (currentMode) {
-      ProxyMode.rule => l10n?.ruleMode ?? 'Rule Mode',
-      ProxyMode.global => l10n?.globalProxy ?? 'Global Proxy',
-      ProxyMode.direct => l10n?.directModeName ?? 'Direct Mode',
-    };
-    return Card(
-      child: ListTile(
-        leading: Icon(
-          localOnly
-              ? Icons.devices_rounded
-              : active
-              ? Icons.vpn_lock_outlined
-              : Icons.shield_outlined,
-          color: active ? colors.primary : colors.onSurfaceVariant,
+    final label = localOnly
+        ? l10n?.localProxy ?? 'Local proxy'
+        : l10n?.vpnProxy ?? 'VPN Proxy';
+    final status = unavailable
+        ? l10n?.vpnStatusUnavailable ?? 'VPN status unavailable'
+        : active
+        ? l10n?.enabled ?? 'Enabled'
+        : l10n?.disabled ?? 'Disabled';
+    return DecoratedBox(
+      key: const ValueKey('capture-summary'),
+      decoration: ShapeDecoration(
+        color: colors.surfaceContainerLow,
+        shape: AppShapes.pill,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 5,
+          runSpacing: 2,
+          children: [
+            Icon(
+              active ? Icons.check_rounded : Icons.shield_outlined,
+              size: 15,
+              color: active ? colors.primary : colors.onSurfaceVariant,
+            ),
+            Text(label, style: theme.textTheme.labelMedium),
+            Text(
+              status,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
-        title: Text(
-          localOnly
-              ? l10n?.localProxy ?? 'Local proxy'
-              : l10n?.vpnProxy ?? 'VPN Proxy',
-        ),
-        subtitle: Text(
-          unavailable
-              ? (l10n?.vpnStatusUnavailable ?? 'VPN status unavailable')
-              : active
-              ? mode
-              : (l10n?.disabled ?? 'Disabled'),
-        ),
-        trailing: active
-            ? Icon(Icons.check_rounded, color: colors.primary)
-            : null,
       ),
     );
   }
@@ -397,7 +393,7 @@ class _ProxyCard extends StatelessWidget {
   });
   final IconData icon;
   final String title;
-  final String description;
+  final String? description;
   final bool isEnabled;
   final bool isLoading;
   final bool enabled;
@@ -407,14 +403,22 @@ class _ProxyCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final interactive = !isLoading && (enabled || isEnabled);
     final colors = Theme.of(context).colorScheme;
-    return Card(
+    return Card.filled(
+      margin: EdgeInsets.zero,
+      color: isEnabled ? colors.secondaryContainer : colors.surfaceContainer,
+      shape: AppShapes.largeControl,
       child: LayoutBuilder(
         builder: (context, constraints) => SwitchListTile(
+          dense: true,
           value: isEnabled,
           onChanged: interactive ? onToggle : null,
-          title: Text(title),
-          subtitle: Text(description),
-          secondary: constraints.maxWidth < 360
+          title: Text(
+            title,
+            style: Theme.of(context).textTheme.labelLarge
+                ?.copyWith(color: colors.onSurface),
+          ),
+          subtitle: description == null ? null : Text(description!),
+          secondary: constraints.maxWidth < 208
               ? null
               : isLoading
               ? SizedBox.square(
@@ -427,7 +431,7 @@ class _ProxyCard extends StatelessWidget {
                   icon,
                   color: isEnabled ? colors.primary : colors.onSurfaceVariant,
                 ),
-          shape: Theme.of(context).cardTheme.shape,
+          shape: AppShapes.largeControl,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 16,
             vertical: 8,

@@ -41,8 +41,6 @@ class AppStateProvider extends ChangeNotifier {
   ProxyStatus? _proxyStatus;
   TrafficStats? _trafficStats;
   List<ActiveConnection> _activeConnections = [];
-  SystemInfo? _systemInfo;
-  int? _peakResidentBytes;
   bool _isLoading = false;
   String? _serviceError;
   String? _initializationError;
@@ -67,8 +65,6 @@ rules: ["MATCH,DIRECT"]
   BigInt _totalUploadBytes = BigInt.zero;
   BigInt _totalDownloadBytes = BigInt.zero;
 
-  // Timer for system info refresh
-  Timer? _systemInfoTimer;
   // Timer for periodic status/traffic/connection refresh
   Timer? _statusTimer;
 
@@ -114,8 +110,6 @@ rules: ["MATCH,DIRECT"]
   BigInt get activeConnectionCount => _activeConnectionCount;
   BigInt get totalUploadBytes => _totalUploadBytes;
   BigInt get totalDownloadBytes => _totalDownloadBytes;
-  SystemInfo? get systemInfo => _systemInfo;
-  int? get peakResidentBytes => _peakResidentBytes;
   bool get isLoading => _isLoading;
   bool _captureChecked = false;
   bool get captureChecked => _captureChecked;
@@ -172,7 +166,6 @@ rules: ["MATCH,DIRECT"]
         },
       );
     }
-    _loadSystemInfo();
     _loadVersionInfo();
     _syncTimers();
     _initializePlatformProxyService();
@@ -225,7 +218,6 @@ rules: ["MATCH,DIRECT"]
     PlatformProxyService.instance.onVpnStatusChanged = null;
     AppLifecycle.instance.active.removeListener(_onLifecycleChanged);
     AppLifecycle.instance.visible.removeListener(_onVisibilityChanged);
-    _systemInfoTimer?.cancel();
     _statusTimer?.cancel();
     _desktopExitListener?.dispose();
     super.dispose();
@@ -248,11 +240,6 @@ rules: ["MATCH,DIRECT"]
   /// summary, not a gauge, and each read is a hop across the FFI boundary, so
   /// they are sampled on a slower beat than the traffic figure.
   static const int _slowPollEveryTicks = 5;
-
-  /// How often the system information card is refreshed. The values behind it
-  /// move over minutes, and re-reading them is not free on Android; polling
-  /// this every five seconds bought nothing but heat.
-  static const Duration _systemInfoInterval = Duration(seconds: 30);
 
   /// Screens that display live traffic hold a claim; the fast refresh runs
   /// only while at least one is held. Without this the app would poll at 1 Hz
@@ -403,16 +390,6 @@ rules: ["MATCH,DIRECT"]
       _statusTimer?.cancel();
       _statusTimer = null;
     }
-
-    if (watching) {
-      _systemInfoTimer ??= Timer.periodic(
-        _systemInfoInterval,
-        (_) => _loadSystemInfo(),
-      );
-    } else {
-      _systemInfoTimer?.cancel();
-      _systemInfoTimer = null;
-    }
   }
 
   /// Build the engine from the active profile.
@@ -442,6 +419,7 @@ rules: ["MATCH,DIRECT"]
         return;
       }
 
+      AppMemoryPolicy.checkHeadroom();
       final configContent = activeProfileId == null
           ? _localFilterProfile
           : await StorageService.instance.getEffectiveProfileConfig(
@@ -469,6 +447,7 @@ rules: ["MATCH,DIRECT"]
         preferCachedRules: startResolver || preferCachedRules,
       );
 
+      AppMemoryPolicy.prepareRuleBuild(report.entryCount);
       await _prepareGeoIp(next);
       if (activeProfileId != await storage.getActiveProfileId() ||
           (activeProfileId != null &&
@@ -577,6 +556,7 @@ rules: ["MATCH,DIRECT"]
     }
     if (local.supportsProfile(_activeProfileId)) return;
     await local.configure(_activeProfileId, (_) async {
+      AppMemoryPolicy.prepareRuleBuild(_ruleSetReport.entryCount);
       await _prepareGeoIp(applied);
       final config = await compute(_readRollback, applied);
       await initializeCorduit(configJson: config);
@@ -641,6 +621,7 @@ rules: ["MATCH,DIRECT"]
                 validateUpdatesOnly: true,
                 validate: (candidate) async {
                   final converted = await convert(candidate);
+                  AppMemoryPolicy.prepareRuleBuild(candidate.entryCount);
                   await _validateRuleUpdate(
                     profileId,
                     configContent,
@@ -700,6 +681,7 @@ rules: ["MATCH,DIRECT"]
           onWarning: warnings.add,
           validateUpdatesOnly: true,
           validate: (candidate) async {
+            AppMemoryPolicy.prepareRuleBuild(candidate.entryCount);
             final config = await compute(ConfigConverter.convertRuleCandidate, (
               source,
               await storage.getGeneralSettings(),
@@ -781,6 +763,7 @@ rules: ["MATCH,DIRECT"]
         throw StateError('Profile changed during rule refresh');
       }
       if (_isServiceRunning && !next.sameAs(_appliedConfig)) {
+        AppMemoryPolicy.prepareRuleBuild(report.entryCount);
         await _applyReload(jsonConfig, next, _engineMode(nextMode, nextFilter));
       }
       _ruleSetReport = report;
@@ -1195,24 +1178,6 @@ rules: ["MATCH,DIRECT"]
       notifyListeners();
       debugPrint('Failed to set proxy mode: $error');
       return false;
-    }
-  }
-
-  // Load system information
-  Future<void> _loadSystemInfo() async {
-    if (!NativeCoreService.instance.isReady) {
-      debugPrint('Skipping system info load: RustLib not initialized');
-      return;
-    }
-    try {
-      final info = await getSystemInfo();
-      final peak = AppMemoryPolicy.peakResidentBytes;
-      if (info == _systemInfo && peak == _peakResidentBytes) return;
-      _peakResidentBytes = peak;
-      _systemInfo = info;
-      notifyListeners();
-    } catch (e) {
-      debugPrint('Failed to load system info: $e');
     }
   }
 
@@ -1728,8 +1693,8 @@ rules: ["MATCH,DIRECT"]
   ///
   /// Two rules keep this affordable:
   ///
-  /// * **Sample as little as the screen needs.** The traffic figure feeds a
-  ///   live chart, so it is read on every tick. The status and the lifetime
+  /// * **Sample as little as the screen needs.** Visible traffic counters
+  ///   update once a second. Status and the lifetime
   ///   counters feed a summary card, so they ride a slower beat — they used to
   ///   be read every second, which meant four FFI hops per second, forever, to
   ///   discover that nothing had changed. The connection list is not read here

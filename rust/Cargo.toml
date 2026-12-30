@@ -21,7 +21,7 @@ required-features = ["standalone"]
 standalone = ["dep:getrandom", "tokio/macros", "tokio/signal"]
 
 [dependencies]
-corduit = { version = "0.5.1", default-features = false, features = [
+corduit = { version = "=0.5.2", default-features = false, features = [
     "std",
     "tls",
     "tls13",

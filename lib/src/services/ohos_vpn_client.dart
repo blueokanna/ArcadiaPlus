@@ -8,6 +8,7 @@ import '../rust/types.dart'
         RuleDto,
         RuleSearchResultDto,
         RuleWindowDto,
+        SpeedMeasurement,
         TrafficStats;
 
 BigInt _counter(Map data, String key) {
@@ -109,6 +110,69 @@ final class OhosVpnClient {
 
   Future<bool> setMode(String mode) async =>
       await _request('set-mode', {'mode': mode}) == mode;
+
+  Future<List<String>> speedProxyTags() async {
+    final tags = <String>[];
+    String? cursor;
+    do {
+      final reply = await _request('speed-tags', {'argument': ?cursor});
+      final page = jsonDecode(reply) as Map;
+      final rows = (page['tags'] as List).cast<String>();
+      final next = page['next'] as String?;
+      if (rows.any((tag) => tag.trim().isEmpty) ||
+          (next != null &&
+              (rows.isEmpty ||
+                  !_validTicket(next) ||
+                  (cursor != null &&
+                      BigInt.parse(next) <= BigInt.parse(cursor))))) {
+        throw const FormatException('Invalid VPN speed test page');
+      }
+      tags.addAll(rows);
+      cursor = next;
+    } while (cursor != null);
+    return tags;
+  }
+
+  static bool _validTicket(String value) =>
+      RegExp(r'^[1-9][0-9]{0,19}$').hasMatch(value) &&
+      BigInt.parse(value).bitLength <= 64;
+
+  Future<String> prepareSpeed(String? tag) async {
+    final ticket = await _request('speed-prepare', {
+      'argument': jsonEncode(tag),
+    });
+    if (!_validTicket(ticket)) {
+      throw const FormatException('Invalid VPN speed test ticket');
+    }
+    return ticket;
+  }
+
+  Future<void> cancelSpeed(String ticket) async {
+    await _request('speed-cancel', {'argument': ticket});
+  }
+
+  Future<SpeedMeasurement> measureSpeed(String ticket, String? tag) async {
+    final reply = await _request('speed-run', {'argument': ticket});
+    final data = jsonDecode(reply) as Map;
+    if (data['path'] != (tag == null ? 'direct' : 'proxy') ||
+        data['tag'] != tag) {
+      throw const FormatException('VPN speed test used a different path');
+    }
+    return SpeedMeasurement(
+      tag: tag,
+      ip: data['ip'] as String,
+      isp: data['isp'] as String?,
+      city: data['city'] as String?,
+      serverOperator: data['server_operator'] as String,
+      serverCity: data['server_city'] as String?,
+      colo: data['colo'] as String?,
+      latencyMs: (data['latency_ms'] as num).toDouble(),
+      downloadMbps: (data['download_mbps'] as num).toDouble(),
+      uploadMbps: (data['upload_mbps'] as num).toDouble(),
+      downloadBytes: BigInt.from(data['download_bytes'] as int),
+      uploadBytes: BigInt.from(data['upload_bytes'] as int),
+    );
+  }
 
   Future<RuleWindowDto> ruleWindow({
     required int offset,

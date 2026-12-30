@@ -104,6 +104,58 @@ void main() {
   });
 
   group('WallpaperSettings', () {
+    test(
+      'legacy switches migrate and background selection preserves the image',
+      () {
+        final legacy = WallpaperSettings.fromJson({'imagePath': 'stored.png'});
+        expect(legacy.mode, BackgroundMode.image);
+        final disabled = WallpaperSettings.fromJson({
+          'imagePath': 'stored.png',
+          'enabled': false,
+        });
+        expect(disabled.mode, BackgroundMode.expressive);
+        expect(disabled.animateShapes, isTrue);
+        for (final mode in BackgroundMode.values) {
+          final next = legacy.copyWith(
+            mode: mode,
+            shape: PetalShape.clover4,
+            animateShapes: false,
+          );
+          final saved = WallpaperSettings.fromJson(next.toJson());
+          expect(saved.mode, mode);
+          expect(saved.isVisible, mode == BackgroundMode.image);
+          expect(saved.imagePath, 'stored.png');
+          expect(saved.shape, PetalShape.clover4);
+          expect(saved.animateShapes, isFalse);
+        }
+        expect(
+          legacy.copyWith(imagePath: null).mode,
+          BackgroundMode.expressive,
+        );
+        expect(
+          disabled.copyWith(mode: BackgroundMode.plain, imagePath: null).mode,
+          BackgroundMode.plain,
+        );
+      },
+    );
+
+    test(
+      'damaged preferences do not enable an absent image or an invalid shape',
+      () {
+        final settings = WallpaperSettings.fromJson({
+          'mode': 'image',
+          'imagePath': false,
+          'shape': 'unknown',
+          'dim': 'bad',
+          'zoom': double.infinity,
+        });
+        expect(settings.mode, BackgroundMode.expressive);
+        expect(settings.shape, PetalShape.flower);
+        expect(settings.dim, .35);
+        expect(settings.zoom, 1);
+      },
+    );
+
     test('a fresh record has no picture to draw', () {
       const settings = WallpaperSettings();
       expect(settings.hasImage, isFalse);

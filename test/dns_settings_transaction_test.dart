@@ -11,7 +11,8 @@ void main() {
       final gate = Completer<void>();
       final saved = <DnsSettings>[];
       final provider = DnsSettingsProvider(
-        read: () async => DnsSettings(),
+        read: () async =>
+            DnsSettings(preferEncryptedDns: false, useRecursiveResolver: false),
         write: (settings) async {
           if (saved.isEmpty) await gate.future;
           saved.add(settings);
@@ -70,7 +71,7 @@ void main() {
 
   test('a failed save blocks apply and releases the pending state', () async {
     final provider = DnsSettingsProvider(
-      read: () async => DnsSettings(),
+      read: () async => DnsSettings(preferEncryptedDns: false),
       write: (_) async => throw StateError('disk full'),
     );
     addTearDown(provider.dispose);

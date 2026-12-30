@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.5+2
+
+- Pin Corduit 0.5.2 from crates.io with Courierust 1.1.4 and Fastun 0.2.0. Local source integration remains opt-in.
+- Arrange Home in paired rows on wide windows and stack cards on narrow screens or with large text. Increase text sizes and heading weights, and keep live traffic totals and both exit addresses inline.
+- Check 32 HTTPS services individually, by group or in one batch. Stop probes on route changes, loss of focus or memory pressure.
+- Test direct and proxy connections independently on Home. Choose a TCP outbound and compare exit IP, ISP, city and Cloudflare measurement site. Custom servers remain under Current route.
+- Keep LAN discovery on the physical network during Android VPN capture and preserve IPv6 proxy address mappings from profiles.
+- Provide ARMv7, ARM64 and universal Android APKs for debug and release. The updater prefers the matching release APK and accepts older universal releases.
+
 ## 1.1.5+1
 
 - Lock release builds to Corduit 0.5.1 and Fastun 0.2.0. Use the pinned Rust toolchain for Flutter native builds and a separate Cargo lockfile for local Corduit development.

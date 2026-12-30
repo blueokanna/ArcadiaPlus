@@ -1,0 +1,115 @@
+{
+  "apk_sha256": "a10f4fe175c1d6e8e4f0848fd5152d12358f4c1784a681cae0bd101e3cdb0485",
+  "settings": {
+    "allowLan": "false",
+    "interceptDns": "true",
+    "protectDns": "true"
+  },
+  "stop": "API 35 emulator-5590 preserved strict VPN network 102, stopped the VPN and removed counter chains and ADB reverse mappings.",
+  "routes": {
+    "wifi": [
+      "default dev tun0 table tun0 proto static scope link",
+      "throw 224.0.0.0/4 table tun0 proto static scope link",
+      "throw 255.255.255.255 table tun0 proto static scope link",
+      "throw ff00::/8 dev lo table tun0 proto static metric 1024 pref medium",
+      "default dev tun0 table tun0 proto static metric 1024 pref medium"
+    ],
+    "cellular": [
+      "default dev tun0 table tun0 proto static scope link",
+      "throw 224.0.0.0/4 table tun0 proto static scope link",
+      "throw 255.255.255.255 table tun0 proto static scope link",
+      "throw ff00::/8 dev lo table tun0 proto static metric 1024 pref medium",
+      "default dev tun0 table tun0 proto static metric 1024 pref medium"
+    ]
+  },
+  "dns": {
+    "time_utc": "2026-12-29T18:53:16.107778+00:00",
+    "model": "sdk_gphone64_x86_64",
+    "sdk": "35",
+    "rounds": 2,
+    "vpn_owner_confirmed": true,
+    "passed": true,
+    "timed_out": false,
+    "output": "READY delay_seconds=2\nVPN uid=10210 network=102 interface=tun0 OK\nROUND 1\nDNS UDP server=10.0.2.2 host=vpn-dns-check.test rcode=0 OK\nDNS UDP server=10.0.2.2 host=failed-vpn-check.test rcode=2 OK\nDNS TCP server=10.0.2.2 host=vpn-dns-check.test rcode=0 OK\nDNS TCP server=10.0.2.2 host=failed-vpn-check.test rcode=2 OK\nDNS UDP server=fd00::53 host=vpn-dns-check.test rcode=0 OK\nDNS UDP server=fd00::53 host=failed-vpn-check.test rcode=2 OK\nDNS TCP server=fd00::53 host=vpn-dns-check.test rcode=0 OK\nDNS TCP server=fd00::53 host=failed-vpn-check.test rcode=2 OK\nGUARD UDP port=58773 sent\nGUARD UDP port=853 sent\nGUARD TCP port=58773 sent\nGUARD TCP port=853 closed java.net.SocketException: Connection reset\nVPN uid=10210 network=102 interface=tun0 OK\nROUND 2\nDNS UDP server=10.0.2.2 host=vpn-dns-check.test rcode=0 OK\nDNS UDP server=10.0.2.2 host=failed-vpn-check.test rcode=2 OK\nDNS TCP server=10.0.2.2 host=vpn-dns-check.test rcode=0 OK\nDNS TCP server=10.0.2.2 host=failed-vpn-check.test rcode=2 OK\nDNS UDP server=fd00::53 host=vpn-dns-check.test rcode=0 OK\nDNS UDP server=fd00::53 host=failed-vpn-check.test rcode=2 OK\nDNS TCP server=fd00::53 host=vpn-dns-check.test rcode=0 OK\nDNS TCP server=fd00::53 host=failed-vpn-check.test rcode=2 OK\nGUARD UDP port=58773 sent\nGUARD UDP port=853 sent\nGUARD TCP port=58773 sent\nGUARD TCP port=853 closed java.net.SocketException: Connection reset\nVPN uid=10210 network=102 interface=tun0 OK\nRESULT failures=0",
+    "apk_sha256": "a10f4fe175c1d6e8e4f0848fd5152d12358f4c1784a681cae0bd101e3cdb0485",
+    "dns_boundary": true,
+    "dns_wire_outside_tun": {
+      "ipv4": {
+        "tcp_53_packets": 0,
+        "udp_53_packets": 0,
+        "vpn-dns-check.test": 0,
+        "failed-vpn-check.test": 0,
+        "resolver.private.example": 0,
+        "checkip.com": 0,
+        "api.ipquery.io": 0,
+        "api.ipify.org": 0,
+        "api6.ipify.org": 0,
+        "api-ipv4.ip.sb": 0,
+        "api-ipv6.ip.sb": 0,
+        "api.github.com": 0,
+        "github.com": 0,
+        "release-assets.githubusercontent.com": 0
+      },
+      "ipv6": {
+        "tcp_53_packets": 0,
+        "udp_53_packets": 0,
+        "vpn-dns-check.test": 0,
+        "failed-vpn-check.test": 0,
+        "resolver.private.example": 0,
+        "checkip.com": 0,
+        "api.ipquery.io": 0,
+        "api.ipify.org": 0,
+        "api6.ipify.org": 0,
+        "api-ipv4.ip.sb": 0,
+        "api-ipv6.ip.sb": 0,
+        "api.github.com": 0,
+        "github.com": 0,
+        "release-assets.githubusercontent.com": 0
+      }
+    },
+    "guard_received": {
+      "tcp_control": 2,
+      "tcp_853": 0,
+      "udp_control": 2,
+      "udp_853": 0
+    }
+  },
+  "wifiDiscovery": {
+    "time_utc": "2026-12-29T18:53:24.970044+00:00",
+    "model": "sdk_gphone64_x86_64",
+    "sdk": "35",
+    "rounds": 2,
+    "vpn_owner_confirmed": true,
+    "passed": true,
+    "timed_out": false,
+    "output": "READY delay_seconds=2\nVPN uid=10211 network=102 interface=tun0 OK\nROUND 1\nROUTE 192.0.2.7 captured OK\nROUTE 2001:db8::7 captured OK\nROUTE ff02::fb excluded OK\nROUTE 224.0.0.167 excluded sent=wlan0 OK\nROUTE 224.0.0.251 excluded sent=wlan0 OK\nROUTE 224.0.0.252 excluded sent=wlan0 OK\nROUTE 239.255.255.250 excluded sent=wlan0 OK\nROUTE 255.255.255.255 excluded sent=wlan0 OK\nVPN uid=10211 network=102 interface=tun0 OK\nROUND 2\nROUTE 192.0.2.7 captured OK\nROUTE 2001:db8::7 captured OK\nROUTE ff02::fb excluded OK\nROUTE 224.0.0.167 excluded sent=wlan0 OK\nROUTE 224.0.0.251 excluded sent=wlan0 OK\nROUTE 224.0.0.252 excluded sent=wlan0 OK\nROUTE 239.255.255.250 excluded sent=wlan0 OK\nROUTE 255.255.255.255 excluded sent=wlan0 OK\nVPN uid=10211 network=102 interface=tun0 OK\nRESULT failures=0",
+    "apk_sha256": "a10f4fe175c1d6e8e4f0848fd5152d12358f4c1784a681cae0bd101e3cdb0485",
+    "lan_discovery": {
+      "tun": 0,
+      "224.0.0.167": 2,
+      "224.0.0.251": 2,
+      "224.0.0.252": 2,
+      "239.255.255.250": 2,
+      "255.255.255.255": 2
+    }
+  },
+  "cellularDiscovery": {
+    "time_utc": "2026-12-29T18:53:34.454755+00:00",
+    "model": "sdk_gphone64_x86_64",
+    "sdk": "35",
+    "rounds": 2,
+    "vpn_owner_confirmed": true,
+    "passed": true,
+    "timed_out": false,
+    "output": "READY delay_seconds=2\nVPN uid=10212 network=102 interface=tun0 OK\nROUND 1\nROUTE 192.0.2.7 captured OK\nROUTE 2001:db8::7 captured OK\nROUTE ff02::fb excluded OK\nROUTE 224.0.0.167 excluded sent=eth0 OK\nROUTE 224.0.0.251 excluded sent=eth0 OK\nROUTE 224.0.0.252 excluded sent=eth0 OK\nROUTE 239.255.255.250 excluded sent=eth0 OK\nROUTE 255.255.255.255 excluded sent=eth0 OK\nVPN uid=10212 network=102 interface=tun0 OK\nROUND 2\nROUTE 192.0.2.7 captured OK\nROUTE 2001:db8::7 captured OK\nROUTE ff02::fb excluded OK\nROUTE 224.0.0.167 excluded sent=eth0 OK\nROUTE 224.0.0.251 excluded sent=eth0 OK\nROUTE 224.0.0.252 excluded sent=eth0 OK\nROUTE 239.255.255.250 excluded sent=eth0 OK\nROUTE 255.255.255.255 excluded sent=eth0 OK\nVPN uid=10212 network=102 interface=tun0 OK\nRESULT failures=0",
+    "apk_sha256": "a10f4fe175c1d6e8e4f0848fd5152d12358f4c1784a681cae0bd101e3cdb0485",
+    "lan_discovery": {
+      "tun": 0,
+      "224.0.0.167": 2,
+      "224.0.0.251": 2,
+      "224.0.0.252": 2,
+      "239.255.255.250": 2,
+      "255.255.255.255": 2
+    }
+  }
+}

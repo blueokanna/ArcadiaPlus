@@ -15,7 +15,8 @@
 //! also how a rule that starts firing while the screen is open becomes
 //! visible.
 
-use std::time::{Duration, Instant};
+use core::time::Duration;
+use std::time::Instant;
 
 use corduit as engine;
 use parking_lot::Mutex;
@@ -24,8 +25,7 @@ use crate::types::{RuleDto, RuleSearchResultDto, RuleWindowDto};
 
 const SNAPSHOT_TTL: Duration = Duration::from_secs(5);
 
-pub const MAX_WINDOW: u32 = 500;
-pub const MAX_SEARCH: u32 = 500;
+use crate::portable::{self, contains_folded};
 
 struct Snapshot {
     taken_at: Instant,
@@ -116,14 +116,8 @@ pub fn search(needle: &str, limit: u32) -> Result<RuleSearchResultDto, String> {
 /// without an engine: those are exactly the cases a scrolling screen walks
 /// through.
 fn slice(rules: &[engine::RuleDto], offset: u32, limit: u32) -> (u32, u32, Vec<RuleDto>) {
-    let total = u32::try_from(rules.len()).unwrap_or(u32::MAX);
-    let offset = offset.min(total);
-    let limit = limit.clamp(1, MAX_WINDOW);
-    let end = offset.saturating_add(limit).min(total);
-    let window = rules[offset as usize..end as usize]
-        .iter()
-        .map(RuleDto::from)
-        .collect();
+    let (total, offset, rows) = portable::window(rules, offset, limit);
+    let window = rows.iter().map(RuleDto::from).collect();
     (total, offset, window)
 }
 
@@ -133,23 +127,7 @@ fn slice(rules: &[engine::RuleDto], offset: u32, limit: u32) -> (u32, u32, Vec<R
 /// An empty query matches nothing: a search box that answers the empty string
 /// with the whole table is a slower way of not filtering.
 fn find(rules: &[engine::RuleDto], needle: &str, limit: u32) -> (u32, bool, Vec<RuleDto>) {
-    let query = needle.trim().to_lowercase();
-    if query.is_empty() {
-        return (0, false, Vec::new());
-    }
-
-    let limit = limit.clamp(1, MAX_SEARCH);
-    let mut matched: u32 = 0;
-    let mut found = Vec::new();
-    for rule in rules {
-        if matches(rule, &query) {
-            matched = matched.saturating_add(1);
-            if found.len() < limit as usize {
-                found.push(RuleDto::from(rule));
-            }
-        }
-    }
-    (matched, matched as usize > found.len(), found)
+    portable::search(rules, needle, limit, matches, |rule| RuleDto::from(rule))
 }
 
 /// Hit counts summed over the whole table.
@@ -167,27 +145,6 @@ fn matches(rule: &engine::RuleDto, query: &str) -> bool {
     contains_folded(&rule.rule_type, query)
         || contains_folded(&rule.payload, query)
         || contains_folded(&rule.outbound, query)
-}
-
-/// Whether `haystack` contains `query`, which is already folded to lower case.
-///
-/// ASCII — every rule type and outbound tag, and virtually every payload — is
-/// compared byte by byte, because the obvious implementation allocates a
-/// `String` per field per rule: a 40 000-rule table would churn 120 000 of them
-/// on every keystroke in the search box. Payloads that are not ASCII still go
-/// through `to_lowercase`, so an internationalised domain keeps the case
-/// folding the search box promises.
-fn contains_folded(haystack: &str, query: &str) -> bool {
-    if query.is_empty() {
-        return true;
-    }
-    if haystack.is_ascii() && query.is_ascii() {
-        return haystack
-            .as_bytes()
-            .windows(query.len())
-            .any(|window| window.eq_ignore_ascii_case(query.as_bytes()));
-    }
-    haystack.to_lowercase().contains(query)
 }
 
 #[cfg(test)]

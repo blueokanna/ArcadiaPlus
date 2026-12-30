@@ -98,48 +98,67 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      testWidgets('complete alphabetical groups at $width / $scale', (
-        tester,
-      ) async {
-        final capture = GlobalKey();
-        await tester.binding.setSurfaceSize(Size(width, 900));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.createTheme(AppTheme.defaultTheme, mode),
-            home: Scaffold(
-              body: MediaQuery(
-                data: MediaQueryData(textScaler: TextScaler.linear(scale)),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: RepaintBoundary(
-                    key: capture,
-                    child: const ProtocolDirectory(engineVersion: '0.5.1'),
+      for (final version in ['0.5.1', '0.5.2']) {
+        testWidgets(
+          'complete alphabetical groups for $version at $width / $scale',
+          (tester) async {
+            final capture = GlobalKey();
+            await tester.binding.setSurfaceSize(Size(width, 900));
+            addTearDown(() => tester.binding.setSurfaceSize(null));
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: AppTheme.createTheme(AppTheme.defaultTheme, mode),
+                home: Scaffold(
+                  body: MediaQuery(
+                    data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: RepaintBoundary(
+                        key: capture,
+                        child: ProtocolDirectory(engineVersion: version),
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
+            );
+            await tester.pumpAndSettle();
+            final labels = tester
+                .widgetList<Text>(
+                  find.descendant(
+                    of: find.byType(ProtocolDirectory),
+                    matching: find.byType(Text),
+                  ),
+                )
+                .map((text) => text.data!)
+                .toList();
+            final names = ConfigConverter.protocolsFor(version);
+            expect(labels.contains('Tsubasa v2 (IP)'), version == '0.5.2');
+            expect(
+              labels.where((label) => label.length > 1),
+              orderedEquals(names),
+            );
+            expect(
+              labels.where((label) => label.length == 1),
+              orderedEquals(names.map((name) => name[0]).toSet()),
+            );
+            final directory = tester.getRect(find.byType(ProtocolDirectory));
+            for (final name in names) {
+              final rect = tester.getRect(find.text(name));
+              expect(rect.left, greaterThanOrEqualTo(directory.left));
+              expect(rect.right, lessThanOrEqualTo(directory.right));
+              expect(rect.bottom, lessThanOrEqualTo(directory.bottom));
+            }
+            if (scale == 1) {
+              expect(directory.height, lessThan(width >= 900 ? 300 : 650));
+            }
+            expect(tester.takeException(), isNull);
+            if (version == '0.5.1') {
+              await captureTestUi(tester, capture, 'protocols-$width-$scale');
+            }
+          },
         );
-        await tester.pumpAndSettle();
-        final labels = tester
-            .widgetList<Text>(
-              find.descendant(
-                of: find.byType(ProtocolDirectory),
-                matching: find.byType(Text),
-              ),
-            )
-            .map((text) => text.data!)
-            .toList();
-        final names = ConfigConverter.protocolsFor('0.5.1');
-        expect(labels.where((label) => label.length > 1), orderedEquals(names));
-        expect(
-          labels.where((label) => label.length == 1),
-          orderedEquals(names.map((name) => name[0]).toSet()),
-        );
-        expect(tester.takeException(), isNull);
-        await captureTestUi(tester, capture, 'protocols-$width-$scale');
-      });
+      }
     }
   });
 

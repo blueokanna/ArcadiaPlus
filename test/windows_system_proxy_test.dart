@@ -62,6 +62,7 @@ void main() {
       }
       expect(resolve(Uri.http('rules.example', '/')), isNull);
       await proxy.enable('127.0.0.1:7891', '<local>');
+      expect(state['bypass'], '<local>;*.internal;skip.example:443');
       expect((await proxy.ruleProxy())(feed), isNull);
       state = Map.of(original);
       expect((await proxy.ruleProxy())(feed), isNull);

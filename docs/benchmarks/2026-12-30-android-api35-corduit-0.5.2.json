@@ -1,0 +1,261 @@
+{
+  "corduit": "0.5.2",
+  "courierust": "1.1.4",
+  "fastun": "0.2.0",
+  "build": "debug",
+  "abi": "x86_64",
+  "apk_sha256": "a10f4fe175c1d6e8e4f0848fd5152d12358f4c1784a681cae0bd101e3cdb0485",
+  "apk_bytes": 389028815,
+  "libraries": {
+    "x86_64": {
+      "sha256": "2d166c94a078830590cf36dc2392717bdbd431de508f54b478e4e8ac4e0255e1",
+      "bytes": 56389560
+    },
+    "arm64-v8a": {
+      "sha256": "e4ee0cfdb28d82e57fe3bcde7c554c1a9e38dd7c3f8a1455c8542071e2dc2a34",
+      "bytes": 46390392
+    },
+    "armeabi-v7a": {
+      "sha256": "4a1df5a794ac6cd4c0ea2bcc9e9976ff9e4b315456a1fdb2cf27ee53bebb884d",
+      "bytes": 25789344
+    }
+  },
+  "beforeDisablingWifi": {
+    "time_utc": "2026-12-29T18:35:55.799420+00:00",
+    "model": "sdk_gphone64_x86_64",
+    "sdk": "35",
+    "rounds": 2,
+    "vpn_owner_confirmed": true,
+    "passed": true,
+    "timed_out": false,
+    "output": "READY delay_seconds=2\nVPN uid=10210 network=102 interface=tun0 OK\nROUND 1\nDNS UDP server=198.18.0.2 host=handover.example.org rcode=0 OK\nDNS TCP server=198.18.0.2 host=handover.example.org rcode=0 OK\nTCP host=198.18.16.248 result=ViaRule OK\nFAKE-IP address=198.18.16.248 domain=handover.example.org OK\nTCP host=192.0.2.7 result=ViaRule OK\nTCP host=2001:db8::7 result=ViaRule OK\nTCP host=198.51.100.77 result=RST OK\nVPN uid=10210 network=102 interface=tun0 OK\nROUND 2\nTCP host=198.18.16.248 result=ViaRule OK\nRETAINED address=198.18.16.248 OK\nDNS UDP server=198.18.0.2 host=handover.example.org rcode=0 OK\nDNS TCP server=198.18.0.2 host=handover.example.org rcode=0 OK\nTCP host=198.18.16.248 result=ViaRule OK\nFAKE-IP address=198.18.16.248 domain=handover.example.org OK\nTCP host=192.0.2.7 result=ViaRule OK\nTCP host=2001:db8::7 result=ViaRule OK\nTCP host=198.51.100.77 result=RST OK\nVPN uid=10210 network=102 interface=tun0 OK\nRESULT failures=0",
+    "apk_sha256": "a10f4fe175c1d6e8e4f0848fd5152d12358f4c1784a681cae0bd101e3cdb0485",
+    "local_route": "rule",
+    "fake_ip": "198.18.16.248",
+    "previous_fake_ip": null
+  },
+  "wifiDiscovery": {
+    "time_utc": "2026-12-29T18:36:05.638774+00:00",
+    "model": "sdk_gphone64_x86_64",
+    "sdk": "35",
+    "rounds": 2,
+    "vpn_owner_confirmed": true,
+    "passed": true,
+    "timed_out": false,
+    "output": "READY delay_seconds=2\nVPN uid=10211 network=102 interface=tun0 OK\nROUND 1\nROUTE 192.0.2.7 captured OK\nROUTE 2001:db8::7 captured OK\nROUTE ff02::fb excluded OK\nROUTE 224.0.0.167 excluded sent=wlan0 OK\nROUTE 224.0.0.251 excluded sent=wlan0 OK\nROUTE 224.0.0.252 excluded sent=wlan0 OK\nROUTE 239.255.255.250 excluded sent=wlan0 OK\nROUTE 255.255.255.255 excluded sent=wlan0 OK\nVPN uid=10211 network=102 interface=tun0 OK\nROUND 2\nROUTE 192.0.2.7 captured OK\nROUTE 2001:db8::7 captured OK\nROUTE ff02::fb excluded OK\nROUTE 224.0.0.167 excluded sent=wlan0 OK\nROUTE 224.0.0.251 excluded sent=wlan0 OK\nROUTE 224.0.0.252 excluded sent=wlan0 OK\nROUTE 239.255.255.250 excluded sent=wlan0 OK\nROUTE 255.255.255.255 excluded sent=wlan0 OK\nVPN uid=10211 network=102 interface=tun0 OK\nRESULT failures=0",
+    "apk_sha256": "a10f4fe175c1d6e8e4f0848fd5152d12358f4c1784a681cae0bd101e3cdb0485",
+    "lan_discovery": {
+      "tun": 0,
+      "224.0.0.167": 2,
+      "224.0.0.251": 2,
+      "224.0.0.252": 2,
+      "239.255.255.250": 2,
+      "255.255.255.255": 2
+    }
+  },
+  "afterDisablingWifi": {
+    "time_utc": "2026-12-29T18:36:13.967292+00:00",
+    "model": "sdk_gphone64_x86_64",
+    "sdk": "35",
+    "rounds": 2,
+    "vpn_owner_confirmed": true,
+    "passed": true,
+    "timed_out": false,
+    "output": "READY delay_seconds=2\nVPN uid=10212 network=102 interface=tun0 OK\nROUND 1\nTCP host=198.18.16.248 result=ViaRule OK\nRETAINED address=198.18.16.248 OK\nDNS UDP server=198.18.0.2 host=handover.example.org rcode=0 OK\nDNS TCP server=198.18.0.2 host=handover.example.org rcode=0 OK\nTCP host=198.18.16.248 result=ViaRule OK\nFAKE-IP address=198.18.16.248 domain=handover.example.org OK\nTCP host=192.0.2.7 result=ViaRule OK\nTCP host=2001:db8::7 result=ViaRule OK\nTCP host=198.51.100.77 result=RST OK\nVPN uid=10212 network=102 interface=tun0 OK\nROUND 2\nTCP host=198.18.16.248 result=ViaRule OK\nRETAINED address=198.18.16.248 OK\nDNS UDP server=198.18.0.2 host=handover.example.org rcode=0 OK\nDNS TCP server=198.18.0.2 host=handover.example.org rcode=0 OK\nTCP host=198.18.16.248 result=ViaRule OK\nFAKE-IP address=198.18.16.248 domain=handover.example.org OK\nTCP host=192.0.2.7 result=ViaRule OK\nTCP host=2001:db8::7 result=ViaRule OK\nTCP host=198.51.100.77 result=RST OK\nVPN uid=10212 network=102 interface=tun0 OK\nRESULT failures=0",
+    "apk_sha256": "a10f4fe175c1d6e8e4f0848fd5152d12358f4c1784a681cae0bd101e3cdb0485",
+    "local_route": "rule",
+    "fake_ip": "198.18.16.248",
+    "previous_fake_ip": "198.18.16.248"
+  },
+  "cellularDiscovery": {
+    "time_utc": "2026-12-29T18:36:22.028090+00:00",
+    "model": "sdk_gphone64_x86_64",
+    "sdk": "35",
+    "rounds": 2,
+    "vpn_owner_confirmed": true,
+    "passed": true,
+    "timed_out": false,
+    "output": "READY delay_seconds=2\nVPN uid=10213 network=102 interface=tun0 OK\nROUND 1\nROUTE 192.0.2.7 captured OK\nROUTE 2001:db8::7 captured OK\nROUTE ff02::fb excluded OK\nROUTE 224.0.0.167 excluded sent=eth0 OK\nROUTE 224.0.0.251 excluded sent=eth0 OK\nROUTE 224.0.0.252 excluded sent=eth0 OK\nROUTE 239.255.255.250 excluded sent=eth0 OK\nROUTE 255.255.255.255 excluded sent=eth0 OK\nVPN uid=10213 network=102 interface=tun0 OK\nROUND 2\nROUTE 192.0.2.7 captured OK\nROUTE 2001:db8::7 captured OK\nROUTE ff02::fb excluded OK\nROUTE 224.0.0.167 excluded sent=eth0 OK\nROUTE 224.0.0.251 excluded sent=eth0 OK\nROUTE 224.0.0.252 excluded sent=eth0 OK\nROUTE 239.255.255.250 excluded sent=eth0 OK\nROUTE 255.255.255.255 excluded sent=eth0 OK\nVPN uid=10213 network=102 interface=tun0 OK\nRESULT failures=0",
+    "apk_sha256": "a10f4fe175c1d6e8e4f0848fd5152d12358f4c1784a681cae0bd101e3cdb0485",
+    "lan_discovery": {
+      "tun": 0,
+      "224.0.0.167": 2,
+      "224.0.0.251": 2,
+      "224.0.0.252": 2,
+      "239.255.255.250": 2,
+      "255.255.255.255": 2
+    }
+  },
+  "fixture": [
+    {
+      "event": "subscription",
+      "size": 447
+    },
+    {
+      "event": "connect",
+      "peer": "ViaRule",
+      "authority": "handover.example.org:8443"
+    },
+    {
+      "event": "echo",
+      "peer": "ViaRule",
+      "authority": "handover.example.org:8443",
+      "host_header_matches": true
+    },
+    {
+      "event": "connect",
+      "peer": "ViaRule",
+      "authority": "192.0.2.7:8443"
+    },
+    {
+      "event": "echo",
+      "peer": "ViaRule",
+      "authority": "192.0.2.7:8443",
+      "host_header_matches": true
+    },
+    {
+      "event": "connect",
+      "peer": "ViaRule",
+      "authority": "[2001:db8::7]:8443"
+    },
+    {
+      "event": "echo",
+      "peer": "ViaRule",
+      "authority": "[2001:db8::7]:8443",
+      "host_header_matches": true
+    },
+    {
+      "event": "connect",
+      "peer": "ViaRule",
+      "authority": "handover.example.org:8443"
+    },
+    {
+      "event": "echo",
+      "peer": "ViaRule",
+      "authority": "handover.example.org:8443",
+      "host_header_matches": true
+    },
+    {
+      "event": "connect",
+      "peer": "ViaRule",
+      "authority": "handover.example.org:8443"
+    },
+    {
+      "event": "echo",
+      "peer": "ViaRule",
+      "authority": "handover.example.org:8443",
+      "host_header_matches": true
+    },
+    {
+      "event": "connect",
+      "peer": "ViaRule",
+      "authority": "192.0.2.7:8443"
+    },
+    {
+      "event": "echo",
+      "peer": "ViaRule",
+      "authority": "192.0.2.7:8443",
+      "host_header_matches": true
+    },
+    {
+      "event": "connect",
+      "peer": "ViaRule",
+      "authority": "[2001:db8::7]:8443"
+    },
+    {
+      "event": "echo",
+      "peer": "ViaRule",
+      "authority": "[2001:db8::7]:8443",
+      "host_header_matches": true
+    },
+    {
+      "event": "connect",
+      "peer": "ViaRule",
+      "authority": "handover.example.org:8443"
+    },
+    {
+      "event": "echo",
+      "peer": "ViaRule",
+      "authority": "handover.example.org:8443",
+      "host_header_matches": true
+    },
+    {
+      "event": "connect",
+      "peer": "ViaRule",
+      "authority": "handover.example.org:8443"
+    },
+    {
+      "event": "echo",
+      "peer": "ViaRule",
+      "authority": "handover.example.org:8443",
+      "host_header_matches": true
+    },
+    {
+      "event": "connect",
+      "peer": "ViaRule",
+      "authority": "192.0.2.7:8443"
+    },
+    {
+      "event": "echo",
+      "peer": "ViaRule",
+      "authority": "192.0.2.7:8443",
+      "host_header_matches": true
+    },
+    {
+      "event": "connect",
+      "peer": "ViaRule",
+      "authority": "[2001:db8::7]:8443"
+    },
+    {
+      "event": "echo",
+      "peer": "ViaRule",
+      "authority": "[2001:db8::7]:8443",
+      "host_header_matches": true
+    },
+    {
+      "event": "connect",
+      "peer": "ViaRule",
+      "authority": "handover.example.org:8443"
+    },
+    {
+      "event": "echo",
+      "peer": "ViaRule",
+      "authority": "handover.example.org:8443",
+      "host_header_matches": true
+    },
+    {
+      "event": "connect",
+      "peer": "ViaRule",
+      "authority": "handover.example.org:8443"
+    },
+    {
+      "event": "echo",
+      "peer": "ViaRule",
+      "authority": "handover.example.org:8443",
+      "host_header_matches": true
+    },
+    {
+      "event": "connect",
+      "peer": "ViaRule",
+      "authority": "192.0.2.7:8443"
+    },
+    {
+      "event": "echo",
+      "peer": "ViaRule",
+      "authority": "192.0.2.7:8443",
+      "host_header_matches": true
+    },
+    {
+      "event": "connect",
+      "peer": "ViaRule",
+      "authority": "[2001:db8::7]:8443"
+    },
+    {
+      "event": "echo",
+      "peer": "ViaRule",
+      "authority": "[2001:db8::7]:8443",
+      "host_header_matches": true
+    }
+  ],
+  "stop": "API 35 emulator-5586 preserved the Fake-IP lease on VPN network 102 and released the VPN on stop."
+}

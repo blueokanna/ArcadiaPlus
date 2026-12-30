@@ -11,12 +11,14 @@ class RoutingModeSelector extends StatelessWidget {
     this.onChanged,
     this.mobile,
     this.pending = false,
+    this.tonal = false,
   });
 
   final ProxyMode mode;
   final ValueChanged<ProxyMode>? onChanged;
   final bool? mobile;
   final bool pending;
+  final bool tonal;
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +27,7 @@ class RoutingModeSelector extends StatelessWidget {
       selected: RoutingModes.restore(mode, mobile: mobile),
       onChanged: onChanged,
       pending: pending,
+      tonal: tonal,
       segments: [
         for (final value in RoutingModes.available(mobile: mobile))
           ButtonSegment(

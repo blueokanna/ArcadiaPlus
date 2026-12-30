@@ -140,7 +140,7 @@ static bool ValueToBool(napi_env env, napi_value value, bool* out) {
 }
 
 struct EngineWork {
-    enum class Task { Start, Stop, Rules, NetworkChanged };
+    enum class Task { Start, Stop, Rules, Speed, NetworkChanged };
     explicit EngineWork(Task task) : task(task) {}
     const Task task;
     napi_async_work work = nullptr;
@@ -170,7 +170,9 @@ static void RunEngine(napi_env, void* data) {
                                           : arcadia_network_changed();
             break;
         case EngineWork::Task::Rules:
-            job.code = arcadia_ohos_query("rules", job.argument.c_str(), &job.reply,
+        case EngineWork::Task::Speed:
+            job.code = arcadia_ohos_query(job.task == EngineWork::Task::Rules ? "rules" : "speed-run",
+                job.argument.c_str(), &job.reply,
                 [](void* context, const uint8_t* bytes, size_t length) {
                     static_cast<std::string*>(context)->assign(reinterpret_cast<const char*>(bytes), length);
                 });
@@ -181,7 +183,7 @@ static void RunEngine(napi_env, void* data) {
 static void EngineFinished(napi_env env, napi_status status, void* data) {
     std::unique_ptr<EngineWork> job(static_cast<EngineWork*>(data));
     napi_value result;
-    if (job->task == EngineWork::Task::Rules) {
+    if (job->task == EngineWork::Task::Rules || job->task == EngineWork::Task::Speed) {
         if (status != napi_ok || job->code != 0 ||
             napi_create_string_utf8(env, job->reply.data(), job->reply.size(), &result) != napi_ok) {
             napi_get_null(env, &result);
@@ -247,16 +249,24 @@ static napi_value NetworkChanged(napi_env env, napi_callback_info info) {
     return QueueEngine(env, std::move(job));
 }
 
-static napi_value Rules(napi_env env, napi_callback_info info) {
+static napi_value QueueQuery(napi_env env, napi_callback_info info, EngineWork::Task task) {
     size_t argc = 1;
     napi_value arg;
-    auto job = std::make_unique<EngineWork>(EngineWork::Task::Rules);
+    auto job = std::make_unique<EngineWork>(task);
     if (napi_get_cb_info(env, info, &argc, &arg, nullptr, nullptr) != napi_ok || argc != 1 ||
         !ValueToString(env, arg, &job->argument)) {
-        napi_throw_type_error(env, nullptr, "Expected a rule query");
+        napi_throw_type_error(env, nullptr, "Expected an engine query");
         return nullptr;
     }
     return QueueEngine(env, std::move(job));
+}
+
+static napi_value Rules(napi_env env, napi_callback_info info) {
+    return QueueQuery(env, info, EngineWork::Task::Rules);
+}
+
+static napi_value MeasureSpeed(napi_env env, napi_callback_info info) {
+    return QueueQuery(env, info, EngineWork::Task::Speed);
 }
 
 static napi_value IsRunning(napi_env env, napi_callback_info) {
@@ -283,6 +293,10 @@ static napi_value Query(napi_env env, napi_callback_info info) {
     if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok || argc != 2 ||
         !ValueToString(env, args[0], &command) || !ValueToString(env, args[1], &argument)) {
         napi_throw_type_error(env, nullptr, "Expected a tracker command and argument");
+        return nullptr;
+    }
+    if (command == "speed-run") {
+        napi_throw_type_error(env, nullptr, "Speed measurements require a worker");
         return nullptr;
     }
     return ReadReply(env, arcadia_ohos_query, command.c_str(), argument.c_str());
@@ -379,6 +393,7 @@ static napi_value Init(napi_env env, napi_value exports) {
         {"selector", nullptr, Selector, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"query", nullptr, Query, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"rules", nullptr, Rules, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"measureSpeed", nullptr, MeasureSpeed, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"setProxyMode", nullptr, SetProxyMode, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"setProtectCallback", nullptr, SetProtectCallback, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"completeProtect", nullptr, CompleteProtect, nullptr, nullptr, nullptr, napi_default, nullptr},

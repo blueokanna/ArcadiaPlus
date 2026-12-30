@@ -1,4 +1,8 @@
 import 'package:arcadiaplus/src/services/domain_filter_settings.dart';
+import 'package:arcadiaplus/src/services/dashboard_diagnostics.dart';
+import 'package:arcadiaplus/src/services/network_speed_test.dart';
+import 'package:arcadiaplus/src/services/proxy_selection_events.dart';
+import 'package:arcadiaplus/src/utils/app_lifecycle.dart';
 import 'package:arcadiaplus/src/services/exit_ip_service.dart';
 import 'package:arcadiaplus/src/services/ip_probe_client.dart';
 import 'package:dio/dio.dart';
@@ -34,11 +38,14 @@ import 'package:arcadiaplus/src/screens/home_screen.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
 import 'package:arcadiaplus/src/rust/types.dart';
 import 'package:arcadiaplus/src/theme/app_theme.dart';
-import 'package:arcadiaplus/src/widgets/exit_identity.dart';
+import 'package:arcadiaplus/src/widgets/ip_assessment_card.dart';
+import 'package:arcadiaplus/src/widgets/dashboard_surface.dart';
+import 'package:arcadiaplus/src/widgets/network_speed_card.dart';
 import 'package:arcadiaplus/src/widgets/quick_actions.dart';
+import 'package:arcadiaplus/src/widgets/service_checks_card.dart';
 import 'package:arcadiaplus/src/widgets/status_card.dart';
 import 'package:arcadiaplus/src/widgets/routing_mode_selector.dart';
-import 'package:arcadiaplus/src/widgets/traffic_chart.dart';
+import 'package:arcadiaplus/src/widgets/traffic_summary_card.dart';
 
 // UI fixtures do not initialize a core, change OS proxy settings or use profiles.
 class _DashboardState extends ChangeNotifier implements AppStateProvider {
@@ -65,10 +72,6 @@ class _DashboardState extends ChangeNotifier implements AppStateProvider {
   ProxyMode get proxyMode => ProxyMode.rule;
   @override
   ProxyStatus? get proxyStatus => null;
-  @override
-  SystemInfo? get systemInfo => null;
-  @override
-  int? get peakResidentBytes => null;
   @override
   TrafficStats? get trafficStats => null;
   @override
@@ -250,8 +253,8 @@ void main() {
           addTearDown(tester.view.resetDevicePixelRatio);
           await tester.pumpWidget(
             app(
-              TrafficChart(
-                trafficStats: TrafficStats(
+              TrafficSummaryCard(
+                stats: TrafficStats(
                   upload: BigInt.from(4096),
                   download: BigInt.from(8192),
                   uploadSpeed: BigInt.zero,
@@ -261,32 +264,31 @@ void main() {
                   proxyUpload: BigInt.from(3072),
                   proxyDownload: BigInt.from(6144),
                 ),
-                uploadSpeed: BigInt.zero,
-                downloadSpeed: BigInt.zero,
-                isProxyRunning: false,
               ),
               scale: scale,
             ),
           );
           await tester.pump();
-          final labels = [
+          for (final label in [
             'Download',
             'Upload',
             'Direct traffic',
             'Proxy traffic',
-          ];
-          for (final label in labels) {
-            final finder = find.descendant(
-              of: find.byKey(const ValueKey('traffic-totals-row')),
-              matching: find.text(label),
-            );
+          ]) {
+            final finder = find.textContaining(label, findRichText: true);
             expect(finder, findsOneWidget);
             final bounds = tester.getRect(finder);
             expect(bounds.left, greaterThanOrEqualTo(16));
             expect(bounds.right, lessThanOrEqualTo(width - 16));
           }
-          expect(find.text('3.0 KB'), findsOneWidget);
-          expect(find.text('9.0 KB'), findsOneWidget);
+          expect(
+            find.textContaining('3.0 KB', findRichText: true),
+            findsOneWidget,
+          );
+          expect(
+            find.textContaining('9.0 KB', findRichText: true),
+            findsOneWidget,
+          );
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
         },
@@ -319,7 +321,7 @@ void main() {
     expect(find.text('Stopping...'), findsOneWidget);
     expect(
       tester
-          .widget<IconButton>(find.byKey(const ValueKey('service-toggle')))
+          .widget<FilledButton>(find.byKey(const ValueKey('service-toggle')))
           .onPressed,
       isNull,
     );
@@ -364,6 +366,33 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(tester.binding.transientCallbackCount, 0);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the primary button changes corners during a cancellable press', (
+    tester,
+  ) async {
+    var starts = 0;
+    await tester.pumpWidget(
+      app(
+        StatusCard(
+          isRunning: false,
+          isLoading: false,
+          onStartStop: () => starts++,
+        ),
+      ),
+    );
+    final button = find.byKey(const ValueKey('service-toggle'));
+    ShapeBorder? shape() =>
+        tester.widget<FilledButton>(button).style!.shape!.resolve({});
+    final rest = shape();
+    final press = await tester.startGesture(tester.getCenter(button));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(shape(), isNot(rest));
+    await press.cancel();
+    await tester.pumpAndSettle();
+    expect(shape(), rest);
+    expect(starts, 0);
   });
 
   testWidgets('service control supports keyboard activation', (tester) async {
@@ -536,8 +565,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final card = find.widgetWithText(ListTile, 'Local proxy');
+    final card = find.byKey(const ValueKey('capture-summary'));
     expect(card, findsOneWidget);
+    expect(
+      find.descendant(of: card, matching: find.text('Local proxy')),
+      findsOneWidget,
+    );
     expect(find.text('VPN Proxy'), findsNothing);
     expect(
       find.descendant(of: card, matching: find.byIcon(Icons.check_rounded)),
@@ -612,10 +645,70 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'Home route resumes the chosen proxy only for an unchanged profile',
+    (tester) async {
+      final state = _DashboardState()..isServiceRunning = true;
+      final network = _NetworkState();
+      final settings = GeneralSettingsProvider();
+      addTearDown(state.dispose);
+      addTearDown(network.dispose);
+      addTearDown(settings.dispose);
+      var attempts = 0;
+      final diagnostics = DashboardDiagnostics(
+        proxyTags: () async => ['first', 'second'],
+        coreFactory: () {
+          attempts++;
+          throw StateError('offline');
+        },
+      );
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider(create: (_) => ExitIpController()),
+            ChangeNotifierProvider<AppStateProvider>.value(value: state),
+            ChangeNotifierProvider<NetworkSettingsProvider>.value(
+              value: network,
+            ),
+            ChangeNotifierProvider.value(value: settings),
+          ],
+          child: MaterialApp(
+            navigatorObservers: [routeObserver],
+            home: HomeScreen(createDiagnostics: () => diagnostics),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.scrollUntilVisible(find.text('Test proxy'), 170);
+      await tester.pump(const Duration(milliseconds: 500));
+      for (final reload in [true, false]) {
+        await tester.ensureVisible(find.text('Test proxy'));
+        await tester.tap(find.text('Test proxy'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text('first'), findsOneWidget);
+        await tester.enterText(find.byType(TextField), 'Sec');
+        await tester.pump();
+        expect(find.text('first'), findsNothing);
+        if (reload) ProxySelectionEvents.applied('profile-reloaded');
+        await tester.tap(find.text('second'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(attempts, reload ? 0 : 1);
+        expect(diagnostics.canMeasureProxy, isTrue);
+      }
+      expect(diagnostics.reading(SpeedPath.proxy).tag, 'second');
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('dashboard uses direct probes only when stopped and ready', (
     tester,
   ) async {
     final state = _DashboardState();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(412, 520);
+    addTearDown(tester.view.reset);
     final requests = <(bool, int)>[];
     final exit = ExitIpController(
       clientFactory: (useProxy, port) {
@@ -641,8 +734,11 @@ void main() {
       ),
     );
     await tester.pump(const Duration(seconds: 1));
+    expect(requests, isEmpty);
+    await tester.scrollUntilVisible(find.byType(IpAssessmentCard), 190);
+    await tester.pump(const Duration(milliseconds: 400));
     expect(requests, [(false, 0)]);
-    expect(find.byType(ExitIdentity), findsOneWidget);
+    expect(find.byType(IpAssessmentCard), findsOneWidget);
     requests.clear();
 
     state.isServiceRunning = true;
@@ -662,14 +758,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1));
     expect(requests, [(true, 7891)]);
-    expect(find.byType(ExitIdentity), findsOneWidget);
+    expect(find.byType(IpAssessmentCard), findsOneWidget);
 
     state.isServiceRunning = false;
     state.notifyListeners();
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(requests, [(true, 7891), (false, 0)]);
-    expect(find.byType(ExitIdentity), findsOneWidget);
+    expect(find.byType(IpAssessmentCard), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -715,6 +811,47 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
         expect(tester.takeException(), isNull);
+        final connection = find.byType(StatusCard);
+        final controls = find.byType(QuickActions);
+        final services = find.byType(ServiceChecksCard);
+        final traffic = find.byType(TrafficSummaryCard);
+        expect(
+          tester.getTopLeft(connection).dy,
+          lessThan(tester.getTopLeft(controls).dy),
+        );
+        await tester.scrollUntilVisible(services, 100);
+        expect(find.descendant(of: controls, matching: services), findsNothing);
+        if (width == 1200) {
+          final actionSurface = find.ancestor(
+            of: controls,
+            matching: find.byType(DashboardSurface),
+          );
+          final serviceSurface = find.descendant(
+            of: services,
+            matching: find.byType(DashboardSurface),
+          );
+          final actions = tester.getRect(actionSurface);
+          final checks = tester.getRect(serviceSurface);
+          expect(actions.top, checks.top);
+          expect(actions.bottom, checks.bottom);
+          expect(actions.right, lessThan(checks.left));
+        }
+        await tester.scrollUntilVisible(traffic, 160);
+        final exit = find.byType(IpAssessmentCard);
+        await tester.scrollUntilVisible(exit, 120);
+        expect(
+          tester.getTopLeft(traffic).dy,
+          lessThan(tester.getTopLeft(exit).dy),
+        );
+        final speedTest = find.byType(NetworkSpeedCard);
+        // Both widgets can be mounted while the last card enters the viewport.
+        await tester.scrollUntilVisible(speedTest, 100);
+        expect(speedTest, findsOneWidget);
+        expect(find.text('Test direct'), findsOneWidget);
+        expect(find.text('Test proxy'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, 1600));
+        await tester.pumpAndSettle();
         if (capture) {
           await tester.runAsync(() async {
             final image =
@@ -811,31 +948,32 @@ void main() {
     }
   });
 
-  testWidgets('leaving traffic page cancels deferred refresh safely', (
-    tester,
-  ) async {
-    Widget chart(bool running) => app(
-      TrafficChart(
-        trafficStats: TrafficStats(
-          directUpload: BigInt.zero,
-          directDownload: BigInt.zero,
-          proxyUpload: BigInt.zero,
-          proxyDownload: BigInt.zero,
-          upload: BigInt.zero,
-          download: BigInt.zero,
-          uploadSpeed: BigInt.zero,
-          downloadSpeed: BigInt.zero,
+  testWidgets(
+    'traffic readouts update directly without scheduling a transition',
+    (tester) async {
+      Widget traffic(bool running) => app(
+        TrafficSummaryCard(
+          stats: TrafficStats(
+            directUpload: BigInt.zero,
+            directDownload: BigInt.zero,
+            proxyUpload: BigInt.zero,
+            proxyDownload: BigInt.zero,
+            upload: BigInt.zero,
+            download: BigInt.zero,
+            uploadSpeed: BigInt.zero,
+            downloadSpeed: BigInt.from(2048),
+          ),
+          running: running,
         ),
-        downloadSpeed: BigInt.zero,
-        uploadSpeed: BigInt.zero,
-        isProxyRunning: running,
-      ),
-    );
-    await tester.pumpWidget(chart(false));
-    await tester.pump();
-    await tester.pumpWidget(chart(true));
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 2));
-    expect(tester.takeException(), isNull);
-  });
+      );
+      await tester.pumpWidget(traffic(false));
+      expect(find.text('2.0 KB/s'), findsNothing);
+      await tester.pumpWidget(traffic(true));
+      expect(find.text('2.0 KB/s'), findsOneWidget);
+      expect(tester.binding.transientCallbackCount, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 2));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

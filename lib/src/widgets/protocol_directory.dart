@@ -3,8 +3,8 @@ import 'package:arcadia_expressive/material.dart';
 import '../services/config_converter.dart';
 import '../theme/app_shapes.dart';
 
-/// Connected Material 3 list groups with a shared alphabetical index. Each
-/// row sizes itself to its longest label, including scaled protocol variants.
+/// Keep each index letter with its first protocol. Subsequent groups can use
+/// the remaining line width without a second text measurement pass.
 class ProtocolDirectory extends StatelessWidget {
   const ProtocolDirectory({super.key, required this.engineVersion});
 
@@ -12,136 +12,74 @@ class ProtocolDirectory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final groups = <String, List<String>>{};
-    for (final protocol in ConfigConverter.protocolsFor(engineVersion)) {
-      final initial = protocol[0].toUpperCase();
-      (groups[initial] ??= []).add(protocol);
-    }
+    final names = ConfigConverter.protocolsFor(engineVersion);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final label = theme.textTheme.bodyMedium!.copyWith(
+    final label = theme.textTheme.labelLarge!.copyWith(
+      color: colors.onSurface,
       fontWeight: FontWeight.w600,
-      height: 1.35,
+      height: 1.3,
     );
-    final scaler = MediaQuery.textScalerOf(context);
-    final scale = scaler.scale(label.fontSize ?? 14) / 14;
-    final direction = Directionality.of(context);
-    final badgeSize = (34 * scale).clamp(34.0, 54.0);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const gap = 12.0;
-        final inner = (constraints.maxWidth - 28).clamp(0.0, double.infinity);
-        final stacked = inner - badgeSize - gap < 116 * scale;
-        final available = stacked ? inner : inner - badgeSize - gap;
-        // Keep variants such as MASQUE (CONNECT-UDP) together. A group with
-        // long names can use fewer columns than the groups next to it.
-        double cellWidth(List<String> names) {
-          final painter = TextPainter(
-            textDirection: direction,
-            textScaler: scaler,
-          );
-          var minimum = 132 * scale;
-          for (final name in names) {
-            painter.text = TextSpan(text: name, style: label);
-            painter.layout();
-            if (painter.width > minimum) minimum = painter.width.ceilToDouble();
-          }
-          painter.dispose();
-          final columns = ((available + gap) / (minimum + gap)).floor().clamp(
-            1,
-            4,
-          );
-          return (available - (columns - 1) * gap) / columns;
-        }
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 3,
-          children: [
-            for (final group in groups.entries)
-              Material(
-                color: colors.surfaceContainerLow,
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(group.key == groups.keys.first ? 28 : 6),
-                  bottom: Radius.circular(
-                    group.key == groups.keys.last ? 28 : 6,
+    final initial = theme.textTheme.labelMedium!.copyWith(
+      color: colors.onPrimaryContainer,
+      fontWeight: FontWeight.w800,
+    );
+    final badge = BoxDecoration(
+      color: colors.primaryContainer,
+      borderRadius: AppShapes.small,
+    );
+    final tile = BoxDecoration(
+      color: colors.surfaceContainerHigh,
+      borderRadius: AppShapes.medium,
+    );
+    final entries = <Widget>[];
+    String? previous;
+    for (final name in names) {
+      final letter = name[0].toUpperCase();
+      final first = letter != previous;
+      previous = letter;
+      final text = Text(name, style: label);
+      entries.add(
+        Container(
+          decoration: tile,
+          padding: EdgeInsetsDirectional.fromSTEB(first ? 4 : 10, 4, 10, 4),
+          constraints: const BoxConstraints(minHeight: 30),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              if (first)
+                ExcludeSemantics(
+                  child: Container(
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    constraints: const BoxConstraints(
+                      minWidth: 22,
+                      minHeight: 22,
+                    ),
+                    decoration: badge,
+                    child: Text(letter, style: initial),
                   ),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 11,
-                  ),
-                  child: Flex(
-                    direction: stacked ? Axis.vertical : Axis.horizontal,
-                    spacing: gap,
-                    crossAxisAlignment: stacked
-                        ? CrossAxisAlignment.start
-                        : CrossAxisAlignment.center,
-                    children: [
-                      Semantics(
-                        header: true,
-                        child: Container(
-                          width: badgeSize,
-                          constraints: BoxConstraints(minHeight: badgeSize),
-                          alignment: Alignment.center,
-                          decoration: ShapeDecoration(
-                            color: colors.primaryContainer,
-                            shape: AppShapes.control,
-                          ),
-                          child: Text(
-                            group.key,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              color: colors.onPrimaryContainer,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        width: available,
-                        child: _ProtocolNames(
-                          names: group.value,
-                          width: cellWidth(group.value),
-                          gap: gap,
-                          style: label,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
+              Flexible(child: text),
+            ],
+          ),
+        ),
+      );
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: AppShapes.extraLarge,
+      ),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: entries,
+      ),
     );
   }
-}
-
-class _ProtocolNames extends StatelessWidget {
-  const _ProtocolNames({
-    required this.names,
-    required this.width,
-    required this.gap,
-    required this.style,
-  });
-
-  final List<String> names;
-  final double width;
-  final double gap;
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: gap,
-    runSpacing: 12,
-    crossAxisAlignment: WrapCrossAlignment.center,
-    children: [
-      for (final name in names)
-        SizedBox(
-          width: width,
-          child: Text(name, style: style),
-        ),
-    ],
-  );
 }

@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:arcadiaplus/src/services/checkip.dart';
 import 'package:arcadiaplus/src/services/exit_ip_service.dart';
 import 'package:arcadiaplus/src/widgets/ip_assessment_card.dart';
 import 'package:dio/dio.dart';
 import 'package:arcadia_expressive/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -69,6 +69,8 @@ const radar = {
   'window': '7d',
 };
 
+const exitIpv6 = '2001:db8:1111:2222:3333:4444:5555:6666';
+
 class _Probe implements HttpClientAdapter {
   final requests = <Uri>[];
   final redirects = <bool>[];
@@ -84,8 +86,8 @@ class _Probe implements HttpClientAdapter {
     redirects.add(options.followRedirects);
     if (options.uri.host.contains('ipv6')) return lateV6.future;
     final text = switch (options.uri.path) {
-      '/json' => '{"ip":"2001:db8::1"}',
-      '/ip/2001:db8::1/' => page('2001:db8::1'),
+      '/json' => '{"ip":"$exitIpv6"}',
+      '/ip/$exitIpv6/' => page(exitIpv6),
       '/api/asn/traffic' => jsonEncode(radar),
       _ => '{"ip":"203.0.113.12"}',
     };
@@ -248,7 +250,7 @@ void main() {
         reason:
             '${adapter.requests}, ${controller.report?.ip}, ${controller.loading}',
       );
-      expect(controller.report?.ip, '2001:db8::1');
+      expect(controller.report?.ip, exitIpv6);
       expect(controller.report?.traffic?.human, 62.5);
       expect(controller.report?.network, IpNetworkKind.hosting);
       expect(controller.ipv4?.assessment, isNull);
@@ -258,7 +260,7 @@ void main() {
         adapter.requests
             .where((uri) => uri.host == 'checkip.com')
             .map((uri) => uri.path),
-        ['/json', '/ip/2001:db8::1/', '/api/asn/traffic'],
+        ['/json', '/ip/$exitIpv6/', '/api/asn/traffic'],
       );
       tester.view.physicalSize = const Size(320, 740);
       tester.view.devicePixelRatio = 1;
@@ -272,18 +274,38 @@ void main() {
             home: const Scaffold(
               body: MediaQuery(
                 data: MediaQueryData(textScaler: TextScaler.linear(2)),
-                child: SingleChildScrollView(
-                  child: Column(children: [RiskSummary(), IpAssessmentCard()]),
-                ),
+                child: SingleChildScrollView(child: IpAssessmentCard()),
               ),
             ),
           ),
         ),
       );
-      expect(find.text('DataCenter'), findsOneWidget);
-      expect(find.text('Residential'), findsOneWidget);
-      expect(find.text('63%'), findsOneWidget);
+      expect(find.textContaining('Data center'), findsOneWidget);
+      expect(
+        find.textContaining('Overall risk', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('Exit details'), findsNothing);
+      expect(find.text(exitIpv6), findsOneWidget);
+      expect(find.text('203.0.113.12'), findsOneWidget);
+      expect(find.text('82%'), findsOneWidget);
       expect(find.textContaining('7/9'), findsOneWidget);
+      expect(find.textContaining('Cloudflare Radar'), findsOneWidget);
+      String? copied;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+      final copy = find.byTooltip('Copy IPv6');
+      await tester.ensureVisible(copy);
+      await tester.tap(copy);
+      expect(copied, exitIpv6);
       expect(tester.takeException(), isNull);
     },
   );
@@ -305,7 +327,7 @@ void main() {
       ResponseBody.fromString('{"ip":"2001:db8::5"}', 200),
     );
     await tester.pump(const Duration(milliseconds: 1));
-    expect(controller.report?.ip, '2001:db8::1', reason: '${adapter.requests}');
+    expect(controller.report?.ip, exitIpv6, reason: '${adapter.requests}');
   });
 
   final snapshot = Platform.environment['ARCADIA_CHECKIP_PUBLIC_FIXTURE'];

@@ -1,8 +1,11 @@
 import 'dart:ui' as ui;
 
 import 'package:arcadia_expressive/material.dart';
+import 'package:arcadiaplus/src/providers/navigation_preferences.dart';
+import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_scaffold.dart';
 import 'package:arcadiaplus/src/widgets/glass_surface.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:go_router/go_router.dart';
 
@@ -55,17 +58,35 @@ Future<Map<String, Object>> verifyGlass() async {
   RenderBackdropFilter? refraction;
   var lens = false;
   var blur = false;
+  RenderBackdropFilter? barFilter;
+  final sigma = const NavigationAppearance().blur;
+  final plainBlur = ui.ImageFilter.blur(
+    sigmaX: sigma,
+    sigmaY: sigma,
+    tileMode: ui.TileMode.clamp,
+  );
+  final indicatorBlur = ui.ImageFilter.blur(
+    sigmaX: sigma * .5,
+    sigmaY: sigma * .5,
+    tileMode: ui.TileMode.clamp,
+  );
   void inspect(Element node, bool inLens) {
     final widget = node.widget;
     if (widget.key == const ValueKey('floating-navigation')) {
       bar = node.findRenderObject() as RenderBox;
     }
     if (widget is BackdropFilter) {
+      final filter = node.findRenderObject() as RenderBackdropFilter;
       if (inLens) {
-        refraction = node.findRenderObject() as RenderBackdropFilter;
-        lens = true;
-      } else {
+        // A Gaussian fallback may be visible while the shader loads.
+        if (!supported || filter.filterConfig.filter != indicatorBlur) {
+          refraction = filter;
+          lens = true;
+        }
+      } else if (filter.filterConfig.filter == plainBlur) {
         blur = true;
+      } else {
+        barFilter = filter;
       }
     }
     node.visitChildElements(
@@ -81,7 +102,9 @@ Future<Map<String, Object>> verifyGlass() async {
         'Glass filters unavailable (blur=$blur, lens=$lens, shader support=$supported)',
       );
     }
-    if (bar != null && blur && (!supported || lens)) break;
+    if (bar != null && blur && lens && (!supported || barFilter != null)) {
+      break;
+    }
     await Future<void>.delayed(const Duration(milliseconds: 16));
   } while (true);
   final scene =
@@ -104,16 +127,26 @@ Future<Map<String, Object>> verifyGlass() async {
   }
 
   final first = await redMinusBlue();
-  scroll.jumpTo(160);
-  final second = await redMinusBlue();
+  final cache = PaintingBinding.instance.imageCache;
+  final scrolling = [first];
+  // A large simulated RSS should trim the cache without swapping a single
+  // filter during the scroll. Render every intermediate step on the GPU.
+  for (var step = 1; step <= 20; step++) {
+    AppMemoryPolicy.sample(cache, 370000000);
+    scroll.jumpTo(step * 8.0);
+    scrolling.add(await redMinusBlue());
+    if (!(refraction?.attached ?? false) ||
+        (supported && !(barFilter?.attached ?? false))) {
+      throw StateError('A glass layer was replaced at step $step');
+    }
+  }
+  final second = scrolling.last;
   if ((first - second).abs() < 30) {
     throw StateError('Backdrop did not follow scrolling ($first, $second)');
   }
   // Move a color boundary through the curved rim. Reversing the two colors
   // separates displacement of the backdrop from a fixed white highlight.
-  final filter = refraction;
-  int? displacedPixels;
-  if (filter != null) {
+  Future<int> displacement(RenderBackdropFilter filter) async {
     final origin = filter.localToGlobal(Offset.zero, ancestor: scene);
     final width = filter.size.width.floor();
     final height = filter.size.height.floor();
@@ -156,13 +189,266 @@ Future<Map<String, Object>> verifyGlass() async {
     if (count == 0) {
       throw StateError('No measurable lens displacement');
     }
-    displacedPixels = count;
+    return count;
   }
+
+  final displacedPixels = supported ? await displacement(refraction!) : null;
+  final capsulePixels = supported ? await displacement(barFilter!) : null;
+  AppMemoryPolicy.sample(cache, null, pressure: true);
+  await binding.endOfFrame;
+  if (refraction!.attached || (barFilter?.attached ?? false)) {
+    throw StateError('An OS warning did not release the glass filters');
+  }
+  AppMemoryPolicy.sample(cache, 370000000);
+  AppMemoryPolicy.sample(cache, 370000000);
+  scroll.jumpTo(0);
+  deadline.reset();
+  do {
+    blur = lens = false;
+    barFilter = null;
+    await binding.endOfFrame;
+    boundary.currentContext!.visitChildElements((node) => inspect(node, false));
+    if (blur && lens && (!supported || barFilter != null)) break;
+    if (deadline.elapsed > const Duration(seconds: 5)) {
+      throw StateError('Glass not restored after OS pressure');
+    }
+  } while (true);
+  final recovered = await redMinusBlue();
+  if ((recovered - first).abs() > 2) {
+    throw StateError('Glass changed after recovery ($first, $recovered)');
+  }
+  AppMemoryPolicy.sample(cache, 100000000);
+  final finishes = await _verifyFinishes(indicator: false);
+  scroll.dispose();
+  router.dispose();
   return {
     'displacedRimPixels': ?displacedPixels,
+    'displacedCapsulePixels': ?capsulePixels,
     'blur': blur,
     'lens': lens,
     'shaderSupported': supported,
     'redMinusBlue': [first, second],
+    'scrollAtSimulatedRssBytes': 370000000,
+    'scrollRedMinusBlue': scrolling,
+    'recoveredRedMinusBlue': recovered,
+    'finishes': finishes,
+    'indicator': await _verifyFinishes(indicator: true),
+  };
+}
+
+/// The same two-colour edge is rendered through each material. A blur must
+/// soften the edge, a tint may change its colour, and a solid surface must
+/// block the background completely. No text or icons enter the sample area.
+Future<Map<String, Object>> _verifyFinishes({required bool indicator}) async {
+  final boundary = GlobalKey();
+  final style = ValueNotifier(
+    const NavigationAppearance(effect: NavigationEffect.gaussian, blur: 0),
+  );
+  final horizontalEdge = ValueNotifier<({bool reversed, int row})?>(null);
+  const red = Color(0xffce6150);
+  const blue = Color(0xff386fcb);
+  // Keep all colour boundaries within the visible range of the lens.
+  const edges = [16, 20, 24, 36, 44, 52, 64, 68, 72];
+  final binding = WidgetsBinding.instance;
+  runApp(
+    MaterialApp(
+      home: Center(
+        child: RepaintBoundary(
+          key: boundary,
+          child: SizedBox(
+            width: 300,
+            height: 88,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ValueListenableBuilder<({bool reversed, int row})?>(
+                  valueListenable: horizontalEdge,
+                  builder: (_, edge, _) => edge == null
+                      ? const Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: ColoredBox(color: red)),
+                            Expanded(child: ColoredBox(color: blue)),
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SizedBox(
+                              height: edge.row.toDouble(),
+                              child: ColoredBox(
+                                color: edge.reversed ? blue : red,
+                              ),
+                            ),
+                            Expanded(
+                              child: ColoredBox(
+                                color: edge.reversed ? red : blue,
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+                ValueListenableBuilder<NavigationAppearance>(
+                  valueListenable: style,
+                  builder: (_, value, child) => indicator
+                      ? LiquidIndicator(appearance: value)
+                      : GlassSurface(
+                          borderRadius: BorderRadius.circular(44),
+                          appearance: value,
+                          child: child!,
+                        ),
+                  child: const SizedBox.expand(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await binding.endOfFrame;
+  final scene =
+      boundary.currentContext!.findRenderObject() as RenderRepaintBoundary;
+  Future<List<int>> sample(NavigationEffect effect, double blur) async {
+    horizontalEdge.value = null;
+    style.value = NavigationAppearance(effect: effect, blur: blur);
+    await binding.endOfFrame;
+    final image = await scene.toImage();
+    try {
+      final bytes = (await image.toByteData())!;
+      int chroma(int x, int y) {
+        final offset = (y * image.width + x) * 4;
+        return bytes.getUint8(offset) - bytes.getUint8(offset + 2);
+      }
+
+      return [
+        (chroma(146, 44) - chroma(154, 44)).abs(),
+        (chroma(82, 44) - chroma(218, 44)).abs(),
+        chroma(98, 26),
+        chroma(98, 60),
+      ];
+    } finally {
+      image.dispose();
+    }
+  }
+
+  final sharp = await sample(NavigationEffect.gaussian, 0);
+  final gaussian = await sample(NavigationEffect.gaussian, 16);
+  final aero = await sample(NavigationEffect.aeroGlass, 16);
+  final solid = await sample(NavigationEffect.solid, 16);
+  // Compare the location of a sharp edge with the shader disabled/enabled.
+  // Swapping colours cancels the fixed tint, glints and gradients. A brightness
+  // change alone cannot move the zero crossing of the two measurements.
+  Future<List<int>> edgeRows(NavigationEffect effect) async {
+    style.value = NavigationAppearance(effect: effect, blur: 0);
+    final timeout = Stopwatch()..start();
+    do {
+      await binding.endOfFrame;
+      if (effect != NavigationEffect.liquidGlass) break;
+      var ready = false;
+      void inspect(Element node) {
+        if (node.widget is BackdropFilter) ready = true;
+        node.visitChildElements(inspect);
+      }
+
+      boundary.currentContext!.visitChildElements(inspect);
+      if (ready) break;
+      if (timeout.elapsed > const Duration(seconds: 5)) {
+        throw StateError('Unblurred lens unavailable');
+      }
+    } while (true);
+    Future<List<int>> scan(int row, bool reverse) async {
+      horizontalEdge.value = (row: row, reversed: reverse);
+      await binding.endOfFrame;
+      final image = await scene.toImage();
+      try {
+        final bytes = (await image.toByteData())!;
+        return List.generate(image.height, (y) {
+          final i = 4 * (y * image.width + image.width ~/ 2);
+          return bytes.getUint8(i) - bytes.getUint8(i + 2);
+        });
+      } finally {
+        image.dispose();
+      }
+    }
+
+    final result = <int>[];
+    for (final row in edges) {
+      final forward = await scan(row, false);
+      final reversed = await scan(row, true);
+      int? crossing;
+      for (int y = 2; y < forward.length - 2; y++) {
+        if (forward[y - 1] >= reversed[y - 1] && forward[y] < reversed[y]) {
+          crossing = y;
+          break;
+        }
+      }
+      if (crossing == null) {
+        throw StateError(
+          'Missing or inverted edge at row $row for ${effect.name}',
+        );
+      }
+      result.add(crossing);
+    }
+    return result;
+  }
+
+  final baseline = await edgeRows(NavigationEffect.gaussian);
+  final refracted = ui.ImageFilter.isShaderFilterSupported
+      ? await edgeRows(NavigationEffect.liquidGlass)
+      : null;
+  final liquidSharp = await sample(NavigationEffect.liquidGlass, 0);
+  final liquidBlurred = await sample(NavigationEffect.liquidGlass, 16);
+  // The supported Liquid indicator refracts the already blurred capsule.
+  // Isolated here, its dedicated pass must not apply a second blur.
+  final independentLens = indicator && ui.ImageFilter.isShaderFilterSupported;
+  if (liquidSharp[0] < 30 ||
+      (independentLens
+          ? !listEquals(liquidSharp, liquidBlurred)
+          : liquidBlurred[0] >= liquidSharp[0] * .6) ||
+      liquidBlurred[1] < 30) {
+    throw StateError(
+      'Unexpected Liquid Glass edge (indicator=$indicator) $liquidSharp, $liquidBlurred',
+    );
+  }
+  if (!listEquals(edges, baseline)) {
+    throw StateError('Incorrect unfiltered colour boundaries $baseline');
+  }
+  if (refracted != null) {
+    final centre = edges.indexOf(44);
+    final topMoved = refracted.first < edges.first;
+    final bottomMoved = refracted.last > edges.last;
+    if (!topMoved || !bottomMoved || (refracted[centre] - 44).abs() > 1) {
+      throw StateError('Unexpected colour boundary rows $baseline, $refracted');
+    }
+  }
+  if (sharp[0] < 30 ||
+      gaussian[0] >= sharp[0] * .6 ||
+      gaussian[1] < 30 ||
+      aero[0] >= aero[1] * .6 ||
+      aero[1] < 30 ||
+      (aero[2] - gaussian[2]).abs() + (aero[3] - gaussian[3]).abs() < 4 ||
+      solid[1] > 1) {
+    throw StateError(
+      'Unexpected glass samples $sharp, $gaussian, $aero, $solid',
+    );
+  }
+  return {
+    'localGaussianSigma': indicator ? 8 : 16,
+    'dedicatedRefractionOnly': independentLens,
+    'columns': [
+      'edgeDelta',
+      'fieldDelta',
+      'upperRedMinusBlue',
+      'lowerRedMinusBlue',
+    ],
+    'gaussianSigma0': sharp,
+    'gaussianSigma16': gaussian,
+    'aeroSigma16': aero,
+    'liquidSigma0': liquidSharp,
+    'liquidSigma16': liquidBlurred,
+    'solid': solid,
+    'sharpEdgeRows': baseline,
+    'refractedEdgeRows': ?refracted,
   };
 }

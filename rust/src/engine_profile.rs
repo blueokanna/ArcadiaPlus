@@ -19,37 +19,7 @@ pub extern "C" fn arcadia_network_changed() -> i32 {
 }
 
 #[cfg(any(target_os = "android", target_env = "ohos", test))]
-fn physical_dns(addresses: &str) -> Vec<String> {
-    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
-    // Also reject the synthetic resolvers configured by the two VPN hosts,
-    // including a mapped IPv4 literal copied into a physical link by an OEM.
-    const TUN_DNS: [IpAddr; 3] = [
-        IpAddr::V4(Ipv4Addr::new(198, 18, 0, 2)),
-        IpAddr::V6(Ipv6Addr::new(0xfd7a, 0x115c, 0xa1e0, 0, 0, 0, 0, 2)),
-        IpAddr::V6(Ipv6Addr::new(0xfd7a, 0x115c, 0xa1e0, 1, 0, 0, 0, 2)),
-    ];
-    let mut ips = Vec::new();
-    for raw in addresses.split(',').take(16) {
-        let Ok(ip) = raw.parse::<std::net::IpAddr>() else {
-            continue;
-        };
-        let ip = ip.to_canonical();
-        if ip.is_loopback()
-            || TUN_DNS.contains(&ip)
-            || ip.is_unspecified()
-            || ip.is_multicast()
-            || matches!(ip, std::net::IpAddr::V6(ip) if ip.is_unicast_link_local())
-            || matches!(ip, std::net::IpAddr::V4(ip) if ip.is_broadcast())
-        {
-            continue;
-        }
-        let address = ip.to_string();
-        if !ips.contains(&address) {
-            ips.push(address);
-        }
-    }
-    ips
-}
+use crate::portable::physical_dns;
 
 #[cfg(any(target_os = "android", target_env = "ohos", test))]
 pub(crate) fn clear_physical_dns() -> i32 {

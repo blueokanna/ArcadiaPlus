@@ -29,6 +29,7 @@ HARMONY_FONTS = (
 def elf(alignment=16384, relro_end=None, offset=0):
     header = bytearray(64)
     header[:6] = b"\x7fELF\x02\x01"
+    struct.pack_into('<HH', header, 16, 3, 183)
     struct.pack_into("<Q", header, 32, 64)
     struct.pack_into("<HH", header, 54, 56, 1 + (relro_end is not None))
     data = header + struct.pack("<IIQQQQQQ", 1, 6, offset, 0, 0, 128, 32768, alignment)
@@ -99,10 +100,11 @@ class PageSizesTest(unittest.TestCase):
         methods = re.findall(r"\bexternal\s+fun\s+(\w+)\s*\(", source)
         self.assertTrue(methods)
         self.assertEqual({page_sizes.JNI + "ArcadiaPlusVpnService_" + name for name in methods},
-                         page_sizes.REQUIRED_EXPORTS["librust_lib_arcadiaplus.so"] - page_sizes.PROFILE_EXPORTS)
+                         page_sizes.REQUIRED_EXPORTS["librust_lib_arcadiaplus.so"] - page_sizes.BRIDGE_EXPORTS)
 
-    def test_rejects_missing_profile_entry_points_even_with_complete_jni(self):
-        for symbol in (b'profile_scripts_available', b'transform_profile', b'generate_age_key', b'preview_qx_resources'):
+    def test_rejects_missing_profile_or_speed_entry_points_even_with_complete_jni(self):
+        for symbol in (b'profile_scripts_available', b'transform_profile', b'generate_age_key', b'preview_qx_resources',
+                       b'speed_proxy_tags', b'SpeedProbe_new', b'SpeedProbe_measure', b'SpeedProbe_cancel'):
             with self.subTest(symbol=symbol), patch.object(page_sizes.subprocess, 'run') as nm:
                 nm.side_effect = lambda args, **kw: page_sizes.subprocess.CompletedProcess(
                     args, 0, kw['input'][20:].replace(symbol, b'absent'))
@@ -227,7 +229,31 @@ class PageSizesTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         page_sizes.check_apk(path)
 
-    def test_rejects_archive_without_64bit_libraries(self):
+    def test_armv7_split_requires_arm_elf32_and_4k_alignment(self):
+        header = bytearray(52)
+        header[:6] = b'\x7fELF\x01\x01'
+        struct.pack_into('<HH', header, 16, 3, 40)
+        struct.pack_into('<I', header, 28, len(header))
+        struct.pack_into('<HH', header, 42, 32, 1)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'app-armeabi-v7a-release.apk'
+            entry = zipfile.ZipInfo('lib/armeabi-v7a/libflutter.so')
+            padding = 4096 - 30 - len(entry.filename)
+            entry.extra = struct.pack('<HH', 0xD935, padding - 4) + bytes(padding - 4)
+            for align in [1024, 4096]:
+                with zipfile.ZipFile(path, 'w') as archive:
+                    archive.writestr(entry, header + struct.pack('<8I', 1, 0, 0, 0, 84, 84, 5, align))
+                with self.assertRaisesRegex(ValueError, 'architectures'):
+                    page_sizes.check_apk(path, expected_abis={'arm64-v8a'})
+                if align == 4096:
+                    self.assertEqual(page_sizes.check_apk(path, expected_abis={'armeabi-v7a'}), 1)
+                else:
+                    with self.assertRaisesRegex(ValueError, 'PT_LOAD'):
+                        page_sizes.check_apk(path)
+            with self.assertRaises(ValueError):
+                page_sizes.check_elf(io.BytesIO(elf()), 'armeabi-v7a')
+
+    def test_rejects_archive_without_native_libraries(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "app.apk"
             with zipfile.ZipFile(path, "w") as archive:

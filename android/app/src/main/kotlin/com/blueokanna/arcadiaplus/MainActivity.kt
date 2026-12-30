@@ -2,6 +2,7 @@ package com.blueokanna.arcadiaplus
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -70,6 +71,21 @@ class MainActivity : FlutterActivity() {
 
     override fun provideFlutterEngine(context: Context): FlutterEngine = AndroidRuntime.attach(this)
     override fun shouldDestroyEngineWithHost(): Boolean = false
+
+    override fun onTrimMemory(level: Int) {
+        if (level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            super.onTrimMemory(level)
+            return
+        }
+        // The embedding also sends UI_HIDDEN as a generic Dart pressure warning,
+        // which may arrive before the lifecycle change when a picker opens.
+        // Keep the engine trims. The hidden lifecycle event clears the image cache.
+        if (isDestroyed) return
+        val engine = flutterEngine ?: return
+        engine.dartExecutor.notifyLowMemoryWarning()
+        engine.renderer.onTrimMemory(level)
+        engine.platformViewsController.onTrimMemory(level)
+    }
 
     internal fun handleUiCall(call: MethodCall, result: MethodChannel.Result) {
             when (call.method) {

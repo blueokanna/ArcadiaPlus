@@ -146,6 +146,7 @@ void main() {
     test('defaults include all requested Windows LAN bypass patterns', () {
       final patterns = PlatformProxyService.expandBypassForGlobMatching(
         NetworkSettings.defaultBypassDomains,
+        winInet: true,
       );
       expect(
         patterns,
@@ -154,11 +155,30 @@ void main() {
           '127.*',
           '192.168.*',
           '10.*',
+          '169.254.*',
+          '[::1]',
+          '[fc*]',
+          '[fd*]',
+          '[fe8*]',
+          '[feb*]',
+          '[ff*]',
+          '*.home.arpa',
           '*.local',
           for (var octet = 16; octet <= 31; octet++) '172.$octet.*',
         ]),
       );
       expect(patterns, isNot(contains('172.*')));
+      expect(patterns, isNot(contains('::1')));
+      expect(patterns.any((entry) => entry.contains('?')), isFalse);
+      expect(
+        PlatformProxyService.expandBypassForGlobMatching([
+          'fd34::7',
+          '[fd34::7]',
+          'host.local:8080',
+          '2001:db8::/48',
+        ], winInet: true),
+        ['[fd34::7]', 'host.local:8080'],
+      );
     });
     test('octet-aligned blocks become wildcards', () {
       expect(PlatformProxyService.expandBypassForGlobMatching(['10.0.0.0/8']), [

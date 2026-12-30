@@ -351,4 +351,65 @@ void main() {
     expect(controller.report?.ip, '203.0.113.2');
     controller.dispose();
   });
+
+  testWidgets(
+    'selection while the exit card is hidden invalidates both addresses',
+    (tester) async {
+      final requests = <_Adapter>[];
+      final controller = ExitIpController(
+        clientFactory: (_, _) {
+          final adapter = _Adapter();
+          requests.add(adapter);
+          return Dio()..httpClientAdapter = adapter;
+        },
+      );
+      addTearDown(controller.dispose);
+      controller.configure(useProxy: true, port: 7890, active: true);
+      await tester.pump(const Duration(milliseconds: 1));
+      requests.single.complete('203.0.113.20');
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(controller.report?.ip, '203.0.113.20');
+      controller.hide();
+      ProxySelectionEvents.applied('changed-offscreen');
+      await tester.pump(const Duration(seconds: 1));
+      expect(controller.report, isNull);
+      expect(requests, hasLength(1));
+      controller.configure(useProxy: true, port: 7890, active: true);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(requests, hasLength(2));
+      requests.last.complete('198.51.100.20');
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(controller.report?.ip, '198.51.100.20');
+    },
+  );
+
+  test(
+    'geo data accepts finite coordinates and rejects missing or unsafe fields',
+    () {
+      ExitIpReport report(Map<String, Object?> location) => ExitIpReport.parse({
+        'ip': '203.0.113.7',
+        'location': location,
+      }, source: 'fixture');
+      final located = report({
+        'latitude': 35.6762,
+        'longitude': 139.6503,
+        'city': 'Tokyo',
+        'country': 'Japan',
+        'country_code': 'jp',
+      });
+      expect(located.coordinates, (latitude: 35.6762, longitude: 139.6503));
+      expect(located.location, 'Tokyo, Japan');
+      expect(located.countryCode, 'JP');
+      final invalid = report({
+        'latitude': double.nan,
+        'longitude': 181,
+        'city': 'unsafe\u202e',
+        'country_code': '-1',
+      });
+      expect(invalid.coordinates, isNull);
+      expect(invalid.location, isNull);
+      expect(invalid.countryCode, isNull);
+      expect(report({'latitude': 0, 'longitude': 0}).coordinates, isNull);
+    },
+  );
 }

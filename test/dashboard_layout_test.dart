@@ -6,18 +6,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  test('stored layouts recover missing, duplicate and retired sections', () {
+  test('each visible panel has exactly one place at either width', () {
+    final sections = DashboardSection.values;
+    for (var mask = 0; mask < 1 << sections.length; mask++) {
+      final layout = DashboardLayout(
+        hidden: sections.where((s) => mask & (1 << s.index) != 0),
+        density: DashboardDensity.compact,
+      );
+      for (final wide in [true, false]) {
+        final rows = layout.rows(wide: wide);
+        final visible = rows.expand((row) => [row.$1, ?row.$2]);
+        expect(
+          visible,
+          unorderedEquals(sections.where((s) => !layout.hidden.contains(s))),
+        );
+        expect(visible.first, DashboardSection.connection);
+        if (!wide) expect(rows.every((row) => row.$2 == null), isTrue);
+      }
+    }
+  });
+
+  test('stored layouts keep density and visibility in the new card order', () {
     final layout = DashboardLayout.decode('''{
-      "order": ["traffic", "retired", "traffic", "connection"],
+      "order": ["exit", "system", "retired", "exit", "connection"],
       "hidden": ["connection", "exit", "retired"],
       "density": "compact"
     }''');
     expect(layout.order, [
-      DashboardSection.traffic,
       DashboardSection.connection,
       DashboardSection.actions,
+      DashboardSection.services,
+      DashboardSection.traffic,
       DashboardSection.exit,
-      DashboardSection.system,
+      DashboardSection.speed,
     ]);
     expect(layout.hidden, {DashboardSection.exit});
     expect(layout.density, DashboardDensity.compact);
@@ -25,8 +46,21 @@ void main() {
     expect(DashboardLayout.decode('{').order, DashboardSection.values);
   });
 
+  test('a hidden legacy actions card also hid its service checks', () {
+    final legacy = DashboardLayout.decode('{"hidden":["actions"]}');
+    expect(legacy.hidden, {
+      DashboardSection.actions,
+      DashboardSection.services,
+    });
+    final updated = DashboardLayout(
+      hidden: {DashboardSection.actions},
+      density: DashboardDensity.comfortable,
+    );
+    expect(DashboardLayout.decode(updated.encode()).hidden, updated.hidden);
+  });
+
   testWidgets(
-    'the editor saves order and density and discards a cancelled reset',
+    'the editor saves visibility and density and discards a cancelled reset',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(900, 1000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -53,32 +87,15 @@ void main() {
       await openEditor();
       await tester.tap(find.text('Compact'));
       await tester.pumpAndSettle();
-      final handle = find.descendant(
-        of: find.widgetWithText(ListTile, 'Traffic Statistics'),
-        matching: find.byType(ReorderableDelayedDragStartListener),
-      );
-      final connection = find.widgetWithText(ListTile, 'Connection');
-      final start = tester.getCenter(handle);
-      final target = Offset(start.dx, tester.getCenter(connection).dy + 4);
-      final gesture = await tester.startGesture(start);
-      await tester.pump(const Duration(milliseconds: 600));
-      await gesture.moveTo(target);
-      await tester.pump(const Duration(milliseconds: 300));
-      await gesture.up();
-      await tester.pumpAndSettle();
-      final actions = find.widgetWithText(ListTile, 'Quick Actions');
-      final toggle = find.descendant(
-        of: actions,
-        matching: find.byType(Switch),
-      );
-      await tester.ensureVisible(toggle);
-      await tester.tap(toggle);
+      final actions = find.widgetWithText(SwitchListTile, 'Quick Actions');
+      await tester.ensureVisible(actions);
+      await tester.tap(actions);
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
 
       final prefs = await SharedPreferences.getInstance();
       final saved = DashboardLayout.decode(prefs.getString('dashboardLayout'));
-      expect(saved.order.first, DashboardSection.traffic);
+      expect(saved.order, DashboardSection.values);
       expect(saved.hidden, {DashboardSection.actions});
       expect(saved.density, DashboardDensity.compact);
       expect(storage.dashboardLayout.value.order, saved.order);

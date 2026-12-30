@@ -230,7 +230,8 @@ void main() {
       );
       final halfway = (home.dx + proxies.dx) / 2;
       final lens = find.byKey(const ValueKey('navigation-indicator'));
-      final original = tester.state(lens);
+      final original = tester.element(lens);
+      final originalRenderObject = tester.renderObject(lens);
       final reverse = await tester.startGesture(home);
       await reverse.moveTo(home - Offset(sign * 45, 0));
       await tester.pump();
@@ -245,7 +246,8 @@ void main() {
       await reverse.cancel();
       await tester.pumpAndSettle();
       expect(tester.getCenter(lens).dx, closeTo(home.dx, .1));
-      expect(tester.state(lens), same(original));
+      expect(tester.element(lens), same(original));
+      expect(tester.renderObject(lens), same(originalRenderObject));
       expect(find.byIcon(Icons.space_dashboard_rounded), findsOneWidget);
       final gesture = await tester.startGesture(home);
       await gesture.moveTo(Offset(halfway, home.dy));
@@ -267,6 +269,8 @@ void main() {
       );
       expect(find.text('page:/proxies'), findsOneWidget);
       expect(find.byIcon(Icons.public_rounded), findsOneWidget);
+      expect(tester.element(lens), same(original));
+      expect(tester.renderObject(lens), same(originalRenderObject));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });

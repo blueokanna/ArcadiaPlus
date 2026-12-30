@@ -13,6 +13,7 @@ import 'package:arcadiaplus/src/widgets/app_motion_scope.dart';
 import 'package:arcadiaplus/src/theme/app_typography.dart';
 import 'package:flutter/services.dart';
 import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
+import 'package:arcadiaplus/src/utils/app_render_policy.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:provider/provider.dart';
@@ -20,6 +21,7 @@ import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/theme_provider.dart';
 import 'package:arcadiaplus/src/providers/layout_preferences.dart';
+import 'package:arcadiaplus/src/providers/navigation_preferences.dart';
 import 'package:arcadiaplus/src/providers/font_settings_provider.dart';
 import 'package:arcadiaplus/src/providers/profiles_provider.dart';
 import 'package:arcadiaplus/src/providers/network_settings_provider.dart';
@@ -46,6 +48,7 @@ import 'package:arcadiaplus/src/screens/rules_screen.dart';
 import 'package:arcadiaplus/src/screens/proxies_screen.dart';
 import 'package:arcadiaplus/src/screens/about_screen.dart';
 import 'package:arcadiaplus/src/screens/wallpaper_screen.dart';
+import 'package:arcadiaplus/src/screens/navigation_appearance_screen.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_scaffold.dart';
 import 'package:arcadiaplus/src/widgets/rust_init_error_dialog.dart';
 import 'package:arcadiaplus/src/widgets/update_prompt.dart';
@@ -116,6 +119,7 @@ void _showUi() {
   if (_uiMounted) return;
   _uiMounted = true;
   AppMemoryPolicy.start();
+  AppRenderPolicy.start();
   runApp(const ArcadiaPlusBootstrap());
 }
 
@@ -131,10 +135,16 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
   bool _exiting = false;
   bool _ready = false;
   late final _fonts = FontSettingsProvider();
+  late final _navigation = NavigationPreferences();
+  WallpaperProvider? _wallpaper;
 
   @override
   void dispose() {
-    if (_accepted) _fonts.dispose();
+    if (_accepted) {
+      _fonts.dispose();
+      _navigation.dispose();
+      _wallpaper?.dispose();
+    }
     super.dispose();
   }
 
@@ -183,6 +193,7 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
   Future<void> _initialize() async {
     await Future.wait<void>([
       _fonts.ready,
+      _navigation.ready,
       _guarded('native core', () async {
         await NativeCoreService.instance.initialize();
       }),
@@ -201,6 +212,11 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
       }),
     ]);
 
+    if (!mounted) return;
+    // Resolve the stored background and navigation geometry before the first
+    // page is laid out. Image decoding stays asynchronous in the backdrop.
+    final wallpaper = _wallpaper = WallpaperProvider();
+    await wallpaper.ready;
     if (PlatformUtils.isMobile) {
       await _guarded('orientation', () async {
         await SystemChrome.setPreferredOrientations(const []);
@@ -208,6 +224,7 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
     }
 
     if (mounted) {
+      AppMemoryPolicy.checkHeadroom();
       setState(() => _ready = true);
     }
   }
@@ -233,7 +250,13 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
         onExit: () => unawaited(_exit()),
       );
     }
-    if (_ready) return ArcadiaPlusApp(fonts: _fonts);
+    if (_ready) {
+      return ArcadiaPlusApp(
+        fonts: _fonts,
+        navigation: _navigation,
+        wallpaper: _wallpaper!,
+      );
+    }
 
     return const Directionality(
       textDirection: TextDirection.ltr,
@@ -274,9 +297,16 @@ class _StartupScreen extends StatelessWidget {
 }
 
 class ArcadiaPlusApp extends StatefulWidget {
-  const ArcadiaPlusApp({super.key, required this.fonts});
+  const ArcadiaPlusApp({
+    super.key,
+    required this.fonts,
+    required this.navigation,
+    required this.wallpaper,
+  });
 
   final FontSettingsProvider fonts;
+  final NavigationPreferences navigation;
+  final WallpaperProvider wallpaper;
 
   @override
   State<ArcadiaPlusApp> createState() => _ArcadiaPlusAppState();
@@ -325,8 +355,9 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
           ChangeNotifierProvider.value(value: _androidState)
         else
           ChangeNotifierProvider(create: (_) => AppStateProvider()),
-        ChangeNotifierProvider(create: (_) => WallpaperProvider()),
+        ChangeNotifierProvider.value(value: widget.wallpaper),
         ChangeNotifierProvider(create: (_) => LayoutPreferences()),
+        ChangeNotifierProvider.value(value: widget.navigation),
         ChangeNotifierProxyProvider<WallpaperProvider, ThemeProvider>(
           create: (_) => ThemeProvider(),
           update: (_, wallpaper, theme) =>
@@ -379,20 +410,16 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
             Brightness.dark,
             typography: typography,
           );
-          return Selector<WallpaperProvider, bool>(
-            selector: (_, wallpaper) => wallpaper.isVisible,
-            builder: (context, wallpaperVisible, child) =>
+          return Selector<WallpaperProvider, BackgroundMode>(
+            selector: (_, wallpaper) => wallpaper.settings.mode,
+            builder: (context, background, child) =>
                 Selector<AppStateProvider, ThemeMode>(
                   selector: (_, appState) => appState.themeMode,
                   builder: (context, themeMode, child) => MaterialApp.router(
                     title: 'ArcadiaPlus',
                     debugShowCheckedModeBanner: false,
-                    theme: wallpaperVisible
-                        ? AppTheme.withTranslucentSurfaces(lightTheme)
-                        : AppTheme.withPetalBackdrop(lightTheme),
-                    darkTheme: wallpaperVisible
-                        ? AppTheme.withTranslucentSurfaces(darkTheme)
-                        : AppTheme.withPetalBackdrop(darkTheme),
+                    theme: _backgroundTheme(lightTheme, background),
+                    darkTheme: _backgroundTheme(darkTheme, background),
                     themeMode: themeMode,
                     themeAnimationDuration: AppMotion.duration(context),
                     themeAnimationCurve: AppMotion.curve,
@@ -419,6 +446,13 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
     );
   }
 }
+
+ThemeData _backgroundTheme(ThemeData base, BackgroundMode mode) =>
+    switch (mode) {
+      BackgroundMode.plain => base,
+      BackgroundMode.expressive => AppTheme.withPetalBackdrop(base),
+      BackgroundMode.image => AppTheme.withTranslucentSurfaces(base),
+    };
 
 final GoRouter _router = GoRouter(
   navigatorKey: navigatorKey,
@@ -538,6 +572,14 @@ final GoRouter _router = GoRouter(
           pageBuilder: (context, state) => buildAppPage(
             state,
             const RulesScreen(),
+            transition: AppPageTransition.hierarchical,
+          ),
+        ),
+        GoRoute(
+          path: '/navigation-appearance',
+          pageBuilder: (context, state) => buildAppPage(
+            state,
+            const NavigationAppearanceScreen(),
             transition: AppPageTransition.hierarchical,
           ),
         ),

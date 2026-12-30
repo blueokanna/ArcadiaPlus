@@ -9,8 +9,11 @@ import 'checkip.dart';
 import 'ip_probe_client.dart';
 import 'proxy_selection_events.dart';
 import '../utils/app_lifecycle.dart';
+import '../utils/app_memory_policy.dart';
 
 enum IpNetworkKind { residentialCandidate, mobile, hosting, proxy, unknown }
+
+typedef ExitCoordinates = ({double latitude, double longitude});
 
 /// A provider assessment, not a claim about the owner of an IP address.
 class ExitIpReport {
@@ -20,6 +23,8 @@ class ExitIpReport {
     required this.checkedAt,
     this.organization,
     this.countryCode,
+    this.location,
+    this.coordinates,
     this.network = IpNetworkKind.unknown,
     this.riskScore,
     this.assessment,
@@ -30,6 +35,8 @@ class ExitIpReport {
   final DateTime checkedAt;
   final String? organization;
   final String? countryCode;
+  final String? location;
+  final ExitCoordinates? coordinates;
   final IpNetworkKind network;
   final int? riskScore;
   final CheckIpAssessment? assessment;
@@ -42,6 +49,9 @@ class ExitIpReport {
         checkedAt: checkedAt,
         organization: details.company ?? details.owner ?? organization,
         countryCode: countryCode,
+        location: details.location ?? location,
+        coordinates:
+            _coordinates(details.latitude, details.longitude) ?? coordinates,
         network: switch (details.networkLabel) {
           'DataCenter' => IpNetworkKind.hosting,
           'Mobile' => IpNetworkKind.mobile,
@@ -91,22 +101,57 @@ class ExitIpReport {
         ? IpNetworkKind.residentialCandidate
         : IpNetworkKind.unknown;
     final score = risk['risk_score'];
-    String? text(Object? value) => value is String && value.trim().isNotEmpty
-        ? value.trim().substring(0, value.trim().length.clamp(0, 200))
-        : null;
+    final country = _reportText(
+      location['country_code'] ?? location['countryCode'],
+    );
+    final city = _reportText(location['city']);
+    final region = _reportText(location['country']);
+    final label = {?city, ?region}.join(', ');
     return ExitIpReport(
       ip: address.address,
       source: source,
       checkedAt: DateTime.now(),
       organization:
-          text(isp['org']) ?? text(data['organization']) ?? text(data['isp']),
-      countryCode: text(location['country_code']) ?? text(data['countryCode']),
+          _reportText(isp['org']) ??
+          _reportText(data['organization']) ??
+          _reportText(data['isp']),
+      countryCode: country != null && _countryCode.hasMatch(country)
+          ? country.toUpperCase()
+          : null,
+      location: label.isEmpty ? null : label,
+      coordinates: _coordinates(location['latitude'], location['longitude']),
       network: kind,
       riskScore: score is num && score.isFinite && score >= 0 && score <= 100
           ? score.toInt()
           : null,
     );
   }
+}
+
+final _countryCode = RegExp(r'^[a-zA-Z]{2}$');
+final _unsafeReportText = RegExp(r'[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]');
+
+String? _reportText(Object? value) {
+  if (value is! String ||
+      value.length > 200 ||
+      _unsafeReportText.hasMatch(value)) {
+    return null;
+  }
+  final text = value.trim();
+  return text.isEmpty ? null : text;
+}
+
+ExitCoordinates? _coordinates(Object? lat, Object? lon) {
+  if (lat is! num ||
+      lon is! num ||
+      !lat.isFinite ||
+      !lon.isFinite ||
+      lat.abs() > 90 ||
+      lon.abs() > 180 ||
+      (lat == 0 && lon == 0)) {
+    return null;
+  }
+  return (latitude: lat.toDouble(), longitude: lon.toDouble());
 }
 
 /// Owns one lookup. Route changes cancel sockets and invalidate late replies.
@@ -182,11 +227,12 @@ class ExitIpController extends ChangeNotifier {
         _listener != listener ||
         invalidate;
     final resumed = !_active && active;
+    final suspended = _active && !active;
     _proxy = useProxy;
     _port = port;
     _listener = listener;
     _active = active;
-    if (changed || !active) {
+    if (changed || suspended) {
       _generation++;
       _cancelLookup();
       _client?.close(force: true);
@@ -199,10 +245,12 @@ class ExitIpController extends ChangeNotifier {
         ipv6 = null;
         failed = false;
         _lastAttempt = null;
-        scheduleMicrotask(() {
-          if (!_disposed) notifyListeners();
-        });
       }
+    }
+    if (changed || resumed || suspended) {
+      scheduleMicrotask(() {
+        if (!_disposed) notifyListeners();
+      });
     }
     if (active &&
         !loading &&
@@ -248,6 +296,7 @@ class ExitIpController extends ChangeNotifier {
     final cancelled = _cancel = Completer<void>();
     final deadline = Timer(const Duration(seconds: 24), _cancelLookup);
     Future<void> enrich(ExitIpReport base) async {
+      if (AppMemoryPolicy.constrained.value) return;
       final address = InternetAddress(base.ip);
       void publish(ExitIpReport updated) {
         if (!current()) return;
@@ -264,7 +313,9 @@ class ExitIpController extends ChangeNotifier {
         if (!current() || details == null) return;
         publish(base.assessed(details));
         final asn = details.asn;
-        if (asn == null || !current()) return;
+        if (asn == null || !current() || AppMemoryPolicy.constrained.value) {
+          return;
+        }
         final traffic = parseAsnTraffic(
           jsonDecode(
             await readProbe(

@@ -1,6 +1,7 @@
 import 'package:arcadia_expressive/material.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:arcadiaplus/src/services/sniffer_settings.dart';
+import 'package:arcadiaplus/src/services/speed_test_endpoint.dart';
 
 class GeneralSettingsProvider extends ChangeNotifier {
   final _storage = StorageService.instance;
@@ -15,6 +16,7 @@ class GeneralSettingsProvider extends ChangeNotifier {
   // Convenience getters
   int get tcpKeepAliveInterval => _settings.tcpKeepAliveInterval;
   String get speedTestUrl => _settings.speedTestUrl;
+  String get networkSpeedServer => _settings.networkSpeedServer;
   int get httpPort => _settings.httpPort;
   int get socksPort => _settings.socksPort;
   int get mixedPort => _settings.mixedPort;
@@ -61,6 +63,13 @@ class GeneralSettingsProvider extends ChangeNotifier {
   Future<void> setSpeedTestUrl(String value) async {
     final url = GeneralSettings.checkedSpeedTestUrl(value);
     await _storage.updateGeneralSettings((s) => s.copyWith(speedTestUrl: url));
+  }
+
+  Future<void> setNetworkSpeedServer(String value) async {
+    final url = SpeedTestEndpoint.customServer(value)?.url ?? '';
+    await _storage.updateGeneralSettings(
+      (s) => s.copyWith(networkSpeedServer: url),
+    );
   }
 
   Future<void> setHttpPort(int value) =>

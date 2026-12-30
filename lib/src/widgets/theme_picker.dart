@@ -8,6 +8,7 @@ import '../theme/palette_reference.dart';
 import '../theme/app_shapes.dart';
 import 'adaptive_dialog.dart';
 import 'adaptive_list_tile.dart';
+import 'custom_color_dialog.dart';
 import 'dynamic_color_settings.dart';
 import 'fluid_page.dart';
 
@@ -59,11 +60,21 @@ class ThemePicker extends StatelessWidget {
                       selected: customSelected,
                       child: AdaptiveListTile(
                         title: Text(l10n?.customThemeColor ?? 'Custom colour'),
-                        subtitle: custom == null ? null : Text(_hex(custom)),
-                        leading: Icon(
-                          Icons.colorize_outlined,
-                          color: editable ? custom : null,
-                        ),
+                        subtitle: custom == null
+                            ? null
+                            : Text(CustomColorDialog.hex(custom)),
+                        leading: custom == null || !editable
+                            ? const Icon(Icons.colorize_outlined)
+                            : DecoratedBox(
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: custom,
+                                  border: Border.all(
+                                    color: theme.colorScheme.outline,
+                                  ),
+                                ),
+                                child: const SizedBox.square(dimension: 24),
+                              ),
                         trailing: Icon(
                           customSelected
                               ? Icons.check_circle
@@ -221,9 +232,6 @@ class ThemePicker extends StatelessWidget {
   );
 }
 
-String _hex(Color color) =>
-    '#${(color.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0').toUpperCase()}';
-
 Future<void> _chooseCustomColor(
   BuildContext context,
   ThemeProvider provider,
@@ -231,76 +239,9 @@ Future<void> _chooseCustomColor(
   final seed = provider.customColor ?? Theme.of(context).colorScheme.primary;
   final color = await AdaptiveDialog.show<Color>(
     context: context,
-    builder: (_) => _CustomColorDialog(seed: seed),
+    builder: (_) => CustomColorDialog(seed: seed),
   );
   if (color == null || !context.mounted || provider.useDynamicColors) return;
   provider.setCustomColor(color);
   Navigator.of(context).pop();
-}
-
-class _CustomColorDialog extends StatefulWidget {
-  const _CustomColorDialog({required this.seed});
-  final Color seed;
-
-  @override
-  State<_CustomColorDialog> createState() => _CustomColorDialogState();
-}
-
-class _CustomColorDialogState extends State<_CustomColorDialog> {
-  static final _rgb = RegExp(r'^#?([0-9a-fA-F]{6})$');
-  late final _input = TextEditingController(text: _hex(widget.seed));
-
-  Color? get _color {
-    final rgb = _rgb.firstMatch(_input.text.trim())?.group(1);
-    return rgb == null ? null : Color(0xff000000 | int.parse(rgb, radix: 16));
-  }
-
-  void _apply() {
-    if (_color case final color?) Navigator.of(context).pop(color);
-  }
-
-  @override
-  void dispose() {
-    _input.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return ListenableBuilder(
-      listenable: _input,
-      builder: (context, _) {
-        final color = _color;
-        return AlertDialog(
-          scrollable: true,
-          title: Text(l10n?.customThemeColor ?? 'Custom colour'),
-          content: TextField(
-            controller: _input,
-            textCapitalization: TextCapitalization.characters,
-            autocorrect: false,
-            enableSuggestions: false,
-            onSubmitted: (_) => _apply(),
-            decoration: InputDecoration(
-              labelText: l10n?.themeHexColor ?? 'Hex colour',
-              hintText: '#6750A4',
-              suffixIcon: color == null
-                  ? null
-                  : Icon(Icons.circle, color: color),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(l10n?.cancel ?? 'Cancel'),
-            ),
-            FilledButton(
-              onPressed: color == null ? null : _apply,
-              child: Text(l10n?.save ?? 'Save'),
-            ),
-          ],
-        );
-      },
-    );
-  }
 }

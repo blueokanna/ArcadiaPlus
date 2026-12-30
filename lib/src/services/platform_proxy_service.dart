@@ -535,7 +535,7 @@ class PlatformProxyService extends ChangeNotifier {
     final endpoint = '$endpointHost:$port';
     try {
       final entries = <String>[
-        ...expandBypassForGlobMatching(bypass),
+        ...expandBypassForGlobMatching(bypass, winInet: true),
         // WinINET's own shorthand for "any host name without a dot".
         '<local>',
       ];
@@ -1389,11 +1389,42 @@ class PlatformProxyService extends ChangeNotifier {
   /// configured. Host names, `*.suffix` patterns and literals like `::1` pass
   /// through untouched; a block becomes the wildcard patterns covering the
   /// same addresses.
-  static List<String> expandBypassForGlobMatching(List<String> canonical) {
+  static List<String> expandBypassForGlobMatching(
+    List<String> canonical, {
+    bool winInet = false,
+  }) {
     final expanded = <String>[];
     for (final rawEntry in canonical) {
       final entry = rawEntry.trim();
       if (entry.isEmpty) continue;
+
+      // WinINet rejects unbracketed IPv6 with ERROR_INVALID_PARAMETER. Its
+      // wildcard matcher treats '?' literally. Keep names like fc.net proxied.
+      final prefixes = switch (entry.toLowerCase()) {
+        'fc00::/7' => const ['fc', 'fd'],
+        'fe80::/10' => const ['fe8', 'fe9', 'fea', 'feb'],
+        'ff00::/8' => const ['ff'],
+        _ => null,
+      };
+      if (prefixes != null) {
+        for (final prefix in prefixes) {
+          _addUnique(
+            expanded,
+            winInet ? '[$prefix*]' : '${prefix.padRight(4, '?')}:*',
+          );
+        }
+        continue;
+      }
+      if (winInet && entry.contains(':') && !entry.startsWith('[')) {
+        if (InternetAddress.tryParse(entry)?.type == InternetAddressType.IPv6) {
+          _addUnique(expanded, '[$entry]');
+          continue;
+        }
+        if (entry.contains('/') && entry.split(':').length > 2) {
+          // Other CIDR sizes cannot be represented as WinINet host globs.
+          continue;
+        }
+      }
 
       final match = _ipv4Block.firstMatch(entry);
       if (match == null) {

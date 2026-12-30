@@ -1,4 +1,5 @@
 import 'dashboard_strings.dart';
+import 'network_test_strings.dart';
 
 import 'package:arcadia_expressive/material.dart';
 
@@ -57,6 +58,7 @@ class AppLocalizations {
       ..._settingsActionStrings['de']!,
       ..._rulesScreenStrings['de']!,
       ...dashboardStrings['de']!,
+      ...networkTestStrings['de']!,
     },
     'en': {
       ..._enStrings,
@@ -68,6 +70,7 @@ class AppLocalizations {
       ..._settingsActionStrings['en']!,
       ..._rulesScreenStrings['en']!,
       ...dashboardStrings['en']!,
+      ...networkTestStrings['en']!,
     },
     'es': {
       ..._esStrings,
@@ -80,6 +83,7 @@ class AppLocalizations {
       ..._settingsActionStrings['es']!,
       ..._rulesScreenStrings['es']!,
       ...dashboardStrings['es']!,
+      ...networkTestStrings['es']!,
     },
     'fr': {
       ..._frStrings,
@@ -92,6 +96,7 @@ class AppLocalizations {
       ..._settingsActionStrings['fr']!,
       ..._rulesScreenStrings['fr']!,
       ...dashboardStrings['fr']!,
+      ...networkTestStrings['fr']!,
     },
     'it': {
       ..._itStrings,
@@ -104,6 +109,7 @@ class AppLocalizations {
       ..._settingsActionStrings['it']!,
       ..._rulesScreenStrings['it']!,
       ...dashboardStrings['it']!,
+      ...networkTestStrings['it']!,
     },
     'ja': {
       ..._jaStrings,
@@ -116,6 +122,7 @@ class AppLocalizations {
       ..._settingsActionStrings['ja']!,
       ..._rulesScreenStrings['ja']!,
       ...dashboardStrings['ja']!,
+      ...networkTestStrings['ja']!,
     },
     'ko': {
       ..._koStrings,
@@ -128,6 +135,7 @@ class AppLocalizations {
       ..._settingsActionStrings['ko']!,
       ..._rulesScreenStrings['ko']!,
       ...dashboardStrings['ko']!,
+      ...networkTestStrings['ko']!,
     },
     'pt': {
       ..._ptStrings,
@@ -140,6 +148,7 @@ class AppLocalizations {
       ..._settingsActionStrings['pt']!,
       ..._rulesScreenStrings['pt']!,
       ...dashboardStrings['pt']!,
+      ...networkTestStrings['pt']!,
     },
     'ru': {
       ..._ruStrings,
@@ -152,6 +161,7 @@ class AppLocalizations {
       ..._settingsActionStrings['ru']!,
       ..._rulesScreenStrings['ru']!,
       ...dashboardStrings['ru']!,
+      ...networkTestStrings['ru']!,
     },
     'zh_CN': {
       ..._zhCNStrings,
@@ -163,6 +173,7 @@ class AppLocalizations {
       ..._settingsActionStrings['zh_CN']!,
       ..._rulesScreenStrings['zh_CN']!,
       ...dashboardStrings['zh_CN']!,
+      ...networkTestStrings['zh_CN']!,
     },
     'zh_TW': {
       ..._zhTWStrings,
@@ -175,6 +186,7 @@ class AppLocalizations {
       ..._settingsActionStrings['zh_TW']!,
       ..._rulesScreenStrings['zh_TW']!,
       ...dashboardStrings['zh_TW']!,
+      ...networkTestStrings['zh_TW']!,
     },
   };
 
@@ -273,6 +285,78 @@ class AppLocalizations {
   String get dashboardLayout => _getLocalizedString('dashboardLayout');
   String get dashboardConnection => _getLocalizedString('dashboardConnection');
   String get dashboardExit => _getLocalizedString('dashboardExit');
+  String get dashboardEngine => _dashboardLabels[0];
+  String get processRss => _dashboardLabels[1];
+  String get processPeak => _dashboardLabels[2];
+  String get memorySampleUnavailable => _dashboardLabels[3];
+  String get exitDetails => _dashboardLabels[4];
+  String get exitOverallRisk => _dashboardLabels[5];
+  String get exitSingleRisk => _dashboardLabels[6];
+  String get exitConfidence => _dashboardLabels[7];
+  String get exitAgreement => _dashboardLabels[8];
+  String get exitSources => _dashboardLabels[9];
+  String get exitApproximateLocation => _dashboardLabels[10];
+  String get exitNativeIp => _dashboardLabels[11];
+  String get exitPartial => _dashboardLabels[12];
+  String get exitAsnTraffic => _dashboardLabels[13];
+  String get exitHuman => _dashboardLabels[14];
+  String get exitBot => _dashboardLabels[15];
+  String get serviceProbeUntested => _serviceProbeLabels.$1;
+  String get serviceProbeChecking => _serviceProbeLabels.$2;
+  String get serviceGroupEssentials => _serviceCatalog.essentials;
+  String get serviceGroupMedia => _serviceCatalog.media;
+  String get serviceGroupSocial => _serviceCatalog.social;
+  String get serviceGroupWeb => _serviceCatalog.web;
+  String get serviceProbeAll => _serviceCatalog.all;
+  String get serviceProbeMemoryLimit => _serviceCatalog.memory;
+  String get networkSpeedTest => _getLocalizedString('networkSpeedTest');
+  String get speedDirect => _getLocalizedString('speedDirect');
+  String get speedProxy => _getLocalizedString('speedProxy');
+  String get speedCurrent => _getLocalizedString('speedCurrent');
+  String get startNetworkSpeedTest =>
+      _getLocalizedString('startNetworkSpeedTest');
+  String get speedServer => _getLocalizedString('speedServer');
+  String get speedCustomServer => _getLocalizedString('speedCustomServer');
+  String get speedCustomHint => _getLocalizedString('speedCustomHint');
+  String get speedInvalidServer => _getLocalizedString('speedInvalidServer');
+  String get stopDiagnostics => _getLocalizedString('stopDiagnostics');
+  String get probePathUnavailable =>
+      _getLocalizedString('probePathUnavailable');
+  String get probeThroughProxy => _getLocalizedString('probeThroughProxy');
+  String get probeTimedOut => _getLocalizedString('probeTimedOut');
+  String get probeUnreachable => _getLocalizedString('probeUnreachable');
+  String get speedSelecting => _getLocalizedString('speedSelecting');
+  String get speedDownloading => _getLocalizedString('speedDownloading');
+  String get speedUploading => _getLocalizedString('speedUploading');
+  String get speedIdentifying => _getLocalizedString('speedIdentifying');
+  String get speedUnavailable => _getLocalizedString('speedUnavailable');
+  String get speedMemoryLimit => _getLocalizedString('speedMemoryLimit');
+  String get speedCancelled => _getLocalizedString('speedCancelled');
+  String get speedDownloadOnly => _getLocalizedString('speedDownloadOnly');
+  String get speedUploadUnavailable =>
+      _getLocalizedString('speedUploadUnavailable');
+  String get speedObservedExit => _getLocalizedString('speedObservedExit');
+  String get speedLookupExit => _getLocalizedString('speedLookupExit');
+  String get speedPayloadBudget => _getLocalizedString('speedPayloadBudget');
+  String get speedLatency => _getLocalizedString('speedLatency');
+
+  String get _dashboardLocale => locale.languageCode == 'zh'
+      ? (locale.countryCode == 'TW' ? 'zh_TW' : 'zh_CN')
+      : locale.languageCode;
+  List<String> get _dashboardLabels =>
+      dashboardLabels[_dashboardLocale] ?? dashboardLabels['en']!;
+  (String, String) get _serviceProbeLabels =>
+      serviceProbeLabels[_dashboardLocale] ?? serviceProbeLabels['en']!;
+  ({
+    String essentials,
+    String media,
+    String social,
+    String web,
+    String all,
+    String memory,
+  })
+  get _serviceCatalog =>
+      serviceCatalogLabels[_dashboardLocale] ?? serviceCatalogLabels['en']!;
   String get dashboardDensity => _getLocalizedString('dashboardDensity');
   String get dashboardComfortable =>
       _getLocalizedString('dashboardComfortable');
@@ -358,6 +442,27 @@ class AppLocalizations {
     'zh' => locale.countryCode == 'TW' ? '十六進位色碼' : '十六进制色值',
     _ => 'Hex colour',
   };
+  ({String hue, String saturation, String value}) get colourSliders =>
+      switch (locale.languageCode) {
+        'de' => (hue: 'Farbton', saturation: 'Sättigung', value: 'Helligkeit'),
+        'es' => (hue: 'Tono', saturation: 'Saturación', value: 'Brillo'),
+        'fr' => (hue: 'Teinte', saturation: 'Saturation', value: 'Luminosité'),
+        'it' => (
+          hue: 'Tonalità',
+          saturation: 'Saturazione',
+          value: 'Luminosità',
+        ),
+        'ja' => (hue: '色相', saturation: '彩度', value: '明度'),
+        'ko' => (hue: '색상', saturation: '채도', value: '명도'),
+        'pt' => (hue: 'Matiz', saturation: 'Saturação', value: 'Brilho'),
+        'ru' => (hue: 'Тон', saturation: 'Насыщенность', value: 'Яркость'),
+        'zh' => (
+          hue: '色相',
+          saturation: locale.countryCode == 'TW' ? '飽和度' : '饱和度',
+          value: '明度',
+        ),
+        _ => (hue: 'Hue', saturation: 'Saturation', value: 'Brightness'),
+      };
   String get dynamicColors => _getLocalizedString('dynamicColors');
   String get useSystemAccentColors =>
       _getLocalizedString('useSystemAccentColors');

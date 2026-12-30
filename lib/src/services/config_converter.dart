@@ -112,6 +112,8 @@ class ParsedProxy {
         return 'Tailscale';
       case 'easytier':
         return 'EasyTier';
+      case 'tsubasa':
+        return 'Tsubasa';
       case 'shadowtls':
         return 'ShadowTLS';
       default:
@@ -189,6 +191,7 @@ class ConfigConverter {
     'globalprotect',
     'tailscale',
     'easytier',
+    'tsubasa',
   };
 
   /// Whether the running engine includes the Corduit 0.4.8 protocol and
@@ -197,6 +200,9 @@ class ConfigConverter {
   static bool supportsCorduit048(String version) {
     return _supportsCorduit(version, const [0, 4, 8]);
   }
+
+  static bool supportsTsubasa(String version) =>
+      _supportsCorduit(version, const [0, 5, 2]);
 
   static bool _supportsCorduit(String version, List<int> minimum) {
     final match = RegExp(r'(\d+)\.(\d+)\.(\d+)').firstMatch(version);
@@ -1201,7 +1207,7 @@ class ConfigConverter {
     final recursive =
         !isolated &&
         recursiveDnsAddress != null &&
-        !(dnsSettings?.requireEncryptedDns ?? false);
+        (dnsSettings?.useRecursiveResolver ?? true);
     final nameservers = recursive
         ? [recursiveDnsAddress, ...withSystemDns]
         : withSystemDns;
@@ -1299,6 +1305,16 @@ class ConfigConverter {
     final hosts = override || useHosts == false
         ? const <String, String>{}
         : _extractHosts(dns['hosts'] ?? profileYamlValue(clash['hosts']));
+    // Proxy endpoint pins apply only to the engine's proxy-server resolver.
+    // Merging them into hosts would also change answers returned to apps.
+    if (dns.containsKey('proxy-server-hosts') &&
+        dns.containsKey('proxy_server_hosts')) {
+      throw const FormatException('Duplicate dns.proxy-server-hosts');
+    }
+    final proxyHosts = _extractHosts(
+      dns['proxy-server-hosts'] ?? dns['proxy_server_hosts'],
+      proxyOnly: true,
+    );
     final aliases = ModuleResolvers.checkAliases({
       ...dns,
       'hosts': hosts,
@@ -1330,6 +1346,7 @@ class ConfigConverter {
       'cache_size': ?cacheSize,
       if (useHosts is bool) 'use_hosts': useHosts,
       if (hosts.isNotEmpty) 'hosts': hosts,
+      if (proxyHosts.isNotEmpty) 'proxy_server_hosts': proxyHosts,
       if (aliases.isNotEmpty) 'aliases': aliases,
     };
     final compatible = strict || isolated
@@ -1608,7 +1625,10 @@ class ConfigConverter {
   /// The profile's `hosts` block, one string per name.
   ///
   /// Corduit's wire format uses a comma-separated list in the original order.
-  static Map<String, String> _extractHosts(Object? value) {
+  static Map<String, String> _extractHosts(
+    Object? value, {
+    bool proxyOnly = false,
+  }) {
     if (value == null) return const {};
     if (value is! Map) throw const FormatException('Invalid hosts table');
     final hosts = <String, String>{};
@@ -1620,6 +1640,17 @@ class ConfigConverter {
             key.trim().toLowerCase().replaceFirst(RegExp(r'\.$'), ''),
           )) {
         throw const FormatException('Invalid or duplicate host');
+      }
+      if (proxyOnly) {
+        if (entry is! String ||
+            entry.contains('%') ||
+            InternetAddress.tryParse(entry.trim()) == null) {
+          throw const FormatException(
+            'Expected a single IP address in dns.proxy-server-hosts',
+          );
+        }
+        hosts[key.trim()] = entry.trim();
+        return;
       }
       final values = entry is List ? entry : [entry];
       if (values.isEmpty ||
@@ -1950,7 +1981,20 @@ class ConfigConverter {
             throw FormatException('Invalid rematch action "$name"');
           }
         }
-        final server = proxyMap['server'];
+        var server = proxyMap['server'];
+        if (server is String &&
+            server.startsWith('[') &&
+            server.endsWith(']')) {
+          final literal = server.substring(1, server.length - 1);
+          if (InternetAddress.tryParse(literal)?.type !=
+                  InternetAddressType.IPv6 ||
+              literal.contains('%')) {
+            throw FormatException(
+              'Proxy "$name" needs an IPv6 literal in brackets',
+            );
+          }
+          server = literal;
+        }
         final port = proxyMap['port'] == null
             ? switch (mappedType) {
                 'ikev2' => 500,
@@ -1976,6 +2020,7 @@ class ConfigConverter {
           'globalprotect',
           'tailscale',
           'easytier',
+          'tsubasa',
           'shadowtls',
         }.contains(mappedType)) {
           if (!_validateExtendedOptions(
@@ -2198,6 +2243,12 @@ class ConfigConverter {
                     _sstpAcceptsHop(
                       leaves[members[1]]?['server'] as String?,
                       options['ipv6-address'] as String?,
+                    ),
+              'tsubasa' =>
+                i == 0 &&
+                    _tsubasaAcceptsHop(
+                      leaves[members[1]]?['server'] as String?,
+                      options,
                     ),
               'wireguard' =>
                 i == 0 &&
@@ -2487,10 +2538,41 @@ class ConfigConverter {
     if (options.containsKey('udp')) {
       final udp = options['udp'];
       if (udp is! bool) invalid();
-      if (const {'masque', 'connect-ip', 'wireguard'}.contains(type)) {
+      if (const {
+        'masque',
+        'connect-ip',
+        'wireguard',
+        'tsubasa',
+      }.contains(type)) {
         if (!udp) invalid();
         options.remove('udp');
       }
+    }
+    if (type == 'tsubasa') {
+      _validateTunnelOptions(
+        options,
+        const {'ip', 'ipv6', 'password', 'mtu'},
+        numbers: const {'mtu'},
+      );
+      final v4 = options['ip'] as String?;
+      final v6 = options['ipv6'] as String?;
+      final mtu = options['mtu'] as int? ?? 1280;
+      if (server is! String ||
+          server.isEmpty ||
+          server.contains(RegExp(r'[\s/@\[\]%]')) ||
+          (server.contains(':') && InternetAddress.tryParse(server) == null) ||
+          port == null ||
+          port < 1 ||
+          port > 65535 ||
+          !options.containsKey('password') ||
+          (v4 == null && v6 == null) ||
+          (v4 != null && !_tsubasaAddress(v4, InternetAddressType.IPv4)) ||
+          (v6 != null && !_tsubasaAddress(v6, InternetAddressType.IPv6)) ||
+          mtu < (v6 == null ? 576 : 1280) ||
+          mtu > 1500) {
+        invalid();
+      }
+      return true;
     }
     if (type == 'wireguard') {
       final hasIp = options.containsKey('ip');
@@ -3556,6 +3638,7 @@ class ConfigConverter {
     'ts': 'tailscale',
     'easytier': 'easytier',
     'et': 'easytier',
+    'tsubasa': 'tsubasa',
     'shadowtls': 'shadowtls',
     'shadow-tls': 'shadowtls',
   };
@@ -3617,6 +3700,7 @@ class ConfigConverter {
       'AnyConnect (CSTP)',
       'GlobalProtect (GPST)',
     ],
+    if (supportsTsubasa(version)) 'Tsubasa v2 (IP)',
   ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
   /// Maps a Clash proxy type onto a corduit outbound type.
@@ -3624,6 +3708,20 @@ class ConfigConverter {
   /// An unknown spelling is excluded. Strict conversion checks references
   /// before the resulting profile can be activated.
   static String? _mapProxyType(String clashType) => proxyTypeMapping[clashType];
+
+  static bool _tsubasaAddress(String host, InternetAddressType family) {
+    if (host.contains('%') || host.contains('/')) return false;
+    final ip = InternetAddress.tryParse(host);
+    if (ip == null || ip.type != family) return false;
+    if (family == InternetAddressType.IPv6) return _ipTunnelAcceptsHop(host);
+    return ip.address == host && _validTunnelIPv4(ip);
+  }
+
+  static bool _tsubasaAcceptsHop(String? host, Map options) {
+    if (host == null) return false;
+    final local = options[host.contains(':') ? 'ipv6' : 'ip'] as String?;
+    return local != null && _ipTunnelAcceptsHop(host, localAddress: local);
+  }
 
   // CONNECT-IP learns its address from the proxy. WireGuard and IKEv2
   // use a configured inner address to check the second hop's family.
@@ -3660,17 +3758,19 @@ class ConfigConverter {
     return local != null && remote.type == local.type && remote != local;
   }
 
+  static bool _validTunnelIPv4(InternetAddress ip) {
+    final bytes = ip.rawAddress;
+    return !ip.isLoopback &&
+        !ip.isMulticast &&
+        bytes.first != 0 &&
+        !bytes.every((byte) => byte == 255);
+  }
+
   static bool _sstpAcceptsHop(String? host, String? ipv6Address) {
     if (host == null || host.contains('%')) return false;
     final ip = InternetAddress.tryParse(host);
     if (ip == null) return false;
-    if (ip.type == InternetAddressType.IPv4) {
-      final bytes = ip.rawAddress;
-      return !ip.isLoopback &&
-          !ip.isMulticast &&
-          bytes.first != 0 &&
-          !bytes.every((byte) => byte == 255);
-    }
+    if (ip.type == InternetAddressType.IPv4) return _validTunnelIPv4(ip);
     return ipv6Address != null &&
         (ip.isLinkLocal ||
             (ipv6Address != 'link-local' && _ipTunnelAcceptsHop(host)));

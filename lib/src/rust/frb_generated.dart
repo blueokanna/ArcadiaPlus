@@ -71,7 +71,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1813708459;
+  int get rustContentHash => 829156701;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -83,6 +83,17 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  void crateApiSpeedProbeCancel({required SpeedProbe that});
+
+  Future<SpeedProbe> crateApiSpeedProbeDefault();
+
+  Future<SpeedMeasurement> crateApiSpeedProbeMeasure({
+    required SpeedProbe that,
+    String? tag,
+  });
+
+  SpeedProbe crateApiSpeedProbeNew();
+
   Future<void> crateApiClearAndroidVpnFd();
 
   Future<void> crateApiClearDnsQueryEvents();
@@ -230,6 +241,8 @@ abstract class RustLibApi extends BaseApi {
 
   Future<bool> crateApiSetWindowsProxyMode({required String mode});
 
+  Future<List<String>> crateApiSpeedProxyTags();
+
   Future<bool> crateApiStartAndroidVpn();
 
   Future<void> crateApiStartCorduit();
@@ -335,6 +348,14 @@ abstract class RustLibApi extends BaseApi {
     required List<int> bytes,
     required String behavior,
   });
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_SpeedProbe;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_SpeedProbe;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_SpeedProbePtr;
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -344,6 +365,106 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required super.generalizedFrbRustBinding,
     required super.portManager,
   });
+
+  @override
+  void crateApiSpeedProbeCancel({required SpeedProbe that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          var arg0 =
+              cst_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+                that,
+              );
+          return wire.wire__crate__api__SpeedProbe_cancel(arg0);
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSpeedProbeCancelConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSpeedProbeCancelConstMeta =>
+      const TaskConstMeta(debugName: "SpeedProbe_cancel", argNames: ["that"]);
+
+  @override
+  Future<SpeedProbe> crateApiSpeedProbeDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          return wire.wire__crate__api__SpeedProbe_default(port_);
+        },
+        codec: DcoCodec(
+          decodeSuccessData:
+              dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSpeedProbeDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSpeedProbeDefaultConstMeta =>
+      const TaskConstMeta(debugName: "SpeedProbe_default", argNames: []);
+
+  @override
+  Future<SpeedMeasurement> crateApiSpeedProbeMeasure({
+    required SpeedProbe that,
+    String? tag,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 =
+              cst_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+                that,
+              );
+          var arg1 = cst_encode_opt_String(tag);
+          return wire.wire__crate__api__SpeedProbe_measure(port_, arg0, arg1);
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_speed_measurement,
+          decodeErrorData: dco_decode_String,
+        ),
+        constMeta: kCrateApiSpeedProbeMeasureConstMeta,
+        argValues: [that, tag],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSpeedProbeMeasureConstMeta => const TaskConstMeta(
+    debugName: "SpeedProbe_measure",
+    argNames: ["that", "tag"],
+  );
+
+  @override
+  SpeedProbe crateApiSpeedProbeNew() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          return wire.wire__crate__api__SpeedProbe_new();
+        },
+        codec: DcoCodec(
+          decodeSuccessData:
+              dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSpeedProbeNewConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSpeedProbeNewConstMeta =>
+      const TaskConstMeta(debugName: "SpeedProbe_new", argNames: []);
 
   @override
   Future<void> crateApiClearAndroidVpnFd() {
@@ -1832,6 +1953,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<List<String>> crateApiSpeedProxyTags() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          return wire.wire__crate__api__speed_proxy_tags(port_);
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_list_String,
+          decodeErrorData: dco_decode_String,
+        ),
+        constMeta: kCrateApiSpeedProxyTagsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSpeedProxyTagsConstMeta =>
+      const TaskConstMeta(debugName: "speed_proxy_tags", argNames: []);
+
+  @override
   Future<bool> crateApiStartAndroidVpn() {
     return handler.executeNormal(
       NormalTask(
@@ -2595,6 +2737,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     argNames: ["bytes", "behavior"],
   );
 
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_SpeedProbe => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_SpeedProbe => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe;
+
+  @protected
+  SpeedProbe
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SpeedProbeImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  SpeedProbe
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SpeedProbeImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
   @protected
   Map<String, List<String>> dco_decode_Map_String_list_String_None(
     dynamic raw,
@@ -2604,6 +2772,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       dco_decode_list_record_string_list_string(raw)
           .map((e) => MapEntry(e.$1, e.$2)),
     );
+  }
+
+  @protected
+  SpeedProbe
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SpeedProbeImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -3149,6 +3326,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SpeedMeasurement dco_decode_speed_measurement(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    return SpeedMeasurement(
+      tag: dco_decode_opt_String(arr[0]),
+      ip: dco_decode_String(arr[1]),
+      isp: dco_decode_opt_String(arr[2]),
+      city: dco_decode_opt_String(arr[3]),
+      serverOperator: dco_decode_String(arr[4]),
+      serverCity: dco_decode_opt_String(arr[5]),
+      colo: dco_decode_opt_String(arr[6]),
+      latencyMs: dco_decode_f_64(arr[7]),
+      downloadMbps: dco_decode_f_64(arr[8]),
+      uploadMbps: dco_decode_f_64(arr[9]),
+      downloadBytes: dco_decode_u_64(arr[10]),
+      uploadBytes: dco_decode_u_64(arr[11]),
+    );
+  }
+
+  @protected
   SystemInfo dco_decode_system_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -3246,6 +3445,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BigInt dco_decode_usize(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeU64(raw);
+  }
+
+  @protected
   UwpLoopbackEntry dco_decode_uwp_loopback_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -3259,12 +3464,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SpeedProbe
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return SpeedProbeImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  SpeedProbe
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return SpeedProbeImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   Map<String, List<String>> sse_decode_Map_String_list_String_None(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_list_record_string_list_string(deserializer);
     return Map.fromEntries(inner.map((e) => MapEntry(e.$1, e.$2)));
+  }
+
+  @protected
+  SpeedProbe
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return SpeedProbeImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
   }
 
   @protected
@@ -4005,6 +4246,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SpeedMeasurement sse_decode_speed_measurement(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_tag = sse_decode_opt_String(deserializer);
+    var var_ip = sse_decode_String(deserializer);
+    var var_isp = sse_decode_opt_String(deserializer);
+    var var_city = sse_decode_opt_String(deserializer);
+    var var_serverOperator = sse_decode_String(deserializer);
+    var var_serverCity = sse_decode_opt_String(deserializer);
+    var var_colo = sse_decode_opt_String(deserializer);
+    var var_latencyMs = sse_decode_f_64(deserializer);
+    var var_downloadMbps = sse_decode_f_64(deserializer);
+    var var_uploadMbps = sse_decode_f_64(deserializer);
+    var var_downloadBytes = sse_decode_u_64(deserializer);
+    var var_uploadBytes = sse_decode_u_64(deserializer);
+    return SpeedMeasurement(
+      tag: var_tag,
+      ip: var_ip,
+      isp: var_isp,
+      city: var_city,
+      serverOperator: var_serverOperator,
+      serverCity: var_serverCity,
+      colo: var_colo,
+      latencyMs: var_latencyMs,
+      downloadMbps: var_downloadMbps,
+      uploadMbps: var_uploadMbps,
+      downloadBytes: var_downloadBytes,
+      uploadBytes: var_uploadBytes,
+    );
+  }
+
+  @protected
   SystemInfo sse_decode_system_info(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_platform = sse_decode_String(deserializer);
@@ -4116,6 +4388,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BigInt sse_decode_usize(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getBigUint64();
+  }
+
+  @protected
   UwpLoopbackEntry sse_decode_uwp_loopback_entry(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_name = sse_decode_String(deserializer);
@@ -4126,6 +4404,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       family: var_family,
       exempt: var_exempt,
     );
+  }
+
+  @protected
+  int
+  cst_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe raw,
+  ) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    // ignore: invalid_use_of_internal_member
+    return (raw as SpeedProbeImpl).frbInternalCstEncode(move: true);
+  }
+
+  @protected
+  int
+  cst_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe raw,
+  ) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    // ignore: invalid_use_of_internal_member
+    return (raw as SpeedProbeImpl).frbInternalCstEncode(move: false);
+  }
+
+  @protected
+  int
+  cst_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe raw,
+  ) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    // ignore: invalid_use_of_internal_member
+    return (raw as SpeedProbeImpl).frbInternalCstEncode();
   }
 
   @protected
@@ -4171,6 +4479,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as SpeedProbeImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as SpeedProbeImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_Map_String_list_String_None(
     Map<String, List<String>> self,
     SseSerializer serializer,
@@ -4178,6 +4512,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_record_string_list_string(
       self.entries.map((e) => (e.key, e.value)).toList(),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as SpeedProbeImpl).frbInternalSseEncode(move: null),
       serializer,
     );
   }
@@ -4761,6 +5108,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_speed_measurement(
+    SpeedMeasurement self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.tag, serializer);
+    sse_encode_String(self.ip, serializer);
+    sse_encode_opt_String(self.isp, serializer);
+    sse_encode_opt_String(self.city, serializer);
+    sse_encode_String(self.serverOperator, serializer);
+    sse_encode_opt_String(self.serverCity, serializer);
+    sse_encode_opt_String(self.colo, serializer);
+    sse_encode_f_64(self.latencyMs, serializer);
+    sse_encode_f_64(self.downloadMbps, serializer);
+    sse_encode_f_64(self.uploadMbps, serializer);
+    sse_encode_u_64(self.downloadBytes, serializer);
+    sse_encode_u_64(self.uploadBytes, serializer);
+  }
+
+  @protected
   void sse_encode_system_info(SystemInfo self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.platform, serializer);
@@ -4840,6 +5207,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_usize(BigInt self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putBigUint64(self);
+  }
+
+  @protected
   void sse_encode_uwp_loopback_entry(
     UwpLoopbackEntry self,
     SseSerializer serializer,
@@ -4849,4 +5222,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.family, serializer);
     sse_encode_bool(self.exempt, serializer);
   }
+}
+
+@sealed
+class SpeedProbeImpl extends RustOpaque implements SpeedProbe {
+  // Not to be used by end users
+  SpeedProbeImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  SpeedProbeImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_SpeedProbe,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_SpeedProbe,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_SpeedProbePtr,
+  );
+
+  void cancel() => RustLib.instance.api.crateApiSpeedProbeCancel(that: this);
+
+  /// A missing tag uses direct egress, even when a proxy is running.
+  Future<SpeedMeasurement> measure({String? tag}) =>
+      RustLib.instance.api.crateApiSpeedProbeMeasure(that: this, tag: tag);
 }

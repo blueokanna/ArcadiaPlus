@@ -4,12 +4,14 @@ import 'dart:ui' as ui;
 import 'package:arcadia_expressive/material.dart';
 import 'package:provider/provider.dart';
 
+import '../providers/app_state_provider.dart';
 import '../providers/wallpaper_provider.dart';
 import '../services/storage_service.dart';
 import '../services/wallpaper_image.dart';
 import '../theme/app_motion.dart';
 import '../utils/app_lifecycle.dart';
 import '../utils/app_memory_policy.dart';
+import '../utils/app_render_policy.dart';
 import 'expressive_shape.dart';
 
 class WallpaperBackdrop extends StatelessWidget {
@@ -24,30 +26,46 @@ class WallpaperBackdrop extends StatelessWidget {
       (WallpaperProvider value) => value.settings,
     );
     final scheme = Theme.of(context).colorScheme;
+    final serviceBusy = context.select<AppStateProvider?, bool>(
+      (state) => state?.isLoading ?? false,
+    );
     return ValueListenableBuilder<bool>(
       valueListenable: AppLifecycle.instance.visible,
       child: child,
-      builder: (context, visible, child) => ColoredBox(
-        color: scheme.surface,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (visible)
+      builder: (context, visible, child) => _PetalClock(
+        start: settings.shape,
+        deferMotion: serviceBusy,
+        enabled:
+            visible &&
+            settings.mode == BackgroundMode.expressive &&
+            settings.animateShapes,
+        child: ColoredBox(
+          color: scheme.surface,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
               IgnorePointer(
-                child: settings.isVisible
-                    ? RepaintBoundary(
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            picture(settings),
-                            ColoredBox(color: scrim(scheme, settings.dim)),
-                          ],
+                child: !visible
+                    ? const SizedBox.shrink()
+                    : switch (settings.mode) {
+                        BackgroundMode.plain => const SizedBox.shrink(),
+                        BackgroundMode.expressive => PetalBackdrop(
+                          shape: settings.shape,
                         ),
-                      )
-                    : const _PetalBackdrop(),
+                        BackgroundMode.image => RepaintBoundary(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              picture(settings),
+                              ColoredBox(color: scrim(scheme, settings.dim)),
+                            ],
+                          ),
+                        ),
+                      },
               ),
-            child!,
-          ],
+              child!,
+            ],
+          ),
         ),
       ),
     );
@@ -96,46 +114,47 @@ class WallpaperBackdrop extends StatelessWidget {
     Color errorColor = Colors.transparent,
   }) {
     final alignment = Alignment(wallpaper.alignmentX, wallpaper.alignmentY);
-    Widget picture = ValueListenableBuilder<bool>(
+    return ValueListenableBuilder<bool>(
       valueListenable: AppMemoryPolicy.constrained,
-      builder: (context, constrained, _) => Image(
-        key: ValueKey(wallpaper.imagePath),
-        image: imageProvider(
-          wallpaper.imagePath!,
-          blur: wallpaper.blur,
-          constrained: constrained,
-        ),
-        fit: BoxFit.cover,
-        alignment: alignment,
-        filterQuality: FilterQuality.low,
-        gaplessPlayback: !constrained,
-        excludeFromSemantics: true,
-        errorBuilder: (context, error, stackTrace) =>
-            ColoredBox(color: errorColor),
-      ),
-    );
-
-    if (wallpaper.zoom > WallpaperSettings.minZoom) {
-      picture = ClipRect(
-        child: Transform.scale(
-          scale: wallpaper.zoom,
+      builder: (context, constrained, _) {
+        Widget picture = Image(
+          key: ValueKey(wallpaper.imagePath),
+          image: imageProvider(
+            wallpaper.imagePath!,
+            blur: wallpaper.blur,
+            constrained: constrained,
+          ),
+          fit: BoxFit.cover,
           alignment: alignment,
-          child: picture,
-        ),
-      );
-    }
-
-    if (wallpaper.blur > 0) {
-      picture = ImageFiltered(
-        imageFilter: ui.ImageFilter.blur(
-          sigmaX: wallpaper.blur,
-          sigmaY: wallpaper.blur,
-          tileMode: ui.TileMode.clamp,
-        ),
-        child: picture,
-      );
-    }
-    return picture;
+          filterQuality: FilterQuality.low,
+          gaplessPlayback: !constrained,
+          excludeFromSemantics: true,
+          errorBuilder: (context, error, stackTrace) =>
+              ColoredBox(color: errorColor),
+        );
+        if (wallpaper.zoom > WallpaperSettings.minZoom) {
+          picture = ClipRect(
+            child: Transform.scale(
+              scale: wallpaper.zoom,
+              alignment: alignment,
+              child: picture,
+            ),
+          );
+        }
+        // Retain the framing and scrim without a viewport-sized filter target.
+        if (!constrained && wallpaper.blur > 0) {
+          picture = ImageFiltered(
+            imageFilter: ui.ImageFilter.blur(
+              sigmaX: wallpaper.blur,
+              sigmaY: wallpaper.blur,
+              tileMode: ui.TileMode.clamp,
+            ),
+            child: picture,
+          );
+        }
+        return picture;
+      },
+    );
   }
 
   static WallpaperImage imageProvider(
@@ -144,75 +163,164 @@ class WallpaperBackdrop extends StatelessWidget {
     bool constrained = false,
   }) => WallpaperImage(
     path,
-    constrained
+    blur >= 8 && constrained
         ? WallpaperImage.smallExtent
-        : blur >= 8
+        : blur >= 8 || constrained
         ? WallpaperImage.blurredExtent
         : WallpaperImage.sharpExtent,
   );
 }
 
-class _PetalBackdrop extends StatefulWidget {
-  const _PetalBackdrop();
+class _PetalClock extends StatefulWidget {
+  const _PetalClock({
+    required this.enabled,
+    required this.deferMotion,
+    required this.start,
+    required this.child,
+  });
+  final bool enabled;
+  final bool deferMotion;
+  final PetalShape start;
+  final Widget child;
 
   @override
-  State<_PetalBackdrop> createState() => _PetalBackdropState();
+  State<_PetalClock> createState() => _PetalClockState();
 }
 
-class _PetalBackdropState extends State<_PetalBackdrop>
+class _PetalClockState extends State<_PetalClock>
     with SingleTickerProviderStateMixin {
   AnimationController? _motion;
-  Animation<double>? _progress;
 
   @override
   void initState() {
     super.initState();
+    AppMemoryPolicy.underPressure.addListener(_pressureChanged);
     AppMemoryPolicy.constrained.addListener(_pressureChanged);
+    AppRenderPolicy.limited.addListener(_pressureChanged);
   }
 
-  void _pressureChanged() => setState(() => _sync(AppMotion.enabled(context)));
+  void _pressureChanged() => setState(_sync);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _sync(AppMotion.enabled(context));
+    _sync();
   }
 
-  void _sync(bool enabled) {
-    if (!enabled || AppMemoryPolicy.constrained.value) {
+  @override
+  void didUpdateWidget(_PetalClock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.start != oldWidget.start ||
+        widget.enabled != oldWidget.enabled ||
+        widget.deferMotion != oldWidget.deferMotion) {
+      if (widget.start != oldWidget.start) _motion?.reset();
+      _sync();
+    }
+  }
+
+  void _sync() {
+    if (!widget.enabled ||
+        !AppMotion.enabled(context) ||
+        MediaQuery.highContrastOf(context) ||
+        AppMemoryPolicy.underPressure.value ||
+        AppMemoryPolicy.constrained.value ||
+        widget.deferMotion ||
+        AppRenderPolicy.limited.value) {
       _motion?.stop();
       return;
     }
     final motion = _motion ??= AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 7),
+      duration: const Duration(seconds: 32),
     );
-    _progress ??= motion.drive(CurveTween(curve: Curves.easeInOutSine));
-    if (!motion.isAnimating) motion.repeat(reverse: true);
+    if (!motion.isAnimating) motion.repeat();
   }
 
   @override
   void dispose() {
+    AppMemoryPolicy.underPressure.removeListener(_pressureChanged);
     AppMemoryPolicy.constrained.removeListener(_pressureChanged);
+    AppRenderPolicy.limited.removeListener(_pressureChanged);
     _motion?.dispose();
     super.dispose();
   }
 
   @override
+  Widget build(BuildContext context) => _PetalTimeline(
+    progress:
+        widget.enabled &&
+            AppMotion.enabled(context) &&
+            !MediaQuery.highContrastOf(context) &&
+            !AppMemoryPolicy.underPressure.value
+        ? _motion?.view ?? const AlwaysStoppedAnimation(0)
+        : const AlwaysStoppedAnimation(0),
+    child: widget.child,
+  );
+}
+
+class _PetalTimeline extends InheritedWidget {
+  const _PetalTimeline({required this.progress, required super.child});
+  final Animation<double> progress;
+
+  @override
+  bool updateShouldNotify(_PetalTimeline oldWidget) =>
+      progress != oldWidget.progress;
+}
+
+/// The wallpaper preview and background share a single clock. Only the two
+/// clipped layers repaint. Cards and the router are outside their boundaries.
+class PetalBackdrop extends StatelessWidget {
+  const PetalBackdrop({super.key, required this.shape, this.preview = false});
+  final PetalShape shape;
+  final bool preview;
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final size = math.min(MediaQuery.sizeOf(context).shortestSide * .7, 320.0);
-    return Align(
-      alignment: const AlignmentDirectional(.58, -.16),
-      child: ExpressiveShape(
-        key: const ValueKey('wallpaper-petals'),
-        progress: _progress ?? const AlwaysStoppedAnimation(0),
-        pair: ExpressiveShapePair.petals,
-        child: SizedBox.square(
-          dimension: size,
-          child: ColoredBox(color: scheme.primary.withValues(alpha: .10)),
-        ),
-      ),
+    final progress =
+        context
+            .dependOnInheritedWidgetOfExactType<_PetalTimeline>()
+            ?.progress ??
+        const AlwaysStoppedAnimation<double>(0);
+    final strength = MediaQuery.highContrastOf(context) ? .045 : .16;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = math.min(constraints.biggest.shortestSide, 440.0);
+        Widget bloom(bool reverse) => Align(
+          alignment: reverse
+              ? const AlignmentDirectional(-1.24, .78)
+              : const AlignmentDirectional(.96, -.56),
+          child: ExpressiveShape.petals(
+            key: !reverse && !preview
+                ? const ValueKey('wallpaper-petals')
+                : null,
+            shape: shape,
+            progress: progress,
+            reverse: reverse,
+            child: SizedBox.square(
+              dimension: size * (reverse ? .65 : .97),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      (reverse ? scheme.tertiary : scheme.primary).withValues(
+                        alpha: strength,
+                      ),
+                      scheme.secondary.withValues(alpha: strength * .35),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        return Stack(
+          fit: StackFit.expand,
+          children: [bloom(false), bloom(true)],
+        );
+      },
     );
   }
 }

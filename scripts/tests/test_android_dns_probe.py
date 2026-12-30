@@ -1,6 +1,9 @@
 import importlib.util
 import errno
 import hashlib
+import http.client
+import json
+import re
 import subprocess
 import tempfile
 import unittest
@@ -15,6 +18,52 @@ spec = importlib.util.spec_from_file_location(
 )
 probe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(probe)
+
+fixture_spec = importlib.util.spec_from_file_location(
+    'android_vpn_fixture', Path(__file__).resolve().parents[1] / 'android_vpn_fixture.py'
+)
+fixture = importlib.util.module_from_spec(fixture_spec)
+fixture_spec.loader.exec_module(fixture)
+
+
+class DnsProfileTest(unittest.TestCase):
+    def test_default_dns_keeps_the_explicit_fixture_pool_and_routing(self):
+        def download(options):
+            ports = {}
+
+            def reverse(command, **kwargs):
+                if '--no-rebind' in command:
+                    ports[command[-2]] = int(command[-1].split(':')[-1])
+                else:
+                    self.assertEqual(command[-2], '--remove')
+                    del ports[command[-1]]
+
+            with patch.object(fixture.subprocess, 'run', side_effect=reverse), \
+                    fixture.serve('emulator-5554', lambda **event: None, **options):
+                client = http.client.HTTPConnection('127.0.0.1', ports['tcp:39601'], timeout=5)
+                try:
+                    client.request('GET', '/sub')
+                    response = client.getresponse()
+                    self.assertEqual(response.status, 200)
+                    body = response.read()
+                finally:
+                    client.close()
+            self.assertFalse(ports)
+            return body
+
+        explicit = download({'fake_ip': True})
+        default = download({'default_dns': True})
+        self.assertIn(b'enhanced-mode: fake-ip', explicit)
+        self.assertNotIn(b'enhanced-mode', default)
+        self.assertIn(b'fake-ip-range: 198.18.0.1/16', default)
+        self.assertIn(b'DOMAIN,handover.example.org,ViaRule', default)
+        self.assertEqual(default, explicit.replace(b'enhanced-mode: fake-ip, ', b''))
+        self.assertEqual(download({}), fixture.PROFILE)
+        with patch.object(fixture.subprocess, 'run') as run:
+            with self.assertRaises(ValueError):
+                with fixture.serve('emulator-5554', self.fail, fake_ip=True, default_dns=True):
+                    self.fail('Conflicting DNS modes started a server')
+            run.assert_not_called()
 
 
 class InstalledApkTest(unittest.TestCase):
@@ -51,6 +100,101 @@ class InstalledApkTest(unittest.TestCase):
 
 
 class DnsEvidenceTest(unittest.TestCase):
+    def recorded_sessions(self):
+        folder = Path(__file__).resolve().parents[2] / 'docs/benchmarks'
+        prefix = '2026-12-30-android-api35-'
+        normal = {p.name.removeprefix(prefix + 'corduit-'): p
+                  for p in folder.glob(prefix + 'corduit-0.5.2*.json')}
+        strict = {p.name.removeprefix(prefix + 'strict-'): p
+                  for p in folder.glob(prefix + 'strict-0.5.2*.json')}
+        builds = {'0.5.2-hot15.json': 487424813, '0.5.2-hot19.json': 389547869}
+        self.assertTrue({'0.5.2.json', *builds} <= normal.keys())
+        self.assertEqual(normal.keys(), strict.keys())
+        libraries = None
+        packages = set()
+        for name in sorted(normal):
+            session = json.loads(normal[name].read_bytes())
+            protected = json.loads(strict[name].read_bytes())
+            self.assertEqual(session['apk_sha256'], protected['apk_sha256'], name)
+            self.assertEqual(set(session['libraries']), {'arm64-v8a', 'armeabi-v7a', 'x86_64'})
+            if name in builds:
+                self.assertEqual(session['apk_bytes'], builds[name])
+                self.assertRegex(session['apk_sha256'], r'^[0-9a-f]{64}$')
+                self.assertNotIn(session['apk_sha256'], packages)
+                packages.add(session['apk_sha256'])
+                if libraries is None:
+                    libraries = session['libraries']
+                self.assertEqual(libraries, session['libraries'])
+            yield name, session, protected
+
+    def check_discovery(self, report, network, interface, require_routes=False):
+        self.assertTrue(probe.complete_discovery_probe(report['output'], network, 2, interface))
+        self.assertEqual(report['lan_discovery'], {'tun': 0, **dict.fromkeys(probe.DISCOVERY_TARGETS, 2)})
+        if require_routes or 'ipv4_default_interfaces' in report or 'expected_interface' in report:
+            self.assertEqual(report['expected_interface'], interface)
+            routes = report['ipv4_default_interfaces']
+            self.assertEqual(set(routes), {'before', 'after'})
+            for names in routes.values():
+                self.assertEqual(names, sorted(set(names)))
+                self.assertTrue(all(probe.discovery_interface(name) for name in names))
+                self.assertIn(interface, names)
+
+    def test_recorded_strict_dns_keeps_discovery_on_the_same_vpn(self):
+        for name, _, result in self.recorded_sessions():
+            with self.subTest(report=name):
+                self.check_strict_dns(result)
+
+    def check_strict_dns(self, result):
+        self.assertEqual(result['settings'], {'allowLan': 'false', 'interceptDns': 'true', 'protectDns': 'true'})
+        network = re.search(r'preserved strict VPN network (\d+), stopped the VPN and removed counter chains '
+                            r'and ADB reverse mappings\.', result['stop'])[1]
+        for label in ('dns', 'wifiDiscovery', 'cellularDiscovery'):
+            report = result[label]
+            self.assertEqual(report['apk_sha256'], result['apk_sha256'])
+            self.assertTrue(report['passed'] and report['vpn_owner_confirmed'] and not report['timed_out'])
+            self.assertEqual(report['rounds'], 2)
+        dns = result['dns']
+        port = re.search(r'^GUARD UDP port=(?!853 )([0-9]+) sent$', dns['output'], re.M)[1]
+        self.assertTrue(probe.complete_dns_probe(dns['output'], network, 2, port))
+        self.assertEqual(dns['guard_received'], {'tcp_control': 2, 'udp_control': 2, 'tcp_853': 0, 'udp_853': 0})
+        counters = dict.fromkeys(probe.WIRE_TOTALS + probe.WIRE_NAMES, 0)
+        self.assertEqual(dns['dns_wire_outside_tun'], {'ipv4': counters, 'ipv6': counters})
+        for phase, interface in [('wifi', 'wlan0'), ('cellular', 'eth0')]:
+            routes = result['routes'][phase]
+            self.assertEqual([s.split()[1] for s in routes if s.startswith('throw ')],
+                             ['224.0.0.0/4', '255.255.255.255', 'ff00::/8'])
+            self.assertEqual(sum(s.startswith('default dev tun0 table tun0 ') for s in routes), 2)
+            self.check_discovery(result[phase + 'Discovery'], network, interface)
+
+    def test_recorded_android_vpn_handover_and_discovery(self):
+        for name, result, _ in self.recorded_sessions():
+            with self.subTest(report=name):
+                self.check_handover(result, require_routes=name != '0.5.2.json')
+
+    def check_handover(self, result, require_routes=False):
+        network = re.search(r'VPN network (\d+) and released the VPN on stop\.', result['stop'])[1]
+        address = result['beforeDisablingWifi']['fake_ip']
+        self.assertEqual(address, result['afterDisablingWifi']['previous_fake_ip'])
+        self.assertEqual(address, result['afterDisablingWifi']['fake_ip'])
+        for label in ('beforeDisablingWifi', 'wifiDiscovery', 'afterDisablingWifi', 'cellularDiscovery'):
+            report = result[label]
+            self.assertEqual(report['apk_sha256'], result['apk_sha256'])
+            self.assertTrue(report['passed'] and report['vpn_owner_confirmed'] and not report['timed_out'])
+            self.assertEqual(report['rounds'], 2)
+            if label.endswith('Discovery'):
+                interface = 'wlan0' if label == 'wifiDiscovery' else 'eth0'
+                self.check_discovery(report, network, interface, require_routes)
+            else:
+                previous = report['previous_fake_ip'] or 'new'
+                self.assertEqual(probe.fake_ip_evidence(report['output'], network, 2, previous), address)
+        expected = ['handover.example.org:8443'] * 7 + ['192.0.2.7:8443', '[2001:db8::7]:8443'] * 4
+        for kind in ('connect', 'echo'):
+            rows = [e for e in result['fixture'] if e['event'] == kind]
+            self.assertCountEqual([r['authority'] for r in rows], expected)
+            self.assertTrue(all(r['peer'] == 'ViaRule' for r in rows))
+            if kind == 'echo':
+                self.assertTrue(all(r['host_header_matches'] for r in rows))
+
     def test_handover_proves_the_previous_lease_before_renewal(self):
         address = '198.18.0.30'
         vpn = 'VPN uid=10051 network=37 interface=tun0 OK'
@@ -82,6 +226,39 @@ class DnsEvidenceTest(unittest.TestCase):
         self.assertIsNone(probe.vpn_network(state + '\n' + state, package))
         self.assertIsNone(probe.vpn_network(state.replace('vpn}', 'vpn.beta}'), package))
         self.assertIsNone(probe.vpn_network(state.replace('CONNECTED', 'DISCONNECTED'), package))
+
+    def test_discovery_requires_unicast_controls_and_physical_sends_on_one_vpn(self):
+        vpn = 'VPN uid=10051 network=37 interface=tun0 OK'
+        checks = ['ROUTE 192.0.2.7 captured OK', 'ROUTE 2001:db8::7 captured OK',
+                  'ROUTE ff02::fb excluded OK']
+        checks += [f'ROUTE {address} excluded sent=wlan0 OK' for address in
+                   ('224.0.0.167', '224.0.0.251', '224.0.0.252', '239.255.255.250', '255.255.255.255')]
+        result = '\n'.join([vpn, 'ROUND 1', *checks, vpn, 'ROUND 2', *checks, vpn, 'RESULT failures=0'])
+        self.assertTrue(probe.complete_discovery_probe(result, '37', 2))
+        self.assertTrue(probe.complete_discovery_probe(result, '37', 2, 'wlan0'))
+        self.assertFalse(probe.complete_discovery_probe(result, '37', 2, 'eth0'))
+        self.assertFalse(probe.complete_discovery_probe(result.replace('wlan0', 'eth0', 1), '37', 2, 'wlan0'))
+        self.assertTrue(probe.complete_discovery_probe(result.replace('wlan0', 'rmnet_data0'), '37', 2))
+        for value in ('lo', 'tun0', 'tun1', 'dummy0', '', 'wlan0 FAIL', 'x' * 16):
+            self.assertFalse(probe.complete_discovery_probe(result.replace('wlan0', value, 1), '37', 2))
+        for bad in ['', result.replace('network=37', 'network=38', 1), result.replace(checks[0], checks[1], 1),
+                    result.replace(checks[2] + '\n', '', 1), result.replace(checks[3], checks[4], 1),
+                    result.replace('ROUND 2', 'ROUND 1'), result.replace('failures=0', 'failures=1')]:
+            self.assertFalse(probe.complete_discovery_probe(bad, '37', 2))
+
+    def test_discovery_underlay_ignores_tunnel_dummy_and_inactive_routes(self):
+        offline = '''default dev dummy0 table dummy0 proto static scope link
+default dev tun0 table tun0 proto static scope link
+default via 10.0.2.2 dev wlan0 table wlan0 linkdown
+unreachable default dev eth0
+throw 224.0.0.0/4 table tun0 proto static scope link
+10.0.2.0/24 dev wlan0 proto kernel scope link
+default dev'''
+        self.assertEqual(probe.default_ipv4_interfaces(offline), [])
+        wifi = 'default via 10.0.2.2 dev wlan0 table wlan0 proto static'
+        cell = 'default via 10.0.2.2 dev eth0 table eth0 proto static mtu 1500'
+        self.assertEqual(probe.default_ipv4_interfaces('\n'.join([offline, wifi, cell, wifi])), ['eth0', 'wlan0'])
+        self.assertEqual(probe.default_ipv4_interfaces('default dev rmnet_data0'), ['rmnet_data0'])
 
     def test_responses_must_cover_both_families_per_round_without_reconnecting(self):
         vpn = 'VPN uid=10051 network=37 interface=tun0 OK'
@@ -139,6 +316,7 @@ class WireCountersTest(unittest.TestCase):
         self.fail_at = None
         self.control = 1
         self.transports = [1, 1]
+        self.discovery = [0, 2, 2, 2, 2, 2]
 
         def fake_run(command, **kwargs):
             if "getprop" in command:
@@ -152,6 +330,8 @@ class WireCountersTest(unittest.TestCase):
                 self.cleared.add(binary)
             if args[0] == "-nxvL":
                 counts = self.transports + [self.control] * len(probe.WIRE_NAMES)
+                if args[1].startswith('AP_LAN_'):
+                    counts = self.discovery
                 if binary in self.cleared:
                     counts = [0] * len(counts)
                     if binary == "ip6tables":
@@ -170,8 +350,33 @@ class WireCountersTest(unittest.TestCase):
     def test_real_device_serial_is_rejected_before_any_shell_command(self):
         with ExitStack() as stack, self.assertRaises(RuntimeError):
             probe.dns_wire_counters(stack, ["adb", "-s", "physical-device"])
+        with ExitStack() as stack, self.assertRaises(RuntimeError):
+            probe.discovery_counters(stack, ["adb", "-s", "physical-device"])
         self.assertEqual(self.commands, [])
         self.sender.assert_not_called()
+
+    def test_discovery_counts_random_markers_by_destination_and_cleans_up(self):
+        with ExitStack() as stack:
+            nonce, read = probe.discovery_counters(stack, self.adb)
+            self.assertRegex(nonce, r'^[0-9a-f]{32}$')
+            self.assertEqual(read(), {'tun': 0, **dict.fromkeys(probe.DISCOVERY_TARGETS, 2)})
+            self.discovery[0] = 1
+            self.assertEqual(read()['tun'], 1)
+            self.discovery.pop()
+            with self.assertRaisesRegex(RuntimeError, 'Incomplete'):
+                read()
+        args = [cmd for name, cmd in self.commands if name == 'iptables']
+        self.assertTrue(all('-j' not in cmd for cmd in args if cmd[0] == '-A'))
+        self.assertEqual([cmd[0] for cmd in args[-3:]], ['-D', '-F', '-X'])
+        jump, = [cmd for cmd in args if cmd[0] == '-I']
+        self.assertIn(nonce, jump)
+        self.assertEqual(args[-3][2:], jump[3:])
+
+    def test_discovery_setup_failure_removes_the_private_chain(self):
+        self.fail_at = ('iptables', '-A')
+        with self.assertRaisesRegex(RuntimeError, 'fixture command'), ExitStack() as stack:
+            probe.discovery_counters(stack, self.adb)
+        self.assertEqual([cmd[0] for _, cmd in self.commands], ['-N', '-A', '-F', '-X'])
 
     def test_emulator_serial_alone_does_not_allow_root_commands(self):
         for properties in [["0"], ["1", "user"]]:

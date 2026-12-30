@@ -35,11 +35,9 @@ class DnsSettingsProvider extends ChangeNotifier {
   bool get enable => _settings.enable;
   bool get overrideDns => _settings.overrideDns;
   String get listen => _settings.listen;
-  bool get useRecursiveResolver =>
-      _settings.useRecursiveResolver && !_settings.requireEncryptedDns;
+  bool get useRecursiveResolver => _settings.useRecursiveResolver;
   bool get requireEncryptedDns => _settings.requireEncryptedDns;
-  bool get preferEncryptedDns =>
-      _settings.preferEncryptedDns || _settings.requireEncryptedDns;
+  bool get preferEncryptedDns => _settings.preferEncryptedDns;
 
   Future<void> setPreferEncryptedDns(bool value) => _update(
     (s) => s.copyWith(preferEncryptedDns: value, requireEncryptedDns: false),
@@ -51,8 +49,6 @@ class DnsSettingsProvider extends ChangeNotifier {
       tunDnsMode: value && s.tunDnsMode != TunDnsMode.native
           ? TunDnsMode.hijack
           : s.tunDnsMode,
-      preferEncryptedDns: value || s.preferEncryptedDns,
-      useRecursiveResolver: value ? false : s.useRecursiveResolver,
     );
     if (value) await _validateStrict(next);
     return next;

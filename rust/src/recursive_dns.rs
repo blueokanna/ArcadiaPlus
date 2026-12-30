@@ -40,7 +40,7 @@
 //! started with the proxy and stopped with it, so the cache is warm exactly
 //! while it is worth having.
 
-use std::net::SocketAddr;
+use core::net::SocketAddr;
 use std::thread::JoinHandle;
 
 use parking_lot::Mutex;

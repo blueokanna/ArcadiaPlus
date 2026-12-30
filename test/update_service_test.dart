@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:arcadiaplus/src/providers/update_provider.dart';
@@ -46,6 +47,92 @@ void main() {
       messenger.setMockMethodCallHandler(channel, null);
     }
   });
+
+  for (final (abi, expected) in [
+    (Abi.androidArm, UpdatePackage.apkArmv7),
+    (Abi.androidArm64, UpdatePackage.apkArm64),
+    (Abi.androidX64, UpdatePackage.apk),
+  ]) {
+    test(
+      'Android selects the release for $abi and accepts legacy releases',
+      () async {
+        Future<UpdatePackage?> select(List<UpdatePackage> packages) async {
+          final client = _releaseClient(
+            packages.map((package) => _asset(package)).toList(),
+          );
+          addTearDown(client.close);
+          final service = UpdateService(
+            client: client,
+            operatingSystem: 'android',
+            abi: abi,
+          );
+          return (await service.checkForUpdate())!.asset?.package;
+        }
+
+        expect(
+          await select([
+            UpdatePackage.apk,
+            UpdatePackage.apkArm64,
+            UpdatePackage.apkArmv7,
+          ]),
+          expected,
+        );
+        expect(await select([UpdatePackage.apk]), UpdatePackage.apk);
+        expect(
+          await select([
+            if (abi != Abi.androidArm64)
+              UpdatePackage.apkArm64
+            else
+              UpdatePackage.apkArmv7,
+          ]),
+          isNull,
+        );
+      },
+    );
+  }
+
+  test(
+    'a mismatched ABI is rejected before download or installation',
+    () async {
+      final service = UpdateService(
+        operatingSystem: 'android',
+        abi: Abi.androidArm64,
+      );
+      final asset = _asset(UpdatePackage.apkArmv7);
+      final blocked = throwsA(
+        isA<UpdateInstallException>().having(
+          (e) => e.block,
+          'reason',
+          UpdateInstallBlock.unsupported,
+        ),
+      );
+      await expectLater(service.download(_update(asset)), blocked);
+      await expectLater(
+        service.install(File(asset.name), _update(asset)),
+        blocked,
+      );
+    },
+  );
+
+  test(
+    'a changed split digest cannot fall back to the universal APK',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'update.acceptedRelease.apkArm64': '$_tag:${'0' * 64}',
+      });
+      final client = _releaseClient([
+        _asset(UpdatePackage.apk),
+        _asset(UpdatePackage.apkArm64),
+      ]);
+      addTearDown(client.close);
+      final service = UpdateService(
+        client: client,
+        operatingSystem: 'android',
+        abi: Abi.androidArm64,
+      );
+      await expectLater(service.checkForUpdate(), throwsFormatException);
+    },
+  );
 
   test(
     'Windows selects its registered setup or the portable archive',

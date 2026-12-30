@@ -25,8 +25,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     required super.portManager,
   });
 
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_SpeedProbePtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe;
+
+  @protected
+  SpeedProbe
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    dynamic raw,
+  );
+
+  @protected
+  SpeedProbe
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    dynamic raw,
+  );
+
   @protected
   Map<String, List<String>> dco_decode_Map_String_list_String_None(dynamic raw);
+
+  @protected
+  SpeedProbe
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    dynamic raw,
+  );
 
   @protected
   String dco_decode_String(dynamic raw);
@@ -190,6 +212,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RuleWindowDto dco_decode_rule_window_dto(dynamic raw);
 
   @protected
+  SpeedMeasurement dco_decode_speed_measurement(dynamic raw);
+
+  @protected
   SystemInfo dco_decode_system_info(dynamic raw);
 
   @protected
@@ -217,10 +242,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void dco_decode_unit(dynamic raw);
 
   @protected
+  BigInt dco_decode_usize(dynamic raw);
+
+  @protected
   UwpLoopbackEntry dco_decode_uwp_loopback_entry(dynamic raw);
 
   @protected
+  SpeedProbe
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SpeedProbe
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Map<String, List<String>> sse_decode_Map_String_list_String_None(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SpeedProbe
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
     SseDeserializer deserializer,
   );
 
@@ -418,6 +464,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RuleWindowDto sse_decode_rule_window_dto(SseDeserializer deserializer);
 
   @protected
+  SpeedMeasurement sse_decode_speed_measurement(SseDeserializer deserializer);
+
+  @protected
   SystemInfo sse_decode_system_info(SseDeserializer deserializer);
 
   @protected
@@ -443,6 +492,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  BigInt sse_decode_usize(SseDeserializer deserializer);
 
   @protected
   UwpLoopbackEntry sse_decode_uwp_loopback_entry(SseDeserializer deserializer);
@@ -906,6 +958,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  JSAny cst_encode_speed_measurement(SpeedMeasurement raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return [
+      cst_encode_opt_String(raw.tag),
+      cst_encode_String(raw.ip),
+      cst_encode_opt_String(raw.isp),
+      cst_encode_opt_String(raw.city),
+      cst_encode_String(raw.serverOperator),
+      cst_encode_opt_String(raw.serverCity),
+      cst_encode_opt_String(raw.colo),
+      cst_encode_f_64(raw.latencyMs),
+      cst_encode_f_64(raw.downloadMbps),
+      cst_encode_f_64(raw.uploadMbps),
+      cst_encode_u_64(raw.downloadBytes),
+      cst_encode_u_64(raw.uploadBytes),
+    ].jsify()!;
+  }
+
+  @protected
   JSAny cst_encode_system_info(SystemInfo raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
     return [
@@ -967,6 +1038,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  JSAny cst_encode_usize(BigInt raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return castNativeBigInt(raw);
+  }
+
+  @protected
   JSAny cst_encode_uwp_loopback_entry(UwpLoopbackEntry raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
     return [
@@ -975,6 +1052,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       cst_encode_bool(raw.exempt),
     ].jsify()!;
   }
+
+  @protected
+  int
+  cst_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe raw,
+  );
+
+  @protected
+  int
+  cst_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe raw,
+  );
+
+  @protected
+  int
+  cst_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe raw,
+  );
 
   @protected
   bool cst_encode_bool(bool raw);
@@ -998,8 +1093,29 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void cst_encode_unit(void raw);
 
   @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_Map_String_list_String_None(
     Map<String, List<String>> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    SpeedProbe self,
     SseSerializer serializer,
   );
 
@@ -1241,6 +1357,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_rule_window_dto(RuleWindowDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_speed_measurement(
+    SpeedMeasurement self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_system_info(SystemInfo self, SseSerializer serializer);
 
   @protected
@@ -1271,6 +1393,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_unit(void self, SseSerializer serializer);
 
   @protected
+  void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
   void sse_encode_uwp_loopback_entry(
     UwpLoopbackEntry self,
     SseSerializer serializer,
@@ -1281,6 +1406,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
 class RustLibWire implements BaseWire {
   RustLibWire.fromExternalLibrary(ExternalLibrary lib);
+
+  JSAny? /* flutter_rust_bridge::for_generated::WireSyncRust2DartDco */
+  wire__crate__api__SpeedProbe_cancel(int that) =>
+      wasmModule.wire__crate__api__SpeedProbe_cancel(that);
+
+  void wire__crate__api__SpeedProbe_default(NativePortType port_) =>
+      wasmModule.wire__crate__api__SpeedProbe_default(port_);
+
+  void wire__crate__api__SpeedProbe_measure(
+    NativePortType port_,
+    int that,
+    String? tag,
+  ) => wasmModule.wire__crate__api__SpeedProbe_measure(port_, that, tag);
+
+  JSAny? /* flutter_rust_bridge::for_generated::WireSyncRust2DartDco */
+  wire__crate__api__SpeedProbe_new() =>
+      wasmModule.wire__crate__api__SpeedProbe_new();
 
   void wire__crate__api__clear_android_vpn_fd(NativePortType port_) =>
       wasmModule.wire__crate__api__clear_android_vpn_fd(port_);
@@ -1542,6 +1684,9 @@ class RustLibWire implements BaseWire {
     String mode,
   ) => wasmModule.wire__crate__api__set_windows_proxy_mode(port_, mode);
 
+  void wire__crate__api__speed_proxy_tags(NativePortType port_) =>
+      wasmModule.wire__crate__api__speed_proxy_tags(port_);
+
   void wire__crate__api__start_android_vpn(NativePortType port_) =>
       wasmModule.wire__crate__api__start_android_vpn(port_);
 
@@ -1738,6 +1883,22 @@ class RustLibWire implements BaseWire {
     JSAny bytes,
     String behavior,
   ) => wasmModule.wire__crate__api__validate_srs(port_, bytes, behavior);
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+        ptr,
+      );
 }
 
 @JS('wasm_bindgen')
@@ -1746,6 +1907,20 @@ external RustLibWasmModule get wasmModule;
 @JS()
 @anonymous
 extension type RustLibWasmModule._(JSObject _) implements JSObject {
+  external JSAny? /* flutter_rust_bridge::for_generated::WireSyncRust2DartDco */
+  wire__crate__api__SpeedProbe_cancel(int that);
+
+  external void wire__crate__api__SpeedProbe_default(NativePortType port_);
+
+  external void wire__crate__api__SpeedProbe_measure(
+    NativePortType port_,
+    int that,
+    String? tag,
+  );
+
+  external JSAny? /* flutter_rust_bridge::for_generated::WireSyncRust2DartDco */
+  wire__crate__api__SpeedProbe_new();
+
   external void wire__crate__api__clear_android_vpn_fd(NativePortType port_);
 
   external void wire__crate__api__clear_dns_query_events(NativePortType port_);
@@ -1960,6 +2135,8 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     String mode,
   );
 
+  external void wire__crate__api__speed_proxy_tags(NativePortType port_);
+
   external void wire__crate__api__start_android_vpn(NativePortType port_);
 
   external void wire__crate__api__start_corduit(NativePortType port_);
@@ -2095,5 +2272,15 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     NativePortType port_,
     JSAny bytes,
     String behavior,
+  );
+
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSpeedProbe(
+    int ptr,
   );
 }
