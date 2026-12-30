@@ -19,6 +19,37 @@ class _TrustedFixture extends HttpOverrides {
       super.createHttpClient(_trust);
 }
 
+// Route every request, including public lookup URLs, to the local TLS server.
+class _FixtureClient implements HttpClient {
+  _FixtureClient(this.server, this.hosts);
+  final HttpServer server;
+  final List<String> hosts;
+  final _client = HttpClient();
+
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri uri) {
+    hosts.add(uri.host);
+    return _client.openUrl(
+      method,
+      uri.replace(host: '127.0.0.1', port: server.port),
+    );
+  }
+
+  @override
+  void close({bool force = false}) => _client.close(force: force);
+  @override
+  set autoUncompress(bool value) => _client.autoUncompress = value;
+  @override
+  set connectionTimeout(Duration? value) => _client.connectionTimeout = value;
+  @override
+  set maxConnectionsPerHost(int? value) =>
+      _client.maxConnectionsPerHost = value;
+  @override
+  set userAgent(String? value) => _client.userAgent = value;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 Future<HttpServer> _listen(void Function(HttpRequest) serve) async {
   final context = SecurityContext()
     ..useCertificateChain(_cert)
@@ -188,6 +219,91 @@ void main() {
       requestPorts.clear();
     }
   });
+
+  test(
+    'a mirror enriches only matching exits and keeps the lookup label',
+    () async {
+      var primary = <String, dynamic>{'ip': '203.0.113.7', 'city': 'Paris'};
+      var secondaryIp = '203.0.113.7';
+      final hosts = <String>[];
+      final server = await _listen((request) async {
+        final response = request.response;
+        if (request.uri.path == '/mirror') {
+          final end =
+              request.headers.value(HttpHeaders.rangeHeader) == 'bytes=0-0'
+              ? 0
+              : 8191;
+          response.statusCode = 206;
+          response.headers.contentType = ContentType.binary;
+          response.headers.set(
+            HttpHeaders.contentRangeHeader,
+            'bytes 0-$end/8192',
+          );
+          response.add(Uint8List(end + 1));
+        } else {
+          response.headers.contentType = ContentType.json;
+          response.write(
+            jsonEncode(
+              request.uri.path == '/geoip'
+                  ? primary
+                  : {
+                      'ip': secondaryIp,
+                      'isp': {'isp': 'Transit'},
+                      'location': {'city': 'Other city', 'country_code': 'FR'},
+                    },
+            ),
+          );
+        }
+        await response.close();
+      });
+      Future<SpeedTestReading> run() {
+        hosts.clear();
+        return _run(
+          NetworkSpeedTest(
+            createClient: () => _FixtureClient(server, hosts),
+            hasHeadroom: () => true,
+          ),
+          [
+            const SpeedTestEndpoint.mirror(
+              'mirror',
+              'Mirror',
+              'https://mirror.test/mirror',
+              'FR',
+            ),
+          ],
+        );
+      }
+
+      final enriched = await run();
+      expect(enriched.identity?.sameServer, isFalse);
+      expect(enriched.identity?.report.organization, 'Transit');
+      expect(enriched.identity?.report.location, 'Paris');
+      expect(enriched.identity?.report.source, 'api.ip.sb · api.ipquery.io');
+      expect(hosts, [
+        'mirror.test',
+        'mirror.test',
+        'api.ip.sb',
+        'api.ipquery.io',
+      ]);
+
+      secondaryIp = '203.0.113.8';
+      final separate = await run();
+      expect(separate.identity?.report.ip, '203.0.113.7');
+      expect(separate.identity?.report.organization, isNull);
+      expect(separate.identity?.report.source, 'api.ip.sb');
+
+      primary['organization'] = 'First ISP';
+      expect((await run()).identity?.report.organization, 'First ISP');
+      expect(hosts, isNot(contains('api.ipquery.io')));
+
+      primary = {};
+      secondaryIp = 'invalid';
+      final missing = await run();
+      expect(missing.phase, SpeedTestPhase.complete);
+      expect(missing.downloadMbps, greaterThan(0));
+      expect(missing.identity, isNull);
+    },
+  );
 
   test(
     'reports unavailable on redirects, invalid ranges and rejected proxies',

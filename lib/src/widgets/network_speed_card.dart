@@ -348,9 +348,9 @@ class _SpeedResults extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final status = switch (reading.phase) {
-      SpeedTestPhase.idle ||
-      SpeedTestPhase.complete ||
-      SpeedTestPhase.measuring => null,
+      SpeedTestPhase.idle || SpeedTestPhase.measuring => null,
+      SpeedTestPhase.complete =>
+        reading.identity == null ? l10n.exitUnavailable : null,
       SpeedTestPhase.connecting => l10n.speedSelecting,
       SpeedTestPhase.downloading => l10n.speedDownloading,
       SpeedTestPhase.uploading => l10n.speedUploading,
