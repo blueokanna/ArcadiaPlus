@@ -240,28 +240,31 @@ abstract final class SubscriptionContent {
 
   static void _validate(Map<String, dynamic> node) {
     final server = node['server'];
-    final port = int.tryParse('${node['port']}');
-    if (server is! String ||
-        server.isEmpty ||
-        server.length > 253 ||
-        _badHost.hasMatch(server) ||
-        _invalid.hasMatch(server) ||
-        port == null ||
-        port < 1 ||
-        port > 65535) {
-      throw const VlessOptionError(VlessIssue.endpoint);
-    }
-    node['port'] = port;
-    // Finish each link's identity and flow checks before reading the next
-    // URI. A later syntax error must not mask an earlier invalid short ID.
     if (node['type'] == 'vless') {
+      SubscriptionTransports.validateVlessEndpoint(server, node['port']);
+      // Complete the link's checks before reading the next URI, so that the
+      // first rejected node always has its original position in the list.
       if (node['security'] == 'reality') {
         SubscriptionTransports.normalizeReality(node);
       }
       SubscriptionTransports.validateVless(node);
-    } else if (node.containsKey('uuid') &&
-        !SubscriptionTransports.uuid.hasMatch(node['uuid'] as String)) {
-      throw const VlessOptionError(VlessIssue.uuid);
+    } else {
+      final port = int.tryParse('${node['port']}');
+      if (server is! String ||
+          server.isEmpty ||
+          server.length > 253 ||
+          _badHost.hasMatch(server) ||
+          _invalid.hasMatch(server) ||
+          port == null ||
+          port < 1 ||
+          port > 65535) {
+        throw const FormatException('Invalid node endpoint');
+      }
+      node['port'] = port;
+      if (node.containsKey('uuid') &&
+          !SubscriptionTransports.uuid.hasMatch(node['uuid'] as String)) {
+        throw const FormatException('Invalid UUID');
+      }
     }
     if (node['type'] == 'vmess' &&
         !const {

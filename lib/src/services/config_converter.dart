@@ -236,12 +236,25 @@ class ConfigConverter {
         proxies.any((node) => !declared.contains(node['name']))) {
       throw const FormatException('No safe partial profile');
     }
-    final kept = {
-      for (final node in outbounds)
-        if (node['outbound_type'] != 'rematch' && node['server'] != null)
-          node['tag'],
-    };
-    if (kept.isEmpty) throw const FormatException('No remaining proxy');
+    // _extractOutbounds has already removed the failed leaves and rejected
+    // cycles and chains deeper than 32. A nested selector is a safe replacement
+    // only when every choice still goes through an actual proxy.
+    final usable = <String, bool>{};
+    final groups = <String, List<String>>{};
+    for (final node in outbounds) {
+      final tag = node['tag'] as String;
+      if (_groupTypes.containsValue(node['outbound_type'])) {
+        groups[tag] = (node['options']['outbounds'] as List).cast<String>();
+      } else {
+        usable[tag] =
+            node['outbound_type'] != 'rematch' && node['server'] != null;
+      }
+    }
+    bool proxied(String tag) =>
+        usable[tag] ??= groups[tag]?.every(proxied) ?? false;
+    if (!usable.containsValue(true)) {
+      throw const FormatException('No remaining proxy');
+    }
     for (final group in document['proxy-groups'] as List? ?? const []) {
       final members = group['proxies'] as List;
       if (!members.any(rejected.contains)) continue;
@@ -249,8 +262,8 @@ class ConfigConverter {
       members.removeWhere(rejected.contains);
       // A missing default must never silently make the next hop DIRECT,
       // including through another group or a synthesized GLOBAL selector.
-      if (!members.any(kept.contains) ||
-          (members.first != previous && !kept.contains(members.first))) {
+      if (!members.cast<String>().any(proxied) ||
+          (members.first != previous && !proxied(members.first))) {
         throw const FormatException('No safe proxy group after filtering');
       }
     }
@@ -2028,11 +2041,15 @@ class ConfigConverter {
           if (InternetAddress.tryParse(literal)?.type !=
                   InternetAddressType.IPv6 ||
               literal.contains('%')) {
-            throw FormatException(
-              'Proxy "$name" needs an IPv6 literal in brackets',
-            );
+            if (mappedType != 'vless' || !strict) {
+              throw FormatException(
+                'Proxy "$name" needs an IPv6 literal in brackets',
+              );
+            }
+            server = null;
+          } else {
+            server = literal;
           }
-          server = literal;
         }
         final port = proxyMap['port'] == null
             ? switch (mappedType) {
@@ -2079,12 +2096,14 @@ class ConfigConverter {
           }
         }
         try {
-          if (strict &&
+          if (strict && mappedType == 'vless') {
+            SubscriptionTransports.validateVlessEndpoint(
+              server,
+              proxyMap['port'],
+            );
+          } else if (strict &&
               mappedType != 'rematch' &&
               !_hasValidEndpoint(mappedType, server, port, options)) {
-            if (mappedType == 'vless') {
-              throw const VlessOptionError(VlessIssue.endpoint);
-            }
             throw FormatException(
               'Proxy "$name" needs a valid server and port',
             );

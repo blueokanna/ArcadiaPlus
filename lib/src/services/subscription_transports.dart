@@ -550,6 +550,19 @@ final class SubscriptionTransports {
     options['public-key'] = normalized;
   }
 
+  static final _decimalPort = RegExp(r'^[0-9]+$');
+
+  static void validateVlessEndpoint(Object? server, Object? value) {
+    final port = switch (value) {
+      int n => n,
+      String s when _decimalPort.hasMatch(s) => int.tryParse(s, radix: 10),
+      _ => null,
+    };
+    if (!_serverName(server) || port == null || port < 1 || port > 65535) {
+      throw const VlessOptionError(VlessIssue.endpoint);
+    }
+  }
+
   static void validateVless(
     Map<String, dynamic> options, {
     SubscriptionTransports? probes,
@@ -583,10 +596,16 @@ final class SubscriptionTransports {
         ? transport['type']
         : transport ?? options['network'] ?? 'tcp';
     if (selected is! String ||
+        selected.isEmpty ||
+        (options.containsKey('network') && options['network'] == null) ||
+        (options.containsKey('transport') && transport == null) ||
         (options.containsKey('network') && options.containsKey('transport'))) {
       throw const VlessOptionError(VlessIssue.transport);
     }
     final kind = streamKind(selected, xray: transport is Map);
+    if (transport is Map && kind == 'tcp' && transport.length != 1) {
+      throw const VlessOptionError(VlessIssue.transport);
+    }
     for (final key in [
       'ws-opts',
       'httpupgrade-opts',
@@ -613,6 +632,39 @@ final class SubscriptionTransports {
     if (const {'mux', 'smux', 'multiplex'}.any(options.containsKey)) {
       throw const VlessOptionError(VlessIssue.multiplex);
     }
+    // The synthetic probe intentionally omits real destinations, identities
+    // and option values. Reject fields outside the native VLESS schema here.
+    if (probes != null &&
+        options.keys.any(
+          (key) => !const {
+            'icon',
+            'uuid',
+            'flow',
+            'packet-encoding',
+            'network',
+            'transport',
+            'xhttp-opts',
+            'grpc-opts',
+            'h2-opts',
+            'ws-opts',
+            'httpupgrade-opts',
+            'tls',
+            'sni',
+            'servername',
+            'server-name',
+            'server_name',
+            'encryption',
+            'skip-cert-verify',
+            'alpn',
+            'udp',
+            'security',
+            'fingerprint',
+            'public-key',
+            'short-id',
+          }.contains(key),
+        )) {
+      throw const VlessOptionError(VlessIssue.options);
+    }
     final tls = options['tls'] ?? true;
     if ((options.containsKey('tls') && options['tls'] is! bool) ||
         !const {null, 'tls', 'reality'}.contains(options['security']) ||
@@ -635,13 +687,6 @@ final class SubscriptionTransports {
                 ))) ||
         (options.containsKey('skip-cert-verify') &&
             options['skip-cert-verify'] is! bool) ||
-        const {
-          'mldsa65-verify',
-          'mldsa65_verify',
-          'pqv',
-          'packet_encoding',
-          'xudp',
-        }.any(options.containsKey) ||
         (options.containsKey('udp') && options['udp'] is! bool)) {
       throw const VlessOptionError(VlessIssue.options);
     }
@@ -651,10 +696,7 @@ final class SubscriptionTransports {
           'xtls-rprx-vision',
           'xtls-rprx-vision-udp443',
         }.contains(flow) ||
-        (flow.isNotEmpty &&
-            (tls != true ||
-                kind != 'tcp' ||
-                (transport is Map && transport.length != 1)))) {
+        (flow.isNotEmpty && (tls != true || kind != 'tcp'))) {
       throw const VlessOptionError(VlessIssue.flow);
     }
     if (!const {

@@ -184,6 +184,11 @@ void main() {
       _yaml.replaceFirst('upgrade: true', 'upgrade: false'),
       _yaml.replaceFirst('fast-open: true', "fast-open: 'true'"),
       _yaml.replaceFirst('network: ws', 'network: kcp'),
+      _yaml.replaceFirst('network: ws', 'network: null'),
+      _yaml.replaceFirst(
+        'network: ws',
+        'network: ws, unsupported-option: true',
+      ),
       _yaml.replaceFirst('alterId: 0', 'alterId: 42'),
       _yaml.replaceFirst(
         'xudp: true',
@@ -195,6 +200,33 @@ void main() {
   });
 
   const library = String.fromEnvironment('RULESET_NATIVE_LIBRARY');
+  test('endpoint failures keep their position before and after filtering', () {
+    for (final bad in [
+      _yaml.replaceFirst("port: '443'", "port: '+443'"),
+      _yaml.replaceFirst("port: '443'", "port: '0x1bb'"),
+      _yaml.replaceFirst('edge.example', 'bad..example'),
+      _yaml.replaceFirst('edge.example', "'[invalid]'"),
+      _yaml.replaceFirst('edge.example', 'bad host'),
+      '$_prefix${_vless}security=tls'.replaceFirst(
+        'edge.example',
+        'bad..example',
+      ),
+    ]) {
+      final (candidate, review) = SubscriptionContent.prepareCandidate((
+        bad,
+        false,
+        true,
+      ));
+      expect(review!.first.number, bad.startsWith(_prefix) ? 5 : 1);
+      expect(review.first.issue, VlessIssue.endpoint);
+      expect(review.skipped, 1);
+      expect(
+        ConfigConverter.parseClashConfig(candidate.content).proxies,
+        hasLength(review.kept),
+      );
+    }
+  });
+
   test('only a reviewed first import can omit broken VLESS nodes', () {
     final bad = _vision.replaceFirst('sid=0012', 'sid=zz');
     final broken = '$_prefix$bad\n${_vless}security=tls&type=kcp#bad\n$_vision';
@@ -239,7 +271,25 @@ void main() {
       final config = ConfigConverter.parseClashConfig(candidate.content);
       expect(config.proxyGroups.first.proxies, ['US']);
       expect(config.rules, ['MATCH,出口']);
+      final nested = bad.replaceFirst(
+        '[HK, US]}]',
+        '[HK, 自动]}, {name: 自动, type: url-test, proxies: [US]}]',
+      );
+      final (safe, _) = SubscriptionContent.prepareCandidate((
+        nested,
+        false,
+        true,
+      ));
+      expect(
+        ConfigConverter.parseClashConfig(safe.content)
+            .proxyGroups
+            .first
+            .proxies,
+        ['自动'],
+      );
       for (final doc in [
+        nested.replaceFirst('[US]', '[DIRECT, US]'),
+        nested.replaceFirst('[US]', '[US, DIRECT]'),
         bad.replaceFirst('type: select', 'type: relay'),
         bad.replaceFirst('MATCH,出口', 'MATCH,HK'),
         bad.replaceFirst('[HK, US]', '[HK, DIRECT, US]'),
