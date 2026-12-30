@@ -55,7 +55,7 @@ pub(crate) fn fingerprint() -> Option<String> {
         return None;
     }
     let hash = corduit::crypto::hash::Sha256::digest(store.state.config.as_bytes());
-    Some(hash.iter().map(|byte| format!("{byte:02x}")).collect())
+    Some(crate::portable::fingerprint(&hash))
 }
 
 pub(crate) fn geoip(path: String) {
