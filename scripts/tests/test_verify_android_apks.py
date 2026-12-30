@@ -50,6 +50,23 @@ class AndroidApksTest(unittest.TestCase):
                 apks.verify_flutter(archive, {'arm64-v8a', 'armeabi-v7a'}, 'release')
 
     @patch.object(apks, 'build_tools', return_value=Path('tools'))
+    def test_stable_signer_is_required_only_for_release(self, _tools):
+        stable, development = 'af' * 32, '23' * 32
+        modes = ('debug', 'release')
+        with patch.object(apks, 'verify_apk', side_effect=[development] * 4 + [stable] * 4):
+            apks.verify_set(modes, 'nm', release_certificate=stable.upper())
+        for signer, invalid_mode in ((development, 'release'), (stable, 'debug')):
+            with patch.object(apks, 'verify_apk', return_value=signer), tempfile.TemporaryDirectory() as temp:
+                version, revision, _ = apks.version_info((apks.ROOT / 'pubspec.yaml').read_text('utf8'))
+                dest = Path(temp) / 'dist'
+                with self.assertRaisesRegex(ValueError, f'certificate for {invalid_mode}'):
+                    apks.verify_set(modes, 'nm', f'v{version}+{revision}', dest, stable)
+                self.assertFalse(dest.exists())
+        for selected, digest in ((('debug',), stable), (modes, ''), (modes, 'x' * 64)):
+            with self.assertRaisesRegex(ValueError, 'SHA-256'):
+                apks.verify_set(selected, 'nm', release_certificate=digest)
+
+    @patch.object(apks, 'build_tools', return_value=Path('tools'))
     def test_only_verified_sets_are_staged(self, _tools):
         with tempfile.TemporaryDirectory() as directory, patch.object(apks, 'OUTPUT', Path(directory)):
             version, revision, _ = apks.version_info((apks.ROOT / 'pubspec.yaml').read_text('utf8'))

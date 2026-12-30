@@ -886,7 +886,7 @@ cargo +stable test --manifest-path rust/Cargo.toml --all-features --locked
 python scripts/verify_android_apks.py --llvm-nm "$ANDROID_NDK_NM"
 ```
 
-脚本检查 Debug 与 Release 各四包的签名、版本、ABI、Flutter 运行时、JNI、测速入口、分类器和资源。ARMv7 要求 4 KiB 对齐，ARM64 和 x86_64 要求 16 KiB 对齐。[发行工作流](.github/workflows/release.yml)在验证后暂存两种 ARM 分包及通用包，共六包。更新清单仅列出三种 Release 包。缺少完整签名材料时，请核对构建警告和证书指纹再分发。
+脚本检查 Debug 与 Release 各四包的签名、版本、ABI、Flutter 运行时、JNI、测速入口、分类器和资源。ARMv7 要求 4 KiB 对齐，ARM64 和 x86_64 要求 16 KiB 对齐。[发行工作流](.github/workflows/release.yml)在验证后暂存两种 ARM 分包及通用包，共六包。更新清单仅列出三种 Release 包。官方仓库要求 Release 包沿用 `v1.1.5+1` 的签名证书，并禁止 Debug 包使用该证书。本地可用 `--release-certificate-sha256` 指定预期的证书指纹。
 
 更新 `pubspec.yaml` 的版本时，在 `CHANGELOG.md` 中为同一版本补齐发布说明，标题包含构建号，例如 `## 1.1.3+3`。提交前运行 `python scripts/check_release_notes.py`，核对版本、标题唯一性和条目内容。[变更记录](CHANGELOG.md)
 

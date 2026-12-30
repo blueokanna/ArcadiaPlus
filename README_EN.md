@@ -882,7 +882,7 @@ Set `ANDROID_HOME` to the SDK directory and `ANDROID_NDK_NM` to the `llvm-nm` ex
 python scripts/verify_android_apks.py --llvm-nm "$ANDROID_NDK_NM"
 ```
 
-The verifier checks four APKs in each mode for signatures, versions, ABIs, Flutter runtime, JNI, speed test exports, classifier and assets. ARMv7 requires 4 KiB alignment. ARM64 and x86_64 require 16 KiB. The [release workflow](.github/workflows/release.yml) stages two ARM variants and the universal APK in both modes, six files in total. The update manifest lists only the three Release packages. Check signing warnings and certificate fingerprints before distribution.
+The verifier checks four APKs in each mode for signatures, versions, ABIs, Flutter runtime, JNI, speed test exports, classifier and assets. ARMv7 requires 4 KiB alignment. ARM64 and x86_64 require 16 KiB. The [release workflow](.github/workflows/release.yml) stages two ARM variants and the universal APK in both modes, six files in total. The update manifest lists only the three Release packages. Official Release builds must use the `v1.1.5+1` signing certificate. Debug builds must use a different key. Pass `--release-certificate-sha256` to check an expected fingerprint locally.
 
 When changing the version in `pubspec.yaml`, add release notes for the same version in `CHANGELOG.md`. Include the build number in the heading, as in `## 1.1.3+3`. Run `python scripts/check_release_notes.py` before committing to check the version, heading and entries. [Changelog](CHANGELOG.md)
 

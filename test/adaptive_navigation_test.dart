@@ -6,6 +6,50 @@ import 'package:go_router/go_router.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_scaffold.dart';
 
 void main() {
+  for (final direction in TextDirection.values) {
+    testWidgets('landscape cutouts leave the full rail width in $direction', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(852, 393);
+      const cutouts = FakeViewPadding(left: 44, right: 44);
+      tester.view.viewPadding = cutouts;
+      tester.view.padding = cutouts;
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const page = ValueKey('safe-page');
+      final router = GoRouter(
+        routes: [
+          ShellRoute(
+            builder: (_, _, child) => Directionality(
+              textDirection: direction,
+              child: AdaptiveScaffold(body: child),
+            ),
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (_, _) =>
+                    const SafeArea(child: SizedBox.expand(key: page)),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final home = tester.getRect(find.byKey(const ValueKey('nav-/')));
+      final content = tester.getRect(find.byKey(page));
+      expect(home.width, greaterThanOrEqualTo(48));
+      expect(home.center.dx, direction == TextDirection.ltr ? 88 : 764);
+      expect(content.left, direction == TextDirection.ltr ? 132 : 44);
+      expect(content.width, 852 - 44 * 2 - 88);
+    });
+  }
+
   testWidgets(
     'releasing over Settings from a secondary page navigates like a tap',
     (tester) async {

@@ -258,7 +258,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$KEYSTORE_BASE64" ]]; then
-            if [[ -n "$KEYSTORE_PASSWORD$KEY_ALIAS$KEY_PASSWORD" ]]; then
+            if [[ "${GITHUB_REPOSITORY,,}" == blueokanna/arcadiaplus || -n "$KEYSTORE_PASSWORD$KEY_ALIAS$KEY_PASSWORD" ]]; then
               echo '::error::Incomplete Android release signing configuration'
               exit 1
             fi
@@ -288,7 +288,14 @@ jobs:
       - name: Verify APK signatures, versions, ABI contents, alignment, JNI and assets before staging
         env:
           TAG: ${{ needs.validate.outputs.tag }}
-        run: python3 scripts/verify_android_apks.py --llvm-nm "$ANDROID_NDK_NM" --stage-tag "$TAG"
+        run: |
+          set -euo pipefail
+          options=()
+          if [[ "${GITHUB_REPOSITORY,,}" == blueokanna/arcadiaplus ]]; then
+            # Published v1.1.5+1 signer. An unrelated key cannot update existing installs.
+            options+=(--release-certificate-sha256 3983a19e4b3c963b03cb5708774e0b08b3503f5a0fc92037f13d8789c3ef3e51)
+          fi
+          python3 scripts/verify_android_apks.py --llvm-nm "$ANDROID_NDK_NM" --stage-tag "$TAG" "${options[@]}"
 
       - name: Run Android JVM tests
         working-directory: android

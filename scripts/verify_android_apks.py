@@ -87,7 +87,11 @@ def verify_apk(apk, abis, mode, version, code, tools, nm):
     return signer
 
 
-def verify_set(modes, nm, tag=None, destination=None):
+def verify_set(modes, nm, tag=None, destination=None, release_certificate=None):
+    if release_certificate is not None:
+        if 'release' not in modes or not re.fullmatch('[0-9a-fA-F]{64}', release_certificate):
+            raise ValueError('Expected a release build and a SHA-256 certificate digest')
+        release_certificate = release_certificate.lower()
     version, revision, code = version_info((ROOT / 'pubspec.yaml').read_text('utf8'))
     if tag and not (tag == f'v{version}+{revision}' or (revision == 1 and tag == f'v{version}')):
         raise ValueError('Release tag does not match pubspec.yaml')
@@ -104,6 +108,8 @@ def verify_set(modes, nm, tag=None, destination=None):
                 staged[f'ArcadiaPlus-{tag}-android{suffix}'] = apk
         if len(certificates) != 1:
             raise ValueError(f'Inconsistent signing keys across {mode} APKs')
+        if release_certificate is not None and (release_certificate in certificates) != (mode == 'release'):
+            raise ValueError(f'Unexpected signing certificate for {mode} APKs')
     if staged:
         destination.mkdir(parents=True, exist_ok=True)
         for name, source in staged.items():
@@ -115,10 +121,12 @@ def main():
     parser.add_argument('--llvm-nm', type=Path, required=True)
     parser.add_argument('--mode', choices=('debug', 'release'), action='append')
     parser.add_argument('--stage-tag', help='Stage public APKs after verifying all variants')
+    parser.add_argument('--release-certificate-sha256', help='Require this signer on release APKs only')
     parser.add_argument('--destination', type=Path, default=ROOT / 'dist')
     args = parser.parse_args()
     try:
-        verify_set(args.mode or ('debug', 'release'), args.llvm_nm, args.stage_tag, args.destination)
+        verify_set(args.mode or ('debug', 'release'), args.llvm_nm, args.stage_tag, args.destination,
+                   args.release_certificate_sha256)
     except (BadZipFile, KeyError, OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f'Android APK verification failed: {error}\n')
 
