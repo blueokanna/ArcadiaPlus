@@ -128,11 +128,19 @@ void main() {
     ),
   );
 
-  for (final (size, platform) in [
-    (const Size(390, 844), TargetPlatform.android),
-    (const Size(800, 1280), TargetPlatform.android),
-    (const Size(1280, 800), TargetPlatform.android),
-    (const Size(1440, 960), TargetPlatform.windows),
+  // The rail widens at 1000 dp. Exercise both sides of the column threshold
+  // with each rail width, including a window that needs room for larger type.
+  for (final (size, platform, scale, paired) in [
+    (const Size(390, 844), TargetPlatform.android, 1.0, false),
+    (const Size(800, 1280), TargetPlatform.android, 1.0, false),
+    (const Size(963, 1256), TargetPlatform.android, 1.0, false),
+    (const Size(964, 1256), TargetPlatform.android, 1.0, true),
+    (const Size(1099, 980), TargetPlatform.windows, 1.0, false),
+    (const Size(1100, 980), TargetPlatform.windows, 1.0, true),
+    (const Size(1280, 800), TargetPlatform.android, 1.0, true),
+    (const Size(1440, 960), TargetPlatform.windows, 1.0, true),
+    (const Size(1537, 1040), TargetPlatform.windows, 1.5, false),
+    (const Size(1538, 1040), TargetPlatform.windows, 1.5, true),
   ]) {
     for (final brightness in Brightness.values) {
       testWidgets('expressive shell $size $brightness', (tester) async {
@@ -196,8 +204,11 @@ void main() {
                 GlobalWidgetsLocalizations.delegate,
                 GlobalCupertinoLocalizations.delegate,
               ],
-              builder: (context, child) =>
-                  RepaintBoundary(key: boundary, child: child!),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
+                child: RepaintBoundary(key: boundary, child: child!),
+              ),
             ),
           ),
         );
@@ -207,6 +218,16 @@ void main() {
           find.byKey(const ValueKey('floating-navigation')),
           size.width < 600 ? findsOneWidget : findsNothing,
         );
+        final home = tester.getRect(find.byType(HomeScreen));
+        final status = tester.getRect(find.byType(StatusCard));
+        if (paired) {
+          final traffic = tester.getRect(find.byType(TrafficSummaryCard));
+          expect(status.right, lessThan(home.center.dx));
+          expect(traffic.left, greaterThan(home.center.dx));
+          expect(traffic.right, lessThanOrEqualTo(home.right));
+        } else {
+          expect(status.center.dx, closeTo(home.center.dx, 1));
+        }
         if (capture) {
           await tester.runAsync(() async {
             final image =
