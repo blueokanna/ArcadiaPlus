@@ -462,7 +462,12 @@ final class NetworkSpeedTest {
         first = report;
         continue;
       }
-      if (first.ip != report.ip) continue;
+      // Both reports contain validated literals. IPv6 spelling can differ
+      // between providers, but the first spelling stays visible and copyable.
+      if (first.ip != report.ip &&
+          InternetAddress(first.ip) != InternetAddress(report.ip)) {
+        continue;
+      }
       if ((first.organization != null || report.organization == null) &&
           (first.location != null || report.location == null) &&
           (first.countryCode != null || report.countryCode == null)) {

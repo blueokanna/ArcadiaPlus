@@ -296,6 +296,22 @@ void main() {
       expect((await run()).identity?.report.organization, 'First ISP');
       expect(hosts, isNot(contains('api.ipquery.io')));
 
+      primary = {'ip': '2001:db8::7', 'city': 'Paris'};
+      secondaryIp = '2001:0DB8:0000:0000:0000:0000:0000:0007';
+      final ipv6 = await run();
+      expect(ipv6.identity?.sameServer, isFalse);
+      expect(ipv6.identity?.report.ip, '2001:db8::7');
+      expect(ipv6.identity?.report.organization, 'Transit');
+      expect(ipv6.identity?.report.location, 'Paris');
+      expect(ipv6.identity?.report.source, 'api.ip.sb · api.ipquery.io');
+
+      for (final other in ['2001:db8::8', '203.0.113.7']) {
+        secondaryIp = other;
+        final different = await run();
+        expect(different.identity?.report.organization, isNull);
+        expect(different.identity?.report.source, 'api.ip.sb');
+      }
+
       primary = {};
       secondaryIp = 'invalid';
       final missing = await run();
