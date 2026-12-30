@@ -1,7 +1,10 @@
 import 'dart:convert';
 
+import 'package:yaml/yaml.dart';
+
 import 'config_converter.dart';
 import 'profile_download.dart';
+import 'profile_yaml.dart';
 import 'subscription_transports.dart';
 import 'transport_import.dart';
 
@@ -9,8 +12,15 @@ final class SubscriptionWebPage extends FormatException {
   const SubscriptionWebPage() : super('The subscription returned a web page');
 }
 
+typedef PartialImport = ({int kept, int skipped, InvalidVlessNode first});
+typedef PreparedSubscription = ({
+  String content,
+  String? routeCheck,
+  String? transportCheck,
+});
+
 /// Convert share links into a self-contained Clash profile before storing them.
-/// An unsupported link rejects the whole replacement. Never route around it.
+/// Refreshes are atomic. Only a new import can offer a reviewed partial copy.
 abstract final class SubscriptionContent {
   static final _link = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*://');
   static final _http = RegExp(r'^https?://', caseSensitive: false);
@@ -20,8 +30,58 @@ abstract final class SubscriptionContent {
   static bool isNode(String text) =>
       _link.hasMatch(text) && !_http.hasMatch(text);
 
-  static ({String content, String? routeCheck, String? transportCheck})
-  prepareForImport(String content, {bool allowLocalListeners = false}) {
+  static (PreparedSubscription, PartialImport?) prepareCandidate(
+    (String, bool, bool) input,
+  ) {
+    final (content, local, review) = input;
+    try {
+      return (prepareForImport(content, allowLocalListeners: local), null);
+    } on InvalidVlessNode catch (first) {
+      if (!review) rethrow;
+      // Only retry a bounded document already checked by prepare(). Never
+      // redownload the subscription while the user is reviewing the change.
+      try {
+        final text = _unpack(content).trim();
+        var skipped = 0;
+        final PreparedSubscription prepared;
+        final int kept;
+        if (_isLinkList(text)) {
+          String? routes;
+          String? transports;
+          final (generated, count) = _links(
+            text,
+            onInvalidVless: () => skipped++,
+            onRouteCheck: (value) => routes = value,
+            onTransportCheck: (value) => transports = value,
+          );
+          kept = count;
+          prepared = (
+            content: generated,
+            routeCheck: routes,
+            transportCheck: transports,
+          );
+        } else {
+          final document =
+              profileYamlValue(loadYaml(text)) as Map<String, dynamic>;
+          skipped = ConfigConverter.removeInvalidVless(document);
+          kept = (document['proxies'] as List).length;
+          prepared = prepareForImport(
+            jsonEncode(document),
+            allowLocalListeners: local,
+          );
+        }
+        if (skipped == 0) rethrow;
+        return (prepared, (kept: kept, skipped: skipped, first: first));
+      } on FormatException {
+        throw first;
+      }
+    }
+  }
+
+  static PreparedSubscription prepareForImport(
+    String content, {
+    bool allowLocalListeners = false,
+  }) {
     String? routes;
     String? transports;
     final prepared = prepare(
@@ -43,32 +103,18 @@ abstract final class SubscriptionContent {
         _utf8Length(content) > ProfileDownload.maxBytes) {
       throw const SubscriptionTooLarge();
     }
-    var text = content.trim();
-    if (!text.contains(':') && !text.startsWith('{') && !text.startsWith('<')) {
-      text = _decode(text).trim();
-      content = text;
-    }
+    content = _unpack(content);
+    final text = content.trim();
     if (text.startsWith('<')) throw const SubscriptionWebPage();
     if (text.isEmpty) {
       throw const FormatException('Expected subscription content');
     }
-    final first = LineSplitter.split(text)
-        .map((s) => s.trim())
-        .firstWhere(
-          (s) => s.isNotEmpty && !s.startsWith('#'),
-          orElse: () => '',
-        );
-    if (isNode(first)) {
-      final generated = _links(text);
-      // Only JSON written by _links can take this path. External documents
-      // still use the YAML parser's duplicate-key and alias checks.
-      ConfigConverter.validateSubscriptionDocument(
-        jsonDecode(generated) as Map<String, dynamic>,
-        requireEveryNode: true,
+    if (_isLinkList(text)) {
+      return _links(
+        text,
         onRouteCheck: onRouteCheck,
         onTransportCheck: onTransportCheck,
-      );
-      return generated;
+      ).$1;
     }
     ConfigConverter.validateSubscription(
       content,
@@ -78,6 +124,22 @@ abstract final class SubscriptionContent {
     );
     return content;
   }
+
+  static String _unpack(String content) {
+    final text = content.trim();
+    return !text.contains(':') && !text.startsWith('{') && !text.startsWith('<')
+        ? _decode(text).trim()
+        : content;
+  }
+
+  static bool _isLinkList(String text) => isNode(
+    LineSplitter.split(text)
+        .map((s) => s.trim())
+        .firstWhere(
+          (s) => s.isNotEmpty && !s.startsWith('#'),
+          orElse: () => '',
+        ),
+  );
 
   static String _decode(String input) => utf8.decode(
     base64.decode(base64.normalize(input.replaceAll(RegExp(r'\s+'), ''))),
@@ -96,7 +158,12 @@ abstract final class SubscriptionContent {
     return size;
   }
 
-  static String _links(String input) {
+  static (String, int) _links(
+    String input, {
+    void Function()? onInvalidVless,
+    void Function(String)? onRouteCheck,
+    void Function(String)? onTransportCheck,
+  }) {
     const prefix = '{"proxies":[';
     const group =
         '],"proxy-groups":[{"name":"Proxy","type":"select","proxies":[';
@@ -105,10 +172,11 @@ abstract final class SubscriptionContent {
     final members = <String>[];
     final names = <String>{'DIRECT', 'REJECT', 'GLOBAL', 'Proxy'};
     var outputBytes = prefix.length + group.length + suffix.length;
+    var number = 0;
     for (final line in LineSplitter.split(input)) {
       final link = line.trim();
       if (link.isEmpty || link.startsWith('#')) continue;
-      if (members.length >= 10000 || link.length > 65536 || !isNode(link)) {
+      if (++number > 10000 || link.length > 65536 || !isNode(link)) {
         throw const FormatException('Invalid node list');
       }
       if (_invalid.hasMatch(link)) throw const FormatException('Invalid link');
@@ -118,29 +186,18 @@ abstract final class SubscriptionContent {
         _validate(node);
       } on TypeError {
         throw const FormatException('Invalid node option type');
-      } on FormatException {
+      } on FormatException catch (error) {
         // A URI or JSON parser can include the complete credential in its error.
         if (link.substring(0, link.indexOf(':')).toLowerCase() == 'vless') {
-          throw InvalidVlessNode(members.length + 1);
+          if (onInvalidVless == null) {
+            throw InvalidVlessNode.from(number, error);
+          }
+          onInvalidVless();
+          continue;
         }
         throw const FormatException('Invalid or unsupported node');
       }
-      final server = node['server'];
-      final port = int.tryParse('${node['port']}');
-      if (server is! String ||
-          server.isEmpty ||
-          server.length > 253 ||
-          _badHost.hasMatch(server) ||
-          _invalid.hasMatch(server) ||
-          port == null ||
-          port < 1 ||
-          port > 65535) {
-        if (node['type'] == 'vless') throw InvalidVlessNode(members.length + 1);
-        throw const FormatException('Invalid node endpoint');
-      }
-      node['port'] = port;
       final label = (node['name'] as String?)?.trim() ?? '';
-      final number = members.length + 1;
       var name = label.isEmpty ? '${node['type']} $number' : label;
       if (_invalid.hasMatch(name) || name.length > 512) {
         throw const FormatException('Invalid node name');
@@ -169,13 +226,42 @@ abstract final class SubscriptionContent {
     output.write(group);
     output.writeAll(members, ',');
     output.write(suffix);
-    return output.toString();
+    final generated = output.toString();
+    // Only JSON written here takes this path. External documents still use
+    // the YAML parser's duplicate-key and alias checks.
+    ConfigConverter.validateSubscriptionDocument(
+      jsonDecode(generated) as Map<String, dynamic>,
+      requireEveryNode: true,
+      onRouteCheck: onRouteCheck,
+      onTransportCheck: onTransportCheck,
+    );
+    return (generated, members.length);
   }
 
   static void _validate(Map<String, dynamic> node) {
-    if (node.containsKey('uuid') &&
+    final server = node['server'];
+    final port = int.tryParse('${node['port']}');
+    if (server is! String ||
+        server.isEmpty ||
+        server.length > 253 ||
+        _badHost.hasMatch(server) ||
+        _invalid.hasMatch(server) ||
+        port == null ||
+        port < 1 ||
+        port > 65535) {
+      throw const VlessOptionError(VlessIssue.endpoint);
+    }
+    node['port'] = port;
+    // Finish each link's identity and flow checks before reading the next
+    // URI. A later syntax error must not mask an earlier invalid short ID.
+    if (node['type'] == 'vless') {
+      if (node['security'] == 'reality') {
+        SubscriptionTransports.normalizeReality(node);
+      }
+      SubscriptionTransports.validateVless(node);
+    } else if (node.containsKey('uuid') &&
         !SubscriptionTransports.uuid.hasMatch(node['uuid'] as String)) {
-      throw const FormatException('Invalid UUID');
+      throw const VlessOptionError(VlessIssue.uuid);
     }
     if (node['type'] == 'vmess' &&
         !const {
@@ -191,7 +277,7 @@ abstract final class SubscriptionContent {
     }
     for (final key in ['sni', 'servername']) {
       if (node.containsKey(key) && _badHost.hasMatch(_required(node[key]))) {
-        throw const FormatException('Invalid TLS server name');
+        throw const VlessOptionError(VlessIssue.serverName);
       }
     }
     if (node['type'] == 'socks5' && node.containsKey('username')) {
@@ -210,68 +296,66 @@ abstract final class SubscriptionContent {
           'randomized',
           'random',
         }.contains(node['fingerprint'])) {
-      throw const FormatException('Unsupported fingerprint');
+      throw const VlessOptionError(VlessIssue.fingerprint);
     }
+    SubscriptionTransports.normalizeStream(node);
     if (node['alpn'] case List<String> protocols) {
-      final required = switch (node['network']) {
-        'ws' => 'http/1.1',
-        'grpc' => 'h2',
-        _ => null,
-      };
-      if (protocols.any((s) => !RegExp(r'^[\x21-\x7e]{1,255}$').hasMatch(s)) ||
-          (required != null &&
-              (protocols.length != 1 || protocols.single != required))) {
-        throw const FormatException('Invalid ALPN');
+      if (protocols.length > 32 ||
+          protocols.any((s) => !RegExp(r'^[\x21-\x7e]{1,255}$').hasMatch(s))) {
+        throw const VlessOptionError(VlessIssue.transport);
       }
     }
     if (node['network'] == 'grpc') {
       final service = node['grpc-opts']['grpc-service-name'] as String;
       if (node['tls'] != true ||
-          !RegExp(r'^[a-zA-Z0-9_~./-]{1,1024}$').hasMatch(service) ||
+          !RegExp(r'^[a-zA-Z0-9_~./-]{0,1024}$').hasMatch(service) ||
+          (service.startsWith('/') &&
+              (service.split('/').length < 3 ||
+                  service.endsWith('/') ||
+                  service.contains('//'))) ||
           service.split('/').any((p) => p == '.' || p == '..')) {
-        throw const FormatException('Invalid gRPC parameters');
-      }
-    }
-    if (node['network'] == 'ws') {
-      final path = node['ws-opts']['path'] as String;
-      final host = node['ws-opts']['headers']?['Host'] as String?;
-      if (!path.startsWith('/') ||
-          _invalid.hasMatch(path) ||
-          path.contains(' ') ||
-          (host != null &&
-              (_badHost.hasMatch(host) || _invalid.hasMatch(host)))) {
-        throw const FormatException('Invalid WebSocket parameters');
+        throw const VlessOptionError(VlessIssue.transport);
       }
     }
   }
 
-  static Map<String, String> _vlessQuery(Uri uri) {
+  static Map<String, String> _nodeQuery(Uri uri) {
     const aliases = {
       'publicKey': 'pbk',
       'public-key': 'pbk',
+      'public_key': 'pbk',
       'shortId': 'sid',
       'short-id': 'sid',
+      'short_id': 'sid',
       'spiderX': 'spx',
       'spider-x': 'spx',
-      'serverName': 'sni',
-      'server-name': 'sni',
-      'servername': 'sni',
+      'spider_x': 'spx',
+      'serverName': 'servername',
+      'server-name': 'servername',
+      'server_name': 'servername',
       'fingerprint': 'fp',
       'client-fingerprint': 'fp',
       'packet-encoding': 'packetEncoding',
+      'packet_encoding': 'packetEncoding',
       'allowInsecure': 'insecure',
+      'allow_insecure': 'insecure',
+      'congestion_control': 'congestion-controller',
+      'congestion_controller': 'congestion-controller',
+      'udp_relay_mode': 'udp-relay-mode',
     };
     final query = <String, String>{};
     // URI components, not form fields. A literal + in a Base64 key is data.
     for (final field in uri.query.split('&')) {
       if (field.isEmpty) continue;
       final split = field.indexOf('=');
-      if (split <= 0) throw const FormatException('Invalid VLESS parameter');
+      if (split <= 0) throw const FormatException('Invalid node parameter');
       final raw = Uri.decodeComponent(field.substring(0, split));
-      final key = aliases[raw] ?? raw;
+      final key = raw == 'peer' && uri.scheme != 'vless'
+          ? 'servername'
+          : aliases[raw] ?? raw;
       var value = Uri.decodeComponent(field.substring(split + 1));
       if (query.containsKey(key) || _invalid.hasMatch(value)) {
-        throw const FormatException('Invalid or duplicate VLESS parameter');
+        throw const FormatException('Invalid or duplicate node parameter');
       }
       if (const {
         'type',
@@ -279,29 +363,43 @@ abstract final class SubscriptionContent {
         'security',
         'fp',
         'packetEncoding',
+        'mode',
+        'headerType',
+        'encryption',
+        'insecure',
       }.contains(key)) {
         value = value.toLowerCase();
       }
       query[key] = value;
     }
-    if (query['type'] == 'raw') query['type'] = 'tcp';
-    if (const {null, '', 'tcp'}.contains(query['type']) &&
-        query['path'] == '/') {
-      query.remove('path');
+    // XBoard emits two names for the same SNI. Never choose between
+    // conflicting destinations, or accept repeated values of the same key.
+    if (query.remove('servername') case final String alias) {
+      if (query['sni'] != null &&
+          query['sni']!.toLowerCase() != alias.toLowerCase()) {
+        throw const VlessOptionError(VlessIssue.serverName);
+      }
+      query['sni'] ??= alias;
     }
-    for (final key in [
-      'host',
-      'path',
-      'headerType',
-      'encryption',
-      'fp',
-      'alpn',
-      'pqv',
-    ]) {
-      if (query[key] == '') query.remove(key);
+    if (uri.scheme == 'vless' || uri.scheme == 'trojan') {
+      for (final key in [
+        'host',
+        'path',
+        'headerType',
+        'encryption',
+        'fp',
+        'alpn',
+        'pqv',
+        'packetEncoding',
+        'authority',
+        'serviceName',
+        'mode',
+      ]) {
+        if (query[key] == '') query.remove(key);
+      }
     }
     if (!const {null, '0', 'false'}.contains(query.remove('insecure'))) {
-      throw const FormatException('Server verification is required');
+      throw const VlessOptionError(VlessIssue.security);
     }
     return query;
   }
@@ -315,8 +413,20 @@ abstract final class SubscriptionContent {
     }
     if (scheme == 'vmess') {
       final vm = jsonDecode(_decode(raw.split('#').first)) as Map;
-      if (!const [null, '', 'none', 'tls'].contains(vm['tls']) ||
-          !const [null, '', 'none'].contains(vm['type']) ||
+      final repeated =
+          const {
+            'ws',
+            'grpc',
+            'h2',
+            'httpupgrade',
+            'xhttp',
+          }.contains(vm['net']) &&
+          vm['type'] == vm['net'];
+      if (!const [null, 2, '2'].contains(vm['v']) ||
+          !const [null, '', 'none', 'tls'].contains(vm['tls']) ||
+          (!repeated && !const [null, '', 'none'].contains(vm['type'])) ||
+          (vm['tls'] != 'tls' &&
+              ['sni', 'alpn', 'fp'].any((k) => vm[k] != null && vm[k] != '')) ||
           !const [null, '', 0, '0'].contains(vm['aid'])) {
         throw const FormatException(
           'Unsupported VMess transport or authentication',
@@ -348,11 +458,16 @@ abstract final class SubscriptionContent {
           'ss://$auth${decoded.substring(at)}${split < 0 ? '' : raw.substring(split)}';
     }
     final uri = Uri.parse(link);
-    final q = scheme == 'vless' ? _vlessQuery(uri) : uri.queryParameters;
-    if ((scheme != 'vless' &&
-            uri.queryParametersAll.values.any(
-              (values) => values.length != 1,
-            )) ||
+    final allowsQuery = const {
+      'vless',
+      'trojan',
+      'hy2',
+      'hysteria2',
+      'anytls',
+      'tuic',
+    }.contains(scheme);
+    final q = allowsQuery ? _nodeQuery(uri) : const <String, String>{};
+    if ((!allowsQuery && uri.query.isNotEmpty) ||
         (uri.path.isNotEmpty && uri.path != '/') ||
         q.keys.any(
           (key) => !switch (scheme) {
@@ -365,16 +480,24 @@ abstract final class SubscriptionContent {
               'path',
               'host',
               'serviceName',
+              'authority',
+              'mode',
               'fp',
               'pbk',
               'sid',
               'flow',
               if (scheme == 'vless') 'packetEncoding',
-              if (scheme == 'vless') 'spx',
+              'spx',
               'headerType',
             },
-            'hy2' ||
-            'hysteria2' => {'sni', 'obfs', 'obfs-password', 'insecure'},
+            'hy2' || 'hysteria2' => {'sni', 'obfs', 'obfs-password', 'alpn'},
+            'anytls' => {'sni', 'alpn', 'fp'},
+            'tuic' => {
+              'sni',
+              'alpn',
+              'udp-relay-mode',
+              'congestion-controller',
+            },
             _ => <String>{},
           }.contains(key),
         )) {
@@ -411,12 +534,10 @@ abstract final class SubscriptionContent {
         }
       case 'trojan':
       case 'vless':
-        final security = q['security'] ?? (scheme == 'trojan' ? 'tls' : 'none');
-        if (!{'tls', 'reality'}.contains(security) ||
-            (q.containsKey('serviceName') &&
-                (q['type'] != 'grpc' || q.containsKey('path'))) ||
-            (q.containsKey('path') && !{'ws', 'grpc'}.contains(q['type'])) ||
-            (q.containsKey('host') && !{'ws', 'grpc'}.contains(q['type'])) ||
+        final security = q['security'] ?? (scheme == 'trojan' ? 'tls' : '');
+        final plain = scheme == 'vless' && security == 'none';
+        if ((!plain && !{'tls', 'reality'}.contains(security)) ||
+            (plain && ['sni', 'alpn', 'fp'].any(q.containsKey)) ||
             ((q['flow'] ?? '').isNotEmpty && scheme != 'vless') ||
             (q['headerType'] ?? 'none') != 'none' ||
             (q['encryption'] ?? 'none') != 'none' ||
@@ -424,17 +545,17 @@ abstract final class SubscriptionContent {
                 (q.containsKey('pbk') ||
                     q.containsKey('sid') ||
                     q.containsKey('spx')))) {
-          throw const FormatException('Unsupported transport security');
+          throw const VlessOptionError(VlessIssue.security);
         }
         node[scheme == 'vless' ? 'uuid' : 'password'] = _required(user);
-        node['tls'] = true;
+        node['tls'] = !plain;
         if ((q['flow'] ?? '').isNotEmpty) node['flow'] = q['flow'];
         if (q['packetEncoding'] case final String encoding) {
           node['packet-encoding'] = encoding;
         }
         if (security == 'reality') {
           node['security'] = security;
-          node['public-key'] = _required(q['pbk']);
+          node['public-key'] = q['pbk'] ?? '';
           node['short-id'] = q['sid'] ?? '';
           if (q.containsKey('spx')) node['spider-x'] = q['spx'];
         }
@@ -445,18 +566,40 @@ abstract final class SubscriptionContent {
         node.addAll(
           _transport(
             q['type'] ?? 'tcp',
-            q['serviceName'] ?? q['path'],
+            q['path'],
             q['host'],
+            service: q['serviceName'],
+            authority: q['authority'],
+            mode: q['mode'],
           ),
         );
       case 'hy2':
       case 'hysteria2':
-        if (!{'0', 'false'}.contains(q['insecure'] ?? '0')) {
-          throw const FormatException('Server verification is required');
+      case 'tuic':
+      case 'anytls':
+        if (scheme == 'hy2') node['type'] = 'hysteria2';
+        if (scheme == 'tuic') {
+          final colon = uri.userInfo.indexOf(':');
+          if (colon < 1) {
+            throw const FormatException('Missing TUIC credentials');
+          }
+          node['uuid'] = Uri.decodeComponent(uri.userInfo.substring(0, colon));
+          node['password'] = _required(
+            Uri.decodeComponent(uri.userInfo.substring(colon + 1)),
+          );
+        } else {
+          node['password'] = _required(user);
         }
-        node['type'] = 'hysteria2';
-        node['password'] = _required(user);
-        for (final key in ['obfs', 'obfs-password']) {
+        if (q.containsKey('fp')) node['fingerprint'] = q['fp'];
+        if (q.containsKey('alpn')) {
+          node['alpn'] = q['alpn']!.split(',').map((s) => s.trim()).toList();
+        }
+        for (final key in [
+          'obfs',
+          'obfs-password',
+          'udp-relay-mode',
+          'congestion-controller',
+        ]) {
           if (q.containsKey(key)) node[key] = q[key];
         }
       default:
@@ -476,23 +619,74 @@ abstract final class SubscriptionContent {
   static Map<String, dynamic> _transport(
     String network,
     String? path,
-    String? host,
-  ) => switch (network) {
-    '' || 'tcp' => {},
-    'ws' => {
-      'network': network,
-      'ws-opts': {
-        'path': path == null || path.isEmpty ? '/' : path,
-        if (host != null && host.isNotEmpty) 'headers': {'Host': host},
+    String? host, {
+    String? service,
+    String? authority,
+    String? mode,
+  }) {
+    const invalid = VlessOptionError(VlessIssue.transport);
+    final type = SubscriptionTransports.streamKind(network, xray: true);
+    if (path == '') path = null;
+    if (host == '') host = null;
+    if (type != 'grpc' && (service != null || authority != null) ||
+        type != 'grpc' && type != 'xhttp' && mode != null && mode != 'multi') {
+      throw invalid;
+    }
+    if (type == 'tcp') {
+      if (host != null || (path != null && path != '/')) throw invalid;
+      return {};
+    }
+    if (type == 'grpc') {
+      if (service != null && path != null ||
+          host != null && authority != null ||
+          !const {null, 'gun', 'multi'}.contains(mode)) {
+        throw invalid;
+      }
+      final name = authority ?? host;
+      if (name != null &&
+          (_badHost.hasMatch(name) || _invalid.hasMatch(name))) {
+        throw invalid;
+      }
+      return {
+        'network': type,
+        'grpc-opts': {
+          'grpc-service-name': service ?? path ?? '',
+          'authority': ?name,
+          'grpc-mode': ?mode,
+        },
+      };
+    }
+    path ??= '/';
+    if (path.length > 2048 ||
+        !RegExp(r'^[\x21-\x7e]+$').hasMatch(path) ||
+        path.contains(RegExp(r'[#\\]')) ||
+        (type != 'xhttp' && !path.startsWith('/')) ||
+        (type == 'xhttp' &&
+            !const {
+              null,
+              'auto',
+              'stream-one',
+              'stream-up',
+              'packet-up',
+            }.contains(mode))) {
+      throw invalid;
+    }
+    final hosts = host?.split(',').map((s) => s.trim()).toList();
+    if (hosts != null &&
+        (hosts.length > (type == 'h2' ? 32 : 1) ||
+            hosts.any(
+              (s) => s.isEmpty || _badHost.hasMatch(s) || _invalid.hasMatch(s),
+            ))) {
+      throw invalid;
+    }
+    return {
+      'network': type,
+      '$type-opts': {
+        'path': path,
+        if (host != null && type == 'ws') 'headers': {'Host': host},
+        if (host != null && type != 'ws') 'host': type == 'h2' ? hosts : host,
+        if (type == 'xhttp') 'mode': ?mode,
       },
-    },
-    'grpc' => {
-      'network': network,
-      'grpc-opts': {
-        'grpc-service-name': _required(path),
-        if (host != null && host.isNotEmpty) 'authority': _required(host),
-      },
-    },
-    _ => throw const FormatException('Unsupported node transport'),
-  };
+    };
+  }
 }

@@ -4,6 +4,7 @@ import 'package:arcadiaplus/src/providers/profiles_provider.dart';
 import 'package:arcadiaplus/src/screens/profiles_screen.dart';
 import 'package:arcadiaplus/src/services/profile_qr.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
+import 'package:arcadiaplus/src/services/subscription_transports.dart';
 import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/widgets/profile_webdav_dialog.dart';
 import 'package:arcadia_expressive/material.dart';
@@ -42,10 +43,26 @@ class _Profiles extends ChangeNotifier implements ProfilesProvider {
   int? get importStatus => null;
   @override
   int? get importNodeNumber => importIssue == ImportIssue.vless ? 2 : null;
-  final urlImports = <String>[];
   @override
-  Future<bool> addProfileFromUrl(String name, String url) async {
+  VlessIssue? get importVlessIssue => VlessIssue.shortId;
+  final urlImports = <String>[];
+  bool offerPartial = false;
+  bool? accepted;
+  @override
+  Future<bool> addProfileFromUrl(
+    String name,
+    String url, {
+    ReviewPartialImport? review,
+  }) async {
     urlImports.add(url);
+    if (offerPartial) {
+      accepted = await review!((
+        kept: 4,
+        skipped: 1,
+        first: const InvalidVlessNode(5, VlessIssue.shortId),
+      ));
+      return accepted!;
+    }
     return false;
   }
 
@@ -146,6 +163,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(profiles.urlImports, [url]);
   });
+
+  for (final accept in [false, true]) {
+    testWidgets('partial subscription requires explicit review ($accept)', (
+      tester,
+    ) async {
+      final profiles = _Profiles()..offerPartial = true;
+      addTearDown(profiles.dispose);
+      await tester.pumpWidget(_app(profiles));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.add).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('从 URL 导入'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextField).last,
+        'https://example.invalid/sub?token=private',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, '导入'));
+      await tester.pumpAndSettle();
+      expect(profiles.accepted, isNull);
+      expect(find.text('仅导入其余 4 个节点？'), findsOneWidget);
+      expect(
+        find.textContaining('第 5 个节点的 VLESS 参数无效。REALITY 短 ID'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('将跳过 1 个 VLESS 节点'), findsOneWidget);
+      expect(find.textContaining('token=private'), findsNothing);
+      await tester.tap(find.text(accept ? '导入其余节点' : '取消'));
+      await tester.pumpAndSettle();
+      expect(profiles.accepted, accept);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final (issue, message) in [
     (ImportIssue.webPage, '链接返回了网页'),

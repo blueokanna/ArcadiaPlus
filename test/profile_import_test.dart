@@ -9,6 +9,7 @@ import 'package:arcadiaplus/src/services/profile_rule_overrides.dart';
 import 'package:arcadiaplus/src/services/profile_webdav.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:arcadiaplus/src/services/subscription_content.dart';
+import 'package:arcadiaplus/src/services/subscription_transports.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -630,9 +631,45 @@ rules: ['MATCH,allowed']
       expect(await supported.updateProfile(imported.id), isFalse);
       expect(supported.importIssue, ImportIssue.vless);
       expect(supported.importNodeNumber, 2);
+      expect(supported.importVlessIssue, VlessIssue.shortId);
       expect(supported.error, isNot(contains(key)));
       expect(await storage.getProfileConfig(imported.id), saved);
       expect(realCandidates, 0);
+
+      final previousCount = supported.profiles.length;
+      final beforeReview = requests;
+      var reviews = 0;
+      for (final accept in [false, true]) {
+        final added = await supported.addProfileFromUrl(
+          'mixed',
+          '$root/sub',
+          review: (summary) async {
+            reviews++;
+            expect(summary.first.number, 2);
+            expect(summary.first.issue, VlessIssue.shortId);
+            expect(summary.skipped, 1);
+            expect(summary.kept, 1);
+            expect(summary.toString(), isNot(contains(key)));
+            expect(supported.profiles.length, previousCount);
+            if (accept) body = '<html>unexpected second download</html>';
+            return accept;
+          },
+        );
+        expect(added, accept);
+        expect(supported.importIssue, accept ? isNull : ImportIssue.cancelled);
+        expect(supported.error, isNull);
+        expect(supported.profiles.length, previousCount + (accept ? 1 : 0));
+      }
+      expect(reviews, 2);
+      expect(requests, beforeReview + 2);
+      final mixed = supported.profiles.last.id;
+      final accepted = await storage.getProfileConfig(mixed);
+      expect(accepted, SubscriptionContent.prepare(link));
+      body = '$link\n${reality.replaceFirst('sid=0012', 'sid=bad')}';
+      expect(await supported.updateProfile(mixed), isFalse);
+      expect(await storage.getProfileConfig(mixed), accepted);
+      expect(await storage.getProfileConfig(imported.id), saved);
+      expect(reviews, 2);
       body = '$reality#JP\n$reality#SG';
       expect(await supported.updateProfile(imported.id), isTrue);
       expect(realCandidates, 1);

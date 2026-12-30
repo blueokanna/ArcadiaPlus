@@ -31,8 +31,11 @@ enum ImportIssue {
   routing,
   engine,
   changed,
+  cancelled,
   storage,
 }
+
+typedef ReviewPartialImport = Future<bool> Function(PartialImport summary);
 
 // Keep parser input, credentials and response bodies out of diagnostics, even
 // when a manual refresh joins a download started by the maintenance timer.
@@ -40,7 +43,13 @@ final class _ImportFailure implements Exception {
   final ImportIssue issue;
   final int? status;
   final int? nodeNumber;
-  const _ImportFailure(this.issue, {this.status, this.nodeNumber});
+  final VlessIssue? vlessIssue;
+  const _ImportFailure(
+    this.issue, {
+    this.status,
+    this.nodeNumber,
+    this.vlessIssue,
+  });
 
   static _ImportFailure classify(Object error, ImportIssue stage) =>
       switch (error) {
@@ -52,6 +61,7 @@ final class _ImportFailure implements Exception {
         InvalidVlessNode() => _ImportFailure(
           ImportIssue.vless,
           nodeNumber: error.number,
+          vlessIssue: error.issue,
         ),
         SubscriptionStatus() => _ImportFailure(
           ImportIssue.network,
@@ -82,6 +92,7 @@ class ProfilesProvider extends ChangeNotifier {
   ImportIssue? get importIssue => _failure?.issue;
   int? get importStatus => _failure?.status;
   int? get importNodeNumber => _failure?.nodeNumber;
+  VlessIssue? get importVlessIssue => _failure?.vlessIssue;
 
   ProfileConfig? get activeProfile {
     if (_activeProfileId == null) return null;
@@ -224,13 +235,11 @@ class ProfilesProvider extends ChangeNotifier {
   Future<String> _prepareImport(
     String source, {
     bool localListeners = false,
+    ReviewPartialImport? review,
   }) async {
-    final prepared = await compute(
-      (input) => SubscriptionContent.prepareForImport(
-        input.$1,
-        allowLocalListeners: input.$2,
-      ),
-      (source, localListeners),
+    final (prepared, partial) = await compute(
+      SubscriptionContent.prepareCandidate,
+      (source, localListeners, review != null),
     );
     final check = prepared.routeCheck;
     final validate = validateConfig;
@@ -246,18 +255,23 @@ class ProfilesProvider extends ChangeNotifier {
     }
     if (check != null && validate != null) {
       try {
-        if (await validate(check)) return prepared.content;
+        if (!await validate(check)) throw const _UnsupportedRouting();
       } catch (_) {
         // Native validation errors may quote the rule payload.
+        throw const _UnsupportedRouting();
       }
-      throw const _UnsupportedRouting();
+    }
+    if (partial != null &&
+        (_disposed || review == null || !await review(partial) || _disposed)) {
+      throw const _ImportFailure(ImportIssue.cancelled);
     }
     return prepared.content;
   }
 
   Future<({Uri address, String content, String? usage})> _fetchSubscription(
-    String source,
-  ) async {
+    String source, {
+    ReviewPartialImport? review,
+  }) async {
     var stage = ImportIssue.address;
     try {
       final address = ProfileDownload.parseAddress(source);
@@ -268,7 +282,7 @@ class ProfilesProvider extends ChangeNotifier {
       stage = ImportIssue.profile;
       return (
         address: address,
-        content: await _prepareImport(content),
+        content: await _prepareImport(content, review: review),
         usage: response.headers['subscription-userinfo'],
       );
     } catch (error) {
@@ -279,21 +293,26 @@ class ProfilesProvider extends ChangeNotifier {
   void _recordFailure(Object error, ImportIssue stage) {
     final failure = _ImportFailure.classify(error, stage);
     _failure = failure;
+    if (failure.issue == ImportIssue.cancelled) return;
     _error =
         'Profile operation failed (${failure.status ?? failure.issue.name})';
   }
 
-  Future<bool> addProfileFromUrl(String name, String url) async {
+  Future<bool> addProfileFromUrl(
+    String name,
+    String url, {
+    ReviewPartialImport? review,
+  }) async {
     url = url.trim();
     if (SubscriptionContent.isNode(url)) {
-      return addProfileFromFile(name, 'link', url);
+      return addProfileFromFile(name, 'link', url, review: review);
     }
     _isLoading = true;
     _error = null;
     _failure = null;
     notifyListeners();
     try {
-      final document = await _fetchSubscription(url);
+      final document = await _fetchSubscription(url, review: review);
       final id = DateTime.now().microsecondsSinceEpoch.toString();
       final usage = _subscriptionUsage(document.usage);
 
@@ -330,6 +349,7 @@ class ProfilesProvider extends ChangeNotifier {
     String filePath,
     String content, {
     bool localListeners = false,
+    ReviewPartialImport? review,
   }) async {
     _isLoading = true;
     _error = null;
@@ -341,6 +361,7 @@ class ProfilesProvider extends ChangeNotifier {
       final prepared = await _prepareImport(
         content,
         localListeners: localListeners,
+        review: review,
       );
       final id = DateTime.now().microsecondsSinceEpoch.toString();
 

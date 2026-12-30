@@ -1,10 +1,38 @@
 import 'dart:convert';
 import 'dart:io' show InternetAddress;
 
-/// Only the ordinal is safe to carry out of the import isolate.
+/// Never propagate a parser message, option value or URI out of the isolate.
+enum VlessIssue {
+  endpoint,
+  uuid,
+  publicKey,
+  shortId,
+  serverName,
+  fingerprint,
+  security,
+  transport,
+  flow,
+  encoding,
+  multiplex,
+  options,
+}
+
+final class VlessOptionError extends FormatException {
+  final VlessIssue issue;
+  const VlessOptionError(this.issue) : super('Invalid VLESS option');
+}
+
 final class InvalidVlessNode extends FormatException {
   final int number;
-  const InvalidVlessNode(this.number) : super('Invalid VLESS node');
+  final VlessIssue issue;
+  const InvalidVlessNode(this.number, [this.issue = VlessIssue.options])
+    : super('Invalid VLESS node');
+
+  factory InvalidVlessNode.from(int number, FormatException error) =>
+      InvalidVlessNode(
+        number,
+        error is VlessOptionError ? error.issue : VlessIssue.options,
+      );
 }
 
 /// Checks transport options before a profile is stored. The native checks use
@@ -166,7 +194,7 @@ final class SubscriptionTransports {
       return;
     }
     if (type == 'vless') {
-      _addVless(options);
+      validateVless(options, probes: this);
       return;
     }
     if (type == 'tuic' && options.containsKey('token')) {
@@ -375,16 +403,142 @@ final class SubscriptionTransports {
   );
   static final _protocol = RegExp(r'^[\x21-\x7e]{1,255}$');
 
+  // Xray calls HTTP/2 "http" in URIs and inline transports. The same
+  // spelling in a Clash network field means TCP with an HTTP header.
+  static String streamKind(String network, {bool xray = false}) =>
+      switch (network.toLowerCase()) {
+        '' when xray => 'tcp',
+        'tcp' || 'raw' => 'tcp',
+        'ws' || 'websocket' => 'ws',
+        'httpupgrade' || 'http-upgrade' => 'httpupgrade',
+        'grpc' || 'gun' => 'grpc',
+        'http' when xray => 'h2',
+        'http2' || 'h2' => 'h2',
+        'xhttp' || 'splithttp' => 'xhttp',
+        _ => throw const VlessOptionError(VlessIssue.transport),
+      };
+
+  /// Translate only inert panel defaults. Active features must be supported
+  /// by the wire protocol or fail validation before replacing a profile.
+  static void normalizeVless(Map<String, dynamic> options) {
+    if (options.containsKey('alterId') &&
+            !const {0, '0'}.contains(options.remove('alterId')) ||
+        options.containsKey('cipher') &&
+            !const {'auto', 'none', ''}.contains(options.remove('cipher'))) {
+      throw const VlessOptionError(VlessIssue.options);
+    }
+    if (options['flow'] == null) options.remove('flow');
+    if (options.containsKey('short-id')) options['short-id'] ??= '';
+    if (options['sni'] case final String sni) {
+      if (options['servername'] case final String alias) {
+        if (sni.toLowerCase() != alias.toLowerCase()) {
+          throw const VlessOptionError(VlessIssue.serverName);
+        }
+        options.remove('servername');
+      }
+    }
+    for (final (key, encoding) in [
+      ('xudp', 'xudp'),
+      ('packet-addr', 'packetaddr'),
+    ]) {
+      if (!options.containsKey(key)) continue;
+      final enabled = options.remove(key);
+      if (enabled is! bool ||
+          (enabled && options.containsKey('packet-encoding'))) {
+        throw const VlessOptionError(VlessIssue.encoding);
+      }
+      if (enabled) options['packet-encoding'] = encoding;
+    }
+    for (final key in ['mux', 'smux', 'multiplex']) {
+      if (!options.containsKey(key)) continue;
+      final value = options.remove(key);
+      if (value != false && !(value is Map && value['enabled'] == false)) {
+        throw const VlessOptionError(VlessIssue.multiplex);
+      }
+    }
+  }
+
+  static void normalizeStream(Map<String, dynamic> options) {
+    const invalid = VlessOptionError(VlessIssue.transport);
+    var network = options['network'];
+    if (network is String) network = network.toLowerCase();
+    if (network == null || network == 'raw' || network == 'tcp') {
+      for (final key in ['tcp-opts', 'raw-opts']) {
+        if (!options.containsKey(key)) continue;
+        final raw = options.remove(key);
+        if (raw is! Map || raw.isNotEmpty) throw invalid;
+      }
+    }
+    if (network == 'gun') {
+      network = options['network'] = 'grpc';
+      if (options.containsKey('gun-opts')) {
+        if (options.containsKey('grpc-opts')) throw invalid;
+        options['grpc-opts'] = options.remove('gun-opts');
+      }
+    }
+    if (network == 'ws' || network == 'websocket') {
+      final ws = options['ws-opts'];
+      const upgradeKey = 'v2ray-http-upgrade';
+      const earlyKey = 'v2ray-http-upgrade-fast-open';
+      if (ws is Map &&
+          (ws.containsKey(upgradeKey) || ws.containsKey(earlyKey))) {
+        final copy = Map<String, dynamic>.from(ws);
+        final upgrade = copy.containsKey(upgradeKey)
+            ? copy.remove(upgradeKey)
+            : false;
+        // Keep the engine's verified 101 handshake even when a panel asks
+        // the client to start writing before the response arrives.
+        final early = copy.containsKey(earlyKey)
+            ? copy.remove(earlyKey)
+            : false;
+        if (upgrade is! bool ||
+            early is! bool ||
+            (early && !upgrade) ||
+            options.containsKey('httpupgrade-opts')) {
+          throw invalid;
+        }
+        options.remove('ws-opts');
+        if (upgrade) network = options['network'] = 'httpupgrade';
+        options[upgrade ? 'httpupgrade-opts' : 'ws-opts'] = copy;
+      }
+    }
+    if (options['alpn'] case final String csv) {
+      if (csv.isEmpty) {
+        options.remove('alpn');
+      } else {
+        options['alpn'] = csv.split(',').map((s) => s.trim()).toList();
+      }
+    }
+    final required = switch (network) {
+      'ws' || 'websocket' || 'httpupgrade' || 'http-upgrade' => 'http/1.1',
+      'grpc' || 'xhttp' || 'splithttp' || 'h2' || 'http2' => 'h2',
+      _ => null,
+    };
+    final alpn = options['alpn'];
+    if (required != null && alpn != null) {
+      if (alpn is! List ||
+          !alpn.contains(required) ||
+          !(alpn.length == 1 ||
+              alpn.length == 2 &&
+                  alpn.contains('h2') &&
+                  alpn.contains('http/1.1'))) {
+        throw invalid;
+      }
+      options['alpn'] = [required];
+    }
+  }
+
   static void normalizeReality(Map<String, dynamic> options) {
-    const invalid = FormatException('Invalid REALITY parameters');
+    const invalid = VlessOptionError(VlessIssue.publicKey);
     final key = options['public-key'];
     final sid = options.containsKey('short-id') ? options['short-id'] : '';
-    if (key is! String ||
-        sid is! String ||
-        !_shortId.hasMatch(sid) ||
-        (options['tls'] ?? true) != true) {
-      throw invalid;
+    if (sid is! String || !_shortId.hasMatch(sid)) {
+      throw const VlessOptionError(VlessIssue.shortId);
     }
+    if ((options['tls'] ?? true) != true) {
+      throw const VlessOptionError(VlessIssue.security);
+    }
+    if (key is! String) throw invalid;
     if (_hexKey.hasMatch(key)) return;
     if (!_base64Key.hasMatch(key)) throw invalid;
     // Match the native decoder, including canonical trailing bits and both
@@ -396,16 +550,18 @@ final class SubscriptionTransports {
     options['public-key'] = normalized;
   }
 
-  void _addVless(Map<String, dynamic> options) {
+  static void validateVless(
+    Map<String, dynamic> options, {
+    SubscriptionTransports? probes,
+  }) {
     final flow = options['flow'] ?? '';
     final encoding = options['packet-encoding'];
     final reality = options['security'] == 'reality';
     if (!reality &&
         (options.containsKey('public-key') ||
             options.containsKey('short-id'))) {
-      throw const FormatException('REALITY parameters require REALITY');
+      throw const VlessOptionError(VlessIssue.security);
     }
-    if (flow == '' && encoding == null && !reality) return;
     final id = options['uuid'];
     final names = const [
       'sni',
@@ -413,19 +569,67 @@ final class SubscriptionTransports {
       'servername',
       'server_name',
     ].where(options.containsKey);
-    if (id is! String ||
-        !uuid.hasMatch(id) ||
-        names.length > 1 ||
+    if (id is! String || !uuid.hasMatch(id)) {
+      throw const VlessOptionError(VlessIssue.uuid);
+    }
+    if (names.length > 1 ||
         (names.isNotEmpty && !_serverName(options[names.first]))) {
-      throw const FormatException('Invalid VLESS identity or server name');
+      throw const VlessOptionError(VlessIssue.serverName);
     }
     final fingerprint = options['fingerprint'];
     final transport = options['transport'];
     final alpn = options['alpn'];
-    if (flow is! String ||
-        (options.containsKey('alpn') &&
+    final selected = transport is Map
+        ? transport['type']
+        : transport ?? options['network'] ?? 'tcp';
+    if (selected is! String ||
+        (options.containsKey('network') && options.containsKey('transport'))) {
+      throw const VlessOptionError(VlessIssue.transport);
+    }
+    final kind = streamKind(selected, xray: transport is Map);
+    for (final key in [
+      'ws-opts',
+      'httpupgrade-opts',
+      'grpc-opts',
+      'h2-opts',
+      'xhttp-opts',
+    ]) {
+      if (options.containsKey(key) &&
+          (transport is Map || key != '$kind-opts' || options[key] is! Map)) {
+        throw const VlessOptionError(VlessIssue.transport);
+      }
+    }
+    if (!const {
+      null,
+      'off',
+      'none',
+      'chrome',
+      'chromium',
+      'randomized',
+      'random',
+    }.contains(fingerprint)) {
+      throw const VlessOptionError(VlessIssue.fingerprint);
+    }
+    if (const {'mux', 'smux', 'multiplex'}.any(options.containsKey)) {
+      throw const VlessOptionError(VlessIssue.multiplex);
+    }
+    final tls = options['tls'] ?? true;
+    if ((options.containsKey('tls') && options['tls'] is! bool) ||
+        !const {null, 'tls', 'reality'}.contains(options['security']) ||
+        !const {null, '', 'none'}.contains(options['encryption']) ||
+        (tls == false &&
+            (options['security'] != null ||
+                names.isNotEmpty ||
+                fingerprint != null ||
+                alpn != null ||
+                options['skip-cert-verify'] == true ||
+                const {'grpc', 'xhttp', 'h2'}.contains(kind)))) {
+      throw const VlessOptionError(VlessIssue.security);
+    }
+    if ((options.containsKey('alpn') &&
             (alpn is! List ||
                 alpn.isEmpty ||
+                alpn.length > 32 ||
                 alpn.any(
                   (value) => value is! String || !_protocol.hasMatch(value),
                 ))) ||
@@ -437,27 +641,23 @@ final class SubscriptionTransports {
           'pqv',
           'packet_encoding',
           'xudp',
-          'mux',
-          'smux',
-          'multiplex',
         }.any(options.containsKey) ||
-        !const {null, 'tls', 'reality'}.contains(options['security']) ||
-        !const {null, '', 'none'}.contains(options['encryption']) ||
-        !const {
-          null,
-          'off',
-          'none',
-          'chrome',
-          'chromium',
-          'randomized',
-          'random',
-        }.contains(fingerprint) ||
+        (options.containsKey('udp') && options['udp'] is! bool)) {
+      throw const VlessOptionError(VlessIssue.options);
+    }
+    if (flow is! String ||
         !const {
           '',
           'xtls-rprx-vision',
           'xtls-rprx-vision-udp443',
         }.contains(flow) ||
-        !const {
+        (flow.isNotEmpty &&
+            (tls != true ||
+                kind != 'tcp' ||
+                (transport is Map && transport.length != 1)))) {
+      throw const VlessOptionError(VlessIssue.flow);
+    }
+    if (!const {
           null,
           '',
           'none',
@@ -465,17 +665,17 @@ final class SubscriptionTransports {
           'packetaddr',
           'xudp',
         }.contains(encoding) ||
-        (options.containsKey('tls') && options['tls'] != true) ||
-        (options.containsKey('udp') && options['udp'] is! bool) ||
         (options.containsKey('packet-encoding') && encoding == null) ||
-        (options.containsKey('flow') && options['flow'] == null) ||
-        (options.containsKey('network') && options.containsKey('transport')) ||
-        (flow.isNotEmpty &&
-            (!_rawTcp(options, transport) ||
-                (encoding != null && encoding != 'xudp')))) {
-      throw const FormatException('Invalid VLESS flow or packet encoding');
+        (flow.isNotEmpty && encoding != null && encoding != 'xudp')) {
+      throw const VlessOptionError(VlessIssue.encoding);
     }
-    _vless.add((flow, encoding as String?, reality, fingerprint as String?));
+    if (flow.isEmpty && encoding == null && !reality) return;
+    probes?._vless.add((
+      flow,
+      encoding as String?,
+      reality,
+      fingerprint as String?,
+    ));
   }
 
   static bool _serverName(Object? name) {
@@ -488,24 +688,6 @@ final class SubscriptionTransports {
     }
     final host = name.endsWith('.') ? name.substring(0, name.length - 1) : name;
     return host.split('.').every(_label.hasMatch);
-  }
-
-  static bool _rawTcp(Map<String, dynamic> options, Object? transport) {
-    if (const {
-      'ws-opts',
-      'grpc-opts',
-      'h2-opts',
-      'xhttp-opts',
-      'httpupgrade-opts',
-    }.any(options.containsKey)) {
-      return false;
-    }
-    if (transport is Map) {
-      return transport.length == 1 &&
-          const {'tcp', 'raw'}.contains(transport['type']);
-    }
-    return (!options.containsKey('transport') || transport == 'tcp') &&
-        (!options.containsKey('network') || options['network'] == 'tcp');
   }
 
   bool get isNotEmpty =>

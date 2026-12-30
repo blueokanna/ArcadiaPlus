@@ -27,7 +27,9 @@ final class ProfileQrPayload {
       if (_http.hasMatch(text)) {
         return ProfileQrPayload._(text, ProfileDownload.parseAddress(text));
       }
-      SubscriptionContent.prepareForImport(text);
+      // Preserve the original payload. The import screen must confirm any
+      // proposed omissions after the user has accepted the scan.
+      SubscriptionContent.prepareCandidate((text, false, true));
       return ProfileQrPayload._(text, null);
     } catch (_) {
       return null;

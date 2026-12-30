@@ -276,7 +276,7 @@ jobs:
           flutter test --no-pub --concurrency=1
           --dart-define=RULESET_NATIVE_LIBRARY=build/windows/x64/runner/Release/rust_lib_arcadiaplus.dll
           --dart-define=PROFILE_WORKER_TEST=build/windows/x64/runner/Release/arcadia-core.exe
-          test/ordered_routes_test.dart test/profile_resources_test.dart
+          test/ordered_routes_test.dart test/profile_resources_test.dart test/subscription_panels_test.dart
 
   rust:
     name: Rust format, lint, and test

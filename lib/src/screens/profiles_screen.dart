@@ -9,6 +9,8 @@ import '../widgets/page_insets.dart';
 import '../widgets/page_menu.dart';
 
 import '../services/profile_document.dart';
+import '../services/subscription_content.dart';
+import '../services/subscription_transports.dart';
 import '../services/profile_qr.dart';
 import 'profile_qr_screen.dart';
 import '../services/profile_policy.dart';
@@ -508,7 +510,11 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
 
                   Navigator.pop(dialogContext);
 
-                  final success = await provider.addProfileFromUrl(name, url);
+                  final success = await provider.addProfileFromUrl(
+                    name,
+                    url,
+                    review: _reviewPartial,
+                  );
                   if (!mounted) return;
 
                   _importResult(provider, success);
@@ -588,8 +594,17 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     if (!mounted || confirmed != true) return;
     if (name.isEmpty) name = defaultName;
     final saved = uri == null
-        ? await provider.addProfileFromFile(name, 'qr', payload.text)
-        : await provider.addProfileFromUrl(name, uri.toString());
+        ? await provider.addProfileFromFile(
+            name,
+            'qr',
+            payload.text,
+            review: _reviewPartial,
+          )
+        : await provider.addProfileFromUrl(
+            name,
+            uri.toString(),
+            review: _reviewPartial,
+          );
     if (mounted) _importResult(provider, saved);
   }
 
@@ -708,11 +723,92 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   }
 
   void _importResult(ProfilesProvider provider, bool success) {
+    if (!success && provider.importIssue == ImportIssue.cancelled) return;
     _showSnackBar(
       success
           ? (_zh ? '已导入配置' : 'Profile imported')
           : _profileFailure(provider, _zh),
     );
+  }
+
+  static String _vlessFailure(int? number, VlessIssue? issue, bool chinese) {
+    final (zh, en) = switch (issue) {
+      VlessIssue.endpoint => ('服务器地址或端口无效', 'Invalid server address or port'),
+      VlessIssue.uuid => ('UUID 格式有误', 'Invalid UUID'),
+      VlessIssue.publicKey => (
+        'REALITY 公钥缺失或格式有误',
+        'Missing or invalid REALITY public key',
+      ),
+      VlessIssue.shortId => (
+        'REALITY 短 ID 可留空，填写时要用偶数位十六进制字符，最多 16 位',
+        'Use 0 to 16 hex digits in pairs for the REALITY short ID',
+      ),
+      VlessIssue.serverName => (
+        'TLS 服务器名称无效或存在冲突',
+        'Invalid or conflicting TLS server names',
+      ),
+      VlessIssue.fingerprint => (
+        '内核不支持指定的 TLS 指纹',
+        'Unsupported TLS fingerprint',
+      ),
+      VlessIssue.security => (
+        '安全设置缺失、冲突或不受支持',
+        'Missing, conflicting or unsupported security settings',
+      ),
+      VlessIssue.transport => (
+        '传输方式、路径或 ALPN 设置无效',
+        'Invalid transport, path or ALPN',
+      ),
+      VlessIssue.flow => (
+        '请核对流控设置。Vision 需要在原始 TCP 上使用 TLS 或 REALITY',
+        'Check flow. Vision requires TCP with TLS or REALITY',
+      ),
+      VlessIssue.encoding => (
+        'UDP 封装设置冲突，Vision 需要 XUDP',
+        'Conflicting UDP settings. Vision requires XUDP',
+      ),
+      VlessIssue.multiplex => (
+        '内核不支持该多路复用设置',
+        'Unsupported multiplexing settings',
+      ),
+      _ => ('请检查链接参数是否重复或不受支持', 'Check for duplicate or unsupported options'),
+    };
+    return chinese
+        ? '第 $number 个节点的 VLESS 参数无效。$zh。'
+        : 'Invalid VLESS settings at node $number. $en.';
+  }
+
+  Future<bool> _reviewPartial(PartialImport summary) async {
+    if (!mounted) return false;
+    final zh = _zh;
+    final reason = _vlessFailure(summary.first.number, summary.first.issue, zh);
+    return await AdaptiveDialog.show<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            scrollable: true,
+            title: Text(
+              zh
+                  ? '仅导入其余 ${summary.kept} 个节点？'
+                  : 'Import the remaining ${summary.kept} nodes?',
+            ),
+            content: Text(
+              zh
+                  ? '$reason\n\n将跳过 ${summary.skipped} 个 VLESS 节点，并从策略组移除它们。后续更新仍会检查完整订阅。'
+                  : '$reason\n\n${summary.skipped} VLESS nodes will be omitted from the profile and its groups. Future updates still check the entire subscription.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: Text(zh ? '取消' : 'Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: Text(zh ? '导入其余节点' : 'Import remaining'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
   }
 
   static String _profileFailure(ProfilesProvider provider, bool chinese) {
@@ -752,8 +848,16 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         'This link returned a web page. Sign in to your provider and copy the full Clash Meta or VLESS subscription URL.',
       ),
       ImportIssue.vless => (
-        '第 ${provider.importNodeNumber} 个节点的 VLESS 参数无效。请核对 UUID、REALITY 公钥、短 ID 和 Vision 传输设置。',
-        'Invalid VLESS settings at node ${provider.importNodeNumber}. Check the UUID, REALITY public key, short ID and Vision transport.',
+        _vlessFailure(
+          provider.importNodeNumber,
+          provider.importVlessIssue,
+          true,
+        ),
+        _vlessFailure(
+          provider.importNodeNumber,
+          provider.importVlessIssue,
+          false,
+        ),
       ),
       ImportIssue.routing => (
         '当前内核无法编译路由条件，请检查 HTTP、正则或 WASM 规则和内核版本',
@@ -804,6 +908,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         file.source,
         file.content,
         localListeners: true,
+        review: _reviewPartial,
       );
       if (mounted) _importResult(provider, success);
     } catch (e) {
@@ -838,11 +943,16 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
 
         final success =
             RegExp(r'^https?://', caseSensitive: false).hasMatch(clipboardText)
-            ? await provider.addProfileFromUrl(name, clipboardText)
+            ? await provider.addProfileFromUrl(
+                name,
+                clipboardText,
+                review: _reviewPartial,
+              )
             : await provider.addProfileFromFile(
                 name,
                 'clipboard',
                 clipboardText,
+                review: _reviewPartial,
               );
         if (mounted) _importResult(provider, success);
       } else {

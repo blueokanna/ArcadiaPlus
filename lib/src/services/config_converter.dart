@@ -219,6 +219,44 @@ class ConfigConverter {
   static ParsedClashConfig parseProxyConfig(String yamlContent) =>
       _parseClashConfig(yamlContent, nodesOnly: true);
 
+  /// For an explicitly reviewed first import only. Run the normal group and
+  /// relay checks with the rejected leaves absent, before editing the copy.
+  static int removeInvalidVless(Map<String, dynamic> document) {
+    final rejected = <String>{};
+    final (outbounds, declared) = _extractOutbounds(
+      document,
+      strict: true,
+      portable: true,
+      variants: SubscriptionTransports(),
+      rejectedVless: rejected,
+    );
+    final proxies = document['proxies'] as List;
+    proxies.removeWhere((node) => rejected.contains(node['name']));
+    if (proxies.isEmpty ||
+        proxies.any((node) => !declared.contains(node['name']))) {
+      throw const FormatException('No safe partial profile');
+    }
+    final kept = {
+      for (final node in outbounds)
+        if (node['outbound_type'] != 'rematch' && node['server'] != null)
+          node['tag'],
+    };
+    if (kept.isEmpty) throw const FormatException('No remaining proxy');
+    for (final group in document['proxy-groups'] as List? ?? const []) {
+      final members = group['proxies'] as List;
+      if (!members.any(rejected.contains)) continue;
+      final previous = members.first;
+      members.removeWhere(rejected.contains);
+      // A missing default must never silently make the next hop DIRECT,
+      // including through another group or a synthesized GLOBAL selector.
+      if (!members.any(kept.contains) ||
+          (members.first != previous && !kept.contains(members.first))) {
+        throw const FormatException('No safe proxy group after filtering');
+      }
+    }
+    return rejected.length;
+  }
+
   static void validateSubscription(
     String yamlContent, {
     bool requireEveryNode = false,
@@ -1780,6 +1818,7 @@ class ConfigConverter {
     bool portable = false,
     bool checkRematchTables = true,
     SubscriptionTransports? variants,
+    Set<String>? rejectedVless,
     void Function(String message)? onWarning,
   }) {
     final outbounds = <Map<String, dynamic>>[];
@@ -2002,7 +2041,10 @@ class ConfigConverter {
                 _ => null,
               }
             : int.tryParse(proxyMap['port'].toString());
-        if (strict && proxyMap['port'] != null && port == null) {
+        if (strict &&
+            mappedType != 'vless' &&
+            proxyMap['port'] != null &&
+            port == null) {
           throw FormatException('Proxy "$name" needs a valid port');
         }
         if (const {
@@ -2040,6 +2082,9 @@ class ConfigConverter {
           if (strict &&
               mappedType != 'rematch' &&
               !_hasValidEndpoint(mappedType, server, port, options)) {
+            if (mappedType == 'vless') {
+              throw const VlessOptionError(VlessIssue.endpoint);
+            }
             throw FormatException(
               'Proxy "$name" needs a valid server and port',
             );
@@ -2048,8 +2093,14 @@ class ConfigConverter {
             _normaliseV2rayOptions(options, name, mappedType);
           }
           variants?.add(mappedType, options);
-        } on FormatException {
-          if (mappedType == 'vless') throw InvalidVlessNode(index + 1);
+        } on FormatException catch (error) {
+          if (mappedType == 'vless') {
+            if (rejectedVless == null) {
+              throw InvalidVlessNode.from(index + 1, error);
+            }
+            rejectedVless.add(name);
+            continue;
+          }
           rethrow;
         }
 
@@ -2426,11 +2477,15 @@ class ConfigConverter {
       'client-fingerprint': 'fingerprint',
       'grpcSettings': 'grpc-opts',
       'wsSettings': 'ws-opts',
+      'httpupgradeSettings': 'httpupgrade-opts',
+      'httpUpgradeSettings': 'httpupgrade-opts',
       'xhttpSettings': 'xhttp-opts',
     };
     const vlessAliases = {
       ...sharedAliases,
       'packetEncoding': 'packet-encoding',
+      'packet_encoding': 'packet-encoding',
+      'alter-id': 'alterId',
       'serverName': 'sni',
       ...realityAliases,
     };
@@ -2443,7 +2498,9 @@ class ConfigConverter {
       options[canonical] = options.remove(alias);
     }
 
+    SubscriptionTransports.normalizeStream(options);
     if (type == 'vless') {
+      SubscriptionTransports.normalizeVless(options);
       for (final field in const [
         'security',
         'network',
@@ -2479,14 +2536,23 @@ class ConfigConverter {
             ? realityAliases[entry.key] ?? entry.key
             : entry.key;
         if (!const {'public-key', 'short-id', 'spider-x'}.contains(key) ||
-            options.containsKey(key) ||
-            entry.value is! String) {
+            options.containsKey(key)) {
           throw invalid;
         }
-        options[key] = entry.value;
+        final value = key == 'short-id' && entry.value == null
+            ? ''
+            : entry.value;
+        if (value is! String) {
+          throw VlessOptionError(switch (key) {
+            'short-id' => VlessIssue.shortId,
+            'public-key' => VlessIssue.publicKey,
+            _ => VlessIssue.options,
+          });
+        }
+        options[key] = value;
         if (key == 'public-key') hasKey = true;
       }
-      if (!hasKey) throw invalid;
+      if (!hasKey) throw const VlessOptionError(VlessIssue.publicKey);
       options['security'] = 'reality';
     }
     if (options['security'] == 'reality') {
