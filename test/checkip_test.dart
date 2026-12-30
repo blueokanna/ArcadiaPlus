@@ -4,12 +4,16 @@ import 'dart:io';
 
 import 'package:arcadiaplus/src/services/checkip.dart';
 import 'package:arcadiaplus/src/services/exit_ip_service.dart';
+import 'package:arcadiaplus/src/theme/app_theme.dart';
+import 'package:arcadiaplus/src/widgets/exit_globe.dart';
 import 'package:arcadiaplus/src/widgets/ip_assessment_card.dart';
 import 'package:dio/dio.dart';
 import 'package:arcadia_expressive/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+
+import 'support/test_fonts.dart';
 
 // Reduced Nuxt reference graph, including the separate identity consensus.
 String page(
@@ -101,6 +105,75 @@ class _Probe implements HttpClientAdapter {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadAppFonts);
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('long IPv4 address on a 360 dp phone at $scale', (
+      tester,
+    ) async {
+      const address = '198.181.222.123';
+      final controller = ExitIpController()
+        ..ipv4 = ExitIpReport(
+          ip: address,
+          source: 'Fixture',
+          checkedAt: DateTime.utc(2026, 12, 30),
+        );
+      addTearDown(controller.dispose);
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: MaterialApp(
+            theme: AppTheme.createTheme(
+              AppTheme.defaultTheme,
+              Brightness.light,
+            ),
+            home: Scaffold(
+              body: MediaQuery(
+                data: MediaQueryData(
+                  size: const Size(360, 780),
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: const SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: IpAssessmentCard(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final value = find.byWidgetPredicate(
+        (widget) =>
+            widget is Text && (widget.semanticsLabel ?? widget.data) == address,
+      );
+      expect(value, findsOneWidget);
+      if (scale == 1) {
+        expect(find.byType(ExitGlobe), findsOneWidget);
+        expect(tester.getSize(value).height, lessThan(40));
+      } else {
+        expect(tester.getSize(value).height, greaterThan(60));
+      }
+      String? copied;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.tap(find.byTooltip('Copy IPv4'));
+      expect(copied, address);
+      expect(tester.takeException(), isNull);
+    });
+  }
   const ip = '203.0.113.3';
   Future<CheckIpAssessment?> parse(String html, [String target = ip]) =>
       CheckIpAssessment.parse(

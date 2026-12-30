@@ -243,6 +243,12 @@ class _ExitAddress extends StatelessWidget {
     final c = theme.colorScheme;
     final ipv6 = ip.contains(':');
     final family = ipv6 ? 'IPv6' : 'IPv4';
+    final largeAddress = prominent && !ipv6;
+    final style = DashboardStyle.number(
+      largeAddress ? theme.textTheme.titleLarge : theme.textTheme.bodyMedium,
+      c.onSurface,
+    );
+    final address = Text(ip, textDirection: TextDirection.ltr, style: style);
     final row = Row(
       mainAxisSize: prominent ? MainAxisSize.min : MainAxisSize.max,
       spacing: 4,
@@ -258,16 +264,27 @@ class _ExitAddress extends StatelessWidget {
                   color: c.onSurfaceVariant,
                 ),
               ),
-              Text(
-                ip,
-                textDirection: TextDirection.ltr,
-                style: DashboardStyle.number(
-                  prominent && !ipv6
-                      ? theme.textTheme.titleLarge
-                      : theme.textTheme.bodyMedium,
-                  c.onSurface,
-                ),
-              ),
+              if (largeAddress)
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    // Allow the title to fit beside the globe at normal sizes.
+                    // At large text scales, break between whole octets instead.
+                    final body = theme.textTheme.bodyLarge?.fontSize ?? 17;
+                    final minWidth =
+                        MediaQuery.textScalerOf(context).scale(body) * 8;
+                    if (constraints.maxWidth < minWidth) {
+                      return Text(
+                        ip.replaceAll('.', '.\u200b'),
+                        semanticsLabel: ip,
+                        textDirection: TextDirection.ltr,
+                        style: style,
+                      );
+                    }
+                    return FittedBox(fit: BoxFit.scaleDown, child: address);
+                  },
+                )
+              else
+                address,
             ],
           ),
         ),

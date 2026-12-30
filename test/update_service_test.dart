@@ -91,6 +91,38 @@ void main() {
     );
   }
 
+  for (final abi in [Abi.androidArm64, Abi.androidArm]) {
+    test('a translated $abi process selects native x86_64 on update', () async {
+      final split = _asset(
+        abi == Abi.androidArm64
+            ? UpdatePackage.apkArm64
+            : UpdatePackage.apkArmv7,
+      );
+      final client = _releaseClient([split, _asset(UpdatePackage.apk)]);
+      addTearDown(client.close);
+      final service = UpdateService(
+        client: client,
+        operatingSystem: 'android',
+        abi: abi,
+        preferredAndroidAbi: 'x86_64',
+      );
+      expect(
+        (await service.checkForUpdate())!.asset?.package,
+        UpdatePackage.apk,
+      );
+      await expectLater(
+        service.download(_update(split)),
+        throwsA(
+          isA<UpdateInstallException>().having(
+            (e) => e.block,
+            'reason',
+            UpdateInstallBlock.unsupported,
+          ),
+        ),
+      );
+    });
+  }
+
   test(
     'a mismatched ABI is rejected before download or installation',
     () async {
