@@ -1,5 +1,5 @@
 {
-  "timestampUtc": "2026-12-30T15:35:03.209052+00:00",
+  "timestampUtc": "2026-12-30T16:11:05.322671+00:00",
   "revision": "9e8e55e43cea8d14a251c672e445c07860147094",
   "version": "1.1.5+2",
   "engine": "crates.io corduit 0.5.2",
@@ -5062,7 +5062,7 @@
   },
   "limits": [
     "Measured high-water marks cover only the listed workloads. Windows reports peak working set and Android reports VmHWM in KiB multiplied by 1024.",
-    "The Android device is an x86_64 emulator. ARM APK packaging checks do not exercise a physical handset.",
+    "Android measurements used emulators. Native Release figures cover x86_64. ARM translation on x86_64 can exceed 300 MB and is included in the aggregate. Physical ARM memory and performance remain unverified.",
     "The peer comparison measures standalone cores without VPN capture, Flutter, external DNS or remote proxies.",
     "No private subscription, public exit address or live credential is included."
   ],
@@ -5903,8 +5903,8 @@
       "sha256": "f06d60f0f2c56e68f1f3a56fa3a868f514166b59d6f991a9aa4aa7b935d49ec9"
     }
   },
-  "highestCurrentPeakRssBytes": 252346368,
-  "withinMeasuredBudget": true,
+  "highestCurrentPeakRssBytes": 863817728,
+  "withinMeasuredBudget": false,
   "followUp": {
     "revision": "71dab6b6c7d1684be9a8f7254d6cecfbef53b0e6",
     "difference": "Display cutouts are applied outside the side rail. The release workflow now checks the previous official Android certificate. Timings, memory samples and local artifact digests above refer to the earlier benchmark revision.",
@@ -6062,6 +6062,122 @@
         }
       }
     ],
+    "expandedLayoutTests": {
+      "cases": 352,
+      "fileSha256": "0efc66d19b21897cffaf712594e8e4ad8ef55a0c24e3ee835cfc768f133c748f",
+      "locales": [
+        "de",
+        "en",
+        "es",
+        "fr",
+        "it",
+        "ja",
+        "ko",
+        "pt",
+        "ru",
+        "zh_CN",
+        "zh_TW"
+      ],
+      "sizesDp": [
+        [
+          320,
+          680
+        ],
+        [
+          390,
+          844
+        ],
+        [
+          599,
+          842
+        ],
+        [
+          600,
+          842
+        ],
+        [
+          800,
+          1280
+        ],
+        [
+          852,
+          393
+        ],
+        [
+          963,
+          1256
+        ],
+        [
+          964,
+          1256
+        ],
+        [
+          1000,
+          900
+        ],
+        [
+          1099,
+          980
+        ],
+        [
+          1100,
+          980
+        ],
+        [
+          1280,
+          800
+        ],
+        [
+          1440,
+          960
+        ],
+        [
+          1537,
+          1040
+        ],
+        [
+          1538,
+          1040
+        ],
+        [
+          1600,
+          1040
+        ]
+      ],
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "textScales": [
+        1,
+        1.3,
+        1.5,
+        1.6,
+        2
+      ],
+      "revision": "ec025b8d7a8d4320bc6d0fb57b6bd843175f36e6"
+    },
+    "pullRequestIntegration": {
+      "workflow": "Continuous Integration",
+      "runId": 52777882494,
+      "conclusion": "success",
+      "jobs": {
+        "Rust format, lint, and test": "success",
+        "Rust 1.95 compatibility (ubuntu-latest)": "success",
+        "Rust 1.95 compatibility (windows-latest)": "success",
+        "Check repository layout and release notes": "success",
+        "Flutter analyze, test, and Android ABI builds": "success",
+        "Flutter windows release build": "success",
+        "Flutter linux release build": "success",
+        "Flutter macos release build": "success",
+        "Flutter ios release build": "success",
+        "HarmonyOS release HAP (unsigned)": "success"
+      },
+      "pullRequest": 4,
+      "testedCommit": "7ad48b21f733ef337e2cb5bd102908e9594ad0f4",
+      "baseCommit": "c980abbc677236ecee37762861bd7ff0db9df588",
+      "testedTree": "db5298e2d92fee52d33ab0bb30a6f33da49b0027"
+    },
     "previousReleaseWindows": {
       "scope": "Two Windows standalone executables on local loopback. Rules match first or last. Blocking Winsock with I/O deadlines. Four alternating runs per case.",
       "baselineZipSha256": "1cbdb9c0df1bbe126213a71c246be75b451c92303417bd732fd22ae59cbd5cc6",
@@ -6770,7 +6886,8 @@
             "started": true,
             "dashboardLoaded": true,
             "translationLoaded": true,
-            "namedMappings": []
+            "namedMappings": [],
+            "amStartWaitStatus": "ok"
           },
           {
             "name": "ArcadiaPlus-v1.1.5+2-android-arm64-v8a-debug.apk",
@@ -6821,10 +6938,12 @@
             "primaryCpuAbi": "arm64-v8a",
             "versionCode": 101050002,
             "started": true,
-            "dashboardLoaded": false,
+            "amStartWaitStatus": "ok",
+            "dashboardLoaded": true,
+            "nativeCoreInitialized": true,
+            "notificationPromptEncountered": true,
             "translationLoaded": true,
-            "namedMappings": [],
-            "translatorInCrashTrace": false
+            "namedMappings": []
           },
           {
             "name": "ArcadiaPlus-v1.1.5+2-android-arm64-v8a-debug.apk",
@@ -6835,13 +6954,79 @@
             "installedBytesVerified": true,
             "primaryCpuAbi": "arm64-v8a",
             "versionCode": 101050002,
-            "started": false,
-            "dashboardLoaded": false,
+            "started": true,
+            "amStartWaitStatus": "timeout",
+            "dashboardLoaded": true,
+            "nativeCoreInitialized": true,
+            "notificationPromptEncountered": true,
+            "dashboardMemory": {
+              "bytes": {
+                "VmHWM": 863817728,
+                "VmRSS": 849670144,
+                "RssAnon": 453697536,
+                "RssFile": 136298496,
+                "RssShmem": 259674112
+              },
+              "smapsRssByMappingBytes": {
+                "dalvik": 10133504,
+                "anonymous": 282673152,
+                "other": 429256704,
+                "system": 93184000,
+                "appFile": 32518144,
+                "translatorNamed": 2179072
+              }
+            },
             "translationLoaded": true,
-            "namedMappings": [],
-            "translatorInCrashTrace": false
+            "namedMappings": []
           }
-        ]
+        ],
+        "systemBuild": "AE3A.240806.043",
+        "retest": "The first automated check could not read the dashboard. Screenshots of both builds showed a notification request over the dashboard. The repeat dismissed this prompt before checking the labels."
+      },
+      {
+        "api": 30,
+        "guestAbis": [
+          "x86",
+          "armeabi-v7a",
+          "armeabi"
+        ],
+        "nativeBridge": "libndk_translation.so",
+        "scope": "Unmodified split packages in an isolated Android x86 system image with ARM translation. Install, package identity and first dashboard only. No physical ARM device or VPN performance measurement.",
+        "packages": [
+          {
+            "name": "ArcadiaPlus-v1.1.5+2-android-armeabi-v7a-release.apk",
+            "sha256": "5dd1ea13d267cb4390fadb5b1b5be53692fe75516256a939f0767f8389a09112",
+            "abi": "armeabi-v7a",
+            "mode": "release",
+            "installed": true,
+            "installedBytesVerified": true,
+            "primaryCpuAbi": "armeabi-v7a",
+            "versionCode": 101050002,
+            "started": true,
+            "amStartWaitStatus": "ok",
+            "dashboardLoaded": true,
+            "nativeCoreInitialized": true,
+            "notificationPromptEncountered": false,
+            "translationLoaded": true,
+            "namedMappings": []
+          },
+          {
+            "name": "ArcadiaPlus-v1.1.5+2-android-armeabi-v7a-debug.apk",
+            "sha256": "49965ad7fed94f01928a994f62b0a67a5f03c9a471327d9f8e905a4f45d4f07a",
+            "abi": "armeabi-v7a",
+            "mode": "debug",
+            "installed": true,
+            "installedBytesVerified": true,
+            "primaryCpuAbi": "armeabi-v7a",
+            "versionCode": 101050002,
+            "started": false,
+            "amStartWaitStatus": "timeout",
+            "dashboardLoaded": false,
+            "signal": "SIGSEGV",
+            "translatorInCrashTrace": true
+          }
+        ],
+        "systemBuild": "RSR1.240422.006"
       }
     ],
     "previousUniversalWithForcedAbi": [
@@ -6883,7 +7068,8 @@
             "started": true,
             "dashboardLoaded": true,
             "translationLoaded": true,
-            "namedMappings": []
+            "namedMappings": [],
+            "amStartWaitStatus": "ok"
           },
           {
             "name": "ArcadiaPlus-v1.1.5+1-android-release.apk",
@@ -6897,7 +7083,8 @@
             "started": true,
             "dashboardLoaded": true,
             "translationLoaded": true,
-            "namedMappings": []
+            "namedMappings": [],
+            "amStartWaitStatus": "ok"
           },
           {
             "name": "ArcadiaPlus-v1.1.5+1-android-debug.apk",
@@ -6939,11 +7126,780 @@
             "started": true,
             "dashboardLoaded": true,
             "translationLoaded": true,
-            "namedMappings": []
+            "namedMappings": [],
+            "amStartWaitStatus": "ok"
+          }
+        ]
+      },
+      {
+        "api": 35,
+        "guestAbis": [
+          "x86_64",
+          "arm64-v8a"
+        ],
+        "nativeBridge": "libndk_translation.so",
+        "scope": "Previous GitHub universal APKs installed with an explicit ABI in an offline Android x86_64 image. Dashboard startup only.",
+        "packages": [
+          {
+            "name": "ArcadiaPlus-v1.1.5+1-android-release.apk",
+            "sha256": "c2df05d4ac7e9067d244d99747f5aa72ce87a6183a2380bf22029d54b4b87995",
+            "abi": "arm64-v8a",
+            "mode": "release",
+            "installed": true,
+            "installedBytesVerified": true,
+            "primaryCpuAbi": "arm64-v8a",
+            "versionCode": 101050001,
+            "started": true,
+            "dashboardLoaded": true,
+            "translationLoaded": true,
+            "namedMappings": [],
+            "amStartWaitStatus": "ok"
+          },
+          {
+            "name": "ArcadiaPlus-v1.1.5+1-android-release.apk",
+            "sha256": "c2df05d4ac7e9067d244d99747f5aa72ce87a6183a2380bf22029d54b4b87995",
+            "abi": "x86_64",
+            "mode": "release",
+            "installed": true,
+            "installedBytesVerified": true,
+            "primaryCpuAbi": "x86_64",
+            "versionCode": 101050001,
+            "started": true,
+            "dashboardLoaded": true,
+            "translationLoaded": true,
+            "namedMappings": [],
+            "amStartWaitStatus": "ok"
+          },
+          {
+            "name": "ArcadiaPlus-v1.1.5+1-android-debug.apk",
+            "sha256": "6f509a02f03e147af9835f4e1744a8360375c1acf0631c8c0b63b26a91b8fdf5",
+            "abi": "arm64-v8a",
+            "mode": "debug",
+            "installed": true,
+            "installedBytesVerified": true,
+            "primaryCpuAbi": "arm64-v8a",
+            "versionCode": 101050001,
+            "started": true,
+            "dashboardLoaded": true,
+            "translationLoaded": true,
+            "namedMappings": [],
+            "amStartWaitStatus": "not confirmed"
+          },
+          {
+            "name": "ArcadiaPlus-v1.1.5+1-android-debug.apk",
+            "sha256": "6f509a02f03e147af9835f4e1744a8360375c1acf0631c8c0b63b26a91b8fdf5",
+            "abi": "x86_64",
+            "mode": "debug",
+            "installed": true,
+            "installedBytesVerified": true,
+            "primaryCpuAbi": "x86_64",
+            "versionCode": 101050001,
+            "started": true,
+            "dashboardLoaded": true,
+            "translationLoaded": true,
+            "namedMappings": [],
+            "amStartWaitStatus": "ok"
           }
         ]
       }
     ],
+    "nativeAndTranslatedStartup": {
+      "before": [
+        {
+          "api": 30,
+          "guestAbis": [
+            "x86_64",
+            "x86",
+            "arm64-v8a",
+            "armeabi-v7a",
+            "armeabi"
+          ],
+          "nativeBridge": "libndk_translation.so",
+          "scope": "Fresh Release installs with the same display, 2 vCPUs and the same image. ARM runs use Android native bridge translation. x86_64 is the native control in the universal APK. VmHWM is the process peak. smaps is a separate snapshot and only labels explicitly named translation mappings.",
+          "packages": [
+            {
+              "name": "ArcadiaPlus-v1.1.5+1-android-release.apk",
+              "sha256": "c2df05d4ac7e9067d244d99747f5aa72ce87a6183a2380bf22029d54b4b87995",
+              "abi": "armeabi-v7a",
+              "mode": "release",
+              "installed": true,
+              "installedBytesVerified": true,
+              "primaryCpuAbi": "armeabi-v7a",
+              "versionCode": 101050001,
+              "started": true,
+              "amStartWaitStatus": "ok",
+              "dashboardLoaded": true,
+              "nativeCoreInitialized": true,
+              "notificationPromptEncountered": false,
+              "dashboardMemory": {
+                "bytes": {
+                  "VmHWM": 277110784,
+                  "VmRSS": 261726208,
+                  "RssAnon": 108302336,
+                  "RssFile": 128061440,
+                  "RssShmem": 25362432
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 5902336,
+                  "system": 122855424,
+                  "anonymous": 62251008,
+                  "other": 54534144,
+                  "appFile": 17510400,
+                  "translatorNamed": 2297856
+                }
+              },
+              "afterTenSeconds": {
+                "bytes": {
+                  "VmHWM": 277110784,
+                  "VmRSS": 240984064,
+                  "RssAnon": 107794432,
+                  "RssFile": 107855872,
+                  "RssShmem": 25333760
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 5865472,
+                  "system": 104103936,
+                  "anonymous": 61771776,
+                  "other": 54046720,
+                  "appFile": 17006592,
+                  "translatorNamed": 1814528
+                }
+              },
+              "translationLoaded": true,
+              "namedMappings": []
+            },
+            {
+              "name": "ArcadiaPlus-v1.1.5+1-android-release.apk",
+              "sha256": "c2df05d4ac7e9067d244d99747f5aa72ce87a6183a2380bf22029d54b4b87995",
+              "abi": "x86_64",
+              "mode": "release",
+              "installed": true,
+              "installedBytesVerified": true,
+              "primaryCpuAbi": "x86_64",
+              "versionCode": 101050001,
+              "started": true,
+              "amStartWaitStatus": "ok",
+              "dashboardLoaded": true,
+              "nativeCoreInitialized": true,
+              "notificationPromptEncountered": false,
+              "dashboardMemory": {
+                "bytes": {
+                  "VmHWM": 217440256,
+                  "VmRSS": 217112576,
+                  "RssAnon": 77484032,
+                  "RssFile": 139251712,
+                  "RssShmem": 376832
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 3960832,
+                  "anonymous": 55672832,
+                  "other": 1904640,
+                  "system": 129724416,
+                  "appFile": 30597120,
+                  "translatorNamed": 65536
+                }
+              },
+              "afterTenSeconds": {
+                "bytes": {
+                  "VmHWM": 218497024,
+                  "VmRSS": 218480640,
+                  "RssAnon": 77479936,
+                  "RssFile": 140623872,
+                  "RssShmem": 376832
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 3960832,
+                  "anonymous": 55615488,
+                  "other": 1904640,
+                  "system": 129724416,
+                  "appFile": 30597120,
+                  "translatorNamed": 65536
+                }
+              },
+              "translationLoaded": true,
+              "namedMappings": []
+            }
+          ],
+          "systemBuild": "RSR1.240422.006"
+        },
+        {
+          "api": 35,
+          "guestAbis": [
+            "x86_64",
+            "arm64-v8a"
+          ],
+          "nativeBridge": "libndk_translation.so",
+          "scope": "Fresh Release installs with the same display, 2 vCPUs and the same image. ARM runs use Android native bridge translation. x86_64 is the native control in the universal APK. VmHWM is the process peak. smaps is a separate snapshot and only labels explicitly named translation mappings.",
+          "packages": [
+            {
+              "name": "ArcadiaPlus-v1.1.5+1-android-release.apk",
+              "sha256": "c2df05d4ac7e9067d244d99747f5aa72ce87a6183a2380bf22029d54b4b87995",
+              "abi": "arm64-v8a",
+              "mode": "release",
+              "installed": true,
+              "installedBytesVerified": true,
+              "primaryCpuAbi": "arm64-v8a",
+              "versionCode": 101050001,
+              "started": true,
+              "amStartWaitStatus": "ok",
+              "dashboardLoaded": true,
+              "nativeCoreInitialized": true,
+              "notificationPromptEncountered": true,
+              "dashboardMemory": {
+                "bytes": {
+                  "VmHWM": 395091968,
+                  "VmRSS": 391290880,
+                  "RssAnon": 157925376,
+                  "RssFile": 132763648,
+                  "RssShmem": 100601856
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 4173824,
+                  "anonymous": 79949824,
+                  "other": 153583616,
+                  "system": 121327616,
+                  "appFile": 29167616,
+                  "translatorNamed": 3260416
+                }
+              },
+              "afterTenSeconds": {
+                "bytes": {
+                  "VmHWM": 395091968,
+                  "VmRSS": 367042560,
+                  "RssAnon": 142327808,
+                  "RssFile": 128307200,
+                  "RssShmem": 96407552
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 3997696,
+                  "anonymous": 72224768,
+                  "other": 142606336,
+                  "system": 116629504,
+                  "appFile": 28192768,
+                  "translatorNamed": 3252224
+                }
+              },
+              "translationLoaded": true,
+              "namedMappings": []
+            },
+            {
+              "name": "ArcadiaPlus-v1.1.5+1-android-release.apk",
+              "sha256": "c2df05d4ac7e9067d244d99747f5aa72ce87a6183a2380bf22029d54b4b87995",
+              "abi": "x86_64",
+              "mode": "release",
+              "installed": true,
+              "installedBytesVerified": true,
+              "primaryCpuAbi": "x86_64",
+              "versionCode": 101050001,
+              "started": true,
+              "amStartWaitStatus": "ok",
+              "dashboardLoaded": true,
+              "nativeCoreInitialized": true,
+              "notificationPromptEncountered": true,
+              "dashboardMemory": {
+                "bytes": {
+                  "VmHWM": 222044160,
+                  "VmRSS": 211197952,
+                  "RssAnon": 81465344,
+                  "RssFile": 128552960,
+                  "RssShmem": 1179648
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 5767168,
+                  "anonymous": 52887552,
+                  "other": 4542464,
+                  "system": 117493760,
+                  "appFile": 30552064,
+                  "translatorNamed": 274432
+                }
+              },
+              "afterTenSeconds": {
+                "bytes": {
+                  "VmHWM": 222044160,
+                  "VmRSS": 210329600,
+                  "RssAnon": 80596992,
+                  "RssFile": 128552960,
+                  "RssShmem": 1179648
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 4304896,
+                  "anonymous": 53362688,
+                  "other": 4542464,
+                  "system": 117493760,
+                  "appFile": 30552064,
+                  "translatorNamed": 274432
+                }
+              },
+              "translationLoaded": true,
+              "namedMappings": []
+            }
+          ],
+          "systemBuild": "AE3A.240806.043"
+        }
+      ],
+      "local": [
+        {
+          "api": 30,
+          "guestAbis": [
+            "x86_64",
+            "x86",
+            "arm64-v8a",
+            "armeabi-v7a",
+            "armeabi"
+          ],
+          "nativeBridge": "libndk_translation.so",
+          "scope": "Fresh Release installs with the same display, 2 vCPUs and the same image. ARM runs use Android native bridge translation. x86_64 is the native control in the universal APK. VmHWM is the process peak. smaps is a separate snapshot and only labels explicitly named translation mappings.",
+          "packages": [
+            {
+              "name": "ArcadiaPlus-v1.1.5+2-android-armeabi-v7a-release.apk",
+              "sha256": "5dd1ea13d267cb4390fadb5b1b5be53692fe75516256a939f0767f8389a09112",
+              "abi": "armeabi-v7a",
+              "mode": "release",
+              "installed": true,
+              "installedBytesVerified": true,
+              "primaryCpuAbi": "armeabi-v7a",
+              "versionCode": 101050002,
+              "started": true,
+              "amStartWaitStatus": "ok",
+              "dashboardLoaded": true,
+              "nativeCoreInitialized": true,
+              "notificationPromptEncountered": false,
+              "dashboardMemory": {
+                "bytes": {
+                  "VmHWM": 258846720,
+                  "VmRSS": 243806208,
+                  "RssAnon": 106496000,
+                  "RssFile": 112508928,
+                  "RssShmem": 24801280
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 4059136,
+                  "system": 102326272,
+                  "anonymous": 62496768,
+                  "other": 53215232,
+                  "appFile": 21372928,
+                  "translatorNamed": 1826816
+                }
+              },
+              "afterTenSeconds": {
+                "bytes": {
+                  "VmHWM": 258846720,
+                  "VmRSS": 243871744,
+                  "RssAnon": 106586112,
+                  "RssFile": 112525312,
+                  "RssShmem": 24760320
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 4059136,
+                  "system": 102350848,
+                  "anonymous": 62545920,
+                  "other": 53215232,
+                  "appFile": 21372928,
+                  "translatorNamed": 1826816
+                }
+              },
+              "translationLoaded": true,
+              "namedMappings": []
+            },
+            {
+              "name": "ArcadiaPlus-v1.1.5+2-android-release.apk",
+              "sha256": "7ad8b9d1e855a4fc69701cf9d315ef3d5e825b1d79f3fa187771090807b8b320",
+              "abi": "x86_64",
+              "mode": "release",
+              "installed": true,
+              "installedBytesVerified": true,
+              "primaryCpuAbi": "x86_64",
+              "versionCode": 101050002,
+              "started": true,
+              "amStartWaitStatus": "ok",
+              "dashboardLoaded": true,
+              "nativeCoreInitialized": true,
+              "notificationPromptEncountered": false,
+              "dashboardMemory": {
+                "bytes": {
+                  "VmHWM": 217264128,
+                  "VmRSS": 217264128,
+                  "RssAnon": 80535552,
+                  "RssFile": 136343552,
+                  "RssShmem": 385024
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 4104192,
+                  "anonymous": 58773504,
+                  "other": 1843200,
+                  "system": 128925696,
+                  "appFile": 30359552,
+                  "translatorNamed": 65536
+                }
+              },
+              "afterTenSeconds": {
+                "bytes": {
+                  "VmHWM": 219254784,
+                  "VmRSS": 219254784,
+                  "RssAnon": 81350656,
+                  "RssFile": 137519104,
+                  "RssShmem": 385024
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 4100096,
+                  "anonymous": 59305984,
+                  "other": 1843200,
+                  "system": 128925696,
+                  "appFile": 30359552,
+                  "translatorNamed": 65536
+                }
+              },
+              "translationLoaded": true,
+              "namedMappings": []
+            }
+          ],
+          "systemBuild": "RSR1.240422.006"
+        },
+        {
+          "api": 35,
+          "guestAbis": [
+            "x86_64",
+            "arm64-v8a"
+          ],
+          "nativeBridge": "libndk_translation.so",
+          "scope": "Fresh Release installs with the same display, 2 vCPUs and the same image. ARM runs use Android native bridge translation. x86_64 is the native control in the universal APK. VmHWM is the process peak. smaps is a separate snapshot and only labels explicitly named translation mappings.",
+          "packages": [
+            {
+              "name": "ArcadiaPlus-v1.1.5+2-android-arm64-v8a-release.apk",
+              "sha256": "6f5b0a54666a9c537551349d77542aa1ed58f07ccbd769c7c4889a4c3b477e85",
+              "abi": "arm64-v8a",
+              "mode": "release",
+              "installed": true,
+              "installedBytesVerified": true,
+              "primaryCpuAbi": "arm64-v8a",
+              "versionCode": 101050002,
+              "started": true,
+              "amStartWaitStatus": "ok",
+              "dashboardLoaded": true,
+              "nativeCoreInitialized": true,
+              "notificationPromptEncountered": true,
+              "dashboardMemory": {
+                "bytes": {
+                  "VmHWM": 433184768,
+                  "VmRSS": 411058176,
+                  "RssAnon": 169340928,
+                  "RssFile": 133177344,
+                  "RssShmem": 108539904
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 5517312,
+                  "anonymous": 85131264,
+                  "other": 166182912,
+                  "system": 124833792,
+                  "appFile": 23457792,
+                  "translatorNamed": 3235840
+                }
+              },
+              "afterTenSeconds": {
+                "bytes": {
+                  "VmHWM": 433184768,
+                  "VmRSS": 402538496,
+                  "RssAnon": 169209856,
+                  "RssFile": 124526592,
+                  "RssShmem": 108802048
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 5521408,
+                  "anonymous": 85102592,
+                  "other": 166457344,
+                  "system": 123113472,
+                  "appFile": 19439616,
+                  "translatorNamed": 2854912
+                }
+              },
+              "translationLoaded": true,
+              "namedMappings": []
+            },
+            {
+              "name": "ArcadiaPlus-v1.1.5+2-android-release.apk",
+              "sha256": "7ad8b9d1e855a4fc69701cf9d315ef3d5e825b1d79f3fa187771090807b8b320",
+              "abi": "x86_64",
+              "mode": "release",
+              "installed": true,
+              "installedBytesVerified": true,
+              "primaryCpuAbi": "x86_64",
+              "versionCode": 101050002,
+              "started": true,
+              "amStartWaitStatus": "ok",
+              "dashboardLoaded": true,
+              "nativeCoreInitialized": true,
+              "notificationPromptEncountered": true,
+              "dashboardMemory": {
+                "bytes": {
+                  "VmHWM": 225665024,
+                  "VmRSS": 214306816,
+                  "RssAnon": 82538496,
+                  "RssFile": 130588672,
+                  "RssShmem": 1179648
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 6094848,
+                  "anonymous": 53940224,
+                  "other": 4734976,
+                  "system": 118812672,
+                  "appFile": 30937088,
+                  "translatorNamed": 0
+                }
+              },
+              "afterTenSeconds": {
+                "bytes": {
+                  "VmHWM": 225665024,
+                  "VmRSS": 212508672,
+                  "RssAnon": 80740352,
+                  "RssFile": 130588672,
+                  "RssShmem": 1179648
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 4497408,
+                  "anonymous": 53579776,
+                  "other": 4734976,
+                  "system": 118812672,
+                  "appFile": 30937088,
+                  "translatorNamed": 0
+                }
+              },
+              "translationLoaded": true,
+              "namedMappings": []
+            }
+          ],
+          "systemBuild": "AE3A.240806.043"
+        }
+      ],
+      "firstLocalArm64PeakDisplayedMB": 381.6,
+      "scope": "The first displayed sample is rounded to one decimal place. The follow-up records use the kernel high-water mark. Translation overhead is included in the whole-process budget."
+    },
+    "localSwitchToUniversal": [
+      {
+        "api": 30,
+        "guestAbis": [
+          "x86_64",
+          "x86",
+          "arm64-v8a",
+          "armeabi-v7a",
+          "armeabi"
+        ],
+        "nativeBridge": "libndk_translation.so",
+        "scope": "Same version installed in place on an x86_64 emulator. The ARM split used Android translation. The universal APK selected its x86_64 libraries automatically. The app retained its UID and private marker.",
+        "packages": [
+          {
+            "name": "ArcadiaPlus-v1.1.5+2-android-armeabi-v7a-release.apk",
+            "sha256": "5dd1ea13d267cb4390fadb5b1b5be53692fe75516256a939f0767f8389a09112",
+            "abi": "armeabi-v7a",
+            "mode": "release",
+            "installed": true,
+            "installedBytesVerified": true,
+            "primaryCpuAbi": "armeabi-v7a",
+            "versionCode": 101050002,
+            "started": true,
+            "amStartWaitStatus": "ok",
+            "dashboardLoaded": true,
+            "nativeCoreInitialized": true,
+            "notificationPromptEncountered": false,
+            "dashboardMemory": {
+              "bytes": {
+                "VmHWM": 266731520,
+                "VmRSS": 247627776,
+                "RssAnon": 110284800,
+                "RssFile": 112758784,
+                "RssShmem": 24584192
+              },
+              "smapsRssByMappingBytes": {
+                "dalvik": 6950912,
+                "device": 286720,
+                "system": 106684416,
+                "anonymous": 63410176,
+                "memfd": 51724288,
+                "appFile": 18538496,
+                "ashmem": 12288,
+                "translatorNamed": 1843200,
+                "other": 1212416,
+                "jit": 20480
+              }
+            },
+            "translationLoaded": true,
+            "namedMappings": [],
+            "universal": {
+              "name": "ArcadiaPlus-v1.1.5+2-android-release.apk",
+              "sha256": "7ad8b9d1e855a4fc69701cf9d315ef3d5e825b1d79f3fa187771090807b8b320",
+              "primaryCpuAbi": "x86_64",
+              "versionCode": 101050002,
+              "uidRetained": true,
+              "privateFileRetained": true,
+              "dashboardLoaded": true,
+              "dashboardMemory": {
+                "bytes": {
+                  "VmHWM": 216420352,
+                  "VmRSS": 216420352,
+                  "RssAnon": 79687680,
+                  "RssFile": 136392704,
+                  "RssShmem": 339968
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 3559424,
+                  "anonymous": 57991168,
+                  "memfd": 110592,
+                  "system": 128733184,
+                  "device": 229376,
+                  "appFile": 30175232,
+                  "other": 1540096,
+                  "jit": 8192,
+                  "translatorNamed": 65536,
+                  "ashmem": 12288
+                }
+              },
+              "afterTenSeconds": {
+                "bytes": {
+                  "VmHWM": 216760320,
+                  "VmRSS": 215650304,
+                  "RssAnon": 77484032,
+                  "RssFile": 137826304,
+                  "RssShmem": 339968
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 3571712,
+                  "anonymous": 55701504,
+                  "memfd": 110592,
+                  "system": 128925696,
+                  "device": 229376,
+                  "appFile": 30175232,
+                  "other": 1540096,
+                  "jit": 8192,
+                  "translatorNamed": 65536,
+                  "ashmem": 12288
+                }
+              }
+            }
+          }
+        ],
+        "systemBuild": "RSR1.240422.006"
+      },
+      {
+        "api": 35,
+        "guestAbis": [
+          "x86_64",
+          "arm64-v8a"
+        ],
+        "nativeBridge": "libndk_translation.so",
+        "scope": "Same version installed in place on an x86_64 emulator. The ARM split used Android translation. The universal APK selected its x86_64 libraries automatically. The app retained its UID and private marker.",
+        "packages": [
+          {
+            "name": "ArcadiaPlus-v1.1.5+2-android-arm64-v8a-release.apk",
+            "sha256": "6f5b0a54666a9c537551349d77542aa1ed58f07ccbd769c7c4889a4c3b477e85",
+            "abi": "arm64-v8a",
+            "mode": "release",
+            "installed": true,
+            "installedBytesVerified": true,
+            "primaryCpuAbi": "arm64-v8a",
+            "versionCode": 101050002,
+            "started": true,
+            "amStartWaitStatus": "ok",
+            "dashboardLoaded": true,
+            "nativeCoreInitialized": true,
+            "notificationPromptEncountered": false,
+            "dashboardMemory": {
+              "bytes": {
+                "VmHWM": 397631488,
+                "VmRSS": 397524992,
+                "RssAnon": 162107392,
+                "RssFile": 133668864,
+                "RssShmem": 101748736
+              },
+              "smapsRssByMappingBytes": {
+                "dalvik": 4161536,
+                "anonymous": 83763200,
+                "memfd": 150765568,
+                "jit": 147456,
+                "system": 122531840,
+                "device": 380928,
+                "appFile": 29057024,
+                "translatorNamed": 3227648,
+                "other": 3207168,
+                "ashmem": 606208
+              }
+            },
+            "translationLoaded": true,
+            "namedMappings": [],
+            "universal": {
+              "name": "ArcadiaPlus-v1.1.5+2-android-release.apk",
+              "sha256": "7ad8b9d1e855a4fc69701cf9d315ef3d5e825b1d79f3fa187771090807b8b320",
+              "primaryCpuAbi": "x86_64",
+              "versionCode": 101050002,
+              "uidRetained": true,
+              "privateFileRetained": true,
+              "dashboardLoaded": true,
+              "dashboardMemory": {
+                "bytes": {
+                  "VmHWM": 212619264,
+                  "VmRSS": 211513344,
+                  "RssAnon": 82538496,
+                  "RssFile": 127926272,
+                  "RssShmem": 1048576
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 5959680,
+                  "anonymous": 54292480,
+                  "memfd": 262144,
+                  "jit": 57344,
+                  "system": 116670464,
+                  "appFile": 30322688,
+                  "device": 266240,
+                  "ashmem": 606208,
+                  "other": 3248128,
+                  "translatorNamed": 241664
+                }
+              },
+              "afterTenSeconds": {
+                "bytes": {
+                  "VmHWM": 212619264,
+                  "VmRSS": 209616896,
+                  "RssAnon": 80248832,
+                  "RssFile": 128319488,
+                  "RssShmem": 1048576
+                },
+                "smapsRssByMappingBytes": {
+                  "dalvik": 6094848,
+                  "anonymous": 51773440,
+                  "memfd": 262144,
+                  "jit": 57344,
+                  "system": 116928512,
+                  "appFile": 30322688,
+                  "device": 266240,
+                  "ashmem": 606208,
+                  "other": 3248128,
+                  "translatorNamed": 241664
+                }
+              }
+            }
+          }
+        ],
+        "systemBuild": "AE3A.240806.043"
+      }
+    ],
+    "postReleaseChanges": {
+      "revision": "23c436b117dd9314e36aadd236b6646680df0e43",
+      "scope": "Outside the tag. Fit long IPv4 titles on compact screens, wrap large text at octet boundaries and prefer the universal update for an x86_64 Android system running a translated ARM process.",
+      "flutterPassed": 819,
+      "flutterSkipped": 14,
+      "focusedTests": 115,
+      "staticAnalysis": "passed",
+      "pythonPassed": 135,
+      "unchangedRenders": 24,
+      "baselineLongIpv4HeightDp": 58,
+      "localMergeTests": {
+        "base": "c980abbc677236ecee37762861bd7ff0db9df588",
+        "head": "23c436b117dd9314e36aadd236b6646680df0e43",
+        "tree": "7e621cc5964e7993977c7a62fb7acddb4988fc4c",
+        "testsPassed": 829,
+        "testsSkipped": 15,
+        "dashboardCases": 352,
+        "staticAnalysis": "passed"
+      }
+    },
     "androidJvm": {
       "tests": 41,
       "skipped": 0,
@@ -7700,5 +8656,8 @@
     "revision": "cdd85f51101d0ef3f523969f65a88d56b1267c99",
     "pythonTestsWithPackagingChanges": 135,
     "combinedRevision": "f428a50357cbf7be10c40fc2a9f4c6e1cfa38f27"
-  }
+  },
+  "highestNativeReleasePeakRssBytes": 252346368,
+  "highestTranslatedReleasePeakRssBytes": 433184768,
+  "highestTranslatedDebugPeakRssBytes": 863817728
 }
