@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:yaml/yaml.dart';
 
 import '../rust/api.dart' show validateBinaryRulesFile;
+import 'classical_rule.dart';
 import 'domain_ruleset_encoder.dart';
 import 'maintenance_http.dart';
 import 'qx_filter.dart';
@@ -599,7 +600,7 @@ class RuleProviderService {
         _ruleProxy = null;
       }
     }
-    final states = <RuleProviderState>[];
+    final slots = List<RuleProviderState?>.filled(specs.length, null);
     Future<RuleProviderState> prepareOne(RuleProviderSpec spec) => _materialise(
       spec,
       cache,
@@ -612,18 +613,25 @@ class RuleProviderService {
 
     // Bound network concurrency and preserve declaration order. A slow first
     // provider must not consume the entire refresh budget for every other set.
-    try {
-      for (var offset = 0; offset < specs.length; offset += 3) {
-        states.addAll(
-          await Future.wait(specs.skip(offset).take(3).map(prepareOne)),
-        );
+    var next = 0;
+    Future<void> worker() async {
+      while (next < specs.length) {
+        final index = next++;
+        slots[index] = await prepareOne(specs[index]);
       }
+    }
+
+    try {
+      await Future.wait(
+        List.generate(specs.length.clamp(0, 3), (_) => worker()),
+      );
     } finally {
       _ruleProxy = null;
       _viaProxy?.close();
       _viaProxy = null;
     }
 
+    final states = slots.cast<RuleProviderState>();
     final paths = <String, String>{
       for (final state in states)
         if (state.path != null) state.name: state.path!,
@@ -1483,6 +1491,7 @@ class RuleProviderService {
     void Function() reset,
   ) {
     bool? simpleYaml;
+    int? listIndent;
     var fallback = false;
     _visitLines(source, (line) {
       if (line.contains('\x00')) {
@@ -1491,8 +1500,15 @@ class RuleProviderService {
       // Read canonical YAML rows before trimming their indentation. Large
       // providers need only one substring for each scalar.
       if (simpleYaml == true) {
-        final item = _simpleYamlItem(line);
+        var indent = 0;
+        while (indent < line.length && line.codeUnitAt(indent) == 32) {
+          indent++;
+        }
+        final item = listIndent == null || indent == listIndent
+            ? _simpleYamlItem(line, indent)
+            : null;
         if (item != null) {
+          listIndent = indent;
           addEntry(item);
           return true;
         }
@@ -1500,7 +1516,7 @@ class RuleProviderService {
       final text = line.trim();
       if (text.isEmpty || text.startsWith('#')) return true;
       if (simpleYaml == null) {
-        simpleYaml = line == 'payload:';
+        simpleYaml = line.startsWith('payload:') && text == 'payload:';
         if (simpleYaml == true) return true;
         if (text.startsWith('{') || text.startsWith('[') || text == '---') {
           fallback = true;
@@ -1566,20 +1582,37 @@ class RuleProviderService {
   static final _plainHostname = RegExp(
     r'^(?:\+\.)?[A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*\.[A-Za-z]{2,63}$',
   );
-  static String? _simpleYamlItem(String line) {
-    if (!line.startsWith('  - ') || line.length == 4) return null;
-    final quote = line[4];
+  static String? _simpleYamlItem(String line, int indent) {
+    if (!line.startsWith('- ', indent)) return null;
+    final start = indent + 2;
+    if (start == line.length) return null;
+    final quote = line[start];
     if (quote == '"' || quote == "'") {
-      if (line.length < 6 ||
-          line.indexOf(quote, 5) != line.length - 1 ||
+      if (line.length < start + 2 ||
+          line.indexOf(quote, start + 1) != line.length - 1 ||
           (quote == '"' && line.contains(r'\'))) {
         return null;
       }
-      return line.substring(5, line.length - 1);
+      return line.substring(start + 1, line.length - 1);
     }
-    final value = line.substring(4);
-    return _plainHostname.hasMatch(value) ? value : null;
+    final value = line.substring(start);
+    // Plain CIDRs and classical conditions are YAML strings too. Avoid a
+    // full YAML tree for large providers, but defer comments, tags, quoted
+    // sections, mappings and other non-canonical scalars to the YAML parser.
+    if (_plainHostname.hasMatch(value) || _plainCidr.hasMatch(value)) {
+      return value;
+    }
+    return _plainCondition.hasMatch(value) &&
+            !value.contains(': ') &&
+            !value.endsWith(':')
+        ? value
+        : null;
   }
+
+  static final _plainCidr = RegExp(r'^[a-fA-F0-9:.]+/\d{1,3}$');
+  static final _plainCondition = RegExp(
+    r'^[A-Za-z][A-Za-z0-9-]*,[a-zA-Z0-9_.,/+*(): -]+$',
+  );
 
   /// Encode Clash's exact, one-label wildcard and subdomain-only patterns
   /// explicitly. Corduit otherwise treats every unprefixed name as a suffix.
@@ -1611,26 +1644,9 @@ class RuleProviderService {
   static bool _isSupported(String entry, String behavior) {
     switch (behavior) {
       case 'ipcidr':
-        return _isCidr(entry);
+        return ClassicalRule.isCidr(entry);
       case 'classical':
-        final parts = entry.split(',');
-        if (parts.length < 2 || parts[1].trim().isEmpty) return false;
-        final type = parts.first.trim().toUpperCase();
-        if (parts.length != 2 &&
-            !(parts.length == 3 &&
-                const {'IP-CIDR', 'IP-CIDR6', 'IP-ASN'}.contains(type) &&
-                parts.last.trim().toLowerCase() == 'no-resolve')) {
-          return false;
-        }
-        if (type == 'IP-ASN') {
-          final token = parts[1].trim();
-          if (!RegExp(r'^\d{1,10}$').hasMatch(token)) return false;
-          final number = int.parse(token);
-          return number > 0 && number <= 0xffffffff;
-        }
-        if (!_classicalTypes.contains(type)) return false;
-        return !const {'IP-CIDR', 'IP-CIDR6', 'SRC-IP-CIDR'}.contains(type) ||
-            _isCidr(parts[1].trim());
+        return ClassicalRule.accepts(entry);
       case 'domain':
       default:
         for (final prefix in const ['regexp:', 'regex:', 'keyword:']) {
@@ -1641,31 +1657,6 @@ class RuleProviderService {
         return _validDomain(entry);
     }
   }
-
-  static const _classicalTypes = {
-    'DOMAIN',
-    'DOMAIN-SUFFIX',
-    'DOMAIN-KEYWORD',
-    'DOMAIN-WILDCARD',
-    'DOMAIN-REGEX',
-    'IP-CIDR',
-    'IP-CIDR6',
-    'SRC-IP-CIDR',
-    'PROCESS-NAME',
-  };
-
-  static bool _isCidr(String entry) {
-    final parts = entry.split('/');
-    if (parts.length != 2 || !_prefixLength.hasMatch(parts[1])) return false;
-    final address = InternetAddress.tryParse(parts[0]);
-    final prefix = int.tryParse(parts[1]);
-    if (address == null || prefix == null || parts[0].contains('%')) {
-      return false;
-    }
-    return prefix <= (address.type == InternetAddressType.IPv4 ? 32 : 128);
-  }
-
-  static final _prefixLength = RegExp(r'^\d{1,3}$');
 
   // Scan the original string so a large provider needs no per-label lists or substrings.
   static bool _validDomain(String entry) {

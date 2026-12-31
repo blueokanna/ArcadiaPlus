@@ -98,7 +98,7 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          l10n?.connections ?? 'Connections',
+          l10n?.requests ?? 'Requests',
           style: textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.w600,
           ),

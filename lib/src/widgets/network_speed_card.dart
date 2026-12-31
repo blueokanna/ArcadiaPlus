@@ -89,12 +89,22 @@ class NetworkSpeedCard extends StatelessWidget {
     }
   }
 
-  Future<String?> _chooseProxy(
-    BuildContext context,
+  // The native proxy list may take several seconds. Don't retain the page
+  // and its element tree while waiting for the reply.
+  static Future<String?> Function(List<String>) _proxyPicker(
+    WeakReference<BuildContext> owner,
+    AppLocalizations l10n,
+    String? selected,
+  ) =>
+      (tags) => _chooseProxy(owner.target, l10n, tags, selected);
+
+  static Future<String?> _chooseProxy(
+    BuildContext? context,
     AppLocalizations l10n,
     List<String> tags,
+    String? selected,
   ) async {
-    if (!context.mounted) return null;
+    if (context == null || !context.mounted) return null;
     var filtered = tags;
     return showAppBottomSheet<String>(
       context: context,
@@ -135,7 +145,7 @@ class NetworkSpeedCard extends StatelessWidget {
                   itemBuilder: (context, index) {
                     final tag = filtered[index];
                     return ListTile(
-                      selected: tag == diagnostics.reading(SpeedPath.proxy).tag,
+                      selected: tag == selected,
                       leading: const Icon(Icons.alt_route_rounded),
                       title: Text(tag),
                       trailing: const Icon(Icons.play_arrow_rounded),
@@ -194,7 +204,7 @@ class NetworkSpeedCard extends StatelessWidget {
             .where((node) => node.id == selection)
             .firstOrNull;
         final testing = diagnostics.measuring;
-        final enabled = diagnostics.ready && !diagnostics.checking;
+        final enabled = diagnostics.canMeasureCurrent;
         final direct = diagnostics.reading(SpeedPath.direct);
         final proxy = diagnostics.reading(SpeedPath.proxy);
         final active = diagnostics.activePath;
@@ -251,7 +261,11 @@ class NetworkSpeedCard extends StatelessWidget {
                       Icons.alt_route_rounded,
                       diagnostics.canMeasureProxy
                           ? () => diagnostics.measureProxy(
-                              (tags) => _chooseProxy(context, l10n, tags),
+                              _proxyPicker(
+                                WeakReference(context),
+                                l10n,
+                                proxy.tag,
+                              ),
                             )
                           : null,
                     ),

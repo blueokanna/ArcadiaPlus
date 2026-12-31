@@ -27,6 +27,13 @@ class AndroidVpnBenchmarkTest(unittest.TestCase):
         for label in ("IPv4  999.2.3.4", "IPv6  …", "IPv6  deadbeef", "IPv4  ::1", "IPv4  —"):
             self.assertFalse(bench.address_label(label), label)
 
+    def test_merged_status_does_not_turn_profile_text_into_a_tap_target(self):
+        xml = f'''<hierarchy><node package="{bench.PACKAGE}" enabled="true" bounds="[33,242][1047,792]"
+            content-desc="Corduit engine&#10;Stopped&#10;Start Service&#10;Core heap&#10;0.1 MB"/></hierarchy>'''
+        self.assertEqual(bench.controls(xml), {"stopped": None})
+        self.assertEqual(bench.controls(xml.replace("Corduit engine&#10;Stopped", "Corduit 内核&#10;运行中")),
+                         {"running": None})
+
     def test_wire_observation_requires_address_and_source_together(self):
         with patch.object(bench, "require_wire_emulator"):
             dashboard = bench.Dashboard("emulator-5554")
@@ -65,6 +72,39 @@ class AndroidVpnBenchmarkTest(unittest.TestCase):
             with self.subTest(view=view), patch.object(bench.time, "monotonic", side_effect=[0, 0, 29]), \
                     patch.object(bench, "run"), patch.object(bench, "controls", return_value=view):
                 self.assertEqual(dashboard.wait("source", required=False), expected)
+
+    def test_trim_run_keeps_hidden_peak_and_checks_network_across_resume(self):
+        with patch.object(bench, 'require_wire_emulator'), patch.object(bench.time, 'sleep'):
+            dashboard = bench.Dashboard('emulator-5554')
+            dashboard.shell = Mock(side_effect=[
+                '', 'Status: ok\nLaunchState: COLD\nTotalTime: 912', '123', '', '', '',
+                'mCurrentFocus=Window{d0 u0 ' + bench.PACKAGE + '/.MainActivity}',
+                'mCurrentFocus=Window{d1 u0 com.android.launcher/.Launcher}', '',
+            ])
+            dashboard.wait = Mock(return_value=None)
+            dashboard.require_no_root_capture = Mock()
+            dashboard.network = Mock(side_effect=[None, None, '50', '50', '50', '50', None, None])
+            dashboard.sample = Mock(side_effect=[{'VmHWM': high, 'VmRSS': high - 10}
+                                                 for high in (100, 120, 180, 165, 150)])
+            result = dashboard.measure(False, trim_memory=True)
+            self.assertEqual(result['peak_rss_bytes'], 180 * 1024)
+            self.assertEqual(result['hidden_kib']['VmRSS'], 170)
+            self.assertEqual(result['resumed_kib']['VmRSS'], 155)
+            self.assertEqual([c.args for c in dashboard.sample.call_args_list], [('123',)] * 5)
+            self.assertEqual([c.args[3] for c in dashboard.shell.call_args_list
+                              if c.args[:3] == ('am', 'send-trim-memory', bench.PACKAGE)],
+                             ['RUNNING_LOW', 'RUNNING_CRITICAL'])
+
+    def test_trim_rejects_vpn_replacement_before_or_after_resume(self):
+        with patch.object(bench, 'require_wire_emulator'), patch.object(bench.time, 'sleep'):
+            dashboard = bench.Dashboard('emulator-5554')
+            dashboard.shell = Mock(return_value='mCurrentFocus=Window{d1 u0 com.android.launcher/.Launcher}')
+            dashboard.sample = Mock()
+            dashboard.wait = Mock()
+            for networks in [['51'], ['50', '51']]:
+                dashboard.network = Mock(side_effect=networks)
+                with self.subTest(networks=networks), self.assertRaisesRegex(RuntimeError, 'VPN changed'):
+                    dashboard.check_hidden_vpn('123', '50')
 
     def test_smaps_accounts_for_direct_and_named_library_mappings(self):
         with tempfile.TemporaryDirectory() as folder:

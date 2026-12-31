@@ -269,6 +269,29 @@ rules: ['MATCH,DIRECT']
         );
       }
       expect(methods, ['CONNECT ${peer.port}', 'CONNECT ${pinned.port}']);
+      methods.clear();
+      const group = 'local-group';
+      await provider.syncSelectionsToRust();
+      expect(await configured.selected(group), 'local-node');
+      await provider.testAllLatencies();
+      expect(
+        methods,
+        unorderedEquals(['CONNECT ${peer.port}', 'CONNECT ${pinned.port}']),
+      );
+      final local = provider.getLatency('local-node')!.latencyMs!;
+      final pinnedMs = provider.getLatency('pinned-node')!.latencyMs!;
+      final best = provider.lowestLatency!;
+      expect(best.proxyName, local <= pinnedMs ? 'local-node' : 'pinned-node');
+      // Timings can tie on loopback. Confirm the recommendation leaves the
+      // selector untouched, then exercise a real switch from the other member.
+      expect(await configured.selected(group), 'local-node');
+      if (best.proxyName == 'local-node') {
+        await provider.selectProxyInGroup(group, 'pinned-node');
+        expect(await configured.selected(group), 'pinned-node');
+      }
+      await provider.selectProxyInGroup(group, best.proxyName);
+      expect(await configured.selected(group), best.proxyName);
+      expect(provider.error, isNull);
       expect(await core.isProxyRunning(), isFalse);
       expect((await core.getDnsConfig()).enhancedMode, 'normal');
     },

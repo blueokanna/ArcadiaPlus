@@ -101,9 +101,9 @@ class NativeCoreService extends ChangeNotifier {
     }
 
     try {
-      final result = await _androidChannel.invokeMapMethod<String, dynamic>(
-        'getNativeLibraryInfo',
-      );
+      final result = await _androidChannel
+          .invokeMapMethod<String, dynamic>('getNativeLibraryInfo')
+          .timeout(const Duration(seconds: 3));
       if (result == null || result['loaded'] == true) {
         return null;
       }

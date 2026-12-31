@@ -3,12 +3,12 @@ import 'package:go_router/go_router.dart';
 
 import 'animation_utils.dart';
 
+/// Visual order for the bottom bar, side rail and page transitions.
 enum AppDestination {
   home('/'),
   proxies('/proxies'),
   profiles('/profiles'),
   connections('/connections'),
-  logs('/logs'),
   settings('/settings');
 
   const AppDestination(this.path);

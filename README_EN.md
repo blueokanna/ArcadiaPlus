@@ -40,7 +40,7 @@ If an older Windows installer reports `CreateProcess failed; code 740`, open **P
 1. Open **Profiles**, import a subscription or local file and select the active profile. The dashboard service card opens Profiles when no profile is selected.
 2. Select a routing mode on the dashboard. For global routing, open **Proxies · GLOBAL** and check the selected member. If the member is another policy group, verify its outbound as well.
 3. Start the service from the dashboard. Confirm that **System Proxy** is enabled. When automatic setup is disabled, enable it manually or configure individual applications to use the local mixed port.
-4. Establish a new connection and verify the destination and outbound in **Connections**. Existing TCP connections retain their routes. Close any reused browser connections before testing a mode change.
+4. Establish a new connection and verify the destination and outbound in **Requests → Connections**. Existing TCP connections retain their routes. Close any reused browser connections before testing a mode change.
 
 | Mode | Routing for new connections | Verification |
 | --- | --- | --- |
@@ -102,7 +102,7 @@ For Tsubasa streams, hybrid key exchange, error correction, multipath or Nowhere
 
 ### Create a copy with WASM
 
-Choose **Create copy with WASM** and select a reviewed local `.wasm` module. It must export `memory`, `alloc` and `transform` and can read the entire profile, including credentials. The default runtime accepts modules up to 4 MiB and limits fuel and linear memory. Review proxy, group, rule and DNS changes before saving the copy. Closing the preview discards the result.
+Profile transforms use WebAssembly exclusively. Choose **Create copy with WASM** and select a reviewed local `.wasm` module. It must export `memory`, `alloc` and `transform` and can read the entire profile, including credentials. The default runtime accepts modules up to 4 MiB and limits fuel and linear memory. Review proxy, group, rule and DNS changes before saving the copy. Closing the preview discards the result.
 
 Desktop releases use `arcadia-core` for **Unbounded mode**. Confirm the module review for each run. The worker receives the profile through anonymous pipes and preserves the Clash format. Closing the preview terminates the worker. The module, request and result each have a 16 MiB limit. Removing fuel and linear-memory limits can exhaust system memory. Mobile builds always use the bounded runtime. After a local desktop build, run `python scripts/stage_profile_worker.py <bundle-directory>`.
 
@@ -414,6 +414,8 @@ Subscriptions and custom rules accept inline `WASM,<hex module>,<outbound>`. Dec
 
 For external sing-box SRS v1–5 files, specify `format: srs` or `format: binary`. Without an explicit format, the app checks the file path, URL and SRS signature. Use `behavior: classical` for compound conditions. `domain` and `ipcidr` require a single condition of the declared type. Each file is limited to 32 MiB and 2,097,152 entries. Failed validation preserves the last valid copy.
 
+Text and YAML `payload` lists with `behavior: classical` support process names and paths, port ranges, network protocols, hostname types and nested `AND`, `OR` and `NOT` conditions. Specify the outbound in the referring `RULE-SET` rule. The app reads simple lists line by line and uses the full YAML parser for complex documents. Up to three downloads can run concurrently. Decoding and index validation run one at a time, and results retain declaration order.
+
 For HLS downloads, inspect both playlist and media-segment domains. Fake-IP helps retain domain identity behind shared CDN addresses. It cannot recover names hidden by an application's own DoH or cached real IPs. See the [routing validation notes](docs/routing-and-android-validation.md) for limitations and testing instructions.
 
 </details>
@@ -422,7 +424,9 @@ For HLS downloads, inspect both playlist and media-segment domains. Fake-IP help
 
 **Settings → Interface font** offers the system font, HarmonyOS Sans, HarmonyOS Sans with Google Sans Flex, and imported fonts. The mixed option uses HarmonyOS Sans for Chinese and Google Sans Flex for its supported scripts and numerals. Import a TTF, OTF or a ZIP containing those fonts. The selected file may be up to 16 MiB and the extracted font data up to 48 MiB. The selection and imported files stay on the device. HarmonyOS Sans is bundled from Huawei’s official font package. [Font source](https://developer.huawei.com/consumer/cn/design/resource-V1/) · [Font license](assets/fonts/LICENSE-HarmonyOSSans.txt)
 
-On narrow screens, Home defaults to the Corduit control, Quick Actions, Service Status, Traffic Statistics, Exit IP Assessment and Network Speed Test in that order. Open **Dashboard layout** at the top right to choose visible cards and set the spacing to 12 dp (Comfortable) or 8 dp (Compact). The page title uses 29 sp at weight 800, card headings use 19 sp at weight 700, and body text uses 17, 15 and 13 sp.
+The bottom bar and sidebar list Home, Proxies, Profiles, Requests and Settings in that order. Tap or drag to switch pages. The bottom bar highlights the active page in warm orange by default. **Requests** shows connection details and DNS queries. Open **Settings → View Logs** for runtime logs.
+
+Home shows the Corduit controls, Quick Actions, Service Status, Traffic Statistics, Exit IP Assessment and Network Speed Test. Open **Dashboard layout** to choose visible cards and set the spacing to 12 dp (Comfortable) or 8 dp (Compact).
 
 Layout tests cover 320 dp at double text scale, phones, tablets and wide windows. Exit IP tests verify that the full IPv6 address is available on the card and through the copy action. [Dashboard tests](test/dashboard_ui_test.dart) · [Dual-stack exit tests](test/checkip_test.dart)
 
@@ -432,7 +436,7 @@ Android explicitly enables hardware acceleration and Impeller. In Release builds
 
 In **Settings**, choose Automatic, List or Grid independently for **Add Profile layout** and **Node layout**. The compact import panel accepts URLs, files, clipboard contents, QR codes and WebDAV. The sniffer form and **Generate Age key** page adapt to the available width and text size. Menus, selection states and button presses use Material 3 Expressive shapes, colour roles and spring motion with support for reduced motion.
 
-Test nodes from subscriptions or local profiles as soon as a profile is selected. The latency button tests the selected group, and touching and holding a node tests it individually. Probes use the configured HTTP or HTTPS target and run up to four at a time. Results show milliseconds, icons and colours for fast, moderate, slow and failed probes. Relay groups show end-to-end latency.
+Select a profile to test a group or hold a node to test it individually, even with the VPN off. Up to four probes run concurrently. After a group test, tap **Lowest latency** in a manual selection group to switch to the fastest responding member. Ties follow profile order. Relay groups report end-to-end latency.
 
 ### Themes, backgrounds and navigation
 
@@ -484,26 +488,28 @@ Home accounts for the navigation rail, safe areas and text scaling, with a maxim
 
 **Service Status** covers 32 endpoints across Essentials, Streaming & Media, Social & Messaging, and Search & Development. Essentials includes Disney+, Google, GitHub, Gemini, Claude, Muse AI, YouTube and ChatGPT. Select a mark to test one endpoint, use the header button to test the group or choose **Test all services** from the group menu. Each tile shows the brand mark and latency to the first HTTPS response headers. Tooltips provide the service name, HTTP status or connection error. A screen reader reads those details from the same button it activates. [Service endpoints](lib/src/services/dashboard_services.dart) · [Brand sources](assets/service_marks/SOURCES.md)
 
-The measurement covers DNS, connection and TLS setup. HTTP 4xx and 5xx responses retain their measured latency. A successful response establishes reachability of the probe endpoint on the selected path. Checks run up to three at a time with a six-second deadline per request. Route changes invalidate previous results.
+Service checks include DNS, connection and TLS setup. HTTP 4xx and 5xx responses retain their measured latency. Results describe endpoint reachability on the selected path. Up to three checks run at once with a six-second deadline per request. Under memory pressure, active requests finish and the remaining checks run one at a time. Route changes invalidate previous results.
 
 **Network speed test** is the last dashboard card. Choose **Test direct** to test the direct path. With the proxy running, choose **Test proxy** and search for a TCP outbound if several are available. Each path keeps its own result and uses a single HTTPS connection for exit metadata, an 8 MiB download and a 2 MiB upload. The card shows the Cloudflare site city and code separately from the exit IP, ISP and city when available. Both paths can share an exit. [Live engine test](test/core_speed_live_test.dart)
 
 If a proxy is reachable only over IPv6, map its hostname to a single IPv6 address in `dns.proxy-server-hosts`. The mapping applies only to proxy connections. Enabling **Override DNS** discards the profile's mapping. Allow IPv6 resolution to request AAAA records for hostnames. [DNS import tests](test/dns_startup_policy_test.dart)
 
-**Current route** keeps the custom server picker. With the engine stopped, requests go directly. With it running, requests enter the active HTTP or mixed listener and follow the current routing rules. Test payloads are limited to 12 MiB down and 4 MiB up. A separate IP lookup is labelled with its source.
+**Current route** connects directly while the engine is stopped. When running, it uses the active HTTP or mixed listener and follows routing rules. Automatic selection shortlists up to three servers with the fastest valid HTTPS responses. It then samples up to 1 MiB from each in turn, tries the highest measured download rate first and falls back if the transfer fails. Manual selection limits bandwidth tests to the chosen server. Samples, retries and the final test share a limit of 12 MiB down and 4 MiB up. When a public node lacks exit details, the app queries a separate service and identifies the source.
 
-The picker offers two-way LibreSpeed nodes in Czechia, Japan and the United States, plus download options from Intercon in Russia and the Aliyun and Tsinghua mirrors in mainland China. **Settings → Advanced Config** accepts a self-hosted HTTPS LibreSpeed backend. The card retains the measured download when upload is unavailable. Leaving Home, losing focus, an OS memory warning or a route change stops active requests. The server picker opens above navigation. Service probes run serially when memory use is high.
+LibreSpeed nodes in Czechia, Japan and the United States support uploads and downloads. Intercon in Russia and the Aliyun and Tsinghua mirrors in mainland China offer download tests. **Settings → Advanced Config** accepts a self-hosted HTTPS LibreSpeed backend. The card retains the download reading when upload is unavailable. Leaving Home, losing focus, an OS memory warning or a route change stops the bandwidth test.
 
 | Component property | Specification |
 | --- | --- |
 | Colour | Material `ColorScheme` container and foreground roles. The two memory indicators use the primary and tertiary colours |
-| Typography | Home title at 29 sp, weight 800. Section headings at 19 sp, weight 700. Body text at 17, 15 and 13 sp, with tabular figures for readings |
+| Typography | Home title at 29 sp, weight 800. Engine title at 22 sp, weight 700. Section headings at 18 sp, weight 600. Readings use tabular figures |
 | Geometry | 28 dp card corners and 12 dp standard or 8 dp compact gaps. Narrow screens use 14 dp horizontal and 12 dp vertical padding, wide screens use 16 dp |
 | Hierarchy | Tonal elevation with zero added card shadows. Material buttons own interaction states. Text wraps to the available width and text scale |
 
 </details>
 
 Memory updates immediately on becoming visible and every three seconds thereafter. The left gauge shows live allocations tracked by the Rust allocator in this process. The right estimates the remainder by subtracting that value from process RSS. Both use the **300,000,000-byte** process target. Allocated and resident bytes differ, so missing samples and negative differences appear as `—`. The HarmonyOS VPN extension requires separate process measurements.
+
+The memory target guides cache sizing and visual effects. Service startup has no fixed RSS cutoff. Hiding the window stops sampling and releases cached images. If a memory warning is active before the app loads an imported font, it uses the system font for that launch and preserves the file and preference.
 
 The display refresh rate sets the frame budget for building and rasterizing the UI. During sustained overruns, petals and exit markers update at 10 Hz while keeping their rotation and pulse periods. Entrance and panel animations take at most 160 ms, and navigation uses at most one low-radius Gaussian blur pass. Stable frame timings restore the usual update rate. Starting or stopping the core pauses the petals. The system’s reduced-motion setting always takes precedence.
 
@@ -524,11 +530,11 @@ Static analysis and all 110 Python tests passed on Windows. The full Flutter sui
 
 The [navigation contrast test](test/navigation_appearance_test.dart) used minimum tint, the default theme and three custom seeds. It sampled light themes over black and dark themes over white. The lowest contrast ratio between the label colour and its sampled background across all four finishes was **4.65∶1**. This result applies to the tested palettes, positions and rendering environment.
 
-An Ubuntu 24.04.5 LTS x64 virtual machine built the Linux Release bundle and passed 149 UI and service tests and 15 routing tests. The 13 memory policy tests in the UI suite passed again after a change to test timer cleanup. The standalone worker, QuickJS assets and window startup under Xvfb passed verification. The window test used software GL without an accessibility bus. Linux hardware acceleration and screen readers remain unverified.
+An Ubuntu 24.04.5 LTS x64 virtual machine built the Linux Release bundle and passed 149 UI and service tests and 15 routing tests. The 13 memory policy tests in the UI suite passed again after a change to test timer cleanup. The standalone worker and window startup under Xvfb passed verification. The window test used software GL without an accessibility bus. Linux hardware acceleration and screen readers remain unverified.
 
 For this earlier build, the HarmonyOS compatibility project passed static analysis and 341 targeted tests. One test requiring a host native library was skipped. The unsigned ARM64 HAP passed document channel, VPN extension, Rust bridge and asset checks. Apple platform checks at that time covered Swift parsing and `Info.plist` validation.
 
-The isolated Android ARM64 and x64 Release APKs passed signature, JNI export, 16 KiB alignment and QuickJS asset checks. All 41 JVM tests passed. Release Lint reported zero errors and 18 warnings covering resources, platform compatibility, native library loading and API usage.
+The isolated Android ARM64 and x64 Release APKs passed signature, JNI export and 16 KiB alignment checks. All 41 JVM tests passed. Release Lint reported zero errors and 18 warnings covering resources, platform compatibility, native library loading and API usage.
 
 An earlier isolated ARM64 APK was verified on a PLK110 running Android 17 (API 37). At 1272 × 2772 and 560 dpi, the five bottom navigation buttons had adjacent accessibility bounds with a minimum side of 65.43 dp. A snapshot of Android’s vibration history recorded 27 completed `SEGMENT_FREQUENT_TICK` events, 14 `SEGMENT_TICK` events and one `CONFIRM` event from the test package. These records confirm system execution of haptic requests. The current ARM64 build still requires device checks for refraction by finish, perceived haptic intensity, wallpaper import, local profile latency and DNS routing.
 
@@ -566,7 +572,18 @@ Windows and Linux open the packaged GeoIP database in place. On Android 7.0 (API
 
 ## Performance measurements
 
-### 1.1.5+3 development build · Application processes
+### Mobile navigation and large rule sets
+
+The updated build passed two [navigation checks](docs/routing-and-android-validation.md#五项导航) on a private display on the PLK110. Each run visited all five pages in order and returned to Home. Page titles and accessibility selection states matched each step.
+
+Before the navigation update, an isolated ARM64 Release build on a PLK110 recorded process peaks of 269.70 and 261.47 MB during two dashboard launch and scroll runs on a private display. The device's existing VPN continued to handle traffic.
+
+An Android 15 emulator with about 1,216 MiB of guest RAM completed two runs each with a standard profile and a profile containing 150,001 rules. Process peaks ranged from 187.04 to 192.65 MB across cold launch, VPN forwarding, picture-in-picture playback, background transfer and shutdown. All eight service checks returned results after a [memory warning](docs/images/android-15-service-checks-trim.png). A separate cold launch with the saved profile peaked at 213.92 MB and retained the same process and VPN network on resume. The OS did not kill the app during these tests.
+
+On Windows x64, Corduit loaded eight Loyalsoldier snapshots with 368,312 entries. Counts matched each source file, and loopback proxies confirmed one match and one fallback per snapshot. Two separate runs prepared one million synthetic domain rules in 3.287 and 2.765 seconds. After a hot reload, the first, middle and last entries and three negative cases took the expected routes. Timing and compression depend on the data. [Test conditions and results](docs/routing-and-android-validation.md#2026-12-31-移动导航与大规则集复测) · [Recorded measurements](docs/benchmarks/2026-12-31-navigation-and-rules.json)
+
+<details>
+<summary>Initial 1.1.5+3 development builds · App memory, frame times and network tests</summary>
 
 Local builds measured on 2026-12-31 use peak working set on Windows and the highest recorded `VmHWM` across stages on Android. One MB is 1,000,000 bytes. **Some processes exceeded the 300 MB target.**
 
@@ -610,6 +627,8 @@ The pinned corpus contained 100,052 rules in 17 Quantumult X filter lists. Three
 
 [Per-run data, build hashes and scope](docs/benchmarks/2026-12-31-corduit-0.5.3-application.json) · [Windows test harness](scripts/verify_memory_budget.dart)
 
+</details>
+
 ### 1.1.5+3 development build · Standalone cores on Windows x64
 
 On 2026-12-31 five standalone cores ran the same SOCKS5 loopback workload on a Windows 11 host. ArcadiaPlus binaries came from the local Windows archive and the published `1.1.5+2` package. The table gives medians across five rounds. New connections matched rule 1 or 10,001. Reused connections matched the last rule with 256-byte payloads for latency and 64 KiB for throughput. Memory is peak process working set in the reuse test.
@@ -647,7 +666,7 @@ All six APKs passed v2 signature and 16 KiB ZIP alignment checks. The three Rele
 
 The table shows APK download sizes. The previous universal APKs were 202.51 MB for Release and 385.50 MB for Debug.
 
-The standalone workers from the Windows and Linux archives passed profile validation, QuickJS, WASM limits, cancellation, SOCKS5 routing and shutdown tests. All 353 Linux bundle files matched across the DEB and archive. The unsigned HarmonyOS HAP and Android APKs used version code `101050002`. Physical HarmonyOS VPN behavior remains unverified. The Apple platforms passed [CI builds](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52773191163). This release has no Apple packages.
+The standalone workers from the Windows and Linux archives passed profile validation, WASM limits, cancellation, SOCKS5 routing and shutdown tests. All 353 Linux bundle files matched across the DEB and archive. The unsigned HarmonyOS HAP and Android APKs used version code `101050002`. Physical HarmonyOS VPN behavior remains unverified. The Apple platforms passed [CI builds](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52773191163). This release has no Apple packages.
 
 #### Process memory in the published universal APKs
 
@@ -754,11 +773,11 @@ In the two-worker comparison, established small-echo P95 rose from 92.45 to 105.
 
 The changes in [PR #5](https://github.com/blueokanna/ArcadiaPlus/pull/5) came after `v1.1.5+2`. The Android updater prefers the universal package on systems that list x86_64 first. Narrow screens reserve space for the address and copy button. Large text can wrap IPv4 addresses between octets. Current-route measurements fill in missing operator and location details only for the same IP. If the lookup fails, the speed remains visible with a separate notice about the missing exit information.
 
-All ten [integration jobs](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52791152742) passed for `fb1e48f`, with test signatures on all eight APKs. A later local merge of `9f132ef` and `dd3e7a8` passed 833 Flutter and 69 Rust tests, with 15 and five skipped respectively. HarmonyOS passed 179 focused tests and the unsigned ARM64 HAP passed version, asset and native library checks. A Windows QuickJS test returned `Execution` once. Three isolated retries and full reruns passed. The cause remains unknown.
+All ten [integration jobs](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52791152742) passed for `fb1e48f`, with test signatures on all eight APKs. A later local merge of `9f132ef` and `dd3e7a8` passed 833 Flutter and 69 Rust tests, with 15 and five skipped respectively. HarmonyOS passed 179 focused tests and the unsigned ARM64 HAP passed version, asset and native library checks.
 
 `c9ecee4` fixed missing operator details when two providers use different spellings of the same IPv6 address. It preserves the first spelling and keeps different addresses and address families separate. The merge with `ed6ba5e` passed 839 Flutter tests, 352 dashboard cases and 49 checks with the published Windows native libraries. The respective skip counts were 16, zero and one. All [ten CI jobs](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52807465869) checked out merge commit `1af28a2` and passed, with test signatures on eight APKs.
 
-The HarmonyOS suite for the same merge passed 223 tests and skipped two. The unsigned HAP passed version, asset and native checks. An Ubuntu 24.04 VM ran the same Rust sources with 69 passes and five ignored tests. All 32 additional Windows QuickJS checks passed in separate processes.
+The HarmonyOS suite for the same merge passed 223 tests and skipped two. The unsigned HAP passed version, asset and native checks. An Ubuntu 24.04 VM ran the same Rust sources with 69 passes and five ignored tests.
 
 Rust DNS filtering, rule windows, search, configuration fingerprint formatting and HarmonyOS paging use only `core` and `alloc`. The isolated `no_std` module passed four tests and compiled for `thumbv7em-none-eabi` and `aarch64-unknown-none`. Files, platform bridges and network runtimes still use `std`.
 

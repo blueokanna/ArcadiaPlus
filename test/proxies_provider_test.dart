@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/painting.dart' show ImageCache;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:arcadiaplus/src/providers/proxies_provider.dart';
 import 'package:arcadiaplus/src/services/proxy_selection_events.dart';
+import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
 
 import 'support/proxy_engine_fake.dart';
 
@@ -379,6 +381,61 @@ rules: ["MATCH,route"]
       () => provider.selectedProxies['route'] = 'missing',
       throwsUnsupportedError,
     );
+  });
+  test(
+    'only a complete batch recommends a node and ties keep profile order',
+    () async {
+      await flush();
+      engine.isReady = true;
+      final batch = provider.testAllLatencies();
+      await flush();
+      engine.measures['node2']!.complete(14);
+      engine.measures['node1']!.complete(14);
+      await flush();
+      expect(provider.lowestLatency, isNull);
+      engine.measures['node0']!.completeError(StateError('unavailable'));
+      await batch;
+      expect(provider.lowestLatency?.proxyName, 'node1');
+      expect(engine.calls, isEmpty);
+      expect(provider.getSelectedProxyForGroup('route'), 'node0');
+      provider.clearLatencies();
+      expect(provider.lowestLatency, isNull);
+    },
+  );
+  test('a batch under memory pressure visits every proxy serially', () async {
+    final cache = ImageCache();
+    addTearDown(() => AppMemoryPolicy.configure(cache));
+    AppMemoryPolicy.sample(cache, null, pressure: true);
+    await flush();
+    engine.isReady = true;
+    final batch = provider.testAllLatencies();
+    for (var i = 0; i < 3; i++) {
+      await flush();
+      expect(engine.active, 1);
+      engine.measures['node$i']!.complete(30 - i);
+    }
+    await batch;
+    expect(engine.peak, 1);
+    expect(provider.lowestLatency?.proxyName, 'node2');
+    expect(engine.calls, isEmpty);
+  });
+
+  test('changing group stops queued probes and discards old results', () async {
+    provider.loadFromYaml(
+      '${config(16)}  - {name: next, type: select, proxies: [node7]}\n',
+    );
+    await flush();
+    engine.isReady = true;
+    final batch = provider.testAllLatencies();
+    await flush();
+    provider.selectGroup('next');
+    for (final probe in engine.measures.values) {
+      probe.complete(12);
+    }
+    await batch;
+    expect(engine.measures, hasLength(4));
+    expect(provider.lowestLatency, isNull);
+    expect(provider.latencyResults, isEmpty);
   });
   test('batch and individual probes share a four-connection budget', () async {
     provider.loadFromYaml(config(16));

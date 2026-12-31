@@ -44,14 +44,21 @@ final class SpeedTestReading {
   final String? tag, site;
 }
 
-/// One bounded HTTPS measurement with at most one active connection.
-/// Keep the connection to the test server when it supports keep-alive.
+/// Probe latency first, then compare short downloads without competing for
+/// bandwidth. The samples and final transfer share the same time and byte limits.
 final class NetworkSpeedTest {
-  NetworkSpeedTest({required this.createClient, required this.hasHeadroom});
+  NetworkSpeedTest({
+    required this.createClient,
+    required this.hasHeadroom,
+    this.parallelProbes = 3,
+  });
 
   static const downloadLimitBytes = 12 << 20;
   static const uploadLimitBytes = 4 << 20;
   static const _downloadFloor = 8 << 10;
+  static const _sampleBytes = 1 << 20;
+  static const _sampleTimeout = Duration(seconds: 2);
+  static const _downloadTimeout = Duration(seconds: 7);
   static const _uploadSeed = 64 << 10;
   static const _total = Duration(seconds: 29);
   // Allow time for the HTTPS response after the three-second connect limit.
@@ -62,6 +69,8 @@ final class NetworkSpeedTest {
 
   final HttpClient Function() createClient;
   final bool Function() hasHeadroom;
+  final int parallelProbes;
+  final _probes = <HttpClient>{};
   final _runtime = Stopwatch();
   HttpClient? _client;
   String? _origin;
@@ -70,6 +79,9 @@ final class NetworkSpeedTest {
 
   void cancel() {
     _cancelled = true;
+    for (final client in _probes) {
+      client.close(force: true);
+    }
     _closeClient();
   }
 
@@ -88,15 +100,15 @@ final class NetworkSpeedTest {
     }
     _runtime.start();
     try {
-      for (final server in candidates) {
+      _checkActive();
+      final ranked = await _rank(candidates, publish);
+      _checkActive();
+      for (final (server, latency) in ranked) {
         _checkActive();
         if (downloadLimitBytes - _downloaded < _downloadFloor ||
             _runtime.elapsed >= _total) {
           break;
         }
-        publish(SpeedTestReading(SpeedTestPhase.connecting, server: server));
-        final latency = await _attempt(() => _ping(server));
-        if (latency == null) continue;
         publish(
           SpeedTestReading(
             SpeedTestPhase.downloading,
@@ -105,16 +117,19 @@ final class NetworkSpeedTest {
           ),
         );
         final download = await _attempt(
-          () => _download(server, (rate) {
-            publish(
-              SpeedTestReading(
-                SpeedTestPhase.downloading,
-                server: server,
-                latency: latency,
-                downloadMbps: rate,
-              ),
-            );
-          }),
+          () => _download(
+            server,
+            update: (rate) {
+              publish(
+                SpeedTestReading(
+                  SpeedTestPhase.downloading,
+                  server: server,
+                  latency: latency,
+                  downloadMbps: rate,
+                ),
+              );
+            },
+          ),
         );
         if (download == null) continue;
         double? upload;
@@ -160,6 +175,67 @@ final class NetworkSpeedTest {
     }
   }
 
+  Future<List<(SpeedTestEndpoint, Duration)>> _rank(
+    List<SpeedTestEndpoint> candidates,
+    void Function(SpeedTestReading) publish,
+  ) async {
+    final manual = candidates.length == 1;
+    publish(
+      SpeedTestReading(
+        SpeedTestPhase.connecting,
+        server: manual ? candidates.single : null,
+      ),
+    );
+    final samples = <(int, Duration)>[];
+    var next = 0;
+    Future<void> worker() async {
+      while (next < candidates.length && _runtime.elapsed < _total) {
+        _checkActive();
+        final index = next++;
+        final latency = await _attempt(
+          () => _ping(candidates[index], separate: !manual),
+        );
+        if (latency != null) samples.add((index, latency));
+      }
+    }
+
+    await Future.wait(
+      List.generate(
+        math.min(candidates.length, parallelProbes.clamp(1, 3)),
+        (_) => worker(),
+      ),
+    );
+    int byLatency((int, Duration) a, (int, Duration) b) {
+      final order = a.$2.compareTo(b.$2);
+      return order != 0 ? order : a.$1.compareTo(b.$1);
+    }
+
+    samples.sort(byLatency);
+    if (samples.length > 1) {
+      // Compare up to three low-latency endpoints in sequence. Reserve enough
+      // time for a full download, even when all latency probes ran serially.
+      final rates = <int, double>{};
+      for (final (index, _) in samples.take(3)) {
+        if (_total - _runtime.elapsed < _sampleTimeout + _downloadTimeout) {
+          break;
+        }
+        final rate = await _attempt(
+          () => _download(candidates[index], sample: true),
+        );
+        _closeClient();
+        // Unmeasured nodes remain eligible for fallback ahead of failed ones.
+        rates[index] = rate ?? -1;
+      }
+      samples.sort((a, b) {
+        final speed = (rates[b.$1] ?? 0).compareTo(rates[a.$1] ?? 0);
+        return speed != 0 ? speed : byLatency(a, b);
+      });
+    }
+    return [
+      for (final (index, latency) in samples) (candidates[index], latency),
+    ];
+  }
+
   void _checkActive() {
     if (_cancelled) throw const _MeasurementStopped(SpeedTestPhase.cancelled);
     if (!hasHeadroom()) {
@@ -184,8 +260,9 @@ final class NetworkSpeedTest {
   Future<T> _usingClient<T>(
     Uri uri,
     Duration timeout,
-    Future<T> Function(HttpClient) action,
-  ) async {
+    Future<T> Function(HttpClient) action, {
+    bool separate = false,
+  }) async {
     _checkActive();
     final remaining = _total - _runtime.elapsed;
     if (remaining <= Duration.zero) {
@@ -196,23 +273,29 @@ final class NetworkSpeedTest {
         uri.authority.contains('@')) {
       throw const FormatException('Expected a credential-free HTTPS endpoint');
     }
-    if (_origin != uri.origin) {
+    if (!separate && _origin != uri.origin) {
       _closeClient();
       _origin = uri.origin;
     }
-    final client = _client ??= createClient()
+    final client = (separate ? createClient() : (_client ??= createClient()))
       ..autoUncompress = false
       ..connectionTimeout = const Duration(seconds: 3)
       ..maxConnectionsPerHost = 1
       ..userAgent = 'ArcadiaPlus/1.0 network-test';
+    if (separate) _probes.add(client);
     try {
       final result = await action(client)
           .timeout(remaining < timeout ? remaining : timeout);
       _checkActive();
       return result;
     } catch (_) {
-      _closeClient();
+      if (!separate) _closeClient();
       rethrow;
+    } finally {
+      if (separate) {
+        _probes.remove(client);
+        client.close(force: true);
+      }
     }
   }
 
@@ -235,7 +318,7 @@ final class NetworkSpeedTest {
       ..headers.set(HttpHeaders.cacheControlHeader, 'no-store');
   }
 
-  Future<Duration> _ping(SpeedTestEndpoint server) {
+  Future<Duration> _ping(SpeedTestEndpoint server, {required bool separate}) {
     final uri = server.rangeDownload
         ? server.base
         : _fresh(server.base.resolve('empty.php'));
@@ -258,15 +341,17 @@ final class NetworkSpeedTest {
         await _assertEmpty(response);
       }
       return latency;
-    });
+    }, separate: separate);
   }
 
   Future<double?> _download(
-    SpeedTestEndpoint server,
-    void Function(double) update,
-  ) async {
+    SpeedTestEndpoint server, {
+    bool sample = false,
+    void Function(double)? update,
+  }) async {
     // LibreSpeed requests whole MiB. Mirror requests carry an explicit byte range.
-    final available = downloadLimitBytes - _downloaded;
+    final remaining = downloadLimitBytes - _downloaded;
+    final available = sample ? math.min(_sampleBytes, remaining) : remaining;
     final count = server.rangeDownload ? available : available >> 20 << 20;
     if (count < _downloadFloor) return null;
     final clock = Stopwatch();
@@ -278,7 +363,8 @@ final class NetworkSpeedTest {
             'ckSize': '${count >> 20}',
           });
     try {
-      await _usingClient(uri, const Duration(seconds: 7), (client) async {
+      final timeout = sample ? _sampleTimeout : _downloadTimeout;
+      await _usingClient(uri, timeout, (client) async {
         final request = await _request(client, 'GET', uri);
         if (server.rangeDownload) {
           request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-${count - 1}');
@@ -300,7 +386,7 @@ final class NetworkSpeedTest {
           if (clock.elapsed - lastUpdate >= const Duration(milliseconds: 250)) {
             _checkActive();
             lastUpdate = clock.elapsed;
-            update(_rate(received, lastUpdate));
+            update?.call(_rate(received, lastUpdate));
           }
         }
         clock.stop();

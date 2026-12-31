@@ -20,6 +20,10 @@ HarmonyOS NEXT 需要其专用 SDK 与设备采图，Android 平板预览不能�
 
 ## Gallery / 图集
 
+底栏、侧栏和设置中的导航预览均按「首页、代理、配置、请求、设置」排列。下方 12 月 29 日的 Android 实测截图保留当时的标签和预览布局。
+
+The bottom bar, sidebar and navigation preview use Home, Proxies, Profiles, Requests and Settings in that order. The Android captures from December 29 below retain the labels and preview layout of that build.
+
 | Target / 目标 | Viewport | 中文 · 亮色 / 暗色 | English · Light / Dark |
 | --- | --- | --- | --- |
 | Android | 412 × 915 | [亮色](android-zh-light.png) · [暗色](android-zh-dark.png) | [Light](android-en-light.png) · [Dark](android-en-dark.png) |
@@ -28,6 +32,10 @@ HarmonyOS NEXT 需要其专用 SDK 与设备采图，Android 平板预览不能�
 | macOS | 1440 × 960 | [亮色](macos-zh-light.png) · [暗色](macos-zh-dark.png) | [Light](macos-en-light.png) · [Dark](macos-en-dark.png) |
 | Linux | 1440 × 960 | [亮色](linux-zh-light.png) · [暗色](linux-zh-dark.png) | [Light](linux-en-light.png) · [Dark](linux-en-dark.png) |
 | Tablet / 平板（Android target） | 1024 × 1792 | [亮色](tablet-zh-light.png) · [暗色](tablet-zh-dark.png) | [Light](tablet-en-light.png) · [Dark](tablet-en-dark.png) |
+
+另见 [Android 15 低内存检测截图](android-15-service-checks-trim.png)。在 x86_64 模拟器上用 ADB 发送 `RUNNING_LOW` 后启动检测，界面提示正在逐项检测。截图保留了当时的内存读数，未计入上述 24 张布局预览。
+
+The [Android 15 memory warning capture](android-15-service-checks-trim.png) shows the live memory readings and sequential service checks on an x86_64 emulator after an ADB `RUNNING_LOW` warning. This capture is separate from the 24 layout previews.
 
 ## Regenerate dashboard previews / 重新生成首页预览
 

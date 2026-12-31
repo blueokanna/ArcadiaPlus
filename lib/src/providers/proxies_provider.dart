@@ -1,8 +1,5 @@
 import 'dart:async';
 import 'dart:collection';
-import 'dart:convert';
-
-import 'package:crypto/crypto.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,9 +10,8 @@ import 'package:arcadiaplus/src/services/proxy_selection_service.dart';
 import 'package:arcadiaplus/src/utils/serial_task_queue.dart';
 import 'package:arcadiaplus/src/services/proxy_selection_events.dart';
 import 'package:arcadiaplus/src/services/profile_selections.dart';
-
-String _profileFingerprint(String yaml) =>
-    sha256.convert(utf8.encode(yaml)).toString();
+import 'package:arcadiaplus/src/utils/applied_configuration.dart';
+import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
 
 class LatencyResult {
   final String proxyName;
@@ -175,8 +171,8 @@ class ProxiesProvider extends ChangeNotifier {
         return;
       }
       final digest = yaml.length < 65536
-          ? _profileFingerprint(yaml)
-          : await compute(_profileFingerprint, yaml);
+          ? AppliedConfiguration.fingerprint(yaml)
+          : await compute(AppliedConfiguration.fingerprint, yaml);
       if (!_current(generation)) return;
       if (_config != null && _profileDigest == '$id:$digest') {
         await _syncSelections(generation);
@@ -388,6 +384,19 @@ class ProxiesProvider extends ChangeNotifier {
   String? getSelectedProxyForGroup(String groupName) =>
       _selectedProxies[groupName];
   LatencyResult? getLatency(String proxyName) => _latencyResults[proxyName];
+  LatencyResult? _best;
+  LatencyResult? get lowestLatency {
+    final best = _best;
+    if (best == null ||
+        _isTesting ||
+        _isLoading ||
+        !canTestLatency ||
+        !identical(_latencyResults[best.proxyName], best)) {
+      return null;
+    }
+    return best;
+  }
+
   bool isProbing(String name) =>
       _pendingProbes[name] == (_generation, _testRevision);
 
@@ -406,6 +415,7 @@ class ProxiesProvider extends ChangeNotifier {
     final generation = _generation;
     final testRevision = _testRevision;
     _error = null;
+    _best = null;
     _isTesting = true;
     _notify();
     try {
@@ -418,20 +428,33 @@ class ProxiesProvider extends ChangeNotifier {
       }
       final url = _testUrl(group.url);
       var next = 0;
-      Future<void> worker() async {
+      Future<void> worker(int index) async {
         while (_current(generation) &&
             measurementGeneration == _measurementGeneration &&
             next < names.length) {
+          if (index != 0 && AppMemoryPolicy.underPressure.value) return;
           await _measure(names[next++], url);
         }
       }
 
       await Future.wait(
-        List.generate(
-          names.length.clamp(0, maxConcurrentProbes),
-          (_) => worker(),
-        ),
+        List.generate(names.length.clamp(0, maxConcurrentProbes), worker),
       );
+      if (!_current(generation) ||
+          measurementGeneration != _measurementGeneration ||
+          !canSelectGroup(group.name) ||
+          names.length < 2) {
+        return;
+      }
+      // Compare a completed batch against the same URL, keeping declaration
+      // order on ties. Selection is always an explicit action by the user.
+      for (final name in names) {
+        final candidate = _latencyResults[name];
+        if (candidate == null || !candidate.isSuccess) continue;
+        if (_best == null || candidate.latencyMs! < _best!.latencyMs!) {
+          _best = candidate;
+        }
+      }
     } on FormatException catch (error) {
       if (_current(generation) && testRevision == _testRevision) {
         _error = error.message;
@@ -454,6 +477,7 @@ class ProxiesProvider extends ChangeNotifier {
     final generation = _generation;
     final testRevision = _testRevision;
     if (!supportsProbe(target) || isProbing(target)) return;
+    _best = null;
     final request = (generation, testRevision);
     _pendingProbes[target] = request;
     _notify();

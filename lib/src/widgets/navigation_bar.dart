@@ -17,12 +17,23 @@ import 'motion_translation.dart';
 
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 
-typedef _Destination = ({
-  String path,
-  String label,
-  IconData icon,
-  IconData selected,
-});
+extension on AppDestination {
+  String label(AppLocalizations? strings) => switch (this) {
+    AppDestination.home => strings?.home ?? 'Home',
+    AppDestination.proxies => strings?.proxies ?? 'Proxies',
+    AppDestination.profiles => strings?.profiles ?? 'Profiles',
+    AppDestination.connections => strings?.requests ?? 'Requests',
+    AppDestination.settings => strings?.settings ?? 'Settings',
+  };
+
+  IconData get icon => switch (this) {
+    AppDestination.home => Icons.home_rounded,
+    AppDestination.proxies => Icons.language_rounded,
+    AppDestination.profiles => Icons.description_rounded,
+    AppDestination.connections => Icons.swap_vertical_circle_rounded,
+    AppDestination.settings => Icons.settings_rounded,
+  };
+}
 
 /// Labels, selection, keyboard navigation and routes share one source of truth.
 class AppNavigationBar extends StatelessWidget {
@@ -37,58 +48,18 @@ class AppNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final l10n = AppLocalizations.of(context);
     final mobile = switch (Theme.of(context).platform) {
       TargetPlatform.android || TargetPlatform.iOS => true,
       _ => PlatformUtils.isOHOS,
     };
-    final destinations = <_Destination>[
-      (
-        path: AppDestination.home.path,
-        label: l10n?.home ?? 'Home',
-        icon: Icons.space_dashboard_outlined,
-        selected: Icons.space_dashboard_rounded,
-      ),
-      (
-        path: AppDestination.proxies.path,
-        label: l10n?.proxies ?? 'Proxies',
-        icon: Icons.public_outlined,
-        selected: Icons.public_rounded,
-      ),
-      (
-        path: AppDestination.profiles.path,
-        label: l10n?.profiles ?? 'Profiles',
-        icon: Icons.folder_outlined,
-        selected: Icons.folder_rounded,
-      ),
-      (
-        path: AppDestination.connections.path,
-        label: l10n?.connectionsShort ?? 'Conns',
-        icon: Icons.hub_outlined,
-        selected: Icons.hub_rounded,
-      ),
-      if (!mobile)
-        (
-          path: AppDestination.logs.path,
-          label: l10n?.logs ?? 'Logs',
-          icon: Icons.article_outlined,
-          selected: Icons.article_rounded,
-        ),
-      (
-        path: AppDestination.settings.path,
-        label: l10n?.settings ?? 'Settings',
-        icon: Icons.tune_outlined,
-        selected: Icons.tune_rounded,
-      ),
-    ];
     final path = GoRouterState.of(context).uri.path;
-    final match = destinations.indexWhere((item) => item.path == path);
-    final index = match < 0 ? destinations.length - 1 : match;
+    final selected = AppDestination.forPath(path) ?? AppDestination.settings;
     void navigate(int index) {
-      if (destinations[index].path == path) return;
+      final destination = AppDestination.values[index];
+      if (destination.path == path) return;
       AnimationUtils.selectionHaptic();
       onDestinationSelected?.call(index);
-      context.go(destinations[index].path);
+      context.go(destination.path);
     }
 
     final appearance = context
@@ -103,10 +74,9 @@ class AppNavigationBar extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final extent = side && expanded
         ? 56.0 + (scale - 1).clamp(0, 2) * 24
-        : (side ? 66.0 : 56.0) + (scale - 1).clamp(0, 2) * 28;
+        : (side ? 66.0 : 60.0) + (scale - 1).clamp(0, 2) * 28;
     Widget strip({bool draggable = true}) => _DestinationStrip(
-      destinations: destinations,
-      selected: index,
+      selected: selected.index,
       vertical: side,
       expanded: side && expanded,
       extent: extent,
@@ -174,7 +144,7 @@ class AppNavigationBar extends StatelessWidget {
                       child: strip(
                         draggable:
                             constraints.maxHeight >=
-                            116 + extent * destinations.length,
+                            116 + extent * AppDestination.values.length,
                       ),
                     ),
                   ],
@@ -195,13 +165,13 @@ class AppNavigationBar extends StatelessWidget {
     final lift = math.min(appearance.lift, math.max(0.0, available * .4));
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+      minimum: const EdgeInsets.fromLTRB(16, 4, 16, 0),
       child: Padding(
         padding: EdgeInsets.only(bottom: lift),
         child: Align(
           heightFactor: 1,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
+            constraints: BoxConstraints(maxWidth: mobile ? 456 : 520),
             child: GlassSurface(
               key: const ValueKey('floating-navigation'),
               borderRadius: BorderRadius.circular(extent / 2 + 4),
@@ -220,7 +190,7 @@ class AppNavigationBar extends StatelessWidget {
 /// crosses into another cell, and the router commits after release.
 class _DestinationStrip extends StatefulWidget {
   const _DestinationStrip({
-    required this.destinations,
+    this.preview = false,
     required this.selected,
     required this.vertical,
     required this.expanded,
@@ -229,7 +199,7 @@ class _DestinationStrip extends StatefulWidget {
     required this.draggable,
     required this.appearance,
   });
-  final List<_Destination> destinations;
+  final bool preview;
   final int selected;
   final bool vertical;
   final bool expanded;
@@ -259,7 +229,6 @@ class _DestinationStripState extends State<_DestinationStrip> {
       _origin = _motion?.value ?? oldWidget.selected.toDouble();
     }
     if (widget.selected != oldWidget.selected ||
-        widget.destinations.length != oldWidget.destinations.length ||
         widget.vertical != oldWidget.vertical ||
         !widget.draggable) {
       _dragging = false;
@@ -277,7 +246,7 @@ class _DestinationStripState extends State<_DestinationStrip> {
   void _startDrag(double finger) {
     final current = (_motion?.value ?? widget.selected.toDouble()).clamp(
       0.0,
-      widget.destinations.length - 1.0,
+      AppDestination.values.length - 1.0,
     );
     final grab = current - finger;
     _grabOffset = grab.abs() <= .5 ? grab : 0;
@@ -289,7 +258,7 @@ class _DestinationStripState extends State<_DestinationStrip> {
     if (!_dragging) return;
     final position = (finger + _grabOffset).clamp(
       0.0,
-      widget.destinations.length - 1.0,
+      AppDestination.values.length - 1.0,
     );
     _dragPosition.value = position;
     final index = position.round();
@@ -314,11 +283,11 @@ class _DestinationStripState extends State<_DestinationStrip> {
   @override
   Widget build(BuildContext context) {
     final buttons = [
-      for (var i = 0; i < widget.destinations.length; i++) _button(context, i),
+      for (final destination in AppDestination.values)
+        _button(context, destination),
     ];
-    void step(int delta) => widget.onSelected(
-      (widget.selected + delta) % widget.destinations.length,
-    );
+    void step(int delta) =>
+        widget.onSelected((widget.selected + delta) % buttons.length);
     return CallbackShortcuts(
       bindings: {
         SingleActivator(
@@ -342,7 +311,7 @@ class _DestinationStripState extends State<_DestinationStrip> {
         const SingleActivator(LogicalKeyboardKey.home): () =>
             widget.onSelected(0),
         const SingleActivator(LogicalKeyboardKey.end): () =>
-            widget.onSelected(widget.destinations.length - 1),
+            widget.onSelected(buttons.length - 1),
       },
       child: SizedBox(
         height: widget.vertical
@@ -418,7 +387,7 @@ class _DestinationStripState extends State<_DestinationStrip> {
     final child = Padding(
       padding: widget.expanded
           ? const EdgeInsets.symmetric(vertical: 4)
-          : const EdgeInsets.symmetric(horizontal: 2),
+          : EdgeInsets.zero,
       child: LiquidIndicator(
         key: const ValueKey('navigation-indicator'),
         appearance: widget.appearance,
@@ -483,42 +452,56 @@ class _DestinationStripState extends State<_DestinationStrip> {
     );
   }
 
-  Widget _button(BuildContext context, int index) {
-    final item = widget.destinations[index];
+  Widget _button(BuildContext context, AppDestination item) {
+    final index = item.index;
+    final path = widget.preview ? 'preview-${item.name}' : item.path;
+    final title = item.label(AppLocalizations.of(context));
     final isSelected = index == widget.selected;
     final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      selected: isSelected,
-      child: Tooltip(
-        message: item.label,
-        excludeFromSemantics: true,
-        child: SizedBox(
-          height: widget.extent,
-          width: double.infinity,
-          child: TextButton(
-            key: ValueKey('nav-${item.path}'),
-            onPressed: () => widget.onSelected(index),
-            style: TextButton.styleFrom(
-              padding: EdgeInsets.symmetric(
-                horizontal: widget.expanded ? 16 : 2,
-                vertical: 4,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(widget.expanded ? 18 : 30),
-              ),
-              minimumSize: const Size(48, 48),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    return Tooltip(
+      message: title,
+      excludeFromSemantics: true,
+      child: SizedBox(
+        height: widget.extent,
+        width: double.infinity,
+        child: TextButton(
+          key: ValueKey('nav-$path'),
+          onPressed: () => widget.onSelected(index),
+          style: TextButton.styleFrom(
+            padding: EdgeInsets.symmetric(
+              horizontal: widget.expanded ? 16 : 2,
+              vertical: 4,
             ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(widget.expanded ? 18 : 30),
+            ),
+            minimumSize: const Size(48, 48),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          // TextButton creates its own semantics boundary. Keep the active
+          // state on the same accessible node as the label and tap action.
+          child: Semantics(
+            selected: isSelected,
             child: ValueListenableBuilder<int?>(
               valueListenable: _preview,
               builder: (context, preview, _) {
                 final lit = index == (preview ?? widget.selected);
                 final color = lit
-                    ? _selectedInk(colors, widget.appearance.tint)
-                    : colors.onSurface;
+                    ? Color.lerp(
+                        widget.vertical ? colors.primary : colors.tertiary,
+                        colors.brightness == Brightness.dark
+                            ? Colors.white
+                            : Colors.black,
+                        colors.brightness == Brightness.dark ? .10 : .22,
+                      )!
+                    : Color.lerp(
+                        colors.onSurface,
+                        colors.onSurfaceVariant,
+                        .42,
+                      )!;
                 final textTheme = Theme.of(context).textTheme;
                 final label = Text(
-                  item.label,
+                  title,
                   maxLines: widget.expanded ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: widget.expanded
@@ -530,6 +513,9 @@ class _DestinationStripState extends State<_DestinationStrip> {
                               : textTheme.labelSmall)
                           ?.copyWith(
                             color: color,
+                            fontSize: widget.expanded ? null : 12,
+                            height: 1.2,
+                            letterSpacing: 0,
                             fontWeight: lit ? FontWeight.w700 : FontWeight.w500,
                           ),
                 );
@@ -542,18 +528,19 @@ class _DestinationStripState extends State<_DestinationStrip> {
                         begin: Offset.zero,
                         end: widget.expanded
                             ? Offset.zero
-                            : const Offset(0, -2),
+                            : const Offset(0, -1),
                       ),
                     ),
                     child: ScaleTransition(
-                      scale: emphasis.drive(Tween(begin: 1.0, end: 1.13)),
+                      scale: emphasis.drive(Tween(begin: 1.0, end: 1.07)),
                       child: child,
                     ),
                   ),
                   child: Icon(
-                    lit ? item.selected : item.icon,
+                    item.icon,
+                    key: ValueKey('glyph-$path-$lit'),
+                    size: widget.expanded ? 22 : 26,
                     color: color,
-                    size: widget.expanded ? 22 : 24,
                   ),
                 );
                 return widget.expanded
@@ -566,7 +553,7 @@ class _DestinationStripState extends State<_DestinationStrip> {
                       )
                     : Column(
                         mainAxisAlignment: MainAxisAlignment.center,
-                        children: [icon, const SizedBox(height: 2), label],
+                        children: [icon, const SizedBox(height: 4), label],
                       );
               },
             ),
@@ -574,17 +561,6 @@ class _DestinationStripState extends State<_DestinationStrip> {
         ),
       ),
     );
-  }
-
-  // At low tint the moving selection can overlap both light and dark content.
-  // Keep the theme hue while increasing contrast as the glass clears.
-  static Color _selectedInk(ColorScheme colors, double tint) {
-    final dark = colors.brightness == Brightness.dark;
-    return Color.lerp(
-      colors.onSecondaryContainer,
-      dark ? Colors.white : Colors.black,
-      (dark ? .6 : .55) - .28 * tint,
-    )!;
   }
 }
 
@@ -599,11 +575,10 @@ class NavigationPreview extends StatefulWidget {
 }
 
 class _NavigationPreviewState extends State<NavigationPreview> {
-  int _selected = 1;
+  int _selected = AppDestination.proxies.index;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final extent = 66.0 + (scale - 1).clamp(0, 2) * 28;
@@ -623,7 +598,7 @@ class _NavigationPreviewState extends State<NavigationPreview> {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 26),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 26),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
@@ -632,26 +607,7 @@ class _NavigationPreviewState extends State<NavigationPreview> {
               appearance: widget.appearance,
               padding: const EdgeInsets.all(6),
               child: _DestinationStrip(
-                destinations: [
-                  (
-                    path: 'preview-home',
-                    label: l10n?.home ?? 'Home',
-                    icon: Icons.space_dashboard_outlined,
-                    selected: Icons.space_dashboard_rounded,
-                  ),
-                  (
-                    path: 'preview-proxies',
-                    label: l10n?.proxies ?? 'Proxies',
-                    icon: Icons.public_outlined,
-                    selected: Icons.public_rounded,
-                  ),
-                  (
-                    path: 'preview-settings',
-                    label: l10n?.settings ?? 'Settings',
-                    icon: Icons.tune_outlined,
-                    selected: Icons.tune_rounded,
-                  ),
-                ],
+                preview: true,
                 selected: _selected,
                 vertical: false,
                 expanded: false,

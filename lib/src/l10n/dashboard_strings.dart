@@ -19,7 +19,7 @@ const serviceCatalogLabels = {
     social: 'Social & messaging',
     web: 'Search & development',
     all: 'Test all services',
-    memory: 'Service checks paused to free memory.',
+    memory: 'Low memory. Checking one service at a time.',
   ),
   'zh_CN': (
     essentials: '常用',
@@ -27,7 +27,7 @@ const serviceCatalogLabels = {
     social: '社交与通信',
     web: '搜索与开发',
     all: '检测全部服务',
-    memory: '内存余量不足，已暂停服务检测。',
+    memory: '可用内存较少，正在逐项检测。',
   ),
   'zh_TW': (
     essentials: '常用',
@@ -35,7 +35,7 @@ const serviceCatalogLabels = {
     social: '社交與通訊',
     web: '搜尋與開發',
     all: '檢測所有服務',
-    memory: '記憶體餘量不足，已暫停服務檢測。',
+    memory: '可用記憶體較少，正在逐項檢測。',
   ),
   'de': (
     essentials: 'Wichtige Dienste',
@@ -43,7 +43,7 @@ const serviceCatalogLabels = {
     social: 'Soziale Netzwerke und Chats',
     web: 'Suche und Entwicklung',
     all: 'Alle Dienste prüfen',
-    memory: 'Dienstprüfung wegen knappen Speichers angehalten.',
+    memory: 'Wenig Speicher. Dienste werden einzeln geprüft.',
   ),
   'es': (
     essentials: 'Principales',
@@ -51,7 +51,7 @@ const serviceCatalogLabels = {
     social: 'Redes y mensajería',
     web: 'Búsqueda y desarrollo',
     all: 'Comprobar todos los servicios',
-    memory: 'Comprobación de servicios pausada por falta de memoria.',
+    memory: 'Poca memoria. Se comprueba un servicio a la vez.',
   ),
   'fr': (
     essentials: 'Essentiels',
@@ -59,7 +59,7 @@ const serviceCatalogLabels = {
     social: 'Réseaux sociaux et messagerie',
     web: 'Recherche et développement',
     all: 'Tester tous les services',
-    memory: 'Vérification des services suspendue par manque de mémoire.',
+    memory: 'Mémoire faible. Vérification des services un par un.',
   ),
   'it': (
     essentials: 'Essenziali',
@@ -67,7 +67,7 @@ const serviceCatalogLabels = {
     social: 'Social e messaggistica',
     web: 'Ricerca e sviluppo',
     all: 'Verifica tutti i servizi',
-    memory: 'Verifica dei servizi sospesa per memoria insufficiente.',
+    memory: 'Memoria insufficiente. Verifica di un servizio alla volta.',
   ),
   'ja': (
     essentials: '主要サービス',
@@ -75,7 +75,7 @@ const serviceCatalogLabels = {
     social: 'SNS・メッセージ',
     web: '検索・開発',
     all: 'すべてのサービスを確認',
-    memory: 'メモリの空き容量が少ないため、サービスの確認を停止しました。',
+    memory: '空きメモリが少ないため、サービスを順番に確認しています。',
   ),
   'ko': (
     essentials: '주요 서비스',
@@ -83,7 +83,7 @@ const serviceCatalogLabels = {
     social: '소셜 및 메신저',
     web: '검색 및 개발',
     all: '모든 서비스 확인',
-    memory: '메모리 여유 공간이 부족하여 서비스 확인을 중지했습니다.',
+    memory: '메모리가 부족하여 서비스를 하나씩 확인하고 있습니다.',
   ),
   'pt': (
     essentials: 'Essenciais',
@@ -91,7 +91,7 @@ const serviceCatalogLabels = {
     social: 'Redes sociais e mensagens',
     web: 'Pesquisa e desenvolvimento',
     all: 'Testar todos os serviços',
-    memory: 'Verificação dos serviços suspensa por falta de memória.',
+    memory: 'Pouca memória. Verificando um serviço por vez.',
   ),
   'ru': (
     essentials: 'Основные',
@@ -99,7 +99,7 @@ const serviceCatalogLabels = {
     social: 'Соцсети и мессенджеры',
     web: 'Поиск и разработка',
     all: 'Проверить все сервисы',
-    memory: 'Проверка сервисов приостановлена из-за нехватки памяти.',
+    memory: 'Мало памяти. Сервисы проверяются по очереди.',
   ),
 };
 

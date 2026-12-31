@@ -16,6 +16,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'support/route_probe.dart';
+
 const profile = '''
 mixed-port: 17890
 proxies:
@@ -247,97 +249,37 @@ rules:
 // No test destination is resolved through the host network.
 Future<void> exerciseReload(String version, Map<String, String> paths) async {
   final hasNewProtocols = ConfigConverter.supportsCorduit048(version);
-  final authorities = <String>[];
-  Future<ServerSocket> endpoint(String label) async {
-    // HttpServer runs Uri.parse on the request target. Numeric CONNECT
-    // authorities such as 223.5.5.5:443 are valid here but fail URI parsing.
-    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    addTearDown(server.close);
-    server.listen((stream) async {
-      var connected = false;
-      String? start;
-      try {
-        final lines = ascii.decoder
-            .bind(stream)
-            .transform(const LineSplitter());
-        await for (final line in lines.timeout(const Duration(seconds: 5))) {
-          if (line.isNotEmpty) {
-            start ??= line;
-            continue;
-          }
-          if (!connected) {
-            final match = RegExp(r'^CONNECT (\S+) HTTP/1\.1$')
-                .firstMatch(start!);
-            expect(match, isNotNull, reason: start);
-            authorities.add(match![1]!);
-            stream.write('HTTP/1.1 200 Connection established\r\n\r\n');
-            await stream.flush();
-            connected = true;
-            start = null;
-          } else {
-            expect(start, 'GET /route HTTP/1.1');
-            stream.write(
-              'HTTP/1.1 200 OK\r\nContent-Length: ${label.length}\r\nConnection: close\r\n\r\n$label',
-            );
-            await stream.flush();
-            break;
-          }
-        }
-      } finally {
-        await stream.close();
-      }
-    });
-    return server;
-  }
-
-  final first = await endpoint('first');
-  final second = await endpoint('second');
-  final reservation = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-  final port = reservation.port;
-  await reservation.close();
-  String document(String condition, String outbound, {String secret = ''}) =>
-      ConfigConverter.convertClashYamlToJson(
-        '''
+  final probe = await RouteProbe.bind();
+  final port = probe.port;
+  final via = probe.via;
+  String document(
+    String condition,
+    String outbound, {
+    String secret = '',
+    Map<String, String>? providers,
+  }) {
+    final sources = providers ?? paths;
+    return ConfigConverter.convertClashYamlToJson(
+      '''
 mixed-port: $port
 bind-address: 127.0.0.1
 external-controller: 127.0.0.1:0
 secret: '$secret'
 dns: {enable: false}
 proxies:
-  - {name: first, type: http, server: 127.0.0.1, port: ${first.port}}
-  - {name: second, type: http, server: 127.0.0.1, port: ${second.port}}
+  - {name: first, type: http, server: 127.0.0.1, port: ${probe.firstPort}}
+  - {name: second, type: http, server: 127.0.0.1, port: ${probe.secondPort}}
   - {name: socks, type: socks5, server: socks.invalid, port: 1080, udp: true, tls: false}
 ${hasNewProtocols ? newProtocolNodes : ''}
 rule-providers:
-  names: {type: file, behavior: domain, format: srs, path: '${paths['names']!.replaceAll('\\', '/')}' }
+  names: {type: file, behavior: domain, format: srs, path: '${sources['names']!.replaceAll('\\', '/')}' }
 rules:
   - {match: 'AND,((RULE-SET,names),($condition))', action: route, outbound: $outbound}
   - MATCH,${outbound == 'first' ? 'second' : 'first'}
 ''',
-        ruleProviderPaths: paths,
-        requireCompleteRules: true,
-      );
-  Future<String> via(String host, int targetPort) async {
-    authorities.clear();
-    final client = HttpClient()..findProxy = (_) => 'PROXY 127.0.0.1:$port';
-    try {
-      final request = await client.getUrl(
-        Uri.http('$host:$targetPort', '/route'),
-      );
-      final response = await request.close().timeout(
-        const Duration(seconds: 5),
-      );
-      final body = await utf8.decoder.bind(response).join();
-      expect(
-        response.statusCode,
-        200,
-        reason: '$version routing $host:$targetPort returned $body',
-      );
-      expect(authorities, ['$host:$targetPort']);
-      return body;
-    } finally {
-      client.close(force: true);
-    }
+      ruleProviderPaths: sources,
+      requireCompleteRules: true,
+    );
   }
 
   await core.initializeCorduit(configJson: document('DST-PORT,443', 'first'));
@@ -442,6 +384,18 @@ rules:
         throwsA(anything),
       );
       expect(await via('223.5.5.5', 443), 'first');
+      if (const bool.fromEnvironment('LARGE_RULESET_TEST')) {
+        final large = await _millionDomains();
+        await core.reloadCorduit(
+          configJson: document('DST-PORT,443', 'first', providers: large),
+        );
+        for (final row in [0, 500000, 999999]) {
+          expect(await via('host-$row.example', 443), 'first');
+        }
+        expect(await via('host-1000000.example', 443), 'second');
+        expect(await via('sub.host-999999.example', 443), 'second');
+        expect(await via('host-999999.example', 80), 'second');
+      }
     } else {
       await expectLater(
         core.reloadCorduit(configJson: script),
@@ -452,6 +406,57 @@ rules:
   } finally {
     await core.stopCorduit();
   }
+}
+
+Future<Map<String, String>> _millionDomains() async {
+  final root = await Directory.systemTemp.createTemp('arcadia-scale-');
+  addTearDown(() => root.delete(recursive: true));
+  final file = File('${root.path}/domains.yaml');
+  final sink = file.openWrite()..writeln('payload:');
+  try {
+    final chunk = StringBuffer();
+    for (var i = 0; i < 1000000; i++) {
+      chunk.writeln('- host-$i.example');
+      if (chunk.length >= 65536) {
+        sink.write(chunk.toString());
+        chunk.clear();
+        await sink.flush();
+      }
+    }
+    sink.write(chunk.toString());
+  } finally {
+    await sink.close();
+  }
+  final service = RuleProviderService(storageRoot: () async => root);
+  addTearDown(service.dispose);
+  final profile = jsonEncode({
+    'rule-providers': {
+      'names': {'behavior': 'domain', 'type': 'file', 'path': file.path},
+    },
+    'rules': ['RULE-SET,names,REJECT', 'MATCH,DIRECT'],
+  });
+  final timer = Stopwatch()..start();
+  final report = await service.prepare('scale', profile, allowLocalFiles: true);
+  timer.stop();
+  expect(report.entryCount, 1000000);
+  final path = report.paths['names']!;
+  expect(
+    await core.validateBinaryRulesFile(
+      path: path,
+      behavior: 'domain',
+      srs: true,
+    ),
+    1000000,
+  );
+  stdout.writeln(
+    jsonEncode({
+      'entries': report.entryCount,
+      'prepareMs': timer.elapsedMilliseconds,
+      'sourceBytes': await file.length(),
+      'srsBytes': await File(path).length(),
+    }),
+  );
+  return report.paths;
 }
 
 void main() {
@@ -1242,6 +1247,41 @@ rules: ['DOMAIN,local.test,DIRECT', 'MATCH,出口']'''),
     }
     final service = RuleProviderService(storageRoot: () async => root);
     addTearDown(service.dispose);
+    if (engine.compareTo(const ReleaseVersion(0, 5, 3)) >= 0) {
+      const predicates = [
+        r'AND,((NETWORK,tcp),(DEST-PORT,80/443/8000-8099),(NOT,((DOMAIN-REGEX,^cdn[0-9]{1,3}\.test$))))',
+        'OR,((PROTOCOL,QUIC),(HOSTNAME-TYPE,IPv6))',
+        'PROCESS-PATH,/usr/local/bin/client',
+        'PROCESS-NAME-WILDCARD,browser*',
+        r'PROCESS-PATH-REGEX,^/opt/app[0-9]{1,2}$',
+        'SRC-IP,192.0.2.1',
+        'IP-CIDR,192.0.2.0/24,src',
+        'AND,((IP-CIDR6,2001:db8::/32,no-resolve,src),(NETWORK,tcp))',
+        'SRC-PORT,1024:65535',
+      ];
+      final profile = jsonEncode({
+        'rule-providers': {
+          'conditions': {
+            'type': 'inline',
+            'behavior': 'classical',
+            'payload': predicates,
+          },
+        },
+        'rules': ['RULE-SET,conditions,REJECT', 'MATCH,DIRECT'],
+      });
+      final prepared = await service.prepare('conditions', profile);
+      expect(prepared.entryCount, predicates.length);
+      expect(
+        await File(prepared.paths.values.single).readAsLines(),
+        predicates,
+      );
+      final config = ConfigConverter.convertClashYamlToJson(
+        profile,
+        ruleProviderPaths: prepared.paths,
+        requireCompleteRules: true,
+      );
+      expect(await core.testConfig(configJson: config), true);
+    }
     final yaml =
         '''
 rule-providers:

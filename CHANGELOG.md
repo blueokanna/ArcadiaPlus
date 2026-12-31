@@ -6,6 +6,11 @@
 - Accept local WebAssembly modules for profile transforms. Keep the bounded runtime and the separately reviewed desktop worker. Remove the JavaScript runtime and its assets.
 - Handle encoded subscription install links in the URL field, clipboard and QR scanner. Detect redirect loops and report server access restrictions without disclosing credentials.
 - Show the Rust heap and estimated app memory outside that heap side by side every three seconds while visible. Reduce cache sizes and probe concurrency under load. Keep service startup available when estimated headroom is low.
+- Finish active service checks after a memory warning and run the remaining checks one at a time. Stop bandwidth tests while the warning is active.
+- Compare short downloads from up to three low-latency speed test servers and retry failed transfers within the original data limit. Offer the lowest measured latency in manual proxy groups after a batch test.
+- Stream common YAML domain, CIDR and classical rule lists. Validate logical conditions, port ranges and process paths, and keep provider order across concurrent downloads.
+- Use Home, Proxies, Profiles, Requests and Settings in the bottom bar, sidebar and navigation preview. Open runtime logs from Settings.
+- Limit startup waits for optional appearance settings and load saved font packs off the UI isolate.
 - Pause polling on hidden diagnostics pages. Build DNS history, conversion warnings and rule sets as they enter the viewport. Preserve unchanged log rows and update rule counters without copying the loaded table.
 - Separate IPv4 and IPv6, animate exit traffic from measured rates and open the speed server list above navigation. Use compact bottom navigation on portrait tablets and platform-specific light and dark icons.
 - Keep the wallpaper and exit marker moving at 10 Hz during sustained frame overruns. Pause both when the window is hidden, the system requests reduced motion or memory pressure is active.

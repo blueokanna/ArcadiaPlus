@@ -901,7 +901,7 @@ rule-providers:
         (_) async => http.Response(
           calls++ == 0
               ? 'SRC-IP-CIDR,192.0.2.0/24\n'
-              : 'IP-CIDR,192.0.2.0/24,src\n',
+              : 'IP-CIDR,192.0.2.0/24,src,REJECT\n',
           200,
         ),
       ),
@@ -919,9 +919,78 @@ rule-providers:
     expect(refreshed.states.single.error, contains('incomplete rule set'));
   });
 
+  test(
+    'a slow provider leaves two download slots available and preserves order',
+    () async {
+      final last = Completer<void>();
+      var active = 0;
+      var peak = 0;
+      final service = serviceWith(
+        MockClient((request) async {
+          active++;
+          if (active > peak) peak = active;
+          final name = request.url.pathSegments.last;
+          if (name == 'p0') {
+            await last.future.timeout(const Duration(seconds: 5));
+          }
+          if (name == 'p6') last.complete();
+          active--;
+          return http.Response('$name.test\n', 200);
+        }),
+      );
+      addTearDown(service.dispose);
+      final names = List.generate(7, (i) => 'p$i');
+      final report = await service.prepare(
+        'overlap',
+        jsonEncode({
+          'rule-providers': {
+            for (final name in names)
+              name: {
+                'type': 'http',
+                'behavior': 'domain',
+                'url': 'https://rules.test/$name',
+              },
+          },
+        }),
+      );
+      expect(report.paths.keys, names);
+      expect(report.states.map((s) => s.name), names);
+      expect(peak, lessThanOrEqualTo(3));
+    },
+  );
+
+  test('large classical YAML keeps conditions and regex quantifiers intact', () async {
+    const count = 100000;
+    final source = File('${sandbox.path}/large.yaml');
+    final sink = source.openWrite()..writeln('payload:');
+    for (var i = 0; i < count; i++) {
+      sink.writeln('    - DOMAIN,node-$i.test');
+      if (i % 2048 == 0) await sink.flush();
+    }
+    const last =
+        r'AND,((NETWORK,tcp),(DST-PORT,80/443/8000-8099),(NOT,((DOMAIN-REGEX,^cdn[0-9]{1,3}\.test$))))';
+    sink.writeln("    - '$last'");
+    await sink.close();
+    final service = RuleProviderService(storageRoot: () async => support);
+    addTearDown(service.dispose);
+    final report = await service.prepare(
+      'large-classical',
+      fileProfile(source.path.replaceAll('\\', '/'), behavior: 'classical'),
+      allowLocalFiles: true,
+    );
+    expect(report.entryCount, count + 1);
+    final file = File(report.paths.values.single);
+    final lines = file
+        .openRead()
+        .transform(utf8.decoder)
+        .transform(const LineSplitter());
+    expect(await lines.last, last);
+  });
+
   test('classical providers retain per-entry address lookup flags', () async {
     const lines =
         'IP-CIDR,192.0.2.0/24,no-resolve\n'
+        'IP-CIDR,192.0.2.0/24,src\n'
         'IP-CIDR6,2001:db8::/32,no-resolve\nIP-ASN,64512,no-resolve\nIP-ASN,4294967295\n';
     final service = serviceWith(
       MockClient((_) async => http.Response(lines, 200)),
@@ -935,13 +1004,25 @@ rule-providers:
   });
 
   for (final entry in [
-    'IP-CIDR,192.0.2.0/24,src',
+    'IP-CIDR,192.0.2.0/24,src,src',
+    'IP-CIDR6,2001:db8::/32,src,no-resolve,DIRECT',
+    'AND,((IP-ASN,64512),(NETWORK,udp))',
     'IP-CIDR,192.0.2.0/24,no-resolve,no-resolve',
     'IP-ASN,4294967296,no-resolve',
     'IP-ASN,0',
     'IP-ASN,0x80',
     'IP-ASN,64512,src',
     'DOMAIN,video.test,unexpected',
+    'NOT,((NETWORK,tcp),(DOMAIN,invalid.test))',
+    'OR,((NETWORK,udp),(DST-PORT,65536))',
+    'AND,((NETWORK,tcp),(DOMAIN,valid.test)),DIRECT',
+    'AND,((NETWORK,tcp),(UNKNOWN,test))',
+    'DST-PORT,443//80',
+    'SRC-PORT,8080-80',
+    'PROTOCOL,invalid',
+    'HOSTNAME-TYPE,IPv9',
+    'PROCESS-NAME,client.exe,REJECT',
+    '${'NOT,((' * 101}NETWORK,tcp${'))' * 101}',
   ]) {
     test(
       'classical provider refuses engine-discarded fields: $entry',

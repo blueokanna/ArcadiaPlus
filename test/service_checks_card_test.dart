@@ -248,29 +248,89 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('memory pressure cancels a batch and closes its active sockets', (
+  testWidgets(
+    'a trim drains parallel probes then completes the queue serially',
+    (tester) async {
+      final cache = ImageCache();
+      addTearDown(() => AppMemoryPolicy.configure(cache));
+      final pending = Completer<void>();
+      var active = 0;
+      var peak = 0;
+      final adapter = _ProbeAdapter((_) async {
+        if (!pending.isCompleted) {
+          await pending.future;
+          return ResponseBody.fromString('', 204);
+        }
+        active++;
+        if (active > peak) peak = active;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        active--;
+        return ResponseBody.fromString('', 204);
+      });
+      final diagnostics = DashboardDiagnostics(
+        probeFactory: (_, _) => Dio()..httpClientAdapter = adapter,
+      )..configure(_direct, visible: true);
+      addTearDown(diagnostics.dispose);
+      await tester.pumpWidget(_checks(diagnostics));
+      await tester.tap(find.byTooltip('Latency Test'));
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(adapter.requests, hasLength(3));
+      AppMemoryPolicy.sample(cache, null, pressure: true);
+      await tester.pump();
+      expect(diagnostics.serviceMemoryLimited, isTrue);
+      expect(diagnostics.canMeasureCurrent, isFalse);
+      expect(find.textContaining('one service at a time'), findsOneWidget);
+      pending.complete();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 15));
+      }
+      await tester.pumpAndSettle();
+      expect(peak, 1);
+      expect(
+        adapter.requests.map((r) => r.uri.toString()),
+        unorderedEquals(
+          DashboardServiceGroup.essentials.services.map((s) => s.url),
+        ),
+      );
+      expect(adapter.closed, isTrue);
+      expect(diagnostics.serviceMemoryLimited, isFalse);
+      expect(diagnostics.ready, isTrue);
+      expect(diagnostics.observation(DashboardService.disneyPlus)?.status, 204);
+      expect(find.textContaining('one service at a time'), findsNothing);
+    },
+  );
+
+  testWidgets('a service group can start while the OS is trimming memory', (
     tester,
   ) async {
     final cache = ImageCache();
     addTearDown(() => AppMemoryPolicy.configure(cache));
-    final pending = Completer<ResponseBody>();
-    final adapter = _ProbeAdapter((_) => pending.future);
+    AppMemoryPolicy.sample(cache, null, pressure: true);
+    final replies = <Completer<ResponseBody>>[];
+    final adapter = _ProbeAdapter((_) {
+      final pending = Completer<ResponseBody>();
+      replies.add(pending);
+      return pending.future;
+    });
     final diagnostics = DashboardDiagnostics(
       probeFactory: (_, _) => Dio()..httpClientAdapter = adapter,
     )..configure(_direct, visible: true);
     addTearDown(diagnostics.dispose);
     await tester.pumpWidget(_checks(diagnostics));
     await tester.tap(find.byTooltip('Latency Test'));
-    await tester.pump(const Duration(milliseconds: 1));
-    expect(adapter.requests, hasLength(3));
-    AppMemoryPolicy.sample(cache, null, pressure: true);
-    pending.complete(ResponseBody.fromString('', 204));
+    for (final service in DashboardServiceGroup.essentials.services) {
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(replies.where((reply) => !reply.isCompleted), hasLength(1));
+      expect(adapter.requests.last.uri.toString(), service.url);
+      replies.last.complete(ResponseBody.fromString('', 204));
+    }
     await tester.pumpAndSettle();
-    expect(adapter.requests, hasLength(3));
+    expect(diagnostics.checking, isFalse);
+    expect(diagnostics.canMeasureCurrent, isFalse);
     expect(adapter.closed, isTrue);
-    expect(diagnostics.serviceMemoryLimited, isTrue);
-    expect(diagnostics.observation(DashboardService.disneyPlus), isNull);
-    expect(find.text('Service checks paused to free memory.'), findsOneWidget);
+    for (final service in DashboardServiceGroup.essentials.services) {
+      expect(diagnostics.observation(service)?.status, 204);
+    }
   });
 
   testWidgets('changing the selected route cancels and clears stale results', (

@@ -83,7 +83,10 @@ class StatusCard extends StatelessWidget {
               header: true,
               child: Text(
                 l10n.dashboardEngine,
-                style: theme.textTheme.headlineSmall,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             Semantics(
@@ -140,7 +143,7 @@ class StatusCard extends StatelessWidget {
     );
     return DashboardSurface(
       color: Color.alphaBlend(
-        c.primary.withValues(alpha: running ? .23 : .125),
+        c.primary.withValues(alpha: running ? .16 : .08),
         theme.cardTheme.color ?? c.surfaceContainerLow,
       ),
       child: Column(

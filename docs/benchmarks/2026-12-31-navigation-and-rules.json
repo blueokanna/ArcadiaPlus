@@ -1,0 +1,1137 @@
+{
+  "version": "1.1.5+3",
+  "corduit": "0.5.3",
+  "calivene": "1.1.0",
+  "sources": {
+    "baseRevision": "6aa986258661e03945e115247e402a1089bb5995",
+    "localChanges": true,
+    "dartFiles": 187,
+    "dartSourcesSha256": "8fa658ce887a0092f5c53f386088bda6adf3616e93a35dcba616d05265394fd9",
+    "sourceDigestMethod": "Sorted lib/**/*.dart paths with forward slashes, each UTF-8 path followed by NUL and the 32-byte SHA-256 of LF-normalized contents."
+  },
+  "memoryMetric": "Maximum observed process VmHWM, converted from KiB to bytes. Display host process excluded on PLK110.",
+  "android": {
+    "signing": "Local test certificate",
+    "arm64Build": {
+      "abi": "arm64-v8a",
+      "bytes": 108715375,
+      "apkSha256": "48cff0e11fd4528780f8b64c7ee6fb07fb44f536c5c537cedce255a9ae694665",
+      "nativeSha256": "5a7d0a30c14fbd757c81b1b0b4d9d904eaf479b35d900a5ffc16e2a352bfd8ba"
+    },
+    "plk110Before": {
+      "isolatedApkSha256": "fb4e15bffae59dee28259fbd5c25a6214c237ffcafb8988f010b8d0ab10705e9",
+      "nativeSha256": "5a7d0a30c14fbd757c81b1b0b4d9d904eaf479b35d900a5ffc16e2a352bfd8ba",
+      "scope": "Instrumented ARM64 Release APK with separate ID and storage. FlutterView on a private display, with a separate service hosting the display. Does not start VPN or import user profiles.",
+      "model": "PLK110",
+      "apiLevel": 37,
+      "abi": "arm64-v8a",
+      "virtualDisplay": {
+        "width": 1272,
+        "height": 2772,
+        "dpi": 560
+      },
+      "runs": [
+        {
+          "engine": true,
+          "home": true,
+          "homeVmHWM": 268980224,
+          "homeVmRSS": 268980224,
+          "memory": true,
+          "onPrivateDisplay": true,
+          "preVmHWM": 115675136,
+          "preVmRSS": 115675136,
+          "remainder": true,
+          "rendered": true,
+          "scrollVmHWM": 273674240,
+          "scrollVmRSS": 273674240,
+          "scrolls": 1,
+          "settledVmHWM": 273850368,
+          "settledVmRSS": 273002496,
+          "nativeInitialized": true,
+          "renderer": "Vulkan",
+          "peakRssBytes": 273850368
+        },
+        {
+          "engine": true,
+          "home": true,
+          "homeVmHWM": 255479808,
+          "homeVmRSS": 255479808,
+          "memory": true,
+          "onPrivateDisplay": true,
+          "preVmHWM": 115658752,
+          "preVmRSS": 115658752,
+          "remainder": true,
+          "rendered": true,
+          "scrollVmHWM": 265576448,
+          "scrollVmRSS": 265576448,
+          "scrolls": 2,
+          "settledVmHWM": 269705216,
+          "settledVmRSS": 269705216,
+          "nativeInitialized": true,
+          "renderer": "Vulkan",
+          "peakRssBytes": 269705216
+        }
+      ],
+      "installedBytesVerified": true,
+      "tileActivityResolved": true,
+      "previousInstallationsUnchanged": true,
+      "isolatedAppRemoved": true,
+      "sameVpnNetworkBeforeAndAfter": true
+    },
+    "plk110After": {
+      "isolatedApkSha256": "03281e509d00b0383a73a5db56265523f09644d64e3968ab0ef9077acba41de9",
+      "nativeSha256": "5a7d0a30c14fbd757c81b1b0b4d9d904eaf479b35d900a5ffc16e2a352bfd8ba",
+      "scope": "Instrumented ARM64 Release APK with separate ID and storage. FlutterView on a private display, with a separate service hosting the display. Does not start VPN or import user profiles.",
+      "model": "PLK110",
+      "apiLevel": 37,
+      "abi": "arm64-v8a",
+      "virtualDisplay": {
+        "width": 1272,
+        "height": 2772,
+        "dpi": 560
+      },
+      "runs": [
+        {
+          "engine": true,
+          "home": true,
+          "homeVmHWM": 266223616,
+          "homeVmRSS": 266223616,
+          "memory": true,
+          "onPrivateDisplay": true,
+          "preVmHWM": 115302400,
+          "preVmRSS": 115302400,
+          "remainder": true,
+          "rendered": true,
+          "scrollVmHWM": 269111296,
+          "scrollVmRSS": 269111296,
+          "scrolls": 1,
+          "settledVmHWM": 269701120,
+          "settledVmRSS": 269701120,
+          "nativeInitialized": true,
+          "renderer": "Vulkan",
+          "peakRssBytes": 269701120
+        },
+        {
+          "engine": true,
+          "home": true,
+          "homeVmHWM": 254300160,
+          "homeVmRSS": 254300160,
+          "memory": true,
+          "onPrivateDisplay": true,
+          "preVmHWM": 115236864,
+          "preVmRSS": 115236864,
+          "remainder": true,
+          "rendered": true,
+          "scrollVmHWM": 260505600,
+          "scrollVmRSS": 260505600,
+          "scrolls": 1,
+          "settledVmHWM": 261468160,
+          "settledVmRSS": 261468160,
+          "nativeInitialized": true,
+          "renderer": "Vulkan",
+          "peakRssBytes": 261468160
+        }
+      ],
+      "installedBytesVerified": true,
+      "tileActivityResolved": true,
+      "previousInstallationsUnchanged": true,
+      "isolatedAppRemoved": true,
+      "sameVpnNetworkBeforeAndAfter": true
+    },
+    "emulator": {
+      "abi": "x86_64",
+      "bytes": 114187617,
+      "apkSha256": "e3664a27c233813b5d3fbc1ef32d5e3ac2b53739cb23a9d198d5ee73fda3b1ee",
+      "nativeSha256": "5137cbf78c1a0056860b80bf813461e56e3ba6790f91eb4aac499b4e7f3a854a",
+      "apiLevel": 35,
+      "requestedRamMiB": 1280,
+      "scope": "Release MainActivity, cold launches with fresh storage on an x86_64 emulator. Local URL or file import, VPN, PiP, background TUN stream, resume, stop. adb trim notifications do not reproduce a process kill.",
+      "runs": [
+        {
+          "workload": "plain",
+          "round": 1,
+          "memTotalKiB": 1245416,
+          "heapGrowthLimit": "192m",
+          "renderer": "OpenGLES",
+          "startTotalTimeMs": 3732,
+          "trimsSent": [
+            "RUNNING_LOW",
+            "RUNNING_CRITICAL"
+          ],
+          "peakRssBytes": 190390272,
+          "vmHwmKiB": {
+            "notice": 185928,
+            "tilePreferences": 185928,
+            "memoryRefresh": 185928,
+            "serviceChecks": 185928,
+            "dashboard": 185928,
+            "beforeStart": 185928,
+            "vpnConnected": 185928,
+            "pictureInPictureTraffic": 185928,
+            "foregroundResume": 185928,
+            "afterStop": 185928
+          },
+          "memoryTile": [
+            "Core heap",
+            "0.1 MB",
+            "App memory ≈",
+            "66.1 MB"
+          ],
+          "memoryRefresh": [
+            "Core heap",
+            "0.1 MB",
+            "App memory ≈",
+            "70.4 MB"
+          ],
+          "serviceChecks": {
+            "observedSerialNotice": false,
+            "results": [
+              [
+                "4016 ms · HTTP 302",
+                "Disney+"
+              ],
+              [
+                "321 ms · HTTP 204",
+                "Google"
+              ],
+              [
+                "323 ms · HTTP 200",
+                "GitHub"
+              ],
+              [
+                "1602 ms · HTTP 200",
+                "Gemini"
+              ],
+              [
+                "1084 ms · HTTP 302",
+                "Claude"
+              ],
+              [
+                "791 ms · HTTP 200",
+                "Muse AI"
+              ],
+              [
+                "Connection failed",
+                "YouTube"
+              ],
+              [
+                "Timed out",
+                "ChatGPT"
+              ]
+            ]
+          },
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 3.3 MB",
+              "Total: 4.8 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 11.1 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "4.3 kB",
+              "23 kB"
+            ]
+          },
+          "vmRssKiB": {
+            "notice": 176712,
+            "tilePreferences": 77016,
+            "memoryRefresh": 78384,
+            "serviceChecks": 60812,
+            "dashboard": 43340,
+            "beforeStart": 75812,
+            "vpnConnected": 84112,
+            "pictureInPictureTraffic": 69612,
+            "foregroundResume": 76616,
+            "afterStop": 78024
+          },
+          "tileReusedProcess": true
+        },
+        {
+          "workload": "plain",
+          "round": 2,
+          "memTotalKiB": 1245416,
+          "heapGrowthLimit": "192m",
+          "renderer": "OpenGLES",
+          "startTotalTimeMs": 2872,
+          "trimsSent": [],
+          "peakRssBytes": 187035648,
+          "vmHwmKiB": {
+            "notice": 182652,
+            "tilePreferences": 182652,
+            "dashboard": 182652,
+            "beforeStart": 182652,
+            "vpnConnected": 182652,
+            "pictureInPictureTraffic": 182652,
+            "foregroundResume": 182652,
+            "afterStop": 182652
+          },
+          "memoryTile": [
+            "Core heap",
+            "0.1 MB",
+            "App memory ≈",
+            "127.3 MB"
+          ],
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 1.8 MB",
+              "Total: 3.0 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 7.5 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "1.2 kB",
+              "18 kB"
+            ]
+          },
+          "vmRssKiB": {
+            "notice": 181004,
+            "tilePreferences": 127668,
+            "dashboard": 118908,
+            "beforeStart": 115032,
+            "vpnConnected": 132388,
+            "pictureInPictureTraffic": 107644,
+            "foregroundResume": 113344,
+            "afterStop": 120868
+          },
+          "tileReusedProcess": true
+        },
+        {
+          "workload": "rules",
+          "round": 1,
+          "memTotalKiB": 1245416,
+          "heapGrowthLimit": "192m",
+          "renderer": "OpenGLES",
+          "startTotalTimeMs": 1895,
+          "trimsSent": [
+            "RUNNING_LOW",
+            "RUNNING_CRITICAL"
+          ],
+          "peakRssBytes": 192647168,
+          "vmHwmKiB": {
+            "notice": 188132,
+            "tilePreferences": 188132,
+            "dashboard": 188132,
+            "beforeStart": 188132,
+            "vpnConnected": 188132,
+            "completedParallelEchoes": 188132,
+            "pictureInPictureTraffic": 188132,
+            "foregroundResume": 188132,
+            "afterStop": 188132
+          },
+          "memoryTile": [
+            "Core heap",
+            "0.1 MB",
+            "App memory ≈",
+            "135.9 MB"
+          ],
+          "ruleWorkload": {
+            "entries": 150001,
+            "parallelEchoes": 16,
+            "matchedLastDomain": true,
+            "source": "file",
+            "matchedDomain": "node-150000.dashboard.test",
+            "providerYamlSha256": "d9f314ba80abe8a6dcfc831956659b208e5f8e72c2c4cb3c5b203e1827ea5653"
+          },
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 1.3 MB",
+              "Total: 2.8 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 6.4 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "652 B",
+              "18 kB"
+            ]
+          },
+          "vmRssKiB": {
+            "notice": 186468,
+            "tilePreferences": 122724,
+            "dashboard": 114532,
+            "beforeStart": 129824,
+            "vpnConnected": 134316,
+            "completedParallelEchoes": 123820,
+            "pictureInPictureTraffic": 94328,
+            "foregroundResume": 75728,
+            "afterStop": 99732
+          },
+          "tileReusedProcess": true
+        },
+        {
+          "workload": "rules",
+          "round": 2,
+          "memTotalKiB": 1245416,
+          "heapGrowthLimit": "192m",
+          "renderer": "OpenGLES",
+          "startTotalTimeMs": 1743,
+          "trimsSent": [],
+          "peakRssBytes": 189018112,
+          "vmHwmKiB": {
+            "notice": 184588,
+            "tilePreferences": 184588,
+            "dashboard": 184588,
+            "beforeStart": 184588,
+            "vpnConnected": 184588,
+            "completedParallelEchoes": 184588,
+            "pictureInPictureTraffic": 184588,
+            "foregroundResume": 184588,
+            "afterStop": 184588
+          },
+          "memoryTile": [
+            "Core heap",
+            "0.1 MB",
+            "App memory ≈",
+            "127.9 MB"
+          ],
+          "ruleWorkload": {
+            "entries": 150001,
+            "parallelEchoes": 16,
+            "matchedLastDomain": true,
+            "source": "file",
+            "matchedDomain": "node-150000.dashboard.test",
+            "providerYamlSha256": "d9f314ba80abe8a6dcfc831956659b208e5f8e72c2c4cb3c5b203e1827ea5653"
+          },
+          "pictureInPictureTraffic": {
+            "before": "Total: 0 B",
+            "whilePinned": [
+              "Total: 2.2 MB",
+              "Total: 3.4 MB"
+            ]
+          },
+          "foregroundResume": {
+            "downloadTotal": "Total: 8.2 MB",
+            "vpnActiveWhileHidden": true,
+            "nativeDownloadWhileHidden": [
+              "754 B",
+              "18 kB"
+            ]
+          },
+          "vmRssKiB": {
+            "notice": 184044,
+            "tilePreferences": 126500,
+            "dashboard": 119332,
+            "beforeStart": 120996,
+            "vpnConnected": 127868,
+            "completedParallelEchoes": 114812,
+            "pictureInPictureTraffic": 111136,
+            "foregroundResume": 100696,
+            "afterStop": 112008
+          },
+          "tileReusedProcess": true
+        }
+      ],
+      "retainedProfileTrimRun": {
+        "script": "scripts/benchmark_android_vpn.py --rounds 1 --trim-memory",
+        "guestMemoryKiB": 1245416,
+        "heapGrowthLimit": "192m",
+        "trimsSent": [
+          "RUNNING_LOW",
+          "RUNNING_CRITICAL"
+        ],
+        "samePidAndVpnOnResume": true,
+        "peakRssBytes": 213917696,
+        "samplesKiB": {
+          "dashboard": {
+            "VmHWM": 208904,
+            "VmRSS": 171812
+          },
+          "connected": {
+            "VmHWM": 208904,
+            "VmRSS": 125484
+          },
+          "hidden": {
+            "VmHWM": 208904,
+            "VmRSS": 124040
+          },
+          "resumed": {
+            "VmHWM": 208904,
+            "VmRSS": 123164
+          },
+          "disconnected": {
+            "VmHWM": 208904,
+            "VmRSS": 128712
+          }
+        },
+        "startTotalTimeMs": 1090,
+        "stoppedSource": null,
+        "vpnSource": null,
+        "profile": "rules"
+      },
+      "kernelMemoryLimit": "mem=1280M",
+      "serviceCheckCapture": {
+        "path": "docs/images/android-15-service-checks-trim.png",
+        "sha256": "3c88bc27de360e1e5ff68f6582690bd72f69400100d54d9c132feaf3cd1a0966",
+        "visibleNotice": "Low memory. Checking one service at a time.",
+        "scope": "Plain profile, run 1. Screenshot taken shortly after initiating the checks. observedSerialNotice refers only to later UIAutomator dumps."
+      },
+      "trimStages": [
+        "Before accepting notice (rules) or starting service checks (plain)",
+        "Immediately before starting the VPN"
+      ],
+      "exclusions": "Incomplete automation runs were excluded. Previous builds encountered a file picker preview, Android refusing an extra trim request, a Messages ANR dialog covering the test app and an ADB shell error after stop. Messages was stopped on the temporary read-only emulator before retesting."
+    },
+    "tests": {
+      "jvmPassed": 41,
+      "jvmSuites": {
+        "GeoIpAssetTest": 3,
+        "PhysicalRouteTest": 10,
+        "RootSessionTest": 17,
+        "VpnBridgeTest": 10,
+        "VpnRoutesTest": 1
+      },
+      "releaseLintErrors": 0,
+      "releaseLintWarnings": {
+        "ApplySharedPref": 1,
+        "UnusedAttribute": 1,
+        "UnsafeDynamicallyLoadedCode": 1,
+        "DataExtractionRules": 1,
+        "ObsoleteSdkInt": 1,
+        "UseKtx": 6
+      }
+    },
+    "plk110BeforeThroughputSampling": {
+      "isolatedApkSha256": "2ffa914f20fada0731b93dc8886f9456b1767a576cec0537fae71bb031f54d9b",
+      "nativeSha256": "5a7d0a30c14fbd757c81b1b0b4d9d904eaf479b35d900a5ffc16e2a352bfd8ba",
+      "scope": "Instrumented ARM64 Release APK with separate ID and storage. FlutterView on a private display, with a separate service hosting the display. Does not start VPN or import user profiles.",
+      "model": "PLK110",
+      "apiLevel": 37,
+      "abi": "arm64-v8a",
+      "virtualDisplay": {
+        "width": 1272,
+        "height": 2772,
+        "dpi": 560
+      },
+      "runs": [
+        {
+          "engine": true,
+          "home": true,
+          "homeVmHWM": 268058624,
+          "homeVmRSS": 268058624,
+          "memory": true,
+          "onPrivateDisplay": true,
+          "preVmHWM": 115802112,
+          "preVmRSS": 115802112,
+          "remainder": true,
+          "rendered": true,
+          "scrollVmHWM": 275435520,
+          "scrollVmRSS": 275435520,
+          "scrolls": 1,
+          "settledVmHWM": 275386368,
+          "settledVmRSS": 274989056,
+          "nativeInitialized": true,
+          "renderer": "Vulkan",
+          "peakRssBytes": 275435520
+        },
+        {
+          "engine": true,
+          "home": true,
+          "homeVmHWM": 250916864,
+          "homeVmRSS": 250916864,
+          "memory": true,
+          "onPrivateDisplay": true,
+          "preVmHWM": 115712000,
+          "preVmRSS": 115712000,
+          "remainder": true,
+          "rendered": true,
+          "scrollVmHWM": 261935104,
+          "scrollVmRSS": 261935104,
+          "scrolls": 1,
+          "settledVmHWM": 261832704,
+          "settledVmRSS": 261632000,
+          "nativeInitialized": true,
+          "renderer": "Vulkan",
+          "peakRssBytes": 261935104
+        }
+      ],
+      "installedBytesVerified": true,
+      "tileActivityResolved": true,
+      "previousInstallationsUnchanged": true,
+      "isolatedAppRemoved": true,
+      "sameVpnNetworkBeforeAndAfter": true
+    },
+    "plk110BeforeIndicatorAdjustment": {
+      "isolatedApkSha256": "9fbfe53ba4250b28f51f84bb87c5bfe57a20ebfacf30f3d9f7b26508160b9a27",
+      "nativeSha256": "5a7d0a30c14fbd757c81b1b0b4d9d904eaf479b35d900a5ffc16e2a352bfd8ba",
+      "scope": "Instrumented ARM64 Release APK with separate ID and storage. FlutterView on a private display, with a separate service hosting the display. Does not start VPN or import user profiles.",
+      "model": "PLK110",
+      "apiLevel": 37,
+      "abi": "arm64-v8a",
+      "virtualDisplay": {
+        "width": 1272,
+        "height": 2772,
+        "dpi": 560
+      },
+      "runs": [
+        {
+          "engine": true,
+          "home": true,
+          "homeVmHWM": 264814592,
+          "homeVmRSS": 264814592,
+          "memory": true,
+          "onPrivateDisplay": true,
+          "preVmHWM": 115675136,
+          "preVmRSS": 115675136,
+          "remainder": true,
+          "rendered": true,
+          "scrollVmHWM": 268693504,
+          "scrollVmRSS": 268693504,
+          "scrolls": 1,
+          "settledVmHWM": 269664256,
+          "settledVmRSS": 269664256,
+          "nativeInitialized": true,
+          "renderer": "Vulkan",
+          "peakRssBytes": 269664256
+        },
+        {
+          "engine": true,
+          "home": true,
+          "homeVmHWM": 253927424,
+          "homeVmRSS": 253927424,
+          "memory": true,
+          "onPrivateDisplay": true,
+          "preVmHWM": 115552256,
+          "preVmRSS": 115552256,
+          "remainder": true,
+          "rendered": true,
+          "scrollVmHWM": 267563008,
+          "scrollVmRSS": 266547200,
+          "scrolls": 2,
+          "settledVmHWM": 270577664,
+          "settledVmRSS": 270577664,
+          "nativeInitialized": true,
+          "renderer": "Vulkan",
+          "peakRssBytes": 270577664
+        }
+      ],
+      "installedBytesVerified": true,
+      "tileActivityResolved": true,
+      "previousInstallationsUnchanged": true,
+      "isolatedAppRemoved": true,
+      "sameVpnNetworkBeforeAndAfter": true
+    }
+  },
+  "windows": {
+    "nativeSha256": "0b9814c186af75d93d1a99e5cd8210ccedda4e9dc6be84a669e3a9d39aa854fe",
+    "workerSha256": "6e5d7d698fb73099ca9d691ba2de8646fffa0b806ccfe7bc0da1bf9a0a1fcd7a",
+    "flutterPassed": 1308,
+    "flutterSkipped": 0,
+    "rustRegularPassed": 68,
+    "rustExtraPassed": 4,
+    "rustExtraFailed": [
+      "public_ipv6_dot_resolves_a_and_aaaa: TLS connect timed out"
+    ],
+    "contrast": {
+      "minimumRatio": 4.5074648792293095,
+      "minimumSample": "aeroGlass light Proxies",
+      "test": "test/navigation_appearance_test.dart"
+    },
+    "rules": {
+      "test": "test/ordered_routes_test.dart",
+      "dataset": "host-0.example through host-999999.example. Synthetic exact domains. Timing excludes generation, independent validation, reload and CONNECT probes.",
+      "targeted": {
+        "entries": 1000000,
+        "prepareMs": 3287,
+        "sourceBytes": 21888899,
+        "srsBytes": 53658
+      },
+      "suite": {
+        "entries": 1000000,
+        "prepareMs": 3110,
+        "sourceBytes": 21888899,
+        "srsBytes": 53658
+      },
+      "matched443": [
+        0,
+        500000,
+        999999
+      ],
+      "fallback": [
+        "host-1000000.example:443",
+        "sub.host-999999.example:443",
+        "host-999999.example:80"
+      ],
+      "secondSuite": {
+        "entries": 1000000,
+        "prepareMs": 3911,
+        "sourceBytes": 21888899,
+        "srsBytes": 53658
+      },
+      "glassSuite": {
+        "entries": 1000000,
+        "prepareMs": 3768,
+        "sourceBytes": 21888899,
+        "srsBytes": 53658
+      },
+      "targetedWithSharedProbe": {
+        "entries": 1000000,
+        "prepareMs": 2765,
+        "sourceBytes": 21888899,
+        "srsBytes": 53658
+      },
+      "finalSuite": {
+        "entries": 1000000,
+        "prepareMs": 3529,
+        "sourceBytes": 21888899,
+        "srsBytes": 53658
+      }
+    },
+    "publicSamples": {
+      "automaticSpeed": {
+        "endpoint": "tuna",
+        "firstResponseMs": 242,
+        "downloadMbps": 90.24994524718309,
+        "uploadMbps": null,
+        "maximumSamples": 3,
+        "sampleLimitBytes": 1048576,
+        "downloadLimitBytes": 12582912,
+        "uploadLimitBytes": 4194304
+      },
+      "indexes": {
+        "https://son.zhiaon.top/": 1870,
+        "https://son.zhiaon.top/rules": 822,
+        "https://0x0021.github.io/ClashModule/": 829
+      },
+      "ruleFiles": {
+        "apple-push-proxy.sgmodule": 12,
+        "5iTV.list": 2,
+        "Apple.list": 43
+      }
+    },
+    "pythonTests": {
+      "passed": 140,
+      "skipped": 1,
+      "reason": "macOS system keychain required"
+    },
+    "diagnostics": {
+      "diagnosticAotSha256": "284ae935717015e6ff86ef621c8c67abf329334eda4a9dfc72d7961843b34bc7",
+      "nativeSha256": "0b9814c186af75d93d1a99e5cd8210ccedda4e9dc6be84a669e3a9d39aa854fe",
+      "script": "scripts/verify_memory_budget.dart",
+      "scope": "Single isolated Windows x64 Release run per workload. Server access restricted to loopback with proxy settings. Simulated memory levels for glass and wallpaper cache checks. Host shared with other tasks.",
+      "glass": {
+        "displacedRimPixels": 471,
+        "displacedCapsulePixels": 2593,
+        "blur": true,
+        "lens": true,
+        "shaderSupported": true,
+        "redMinusBlue": [
+          -34,
+          23
+        ],
+        "scrollAtSimulatedRssBytes": 230000000,
+        "solidAtSimulatedRssBytes": 370000000,
+        "afterRssRedMinusBlue": -34,
+        "scrollRedMinusBlue": [
+          -34,
+          -34,
+          -34,
+          -34,
+          -34,
+          -34,
+          -34,
+          -34,
+          -33,
+          -28,
+          -16,
+          0,
+          14,
+          21,
+          23,
+          23,
+          23,
+          23,
+          23,
+          23,
+          23
+        ],
+        "recoveredRedMinusBlue": -34,
+        "finishes": {
+          "localGaussianSigma": 16,
+          "dedicatedRefractionOnly": false,
+          "columns": [
+            "edgeDelta",
+            "fieldDelta",
+            "upperRedMinusBlue",
+            "lowerRedMinusBlue"
+          ],
+          "gaussianSigma0": [
+            39,
+            39,
+            15,
+            15
+          ],
+          "gaussianSigma16": [
+            9,
+            40,
+            16,
+            15
+          ],
+          "aeroSigma0": [
+            39,
+            32,
+            -1,
+            5
+          ],
+          "aeroSigma16": [
+            9,
+            32,
+            1,
+            5
+          ],
+          "liquidSigma0": [
+            39,
+            33,
+            13,
+            14
+          ],
+          "liquidSigma16": [
+            10,
+            34,
+            14,
+            14
+          ],
+          "solid": [
+            0,
+            0,
+            -4,
+            -4
+          ],
+          "sharpEdgeRows": [
+            16,
+            20,
+            24,
+            36,
+            44,
+            52,
+            64,
+            68,
+            72
+          ],
+          "refractedEdgeRows": [
+            15,
+            19,
+            23,
+            36,
+            44,
+            52,
+            65,
+            69,
+            73
+          ]
+        },
+        "indicator": {
+          "localGaussianSigma": 8,
+          "dedicatedRefractionOnly": true,
+          "columns": [
+            "edgeDelta",
+            "fieldDelta",
+            "upperRedMinusBlue",
+            "lowerRedMinusBlue"
+          ],
+          "gaussianSigma0": [
+            44,
+            44,
+            16,
+            16
+          ],
+          "gaussianSigma16": [
+            19,
+            44,
+            16,
+            16
+          ],
+          "aeroSigma0": [
+            42,
+            33,
+            2,
+            4
+          ],
+          "aeroSigma16": [
+            17,
+            33,
+            2,
+            4
+          ],
+          "liquidSigma0": [
+            45,
+            39,
+            15,
+            14
+          ],
+          "liquidSigma16": [
+            45,
+            39,
+            15,
+            14
+          ],
+          "solid": [
+            0,
+            0,
+            -4,
+            -4
+          ],
+          "sharpEdgeRows": [
+            16,
+            20,
+            24,
+            36,
+            44,
+            52,
+            64,
+            68,
+            72
+          ],
+          "refractedEdgeRows": [
+            15,
+            19,
+            23,
+            36,
+            44,
+            52,
+            65,
+            69,
+            73
+          ]
+        }
+      },
+      "wallpaper-cache": {
+        "sourcePx": [
+          1536,
+          1536
+        ],
+        "samples": [
+          {
+            "blur": 0.0,
+            "constrained": false,
+            "extent": 1536,
+            "frameBytes": 9437184,
+            "sharedByPreview": true,
+            "cachedWithPreviewBytes": 9437184,
+            "cachedAfterReleaseBytes": 0
+          },
+          {
+            "blur": 18.0,
+            "constrained": false,
+            "extent": 768,
+            "frameBytes": 2359296,
+            "sharedByPreview": true,
+            "cachedWithPreviewBytes": 2359296,
+            "cachedAfterReleaseBytes": 0
+          },
+          {
+            "blur": 18.0,
+            "constrained": true,
+            "extent": 512,
+            "frameBytes": 1048576,
+            "sharedByPreview": true,
+            "cachedWithPreviewBytes": 1048576,
+            "cachedAfterReleaseBytes": 0
+          }
+        ]
+      },
+      "frames": {
+        "transitions": 10,
+        "background": "animatedPetals",
+        "frames": 373,
+        "refreshHz": 60.0,
+        "widthPx": 1184.0,
+        "heightPx": 761.0,
+        "buildP95Us": 1921,
+        "rasterP95Us": 5039,
+        "overBudget": 0,
+        "peakRssBytes": 193806336,
+        "budgetBytes": 300000000
+      },
+      "wallpaper-frames": {
+        "transitions": 10,
+        "background": "image",
+        "wallpaperPages": [
+          "/basic-config",
+          "/dns-settings",
+          "/about",
+          "/wallpaper",
+          "/sniffer-settings"
+        ],
+        "frames": 261,
+        "refreshHz": 60.0,
+        "widthPx": 1184.0,
+        "heightPx": 761.0,
+        "buildP95Us": 3106,
+        "rasterP95Us": 6070,
+        "overBudget": 7,
+        "peakRssBytes": 197582848,
+        "budgetBytes": 300000000
+      },
+      "rules": {
+        "engine": "Corduit v0.5.3",
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "noticePeakBytes": 111800320,
+        "firstDashboardPeakBytes": 144175104,
+        "dashboardPeakBytes": 154898432,
+        "providerPeakBytes": 176971776,
+        "initializedPeakBytes": 176971776,
+        "startedPeakBytes": 176971776,
+        "coreHeapBytes": 2708203,
+        "peakRssBytes": 178458624,
+        "budgetBytes": 300000000,
+        "withinBudget": true
+      }
+    },
+    "officialSnapshots": {
+      "test": "test/loyalsoldier_rules_test.dart",
+      "entries": 368312,
+      "sourceBytes": 9513434,
+      "files": {
+        "direct.txt": {
+          "entries": 108606,
+          "bytes": 2237383,
+          "sha256": "af3df08e95bc1cd4142632e31ae463a696646c2fe96705e3aacda662bdb1a3ad",
+          "port": 8100,
+          "match": "first",
+          "miss": "second"
+        },
+        "proxy.txt": {
+          "entries": 27106,
+          "bytes": 611281,
+          "sha256": "68efcb16bf56590ec4c0d644e23b93b1ec559506ae163589fd56de029457d243",
+          "port": 8101,
+          "match": "first",
+          "miss": "second"
+        },
+        "reject.txt": {
+          "entries": 222487,
+          "bytes": 6443839,
+          "sha256": "c65cf6629e02e405e997fbc84cc0beb260dbb5d7556b99f7e2c1257327904ed4",
+          "port": 8102,
+          "match": "first",
+          "miss": "second"
+        },
+        "private.txt": {
+          "entries": 132,
+          "bytes": 3543,
+          "sha256": "cf90beec68da49318d2c94b5ccf1cc68b12dad979cc0bbec3ba5afb0b16ebd3a",
+          "port": 8103,
+          "match": "first",
+          "miss": "second"
+        },
+        "cncidr.txt": {
+          "entries": 5404,
+          "bytes": 119249,
+          "sha256": "eddef7d5417f8cbd08e1fce4845f90c1d5e8e40e402d616af452be410590cad9",
+          "port": 8104,
+          "match": "first",
+          "miss": "second"
+        },
+        "lancidr.txt": {
+          "entries": 28,
+          "bytes": 532,
+          "sha256": "632b1022de09ee4829bdb3271a3d843c913b844e90596376669124d0cdbad55a",
+          "port": 8105,
+          "match": "first",
+          "miss": "second"
+        },
+        "gfw.txt": {
+          "entries": 4537,
+          "bytes": 97333,
+          "sha256": "47169d3daf62da1f4523d0ae1ad24245849915a461d9780c090ac83eadc9223e",
+          "port": 8106,
+          "match": "first",
+          "miss": "second"
+        },
+        "telegramcidr.txt": {
+          "entries": 12,
+          "bytes": 274,
+          "sha256": "4672b9e1e3eb181c453c4d391b54acebd34a2818ec64befc76c0d7e7283693c0",
+          "port": 8107,
+          "match": "first",
+          "miss": "second"
+        }
+      },
+      "skipped": 0,
+      "loopbackRequests": 16,
+      "scope": "Offline profile. Per-file source counts, normalized counts, order and native configuration validation. A second configuration routes a positive and a negative sample per provider through a pair of local CONNECT peers. Port guards distinguish overlapping sets. The LAN sample uses a documentation subnet because private literals route directly."
+    },
+    "configuredProxyEngineTest": {
+      "test": "test/configured_proxy_engine_test.dart",
+      "passed": 8,
+      "includesNativeLoopback": true
+    }
+  },
+  "navigationFollowUp": {
+    "dartSourcesSha256": "5ee7ab8604f7b606830eeae01dfe56beb6f27ec496e6aa51fae73c81140ca434",
+    "arm64Build": {
+      "abi": "arm64-v8a",
+      "bytes": 108715987,
+      "apkSha256": "3e8ec3212090943881e82d37c455fda59e7ddf8e8035b03cc02385ccdd1a22b6",
+      "nativeSha256": "5a7d0a30c14fbd757c81b1b0b4d9d904eaf479b35d900a5ffc16e2a352bfd8ba",
+      "dartAotSha256": "233a02a951bddc526ccbf2b27c3ed705b92d58a720254d07644b8418c461e8c1"
+    },
+    "isolatedArm64Build": {
+      "abi": "arm64-v8a",
+      "bytes": 108716147,
+      "apkSha256": "3c56be623d65a05bffc172b3709257d6fb39e40a78e68a13d7feb8685fa75429",
+      "nativeSha256": "5a7d0a30c14fbd757c81b1b0b4d9d904eaf479b35d900a5ffc16e2a352bfd8ba",
+      "dartAotSha256": "05fb22521ca0d7e5d77db8e0db821ee9c4d0a6d518da5621788d5930d98debe0"
+    },
+    "labels": [
+      "首页",
+      "代理",
+      "配置",
+      "请求",
+      "设置"
+    ],
+    "routes": [
+      "/",
+      "/proxies",
+      "/profiles",
+      "/connections",
+      "/settings"
+    ],
+    "verification": "PLK110, private FlutterView, simplified Chinese. Read all five accessible button labels and bounds in visual order. Activate each subsequent destination and return to Home through the accessibility provider. Check selected item and page heading on each screen. No VPN or profile changes.",
+    "plk110": [
+      {
+        "buttons": 5,
+        "chineseOrder": true,
+        "selectedMatched": true,
+        "titleMatched": true,
+        "navScreens": 6,
+        "navigationVerified": true,
+        "onPrivateDisplay": true,
+        "nativeInitialized": true,
+        "renderer": "Vulkan"
+      },
+      {
+        "buttons": 5,
+        "chineseOrder": true,
+        "selectedMatched": true,
+        "titleMatched": true,
+        "navScreens": 6,
+        "navigationVerified": true,
+        "onPrivateDisplay": true,
+        "nativeInitialized": true,
+        "renderer": "Vulkan"
+      }
+    ],
+    "isolatedAppRemoved": true,
+    "previousInstallationsUnchanged": true,
+    "sameVpnNetworkBeforeAndAfter": true,
+    "flutterPassed": 1309,
+    "flutterSkipped": 0,
+    "focusedTestsPassed": 43,
+    "contrast": {
+      "samples": 40,
+      "minimumRatio": 4.735664758063877,
+      "minimumSample": "aeroGlass light Proxies"
+    }
+  }
+}

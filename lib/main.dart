@@ -195,8 +195,8 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
 
   Future<void> _initialize() async {
     await Future.wait<void>([
-      _fonts.ready,
-      _navigation.ready,
+      _restoreAppearance('fonts', _fonts.ready),
+      _restoreAppearance('navigation', _navigation.ready),
       _guarded('native core', () async {
         await NativeCoreService.instance.initialize();
       }),
@@ -209,7 +209,10 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
           AnimationUtils.setHapticEnabled(settings.hapticFeedbackEnabled);
         }
       }),
-      _guarded('device info', DeviceInfoUtils.initialize),
+      _guarded(
+        'device info',
+        () => DeviceInfoUtils.initialize().timeout(const Duration(seconds: 3)),
+      ),
       _guarded('platform detection', () async {
         await PlatformUtils.checkHarmonyOS().timeout(
           const Duration(seconds: 3),
@@ -222,11 +225,12 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
     // Resolve the stored background and navigation geometry before the first
     // page is laid out. Image decoding stays asynchronous in the backdrop.
     final wallpaper = _wallpaper = WallpaperProvider();
-    await wallpaper.ready;
+    await _restoreAppearance('wallpaper', wallpaper.ready);
     if (!mounted) return;
     if (PlatformUtils.isMobile) {
       await _guarded('orientation', () async {
-        await SystemChrome.setPreferredOrientations(const []);
+        await SystemChrome.setPreferredOrientations(const [])
+            .timeout(const Duration(seconds: 3));
       });
     }
 
@@ -235,6 +239,11 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
       setState(() => _ready = true);
     }
   }
+
+  // A slow font pack or wallpaper must not hold the service controls behind
+  // the splash screen. Each provider publishes its own update when it finishes.
+  Future<void> _restoreAppearance(String name, Future<void> ready) =>
+      _guarded(name, () => ready.timeout(const Duration(seconds: 3)));
 
   Future<void> _guarded(
     String component,
@@ -497,20 +506,17 @@ final GoRouter _router = GoRouter(
           ),
         ),
         GoRoute(
-          path: '/logs',
-          pageBuilder: (context, state) => buildAppPage(
-            state,
-            const LogsScreen(),
-            transition: AppPageTransition.destination,
-          ),
-        ),
-        GoRoute(
           path: '/settings',
           pageBuilder: (context, state) => buildAppPage(
             state,
             const SettingsScreen(),
             transition: AppPageTransition.destination,
           ),
+        ),
+        GoRoute(
+          path: '/logs',
+          pageBuilder: (context, state) =>
+              buildAppPage(state, const LogsScreen()),
         ),
         GoRoute(
           path: '/network-settings',

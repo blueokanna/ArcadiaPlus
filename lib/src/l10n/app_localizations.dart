@@ -740,6 +740,7 @@ class AppLocalizations {
   String get proxyGroups => _getLocalizedString('proxyGroups');
   String get nodes => _getLocalizedString('nodes');
   String get latencyTest => _getLocalizedString('latencyTest');
+  String get lowestLatency => _getLocalizedString('lowestLatency');
   String get notTested => _getLocalizedString('notTested');
   String get timeout => _getLocalizedString('timeout');
   String get failed => _getLocalizedString('failed');
@@ -1968,6 +1969,7 @@ const Map<String, String> _deStrings = {
   'proxyPreviewNotice': 'Die Auswahl wird für die nächste Verbindung gespeichert. Laden Sie das Profil in die Engine, um die Latenz zu testen.',
   'nodes': 'Knoten',
   'latencyTest': 'Latenztest',
+  'lowestLatency': 'Niedrigste Latenz',
   'notTested': 'N/A',
   'timeout': 'Zeitüberschreitung',
   'failed': 'Fehlgeschlagen',
@@ -2260,6 +2262,7 @@ const Map<String, String> _enStrings = {
   'proxyPreviewNotice': 'Selections are saved for the next connection. Load the profile into the engine to test latency.',
   'nodes': 'nodes',
   'latencyTest': 'Latency Test',
+  'lowestLatency': 'Lowest latency',
   'notTested': 'N/A',
   'timeout': 'Timeout',
   'failed': 'Failed',
@@ -2592,6 +2595,7 @@ const Map<String, String> _esStrings = {
   'proxyPreviewNotice': 'La selección se guarda para la próxima conexión. Carga el perfil en el motor para probar la latencia.',
   'nodes': 'nodos',
   'latencyTest': 'Prueba de latencia',
+  'lowestLatency': 'Menor latencia',
   'notTested': 'N/A',
   'timeout': 'Tiempo agotado',
   'failed': 'Fallido',
@@ -2891,6 +2895,7 @@ const Map<String, String> _frStrings = {
   'proxyPreviewNotice': 'La sélection est enregistrée pour la prochaine connexion. Chargez le profil dans le moteur pour tester la latence.',
   'nodes': 'nœuds',
   'latencyTest': 'Test de latence',
+  'lowestLatency': 'Latence minimale',
   'notTested': 'N/A',
   'timeout': 'Délai dépassé',
   'failed': 'Échoué',
@@ -3186,6 +3191,7 @@ const Map<String, String> _itStrings = {
   'proxyPreviewNotice': 'La selezione viene salvata per la prossima connessione. Carica il profilo nel motore per testare la latenza.',
   'nodes': 'nodi',
   'latencyTest': 'Test latenza',
+  'lowestLatency': 'Latenza minima',
   'notTested': 'N/A',
   'timeout': 'Timeout',
   'failed': 'Fallito',
@@ -3470,6 +3476,7 @@ const Map<String, String> _jaStrings = {
   'proxyPreviewNotice': '選択は次回の接続に向けて保存されます。遅延をテストするには、プロファイルをエンジンに読み込んでください。',
   'nodes': 'ノード',
   'latencyTest': 'レイテンシテスト',
+  'lowestLatency': '最低遅延',
   'notTested': 'N/A',
   'timeout': 'タイムアウト',
   'failed': '失敗',
@@ -3753,6 +3760,7 @@ const Map<String, String> _koStrings = {
   'proxyPreviewNotice': '선택 항목은 다음 연결을 위해 저장됩니다. 지연 시간을 테스트하려면 프로필을 엔진에 불러오세요.',
   'nodes': '노드',
   'latencyTest': '지연 테스트',
+  'lowestLatency': '최저 지연 시간',
   'notTested': 'N/A',
   'timeout': '시간 초과',
   'failed': '실패',
@@ -4049,6 +4057,7 @@ const Map<String, String> _ptStrings = {
   'proxyPreviewNotice': 'A seleção é salva para a próxima conexão. Carregue o perfil no mecanismo para testar a latência.',
   'nodes': 'nós',
   'latencyTest': 'Teste de latência',
+  'lowestLatency': 'Menor latência',
   'notTested': 'N/A',
   'timeout': 'Tempo esgotado',
   'failed': 'Falhou',
@@ -4343,6 +4352,7 @@ const Map<String, String> _ruStrings = {
   'proxyPreviewNotice': 'Выбор сохранён для следующего подключения. Загрузите профиль в ядро для проверки задержки.',
   'nodes': 'узлов',
   'latencyTest': 'Тест задержки',
+  'lowestLatency': 'Минимальная задержка',
   'notTested': 'Н/Д',
   'timeout': 'Таймаут',
   'failed': 'Ошибка',
@@ -4627,6 +4637,7 @@ const Map<String, String> _zhCNStrings = {
   'proxyPreviewNotice': '当前为预选模式。启动连接后应用节点选择并启用延迟测试。',
   'nodes': '节点',
   'latencyTest': '延迟测试',
+  'lowestLatency': '最低延迟',
   'notTested': '未测试',
   'timeout': '超时',
   'failed': '失败',
@@ -4944,6 +4955,7 @@ const Map<String, String> _zhTWStrings = {
   'proxyPreviewNotice': '目前為預選模式。啟動連線後套用節點選擇並啟用延遲測試。',
   'nodes': '節點',
   'latencyTest': '延遲測試',
+  'lowestLatency': '最低延遲',
   'notTested': '未測試',
   'timeout': '逾時',
   'failed': '失敗',

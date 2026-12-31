@@ -145,6 +145,117 @@ void main() {
     }
   });
 
+  test(
+    'short downloads outrank latency and share the budget with retries',
+    () async {
+      final transfers = <(String, int)>[];
+      final calls = <String>[];
+      final payload = Uint8List(32 << 10);
+      var active = 0;
+      var peak = 0;
+      final server = await _listen((request) async {
+        final response = request.response;
+        final node = request.uri.pathSegments.first;
+        switch (request.uri.pathSegments.last) {
+          case 'empty.php':
+            calls.add(node);
+            active++;
+            if (active > peak) peak = active;
+            if (node == 'invalid') response.statusCode = 302;
+            await Future<void>.delayed(
+              Duration(
+                milliseconds: switch (node) {
+                  'fast' => 370,
+                  'next' => 170,
+                  _ => 5,
+                },
+              ),
+            );
+            active--;
+          case 'garbage.php':
+            final size = int.parse(request.uri.queryParameters['ckSize']!);
+            transfers.add((node, size));
+            if (node == 'fast' && size > 1) {
+              response.statusCode = 503;
+            } else {
+              response.headers.contentType = ContentType.binary;
+              response.contentLength = size << 20;
+              response.add(payload);
+              await response.flush();
+              if (size == 1 && node != 'fast') {
+                await Future<void>.delayed(
+                  Duration(milliseconds: node == 'next' ? 150 : 450),
+                );
+              }
+              await response.addStream(
+                Stream<List<int>>.fromIterable(
+                  Iterable.generate(
+                    response.contentLength ~/ payload.length - 1,
+                    (_) => payload,
+                  ),
+                ),
+              );
+            }
+          case 'getIP.php':
+            response.headers.contentType = ContentType.json;
+            response.write(
+              '{"processedString":"203.0.113.42","rawIspInfo":{"isp":"Fixture","country_name":"China"}}',
+            );
+        }
+        await response.close();
+      });
+      final nodes = [
+        for (final id in ['fast', 'next', 'slow', 'invalid'])
+          SpeedTestEndpoint.libreSpeed(
+            id,
+            id,
+            'https://127.0.0.1:${server.port}/$id/',
+            '',
+            supportsUpload: false,
+          ),
+      ];
+      final result = await _run(_test(), nodes);
+      expect(result.phase, SpeedTestPhase.complete);
+      expect(result.server?.id, 'next');
+      expect(calls, unorderedEquals(nodes.map((n) => n.id)));
+      expect(peak, inInclusiveRange(2, 3));
+      expect(transfers, [
+        ('slow', 1),
+        ('next', 1),
+        ('fast', 1),
+        ('fast', 9),
+        ('next', 9),
+      ]);
+      expect(result.downloadMbps, greaterThan(0));
+    },
+  );
+
+  test(
+    'cancel closes all active probes and leaves queued servers untouched',
+    () async {
+      final started = Completer<void>();
+      final release = Completer<void>();
+      var requests = 0;
+      final server = await _listen((request) async {
+        if (++requests == 3) started.complete();
+        await release.future;
+        await request.response.close();
+      });
+      addTearDown(release.complete);
+      final test = _test();
+      final run = _run(test, [
+        for (var i = 0; i < 6; i++) _node(server, '/$i/'),
+      ]);
+      await started.future.timeout(const Duration(seconds: 5));
+      test.cancel();
+      expect(
+        (await run.timeout(const Duration(seconds: 1))).phase,
+        SpeedTestPhase.cancelled,
+      );
+      expect(requests, 3);
+    },
+  );
+
   test('streams bounded HTTPS transfers via direct and CONNECT paths', () async {
     final requests = <(String, String)>[];
     final uploads = <int>[];

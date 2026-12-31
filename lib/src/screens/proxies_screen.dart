@@ -225,6 +225,8 @@ class _ProxiesScreenState extends State<ProxiesScreen> {
                                   ),
                                 if (provider.hasProbeTargets)
                                   const _TestButton(),
+                                if (provider.canSelectGroup(group.name))
+                                  _LowestLatency(group: group.name),
                               ],
                             ),
                           ),
@@ -313,6 +315,41 @@ class _RelayResult extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _LowestLatency extends StatelessWidget {
+  const _LowestLatency({required this.group});
+  final String group;
+
+  @override
+  Widget build(BuildContext context) {
+    final (best, selected, pending) = context
+        .select<ProxiesProvider, (LatencyResult?, String?, bool)>(
+          (p) => (
+            p.lowestLatency,
+            p.getSelectedProxyForGroup(group),
+            p.isSelecting(group),
+          ),
+        );
+    if (best == null) return const SizedBox.shrink();
+    final active = selected == best.proxyName;
+    final l10n = AppLocalizations.of(context);
+    return TextButton.icon(
+      key: const ValueKey('lowest-latency'),
+      icon: Icon(active ? Icons.check_rounded : Icons.bolt_rounded),
+      label: Text(
+        '${l10n?.lowestLatency ?? 'Lowest latency'} · ${best.proxyName} · ${best.latencyMs} ms',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      onPressed: active || pending
+          ? null
+          : () => context.read<ProxiesProvider>().selectProxyInGroup(
+              group,
+              best.proxyName,
+            ),
     );
   }
 }

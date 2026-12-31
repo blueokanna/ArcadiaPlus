@@ -265,6 +265,27 @@ void main() {
     );
   });
 
+  test(
+    'a trim during launch keeps the imported pack without loading it',
+    () async {
+      final cache = PaintingBinding.instance.imageCache;
+      AppMemoryPolicy.sample(cache, null, pressure: true);
+      addTearDown(() => AppMemoryPolicy.configure(cache));
+      final saved =
+          '{"mode":"imported","name":"Private.ttf","id":"${'a' * 64}"}';
+      SharedPreferences.setMockInitialValues({'appTypography': saved});
+      final fonts = FontSettingsProvider();
+      addTearDown(fonts.dispose);
+      await fonts.ready;
+      expect(fonts.mode, AppFontMode.system);
+      expect(fonts.installedName, 'Private.ttf');
+      expect(
+        (await SharedPreferences.getInstance()).getString('appTypography'),
+        saved,
+      );
+    },
+  );
+
   test('the interface restores the selected font mode after restart', () async {
     SharedPreferences.setMockInitialValues({});
     final settings = FontSettingsProvider();
