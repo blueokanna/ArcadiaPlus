@@ -73,6 +73,9 @@ HTTP(S) 订阅默认开启自动更新，间隔为 120 分钟，可在单项订�
 
 从服务商后台复制完整的 Clash Meta 或 VLESS 订阅地址。若提示链接返回网页，请检查是否复制了官网或登录页，以及订阅令牌是否仍有效。订阅地址和节点链接都可能包含凭据，请勿公开分享。
 
+<details>
+<summary>节点格式、OpenVPN、WebDAV 与隧道选项</summary>
+
 地址栏支持 `ss`、`vmess`、`vless`、`trojan`、`socks`、`socks5`、`anytls`、`hy2`、`hysteria2`、`tuic`、`sudoku`、`naive+https` 和 `naive+quic` 链接。应用将节点加入手动选择组 `Proxy`，末条规则为 `MATCH,Proxy`。VLESS 节点校验失败时，界面会显示序号和出错字段。首次导入可核对并确认保留的节点。订阅更新失败时保留上一版节点、策略组和规则。
 
 在「配置 → 添加配置 → 自定义节点」选择协议并填写服务器和身份信息，也可粘贴逐行分享链接、单个 Clash 节点、YAML 列表或 JSON 数组。导入后，在新配置的 `Proxy` 组中选择出口。「编辑」可修改本地配置的名称和节点内容。更新服务商订阅只替换对应的配置。
@@ -97,6 +100,8 @@ Corduit 0.5.3 可直接接入 Tsubasa v2 单路径 IP 隧道。在 `proxies` 中
 
 Tsubasa 流模式、混合密钥交换、纠错、多路径和 Nowhere 通过官方客户端的回环 SOCKS5 端口接入。启用桌面 TUN 时，在 `tun.route-exclude-address` 中为外部客户端的远端传输地址添加 IPv4 `/32` 或 IPv6 `/128`，保留上游物理路由。接口、MTU、路由和 DNS 接管参数由配置传入，在应用中开启接管。[Corduit 传输说明](https://github.com/blueokanna/Corduit/blob/main/wiki/Transports.zh-CN.md#tsubasa-与-nowhere)
 
+</details>
+
 ### 用 WASM 生成副本
 
 选择「用 WASM 生成副本」，打开已审查的本地 `.wasm` 模块。模块须导出 `memory`、`alloc` 和 `transform`，可以读取完整配置及其中的凭据。默认上限为 4 MiB，运行时限制指令数和线性内存。检查节点、策略组、规则及 DNS 的变化后，命名并保存副本。关闭预览会丢弃结果。
@@ -104,6 +109,9 @@ Tsubasa 流模式、混合密钥交换、纠错、多路径和 Nowhere 通过官
 桌面发行包使用 `arcadia-core` 提供「无预算模式」。每次须确认已审查模块。进程通过匿名管道接收配置，保留 Clash 格式，关闭预览即终止。模块、请求和结果分别限制为 16 MiB。此模式取消指令和线性内存预算，失控模块可能耗尽系统内存。移动端始终使用受限模式。桌面本地构建后运行 `python scripts/stage_profile_worker.py <bundle-directory>`。
 
 [WASM ABI](https://github.com/blueokanna/Corduit/blob/main/wiki/Profile-Workflows.md)
+<details>
+<summary>嗅探、Age 密钥、自定义规则与 Quantumult X</summary>
+
 ### 嗅探与 Age 密钥
 
 在「设置 → 嗅探设置」中选择嗅探策略，分别为 HTTP、TLS 和 QUIC 指定端口及目标地址覆盖方式。端口支持逗号分隔的单个端口和闭区间，例如 `80, 8080-8880`，有效范围为 `1–65535`。端口留空或开关选择「沿用配置」时，该项使用当前配置的值。保存后重新加载配置即可生效。
@@ -138,6 +146,8 @@ DNS 预设包括 Cloudflare、Google、Quad9、AliDNS、DNSPod 和 AdGuard。Met
 
 `[dns]` 支持普通 DNS、DoH、DoQ、分域解析、静态地址、精确别名、`no-ipv6` 和 `no-system`。Android 和鸿蒙 VPN 进程根据当前物理网络提供 DNS。`server=/lan.example/system` 与 `[Host]` 中的 `server:system` 只使用当前物理 DNS，地址不可用时解析失败。物理 DNS 使用 UDP 53，仍受严格加密策略限制。`no-system` 与已有系统分域规则冲突时会拒绝合并。
 
+</details>
+
 ### 加密 DNS
 
 新安装及旧配置缺失的字段采用下列默认值。升级时保留已明确保存的开关状态。严格模式优先于与其冲突的设置。
@@ -149,6 +159,9 @@ DNS 预设包括 Cloudflare、Google、Quad9、AliDNS、DNSPod 和 AdGuard。Met
 | 禁止明文 DNS（严格） | 关闭 | 启用后强制开启加密优先、关闭本机递归，并拒绝不符合要求的明文解析路径 |
 
 **默认配置仍可能发送明文 DNS 查询。** RecurseX 从根服务器开始递归查询，使用 UDP/TCP 53。要求全程加密时，请启用严格模式。通过指定代理组、物理网络或独立加密策略解析的配置不会额外插入本机递归地址。HarmonyOS VPN 扩展当前使用配置中的上游，未启动界面进程中的 RecurseX。
+
+<details>
+<summary>严格模式、局域网发现、上游与 Fake-IP</summary>
 
 普通 Android VPN 在严格模式下同时接管双栈、局域网单播和应用自身流量。UDP/TCP 53 交给 Corduit，规则与全局模式均拒绝绕过解析器的 53 和 853 端口连接。解析和引导只使用经过证书校验的加密端点，失败时返回解析错误。
 
@@ -171,6 +184,8 @@ DoH、DoH3、DoT 和 DoQ 均支持指定连接 IP 和证书域名，如 `https:/
 Fake-IP 使用 IPv4 地址池。启用 IPv6 后，可用 Redir-Host 或通过 `fake-ip-filter` 为指定域名查询真实 AAAA 记录。在 VPN 运行期间更改 DNS 模式或过滤列表后，需重新连接以应用客户端 DNS 策略。当前 Corduit 版本在运行中耗尽 Fake-IP 租约时会返回 `SERVFAIL`。保存或迁移 DNS 设置失败时，应用沿用已保存的加密策略。
 
 端点资料见 [Encrypted DNS 目录](https://encrypteddns.pages.dev/)、[阿里云公网 DNS](https://www.alidns.com/)、[Quad9](https://quad9.net/service/service-addresses-and-features/)、[Control D](https://docs.controld.com/docs/free-dns) 和 [AdGuard DNS](https://adguard-dns.io/kb/general/dns-providers/)。
+
+</details>
 
 ## 界面预览
 
@@ -212,6 +227,9 @@ Fake-IP 使用 IPv4 地址池。启用 IPv6 后，可用 Redir-Host 或通过 `f
 ## 桌面裸核
 
 Windows、macOS 和 Linux 可在目标主机上构建 `arcadia-core`。它直接加载 Corduit 的本地 Clash 或原生配置，支持 YAML、JSON、TOML 和 RustBinary。`--check` 只校验配置。用 `--config` 启动后，可按 `Ctrl+C` 停止。macOS 和 Linux 也接受 `SIGTERM`。
+
+<details>
+<summary>构建命令、配置转换与运行参数</summary>
 
 ```sh
 cargo build --manifest-path rust/Cargo.toml --locked --release --features standalone --bin arcadia-core
@@ -256,6 +274,8 @@ Windows x64 Release 对照加载 10,001 条 CIDR 规则，分别命中首条和�
 | Python 超时，首条 | 24.23 ms | 16.56 ms | 18.02 ms |
 | Python 超时，末条 | 25.90 ms | 24.58 ms | 23.91 ms |
 
+</details>
+
 ## 平台支持
 
 各平台提供的安装包见对应版本的 [Releases](https://github.com/blueokanna/ArcadiaPlus/releases)。
@@ -273,6 +293,9 @@ Android 普通 VPN 无需 Root，随代理自动启停。首页依次显示加�
 
 切换物理网络时，Corduit 清除旧 DNS 缓存、取消进行中的拨号，并保留有效的 Fake-IP 映射。原有 TCP 连接可能需要重连。Android 按会话确认启动和停止，关闭隧道前先等待数据包线程退出。[切网复测方法](docs/routing-and-android-validation.md#android-切网与-fake-ip-租约)
 
+<details>
+<summary>历史 Android 联调、DNS 探针与预选测速复测</summary>
+
 早期使用相邻 Corduit 0.5.2 源码的 [Android Debug 联调包](docs/routing-and-android-validation.md#android-构建)覆盖 ARM64、ARMv7 和 x86_64。两个 64 位 ABI 的 19 个原生库均通过 16 KiB 对齐检查。清理 ZIP 空隙后，联调包为 389,547,869 字节，1,302 个条目的内容摘要不变。增量包与重排包均在 API 35 x86_64 模拟器上通过[普通模式切网](docs/routing-and-android-validation.md#android-api-35-的-vpn-与切网)与[严格 DNS 验证](docs/benchmarks/2026-12-30-android-api35-strict-0.5.2-hot19.json)。此前的 [Debug 与本地签名 Release 实测](docs/benchmarks/2026-12-28-android-api35-corduit-0.5.1.json)使用 Corduit 0.5.1。
 
 复测预选测速时，先启用一个订阅或本地配置，停止 VPN 并重新打开应用。在「代理」页运行一次组测速，再长按可探测的单个节点。可用 `adb shell dumpsys connectivity` 确认测速期间没有建立 ArcadiaPlus VPN。DNS 数据面可用独立回环配置和设备探针验证。[回环配置](scripts/android_vpn_fixture.py) · [设备探针](scripts/verify_android_device.py)
@@ -285,6 +308,8 @@ Android 普通 VPN 无需 Root，随代理自动启停。首页依次显示加�
 
 复测 Windows 原生路径时，将 `CALIVENE_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR` 指向 Windows Release 输出目录，再运行 `flutter test test/configured_proxy_engine_test.dart`。
 
+</details>
+
 「设置 → 网络设置 → 网络接管」显示当前内核提供的 SolidTCP 堆栈。更改 DNS 接管模式会重连运行中的 VPN。
 
 | 模式 | DNS 处理 | 允许严格模式 |
@@ -296,7 +321,7 @@ Android 普通 VPN 无需 Root，随代理自动启停。首页依次显示加�
 
 重新打开界面时，应用核对 VPN 会话、配置指纹与路由模式。切换到全局模式时，严格 DNS 的拒绝规则仍优先于 `GLOBAL` 出口。
 
-首次确认免责条款后，Android 快捷设置磁贴可直接连接当前配置或断开 VPN。首次确认前，磁贴会打开应用。VPN 通知折叠时显示实时上下行速率，展开后显示本次隧道的累计流量及底层网络的 IPv4、IPv6 地址。ColorOS 流体云的呈现取决于 ROM 与系统设置。 支持磁贴偏好操作的系统可长按磁贴进入应用。
+首次确认免责条款后，轻触 Android 快捷设置磁贴可连接当前配置或断开 VPN。首次确认前，轻触磁贴打开应用。支持磁贴偏好操作的系统可长按磁贴进入主界面。VPN 通知折叠时显示实时上下行速率，展开后显示本次隧道的累计流量及底层网络的 IPv4、IPv6 地址。ColorOS 流体云的呈现取决于 ROM 与系统设置。
 
 ### Android Root 与 Tailscale
 
@@ -331,9 +356,9 @@ TCP 重定向排除本机、局域网、`100.64.0.0/10`、ArcadiaPlus 和可识�
 
 出口卡接近可视范围时开始查询，离开首页或滚出预取范围后取消未完成的请求。停机时直接查询，Android 严格模式使用加密解析。运行时查询经过已确认的 HTTP 监听器，接管状态不明确时暂停。查询服务可看到请求的出口地址，补充查询可能使用 IPQuery、ipify 和 IP.SB。分流下各目标可能使用不同出口。[CheckIP](https://checkip.com/)
 
-出口 IP 卡直接展示可复制的 IPv4、IPv6、位置、网络用途以及已取得的 ASN、归属、置信度、来源和时间。多源聚合标为综合风险，单源结果标为单源风险。Human/Bot 比例对应 Cloudflare Radar 在该 ASN 观察到的 HTTP 请求。缺失字段省略，风险未评级时显示相应状态。 IPv4、IPv6 分行显示。长地址可左右滚动，复制时保留完整地址。
+出口 IP 卡分行显示 IPv4 和 IPv6。长地址支持横向滚动和完整复制。卡片按可用数据展示位置、网络用途、ASN、归属、置信度、来源和时间。多源聚合标为综合风险，单源结果标为单源风险。Human/Bot 比例对应 Cloudflare Radar 在该 ASN 观察到的 HTTP 请求。缺少评级时显示未评级状态。
 
-点阵地球取材于 Roughly Here 的视觉设计，使用 Natural Earth 陆地数据离线绘制。位置标记采用当前出口报告中的有效经纬度，表示 IP 地理数据库给出的大致位置。宽度允许时可在卡片内横向拖动地球，松手后保持静止。[视觉参考](https://roughlyhere.com/) · [地理数据与使用条款](https://www.naturalearthdata.com/about/terms-of-use/) 出口光点随坐标定位，弧线依据实测上下行速率表示流量方向和强度。弧线边缘的位置仅用于示意。
+点阵地球参考 [Roughly Here](https://roughlyhere.com/)，使用 [Natural Earth 陆地数据](https://www.naturalearthdata.com/about/terms-of-use/)离线绘制。脉冲光点标出出口 IP 的估计位置。弧线按实测上下行速率表示流量方向和强度，边缘端点仅作示意。宽度允许时可横向拖动地球，松手后保持当前位置。
 
 活动连接与连接列表使用同一跟踪器。累计建连数、待回收的 UDP 映射与 TCP 半连接不计入活动数。Windows 回环测试中，2,016 条 SOCKS5 连接分批关闭后，活动数依次为 2,016、1 和 0。参见[设备验证与复测步骤](docs/routing-and-android-validation.md)。
 
@@ -344,6 +369,9 @@ Android VPN 断开后，系统恢复正常路由。Corduit 0.4.8 在发往 HTTP 
 ### 协议与监听
 
 「关于 → 支持的协议」按当前内核版本列出出站协议及其变体。目录按首字母分组，名称随可用宽度换行，组标始终与该组首项相邻。
+
+<details>
+<summary>Corduit 0.5.3 协议表、监听、多跳与规则格式</summary>
 
 使用内置字体与 Corduit 0.5.1 运行[布局测试](test/sniffer_age_test.dart)时，412 dp 宽度下的目录高度由 956 dp 降至 522 dp。320 dp 宽度、2 倍字号下，目录高度由 2,797 dp 降至 1,770 dp。测试同时检查名称顺序、完整性与布局边界。[四组尺寸与界面预览](docs/images/README.md#settings--设置)
 
@@ -390,6 +418,8 @@ TUIC 使用 NewReno。Hysteria 2 的 `up` 限制单连接发送的新 TCP 与 UD
 
 HLS 下载应分别检查播放列表与媒体分片域名。Fake-IP 有助于保留共享 CDN 地址背后的域名，但不能恢复应用自带 DoH 或缓存真实 IP 中隐藏的域名。相关边界与测试方法见[分流验证记录](docs/routing-and-android-validation.md)。
 
+</details>
+
 ## 界面布局与渲染
 
 「设置 → 界面字体」提供系统字体、HarmonyOS Sans、HarmonyOS Sans 与 Google Sans Flex 混排，以及导入字体。混排用 HarmonyOS Sans 显示中文，Google Sans Flex 显示其覆盖的外文与数字。可导入 TTF、OTF 或含这些字体的 ZIP 包。源文件上限为 16 MiB，ZIP 解压后的字体总量上限为 48 MiB。字体选择和导入文件保存在本机。随附 HarmonyOS Sans 源自华为官方字体包。 [字体来源](https://developer.huawei.com/consumer/cn/design/resource-V1/) · [许可协议](assets/fonts/LICENSE-HarmonyOSSans.txt)
@@ -407,6 +437,9 @@ Android 显式启用硬件加速和 Impeller。Release 由 Flutter 引擎根据�
 订阅和本地自定义配置的节点在预选后即可测速。点按测速按钮可测试当前组，长按节点可单独测试，无需先连接 VPN。探测使用配置或设置指定的 HTTP/HTTPS 地址，同时最多测试四个节点。结果用毫秒值、图标和配色区分快速、一般、较慢及失败，代理链显示端到端延迟。
 
 ### 主题、背景与导航
+
+<details>
+<summary>动态配色、壁纸、导航材质与内存策略</summary>
 
 **设置 → 主题风格 → 自定义色彩** 支持拖动色相、饱和度和明度滑杆，输入 `#RRGGBB` 或六位十六进制色值，也可分别填写 0–255 的 RGB 分量。预览、滑杆和有效输入实时同步。保存时才生成亮色与暗色的 Material 3 Expressive 配色，取消编辑会保留原主题。[取色器预览](docs/images/README.md#settings--设置)
 
@@ -442,9 +475,14 @@ Android 和 iOS 的按压、选项切换及主动滚动反馈交由系统触感�
 
 日志、连接、DNS 查询和规则页在被其他页面覆盖后停止轮询。DNS 历史保留最近 80 条，切换到 DNS 页时释放连接列表快照。规则页按需构建转换警告和规则集，每页读取最多 200 条规则，滚动浏览保留最多 5,000 条。搜索覆盖完整规则表。
 
+</details>
+
 ### 首页组件与帧预算
 
 首页按导航栏、安全区和系统字号计算可用宽度，内容最宽 1,480 dp。宽屏分三行并排显示内核与流量、快捷操作与服务状态、出口评估与测速。窄屏或放大文字时自动切换到单栏，隐藏的卡片不占位。内核按钮用弹簧动画过渡圆角，下载与上传分别使用主色和第三色，底部列出直连与代理的会话累计量。
+
+<details>
+<summary>32 项服务检测、测速路径与公共节点</summary>
 
 **服务状态**收录 32 项，分为常用、影音与游戏、社交与通信、搜索与开发。常用组包含 Disney+、Google、GitHub、Gemini、Claude、Muse AI、YouTube 和 ChatGPT。点按图标检测单项，标题右侧测当前组，分组菜单可检测全部。每格仅显示图标与首个 HTTPS 响应头的延迟。工具提示提供服务名、HTTP 状态或连接错误，屏幕阅读器在同一个按钮上读取这些信息并可触发检测。[服务端点](lib/src/services/dashboard_services.dart) · [图标来源](assets/service_marks/SOURCES.md)
 
@@ -465,9 +503,11 @@ Android 和 iOS 的按压、选项切换及主动滚动反馈交由系统触感�
 | 形状与间距 | 卡片圆角 28 dp，标准间距 12 dp，紧凑间距 8 dp。窄屏卡片内边距为水平 14 dp、垂直 12 dp，宽屏为 16 dp |
 | 层级 | 卡片采用色调层级和零额外投影。交互状态由 Material 按钮处理，布局随字号和可用宽度换行 |
 
+</details>
+
 内存读数在窗口可见时立即刷新，之后每 3 秒同步采样。左侧为本进程 Rust 分配器记录的存活分配量，右侧为进程 RSS 减去该值的估算。两项均按 **300,000,000 字节**的整进程目标绘制。分配量与驻留页口径不同，读数缺失或差值为负时显示 `—`。HarmonyOS VPN 扩展运行在独立进程中，需单独测量。
 
-系统刷新率决定 UI 构建和栅格化的单帧预算。持续超预算时暂停装饰花瓣，将后续自定义入场和面板动画限至 160 ms，导航至多保留一层低半径高斯模糊。连续稳定的帧样本恢复效果。内核启动和停止期间暂停装饰。指针追踪和滚动遵循 Flutter 帧调度，减少动态效果遵循系统设置。
+系统刷新率决定界面构建和栅格化的单帧预算。持续超预算时，花瓣和出口标记降至每秒更新 10 次，旋转与脉冲周期保持不变。此时入场和面板动画最长为 160 ms，导航至多保留一层低半径高斯模糊。帧耗时恢复稳定后，动效恢复正常频率。内核启停期间暂停花瓣，系统的减少动态效果设置始终有效。
 
 Flutter 平台嵌入层决定当前设备可用的 Vulkan、OpenGL ES 或 Metal 后端。Android `VpnService.Builder.establish()` 提供虚拟网卡的文件描述符，Corduit 在用户空间读取报文并通过原生套接字转发。Android 的网络共享硬件卸载面向调制解调器与 Wi‑Fi 或 USB 之间的流量，当前 VPN 路径没有可验证的 NPU 卸载接口。[Impeller](https://docs.flutter.dev/perf/impeller) · [Android VpnService](https://developer.android.com/reference/android/net/VpnService) · [Android 网络共享卸载](https://source.android.com/docs/core/data/tethering-offload)
 
@@ -540,7 +580,13 @@ Windows 和 Linux 可直接打开安装目录中的 GeoIP 文件。Android 7.0�
 | 同一模拟器 · x86_64 Debug | URL 导入及相同 VPN 流程 | 658.62 / 661.07 |
 | 同一模拟器 · x86_64 Debug | 本地文件导入、150,001 条规则、16 路并发回环及相同 VPN 流程 | 507.65 / 621.60 |
 
-四次 Debug 测量在首次使用提示页就已达到 484.22–498.74 MB。模拟器使用本地测试签名的 x86_64 分包。系统磁贴偏好动作唤起主界面时复用原进程。各厂商系统界面的长按行为仍需实机核对。
+四次 Debug 测量在首次使用提示页就已达到 484.22–498.74 MB。上述模拟器使用本地测试签名的 x86_64 分包。
+
+Android 11 和 15 模拟器在亮暗主题下长按磁贴均打开主界面。Android 15 首轮曾显示磁贴不可用。另一次已授权的测试中，轻触磁贴从冷启动连接 VPN，四次切换前后台均保持同一进程和隧道，最后轻触断开。峰值 242.86 MB。[磁贴与内存回收测试](docs/routing-and-android-validation.md#快捷设置磁贴)
+
+Android 15 使用同一测试证书的通用 Release 包从 `1.1.5+2` 覆盖升级，保留了应用 UID、当前配置 ID 和文件摘要。升级前后 VPN 均完成回环传输及停机。[升级及架构验证](docs/routing-and-android-validation.md#android-覆盖升级与架构对照)
+
+Android 15 模拟器的 ARM64 转译 Release 首页峰值为 407.63 MB，原生 x86_64 通用包为 224.00 MB。Android 11 转译 ARMv7 Debug 时发生 `SIGSEGV`。Android 7.0 整系统模拟中，ARMv7 Release 首页峰值为 87.98 MB，Debug 在确认首页前已达 339.02 MB。这些启动测试未启用 VPN。
 
 PLK110 上的隔离包与 ARM64 Release 分包使用同一份 Rust 动态库，Dart AOT 和测试宿主有差异。测试包使用独立存储，验证后已卸载。原有应用和活动 VPN 保持不变。真机测试未接管 VPN 或导入用户订阅。
 
@@ -558,7 +604,9 @@ Windows x64 使用隔离的 Release 诊断程序。两版共用窗口程序与 F
 
 Windows 公网检测覆盖 32 项服务。直连收到 15 个 HTTP 响应，经过 Corduit 本地监听器并按 `MATCH,DIRECT` 转发时收到 12 个。响应数包含非成功状态码。阿里云下载在两条路径均完成，俄罗斯 Intercon 仅直连完成，布拉格节点两条路径均未完成。独立的 Calivene 联调通过直连和指定代理获得下行、上行、出口地址、运营商及城市信息。
 
-订阅测试覆盖面板格式转换、签名参数保留和原生配置校验。固定的 17 份 Quantumult X 过滤列表共转换 100,052 条规则。三个在线索引和三份规则文件经测试进程专用的 IPv4 代理验证通过。公共 IPv6 DNS over TLS 测试连接超时。
+动效修复后的 Flutter 完整联调覆盖 84 个测试文件，1,286 项通过，零跳过。Android 15 的[订阅导入测试](docs/routing-and-android-validation.md#android-订阅导入与错误恢复)核对了签名参数、五种 HTTP 错误和登录页提示。连续六次失败均未留下配置，随后导入有效链接并完成 VPN 回环传输。
+
+固定的 17 份 Quantumult X 过滤列表共转换 100,052 条规则。三个在线索引和三份规则文件经测试进程专用的 IPv4 代理验证通过。独立的公共 IPv6 DNS over TLS 测试连接超时。
 
 [逐轮数据、构建摘要与测试范围](docs/benchmarks/2026-12-31-corduit-0.5.3-application.json) · [Windows 测试入口](scripts/verify_memory_budget.dart)
 

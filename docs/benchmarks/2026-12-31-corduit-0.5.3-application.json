@@ -1872,6 +1872,49 @@
       "samePort": true,
       "loopbackResponseVerified": true
     },
+    "caliveneProbeHandles": {
+      "version": "Corduit v0.5.3",
+      "nativeWindowsArchitectureSupported": true,
+      "batches": [
+        {
+          "count": 1024,
+          "start": 96307,
+          "held": 235571,
+          "released": 96307
+        },
+        {
+          "count": 1024,
+          "start": 96307,
+          "held": 235571,
+          "released": 96307
+        },
+        {
+          "count": 1024,
+          "start": 96307,
+          "held": 235571,
+          "released": 96307
+        },
+        {
+          "count": 1024,
+          "start": 96307,
+          "held": 235571,
+          "released": 96307
+        },
+        {
+          "count": 1024,
+          "start": 96307,
+          "held": 235571,
+          "released": 96307
+        },
+        {
+          "count": 1024,
+          "start": 96307,
+          "held": 235571,
+          "released": 96307
+        }
+      ],
+      "scope": "Windows x64 Flutter test using the packaged Calivene DLL. After warming up with 16 objects, each batch held 1,024 SpeedProbe objects, cancelled and explicitly disposed all handles, then checked isDisposed on each. Values are live Rust heap bytes at each stage. No transfers were started. Wintun native architecture availability was checked without installing a driver or enabling TUN."
+    },
     "trackedLoopbackRoutes": [
       {
         "request": "ss",
@@ -2858,14 +2901,2194 @@
       "UseKtx",
       "UseKtx"
     ],
-    "pythonPassed": 136,
+    "pythonPassed": 137,
     "subscriptionScope": "Panel and protocol fixtures, signed URL parsing, public rule sources and local file and URL imports. No personal subscription traffic was used.",
+    "validationSource": "edbf32a551e757c3652ba9be14aa334f615a58b0",
+    "pythonSkipped": 1,
+    "pythonSkipReason": "System keychain check requires macOS.",
+    "dashboardPreviews": {
+      "captureSource": "edbf32a551e757c3652ba9be14aa334f615a58b0",
+      "verifiedImageCount": 24,
+      "renderSourcesSha256": "41cf297e629512c0bea6235503f1cfbabab4941e70087665508db01aafcc714a",
+      "ciConfigurationAndReleaseTestsRerun": 22
+    },
+    "flutterAllIntegrations": {
+      "scope": "All locales, packaged Windows DLL and worker, pinned rule corpora, live rule indexes via a local IPv4 CONNECT proxy and speed tests with a loopback sing-box peer. The earlier default and packaged subsets preceded six additional subscription error regressions.",
+      "testFiles": 84,
+      "passed": 1285,
+      "skipped": 0,
+      "perFile": {
+        "adaptive_navigation_test.dart": 16,
+        "android_maintenance_dns_test.dart": 7,
+        "android_ndk_workflow_test.dart": 10,
+        "animation_utils_test.dart": 6,
+        "app_localizations_test.dart": 13,
+        "app_memory_policy_test.dart": 14,
+        "app_render_policy_test.dart": 1,
+        "app_theme_test.dart": 7,
+        "applied_configuration_test.dart": 6,
+        "background_modes_test.dart": 5,
+        "basic_controls_test.dart": 2,
+        "cache_maintenance_test.dart": 1,
+        "checkip_test.dart": 14,
+        "ci_configuration_test.dart": 4,
+        "config_converter_test.dart": 62,
+        "configured_proxy_engine_test.dart": 8,
+        "connections_refresh_test.dart": 2,
+        "controller_about_test.dart": 2,
+        "core_speed_live_test.dart": 1,
+        "core_speed_test.dart": 9,
+        "custom_color_dialog_test.dart": 4,
+        "dashboard_layout_test.dart": 4,
+        "dashboard_localized_test.dart": 11,
+        "dashboard_ui_test.dart": 470,
+        "dns_activity_test.dart": 8,
+        "dns_settings_transaction_test.dart": 3,
+        "dns_startup_policy_test.dart": 10,
+        "dns_transport_compatibility_test.dart": 4,
+        "dns_upstreams_test.dart": 8,
+        "domain_ruleset_encoder_test.dart": 3,
+        "encrypted_dns_boundary_test.dart": 13,
+        "exit_ip_service_test.dart": 11,
+        "expressive_action_test.dart": 3,
+        "expressive_shape_test.dart": 3,
+        "fluid_page_test.dart": 8,
+        "global_routing_test.dart": 11,
+        "gnome_system_proxy_test.dart": 4,
+        "logical_rule_regression_test.dart": 13,
+        "loyalsoldier_rules_test.dart": 5,
+        "material_press_test.dart": 4,
+        "memory_usage_tile_test.dart": 2,
+        "mobile_controls_test.dart": 15,
+        "motion_scope_test.dart": 1,
+        "navigation_appearance_test.dart": 10,
+        "network_settings_test.dart": 10,
+        "network_speed_test.dart": 5,
+        "ohos_preferences_test.dart": 3,
+        "ohos_vpn_client_test.dart": 11,
+        "openvpn_import_test.dart": 6,
+        "ordered_routes_test.dart": 16,
+        "page_transition_test.dart": 10,
+        "palette_reference_test.dart": 13,
+        "platform_proxy_service_test.dart": 21,
+        "profile_download_test.dart": 15,
+        "profile_import_test.dart": 19,
+        "profile_metadata_migration_test.dart": 2,
+        "profile_resources_test.dart": 19,
+        "profile_sheet_test.dart": 4,
+        "profiles_ui_test.dart": 19,
+        "proxies_provider_test.dart": 22,
+        "proxies_ui_test.dart": 19,
+        "qx_corpus_test.dart": 2,
+        "qx_import_menu_test.dart": 4,
+        "readme_showcase_test.dart": 12,
+        "region_flag_test.dart": 2,
+        "release_workflow_test.dart": 18,
+        "route_page_state_test.dart": 2,
+        "routing_mode_motion_test.dart": 2,
+        "routing_mode_persistence_test.dart": 6,
+        "routing_privacy_test.dart": 16,
+        "rule_provider_service_test.dart": 79,
+        "rules_screen_test.dart": 2,
+        "screens_smoke_test.dart": 5,
+        "serial_task_queue_test.dart": 1,
+        "service_checks_card_test.dart": 6,
+        "service_diagnostics_test.dart": 2,
+        "settings_models_test.dart": 18,
+        "sniffer_age_test.dart": 16,
+        "spring_press_test.dart": 3,
+        "startup_fonts_qr_test.dart": 12,
+        "subscription_panels_test.dart": 9,
+        "system_dns_test.dart": 5,
+        "update_service_test.dart": 16,
+        "windows_system_proxy_test.dart": 15
+      }
+    },
     "ohosFlutterAssets": 337,
     "caliveneExports": 118
+  },
+  "androidAdditionalChecks": {
+    "inPlaceUpgrade": {
+      "scope": "Local test-signed universal Release APKs on one isolated API 35 x86_64 emulator. A loopback URL was imported and selected only on the old build. Both sessions started and stopped the VPN, then the installed app was stopped. The HTTP CONNECT peer streamed a fixed payload over the ViaRule path. No official signing keys or personal subscription were used.",
+      "previous": {
+        "versionCode": 101050002,
+        "apkSha256": "7ad8b9d1e855a4fc69701cf9d315ef3d5e825b1d79f3fa187771090807b8b320",
+        "installedBytesVerified": true,
+        "primaryCpuAbi": "x86_64",
+        "vpnConnected": true,
+        "viaRuleResponseBytes": 16384,
+        "vpnStopped": true,
+        "peakRssBytes": 221868032,
+        "withinBudget": true
+      },
+      "updated": {
+        "versionCode": 101050003,
+        "apkSha256": "e78033c0eab0d09b89308d4bd023ff24d1ae3a4f3459a23d9bd924bddc8aad38",
+        "installedBytesVerified": true,
+        "primaryCpuAbi": "x86_64",
+        "vpnConnected": true,
+        "viaRuleResponseBytes": 16384,
+        "vpnStopped": true,
+        "peakRssBytes": 226525184,
+        "withinBudget": true
+      },
+      "uidRetained": true,
+      "activeProfileIdRetained": true,
+      "profileContentUnchanged": true,
+      "profileReimported": false
+    },
+    "quickSettingsLongPress": [
+      {
+        "api": 30,
+        "package": "com.blueokanna.arcadiaplus",
+        "apkSha256": "e78033c0eab0d09b89308d4bd023ff24d1ae3a4f3459a23d9bd924bddc8aad38",
+        "abi": "x86_64",
+        "scope": "Read-only emulator, unmodified local universal APK and Android System UI quick settings. The long press is injected at the visible tile label. No personal data or VPN traffic.",
+        "systemBuild": "RSR1.240422.006",
+        "lightFirstOpen": {
+          "systemTileLocated": true,
+          "swipeDurationMs": 1050,
+          "resumedActivity": ".MainActivity",
+          "preferenceActionLogged": true,
+          "openedSettings": false,
+          "singleTapEnabledAtCapture": true,
+          "appStatusInDescription": true
+        },
+        "darkReopen": {
+          "systemTileLocated": true,
+          "swipeDurationMs": 1050,
+          "resumedActivity": ".MainActivity",
+          "preferenceActionLogged": true,
+          "openedSettings": false,
+          "singleTapEnabledAtCapture": true,
+          "appStatusInDescription": true
+        },
+        "reusedProcess": true
+      },
+      {
+        "api": 35,
+        "package": "com.blueokanna.arcadiaplus",
+        "apkSha256": "e78033c0eab0d09b89308d4bd023ff24d1ae3a4f3459a23d9bd924bddc8aad38",
+        "abi": "x86_64",
+        "scope": "Read-only emulator, unmodified local universal APK and Android System UI quick settings. The long press is injected at the visible tile label. No personal data or VPN traffic.",
+        "systemBuild": "AE3A.240806.043",
+        "lightFirstOpen": {
+          "systemTileLocated": true,
+          "swipeDurationMs": 1050,
+          "resumedActivity": ".MainActivity",
+          "preferenceActionLogged": true,
+          "openedSettings": false,
+          "singleTapEnabledAtCapture": false,
+          "appStatusInDescription": false
+        },
+        "darkReopen": {
+          "systemTileLocated": true,
+          "swipeDurationMs": 1050,
+          "resumedActivity": ".MainActivity",
+          "preferenceActionLogged": true,
+          "openedSettings": false,
+          "singleTapEnabledAtCapture": false,
+          "appStatusInDescription": false
+        },
+        "reusedProcess": true
+      }
+    ],
+    "quickSettingsBinding": {
+      "api": 35,
+      "package": "com.blueokanna.arcadiaplus",
+      "apkSha256": "e78033c0eab0d09b89308d4bd023ff24d1ae3a4f3459a23d9bd924bddc8aad38",
+      "abi": "x86_64",
+      "scope": "Android 15 Quick Settings, universal Release APK on an x86_64 read-only emulator in airplane mode. ADB adds the tile before the app has first run. UI state and service binding are sampled after expanding Quick Settings.",
+      "systemBuild": "AE3A.240806.043",
+      "beforeFirstLaunch": {
+        "singleTap": true,
+        "longPress": true,
+        "appStopped": false,
+        "running": true,
+        "tileServicePresent": true,
+        "status": "ArcadiaPlus · Disconnected ArcadiaPlus, Disconnected",
+        "observedClickable": [
+          true
+        ]
+      },
+      "firstTapOpenedAcknowledgment": true,
+      "afterFirstLaunch": {
+        "singleTap": true,
+        "longPress": true,
+        "appStopped": false,
+        "running": true,
+        "tileServicePresent": true,
+        "status": "ArcadiaPlus · Disconnected ArcadiaPlus, Disconnected",
+        "observedClickable": [
+          true
+        ]
+      },
+      "afterThemeChange": {
+        "singleTap": true,
+        "longPress": true,
+        "appStopped": false,
+        "running": true,
+        "tileServicePresent": true,
+        "status": "ArcadiaPlus · Disconnected ArcadiaPlus, Disconnected",
+        "observedClickable": [
+          true
+        ]
+      }
+    },
+    "quickSettingsVpn": {
+      "scope": "Android 15, local test-signed x86_64 universal Release APK. A URL field import used an encoded Clash install link targeting a synthetic loopback profile. The local HTTP CONNECT listener delivered 16,384 bytes per check. The app had VPN consent before tile activation. The emulator enabled the Android setting to destroy activities after leaving the foreground. Each foreground and background check verified the same process and VPN network and read the expected bytes. Three synthetic foreground-service trim requests were followed by a final cycle without a trim. This does not reproduce a system kill.",
+      "initialForeground": {
+        "versionCode": 101050003,
+        "apkSha256": "e78033c0eab0d09b89308d4bd023ff24d1ae3a4f3459a23d9bd924bddc8aad38",
+        "installedBytesVerified": true,
+        "primaryCpuAbi": "x86_64",
+        "vpnConnected": true,
+        "viaRuleResponseBytes": 16384,
+        "vpnStopped": true,
+        "peakRssBytes": 229642240,
+        "withinBudget": true
+      },
+      "coldProcessBeforeTile": true,
+      "installLinkQueryMatched": true,
+      "connectedFromTile": true,
+      "headless": {
+        "VmHWM": 173846528,
+        "VmRSS": 157302784,
+        "RssAnon": 38289408,
+        "RssFile": 118095872,
+        "RssShmem": 917504
+      },
+      "cycles": [
+        {
+          "foreground": {
+            "VmHWM": 229199872,
+            "VmRSS": 227803136,
+            "RssAnon": 84672512,
+            "RssFile": 141819904,
+            "RssShmem": 1310720
+          },
+          "activityNotResumed": true,
+          "requestedTrimLevel": "RUNNING_MODERATE",
+          "activitiesAfterTrim": 1,
+          "background": {
+            "VmHWM": 236859392,
+            "VmRSS": 236859392,
+            "RssAnon": 92811264,
+            "RssFile": 142606336,
+            "RssShmem": 1441792
+          },
+          "sameVpnAndProcess": true,
+          "backgroundForwarding": true
+        },
+        {
+          "foreground": {
+            "VmHWM": 241840128,
+            "VmRSS": 238145536,
+            "RssAnon": 94097408,
+            "RssFile": 142606336,
+            "RssShmem": 1441792
+          },
+          "activityNotResumed": true,
+          "requestedTrimLevel": "RUNNING_LOW",
+          "activitiesAfterTrim": 1,
+          "background": {
+            "VmHWM": 241840128,
+            "VmRSS": 237322240,
+            "RssAnon": 93274112,
+            "RssFile": 142606336,
+            "RssShmem": 1441792
+          },
+          "sameVpnAndProcess": true,
+          "backgroundForwarding": true
+        },
+        {
+          "foreground": {
+            "VmHWM": 241840128,
+            "VmRSS": 238567424,
+            "RssAnon": 94257152,
+            "RssFile": 142737408,
+            "RssShmem": 1572864
+          },
+          "activityNotResumed": true,
+          "requestedTrimLevel": "RUNNING_CRITICAL",
+          "activitiesAfterTrim": 1,
+          "background": {
+            "VmHWM": 241840128,
+            "VmRSS": 238309376,
+            "RssAnon": 93999104,
+            "RssFile": 142737408,
+            "RssShmem": 1572864
+          },
+          "sameVpnAndProcess": true,
+          "backgroundForwarding": true
+        },
+        {
+          "foreground": {
+            "VmHWM": 242855936,
+            "VmRSS": 238903296,
+            "RssAnon": 94593024,
+            "RssFile": 142737408,
+            "RssShmem": 1572864
+          },
+          "activityNotResumed": true,
+          "requestedTrimLevel": null,
+          "activitiesAfterTrim": 1,
+          "background": {
+            "VmHWM": 242855936,
+            "VmRSS": 237682688,
+            "RssAnon": 93372416,
+            "RssFile": 142737408,
+            "RssShmem": 1572864
+          },
+          "sameVpnAndProcess": true,
+          "backgroundForwarding": true
+        }
+      ],
+      "stoppedFromTile": true,
+      "profileUnchanged": true,
+      "afterStop": {
+        "VmHWM": 242855936,
+        "VmRSS": 236511232,
+        "RssAnon": 92200960,
+        "RssFile": 142737408,
+        "RssShmem": 1572864
+      },
+      "peakRssBytes": 242855936,
+      "withinBudget": true
+    },
+    "subscriptionImport": {
+      "scope": "Android 15 x86_64 emulator. URL dialog, synthetic HTTP responses, no personal subscription. Each request preserved literal and escaped plus signs and repeated query parameters. The HTML response returned HTTP 200. The final successful request fetched a synthetic YAML profile and forwarded traffic through the local peer.",
+      "failures": [
+        {
+          "scheme": "clash",
+          "httpStatus": 401,
+          "expectedMessagePresent": true,
+          "privatePartsAbsentFromMessage": true,
+          "profilesEmpty": true
+        },
+        {
+          "scheme": "clash-meta",
+          "httpStatus": 403,
+          "expectedMessagePresent": true,
+          "privatePartsAbsentFromMessage": true,
+          "profilesEmpty": true
+        },
+        {
+          "scheme": "clash-verge",
+          "httpStatus": 410,
+          "expectedMessagePresent": true,
+          "privatePartsAbsentFromMessage": true,
+          "profilesEmpty": true
+        },
+        {
+          "scheme": "mihomo",
+          "httpStatus": 429,
+          "expectedMessagePresent": true,
+          "privatePartsAbsentFromMessage": true,
+          "profilesEmpty": true
+        },
+        {
+          "scheme": "sing-box",
+          "httpStatus": 503,
+          "expectedMessagePresent": true,
+          "privatePartsAbsentFromMessage": true,
+          "profilesEmpty": true
+        },
+        {
+          "scheme": "clash",
+          "httpStatus": 200,
+          "expectedMessagePresent": true,
+          "privatePartsAbsentFromMessage": true,
+          "profilesEmpty": true
+        }
+      ],
+      "recoveredWithSingBoxLink": {
+        "versionCode": 101050003,
+        "apkSha256": "e78033c0eab0d09b89308d4bd023ff24d1ae3a4f3459a23d9bd924bddc8aad38",
+        "installedBytesVerified": true,
+        "primaryCpuAbi": "x86_64",
+        "vpnConnected": true,
+        "viaRuleResponseBytes": 16384,
+        "vpnStopped": true,
+        "peakRssBytes": 226639872,
+        "withinBudget": true
+      },
+      "queriesMatched": 7
+    },
+    "speedServerPickerAndMotion": {
+      "versionCode": 101050003,
+      "apkSha256": "e78033c0eab0d09b89308d4bd023ff24d1ae3a4f3459a23d9bd924bddc8aad38",
+      "installedBytesVerified": true,
+      "primaryCpuAbi": "x86_64",
+      "homePeakRssBytes": 230293504,
+      "scope": "Android 15 isolated x86_64 emulator, local universal Release, 1080 by 2280 px, airplane mode, gesture navigation. Background comparison uses a 950 by 540 pixel crop at x=65, y=260 on the wallpaper settings screen. Each pair of screenshots was taken about two seconds apart. No speed test, profile or VPN. Both enabled preview pairs were stationary. The first run did not log system animation settings or the Flutter frame load meter.",
+      "serverPicker": {
+        "underlyingNavItemBoundsPx": [
+          44,
+          2016,
+          242,
+          2170
+        ],
+        "lastRowBoundsPx": [
+          33,
+          2005,
+          1047,
+          2181
+        ],
+        "bottomNavigationInModalSemantics": false,
+        "lastRowOpenedSettings": true,
+        "selectedLastPublicServer": "Tsinghua Open Source Mirror"
+      },
+      "pickerPeakRssBytes": 230293504,
+      "backgroundChangedPixels": {
+        "animated": 0,
+        "static": 0,
+        "resumed": 0
+      },
+      "peakRssBytes": 230293504,
+      "withinBudget": true
+    },
+    "controlledMotionBeforeFix": {
+      "versionCode": 101050003,
+      "apkSha256": "e78033c0eab0d09b89308d4bd023ff24d1ae3a4f3459a23d9bd924bddc8aad38",
+      "installedBytesVerified": true,
+      "primaryCpuAbi": "x86_64",
+      "homePeakRssBytes": 227659776,
+      "initialSettings": {
+        "animator_duration_scale": "null",
+        "transition_animation_scale": "1.0",
+        "window_animation_scale": "1.0",
+        "low_power": "0"
+      },
+      "settings": {
+        "animator_duration_scale": "1.0",
+        "transition_animation_scale": "1.0",
+        "window_animation_scale": "1.0",
+        "low_power": "0"
+      },
+      "firstPreview": 0,
+      "scope": "Android 15 isolated x86_64 emulator, local universal Release, 1080 by 2280 px, airplane mode, gesture navigation. Background comparison uses a 950 by 540 pixel crop at x=65, y=260 on the wallpaper settings screen. Each pair of screenshots was taken about two seconds apart. No speed test, profile or VPN. Impeller OpenGL ES. Each animation scale was set to 1 before launch. The preview was stationary before opening the menu and remained so after toggling motion, leaving the screen idle and changing shapes.",
+      "serverPicker": {
+        "underlyingNavItemBoundsPx": [
+          44,
+          2016,
+          242,
+          2170
+        ],
+        "lastRowBoundsPx": [
+          33,
+          2005,
+          1047,
+          2181
+        ],
+        "bottomNavigationInModalSemantics": false,
+        "lastRowOpenedSettings": true,
+        "selectedLastPublicServer": "Tsinghua Open Source Mirror"
+      },
+      "pickerPeakRssBytes": 227659776,
+      "backgroundChangedPixels": {
+        "animated": 0,
+        "static": 0,
+        "resumed": 0
+      },
+      "afterRest": 0,
+      "afterAdditionalFrames": 0,
+      "peakRssBytes": 227659776,
+      "withinBudget": true
+    }
+  },
+  "androidArchitecture": {
+    "scope": "Local test-signed APKs. The guest kernel architecture and package manager primary CPU ABI identify translated runs. A mapped translator library alone does not imply a translated workload. Process peaks include shared resident pages. smaps totals use separate snapshots. A null peak means the dashboard was unavailable. The in-place switch kept the same build number.",
+    "android11Armv7": {
+      "api": 30,
+      "guestAbis": [
+        "x86_64",
+        "x86",
+        "arm64-v8a",
+        "armeabi-v7a",
+        "armeabi"
+      ],
+      "nativeBridge": "libndk_translation.so",
+      "scope": "ARMv7 split APKs using Android 11 translation on x86_64. Installation and dashboard checks only.",
+      "packages": [
+        {
+          "name": "ArcadiaPlus-v1.1.5+3-android-armeabi-v7a-release.apk",
+          "sha256": "e63b7aea219d76ebfa7b3aa7cedad23bdd92d4c3bfdbbff5011bbaaa7f82f87a",
+          "abi": "armeabi-v7a",
+          "mode": "release",
+          "installed": true,
+          "installedBytesVerified": true,
+          "primaryCpuAbi": "armeabi-v7a",
+          "versionCode": 101050003,
+          "started": true,
+          "amStartWaitStatus": "ok",
+          "dashboardLoaded": true,
+          "nativeCoreInitialized": true,
+          "notificationPromptEncountered": false,
+          "dashboardMemory": {
+            "bytes": {
+              "VmHWM": 280154112,
+              "VmRSS": 245514240,
+              "RssAnon": 107491328,
+              "RssFile": 112586752,
+              "RssShmem": 25436160
+            },
+            "smapsRssByMappingBytes": {
+              "dalvik": 5517312,
+              "device": 282624,
+              "system": 107429888,
+              "anonymous": 62078976,
+              "memfd": 52662272,
+              "appFile": 17211392,
+              "ashmem": 12288,
+              "translatorNamed": 1847296,
+              "other": 815104,
+              "jit": 20480
+            },
+            "smapsRollupBytes": {
+              "Rss": 247877632,
+              "Pss": 126477312,
+              "Pss_Anon": 94575616,
+              "Pss_File": 31625216,
+              "Pss_Shmem": 275456,
+              "Shared_Clean": 91836416,
+              "Shared_Dirty": 40275968,
+              "Private_Clean": 22978560,
+              "Private_Dirty": 92786688,
+              "Swap": 9621504
+            }
+          },
+          "translatorMapped": true,
+          "execution": "ARM translation on x86_64",
+          "peakRssBytes": 280154112,
+          "withinBudget": true
+        },
+        {
+          "name": "ArcadiaPlus-v1.1.5+3-android-armeabi-v7a-debug.apk",
+          "sha256": "a9ae5ad57b97ac06c4fb4a1711b56ae55593bb3a33211344d1d1f79bb2c4a857",
+          "abi": "armeabi-v7a",
+          "mode": "debug",
+          "installed": true,
+          "installedBytesVerified": true,
+          "primaryCpuAbi": "armeabi-v7a",
+          "versionCode": 101050003,
+          "started": false,
+          "amStartWaitStatus": "timeout",
+          "dashboardLoaded": false,
+          "signal": "SIGSEGV",
+          "translatorInCrashTrace": true,
+          "execution": "ARM translation on x86_64",
+          "peakRssBytes": null,
+          "withinBudget": null
+        }
+      ],
+      "systemBuild": "RSR1.240422.006",
+      "display": {
+        "widthPx": 720,
+        "heightPx": 1520,
+        "densityDpi": 320
+      },
+      "guestKernelAbi": "x86_64",
+      "guestCpuOnline": "0-1"
+    },
+    "android11Universal": {
+      "api": 30,
+      "guestAbis": [
+        "x86_64",
+        "x86",
+        "arm64-v8a",
+        "armeabi-v7a",
+        "armeabi"
+      ],
+      "nativeBridge": "libndk_translation.so",
+      "scope": "Universal APKs running native x86_64 on Android 11. Installation and dashboard checks only.",
+      "packages": [
+        {
+          "name": "ArcadiaPlus-v1.1.5+3-android-release.apk",
+          "sha256": "e78033c0eab0d09b89308d4bd023ff24d1ae3a4f3459a23d9bd924bddc8aad38",
+          "abi": "x86_64",
+          "mode": "release",
+          "installed": true,
+          "installedBytesVerified": true,
+          "primaryCpuAbi": "x86_64",
+          "versionCode": 101050003,
+          "started": true,
+          "amStartWaitStatus": "ok",
+          "dashboardLoaded": true,
+          "nativeCoreInitialized": true,
+          "notificationPromptEncountered": false,
+          "dashboardMemory": {
+            "bytes": {
+              "VmHWM": 222101504,
+              "VmRSS": 220110848,
+              "RssAnon": 85225472,
+              "RssFile": 134524928,
+              "RssShmem": 360448
+            },
+            "smapsRssByMappingBytes": {
+              "dalvik": 7745536,
+              "anonymous": 58376192,
+              "memfd": 131072,
+              "system": 128954368,
+              "appFile": 29876224,
+              "device": 229376,
+              "other": 1294336,
+              "jit": 8192,
+              "translatorNamed": 143360,
+              "ashmem": 12288
+            },
+            "smapsRollupBytes": {
+              "Rss": 226770944,
+              "Pss": 112216064,
+              "Pss_Anon": 60838912,
+              "Pss_File": 51341312,
+              "Pss_Shmem": 34816,
+              "Shared_Clean": 94363648,
+              "Shared_Dirty": 26316800,
+              "Private_Clean": 46047232,
+              "Private_Dirty": 60043264,
+              "Swap": 6762496
+            }
+          },
+          "translatorMapped": true,
+          "execution": "Native x86_64",
+          "peakRssBytes": 222101504,
+          "withinBudget": true
+        },
+        {
+          "name": "ArcadiaPlus-v1.1.5+3-android-debug.apk",
+          "sha256": "04690217011b63adf1940955e7fe4456c46a4e1470310bdb0fe1eb4eff7405db",
+          "abi": "x86_64",
+          "mode": "debug",
+          "installed": true,
+          "installedBytesVerified": true,
+          "primaryCpuAbi": "x86_64",
+          "versionCode": 101050003,
+          "started": true,
+          "amStartWaitStatus": "ok",
+          "dashboardLoaded": true,
+          "nativeCoreInitialized": true,
+          "notificationPromptEncountered": false,
+          "dashboardMemory": {
+            "bytes": {
+              "VmHWM": 547233792,
+              "VmRSS": 530034688,
+              "RssAnon": 294473728,
+              "RssFile": 234934272,
+              "RssShmem": 626688
+            },
+            "smapsRssByMappingBytes": {
+              "dalvik": 9588736,
+              "anonymous": 237830144,
+              "memfd": 430080,
+              "system": 99557376,
+              "appFile": 67166208,
+              "other": 121565184,
+              "device": 233472,
+              "jit": 8192,
+              "translatorNamed": 61440,
+              "ashmem": 12288
+            },
+            "smapsRollupBytes": {
+              "Rss": 536453120,
+              "Pss": 471413760,
+              "Pss_Anon": 276081664,
+              "Pss_File": 195140608,
+              "Pss_Shmem": 190464,
+              "Shared_Clean": 52686848,
+              "Shared_Dirty": 20795392,
+              "Private_Clean": 187641856,
+              "Private_Dirty": 275329024,
+              "Swap": 5410816
+            }
+          },
+          "translatorMapped": true,
+          "execution": "Native x86_64",
+          "peakRssBytes": 547233792,
+          "withinBudget": false
+        }
+      ],
+      "systemBuild": "RSR1.240422.006",
+      "display": {
+        "widthPx": 720,
+        "heightPx": 1520,
+        "densityDpi": 320
+      },
+      "guestKernelAbi": "x86_64",
+      "guestCpuOnline": "0-1"
+    },
+    "android15InitialLaunch": {
+      "api": 35,
+      "guestAbis": [
+        "x86_64",
+        "arm64-v8a"
+      ],
+      "nativeBridge": "libndk_translation.so",
+      "scope": "Fresh Android 15 emulator installs of locally signed 1.1.5+3 packages. VmHWM was sampled when the initial usage notice was visible before acknowledgment and again on Home. Both readings are cumulative. No VPN, subscription or traffic test. Also checked the universal package with native x86_64 libraries.",
+      "packages": [
+        {
+          "name": "ArcadiaPlus-v1.1.5+3-android-arm64-v8a-release.apk",
+          "sha256": "95a805b19995aec06bd6c271f7ad1c2bff7f1537286db34b51fb11532be427fa",
+          "abi": "arm64-v8a",
+          "mode": "release",
+          "installed": true,
+          "installedBytesVerified": true,
+          "primaryCpuAbi": "arm64-v8a",
+          "versionCode": 101050003,
+          "started": true,
+          "amStartWaitStatus": "ok",
+          "beforeAcknowledgment": {
+            "bytes": {
+              "VmHWM": 368885760,
+              "VmRSS": 366702592,
+              "RssAnon": 153100288,
+              "RssFile": 134328320,
+              "RssShmem": 79273984
+            },
+            "smapsRssByMappingBytes": {
+              "dalvik": 12865536,
+              "anonymous": 68894720,
+              "memfd": 113741824,
+              "jit": 36864,
+              "system": 131280896,
+              "other": 12120064,
+              "device": 385024,
+              "appFile": 23506944,
+              "translatorNamed": 3375104,
+              "ashmem": 602112
+            },
+            "smapsRollupBytes": {
+              "Rss": 366485504,
+              "Pss": 205041664,
+              "Pss_Anon": 105814016,
+              "Pss_File": 51615744,
+              "Pss_Shmem": 47610880,
+              "Shared_Clean": 91545600,
+              "Shared_Dirty": 94724096,
+              "Private_Clean": 43237376,
+              "Private_Dirty": 136978432,
+              "Swap": 1179648
+            }
+          },
+          "coreLogBeforeAcknowledgment": false,
+          "dashboardLoaded": true,
+          "nativeCoreInitialized": true,
+          "notificationPromptEncountered": true,
+          "sameProcessAtBothSamples": true,
+          "dashboardMemory": {
+            "bytes": {
+              "VmHWM": 407629824,
+              "VmRSS": 372621312,
+              "RssAnon": 166199296,
+              "RssFile": 104468480,
+              "RssShmem": 101953536
+            },
+            "smapsRssByMappingBytes": {
+              "dalvik": 5394432,
+              "anonymous": 86044672,
+              "memfd": 150806528,
+              "jit": 135168,
+              "system": 107167744,
+              "appFile": 16195584,
+              "device": 385024,
+              "translatorNamed": 2908160,
+              "other": 3026944,
+              "ashmem": 606208
+            },
+            "smapsRollupBytes": {
+              "Rss": 369537024,
+              "Pss": 222574592,
+              "Pss_Anon": 138799104,
+              "Pss_File": 20903936,
+              "Pss_Shmem": 62870528,
+              "Shared_Clean": 89202688,
+              "Shared_Dirty": 79937536,
+              "Private_Clean": 15331328,
+              "Private_Dirty": 185065472,
+              "Swap": 200634368
+            }
+          },
+          "translatorMapped": true,
+          "execution": "ARM translation on x86_64",
+          "peakRssBytes": 407629824,
+          "withinBudget": false
+        },
+        {
+          "name": "ArcadiaPlus-v1.1.5+3-android-release.apk",
+          "sha256": "e78033c0eab0d09b89308d4bd023ff24d1ae3a4f3459a23d9bd924bddc8aad38",
+          "abi": "x86_64",
+          "mode": "release",
+          "installed": true,
+          "installedBytesVerified": true,
+          "primaryCpuAbi": "x86_64",
+          "versionCode": 101050003,
+          "started": true,
+          "amStartWaitStatus": "ok",
+          "beforeAcknowledgment": {
+            "bytes": {
+              "VmHWM": 205307904,
+              "VmRSS": 205168640,
+              "RssAnon": 74489856,
+              "RssFile": 129761280,
+              "RssShmem": 917504
+            },
+            "smapsRssByMappingBytes": {
+              "dalvik": 5677056,
+              "anonymous": 46391296,
+              "memfd": 114688,
+              "jit": 49152,
+              "system": 115871744,
+              "other": 11988992,
+              "device": 266240,
+              "appFile": 24285184,
+              "ashmem": 602112,
+              "translatorNamed": 307200
+            },
+            "smapsRollupBytes": {
+              "Rss": 205553664,
+              "Pss": 94474240,
+              "Pss_Anon": 50671616,
+              "Pss_File": 43701248,
+              "Pss_Shmem": 100352,
+              "Shared_Clean": 90816512,
+              "Shared_Dirty": 25661440,
+              "Private_Clean": 38809600,
+              "Private_Dirty": 50266112,
+              "Swap": 24371200
+            }
+          },
+          "coreLogBeforeAcknowledgment": false,
+          "dashboardLoaded": true,
+          "nativeCoreInitialized": true,
+          "notificationPromptEncountered": true,
+          "sameProcessAtBothSamples": true,
+          "dashboardMemory": {
+            "bytes": {
+              "VmHWM": 223997952,
+              "VmRSS": 212803584,
+              "RssAnon": 82411520,
+              "RssFile": 129212416,
+              "RssShmem": 1179648
+            },
+            "smapsRssByMappingBytes": {
+              "dalvik": 5083136,
+              "anonymous": 55017472,
+              "memfd": 331776,
+              "jit": 126976,
+              "system": 118390784,
+              "appFile": 30052352,
+              "device": 266240,
+              "other": 3174400,
+              "ashmem": 606208,
+              "translatorNamed": 0
+            },
+            "smapsRollupBytes": {
+              "Rss": 213037056,
+              "Pss": 107224064,
+              "Pss_Anon": 59503616,
+              "Pss_File": 47475712,
+              "Pss_Shmem": 243712,
+              "Shared_Clean": 84828160,
+              "Shared_Dirty": 24944640,
+              "Private_Clean": 44175360,
+              "Private_Dirty": 59088896,
+              "Swap": 25096192
+            }
+          },
+          "translatorMapped": true,
+          "execution": "Native x86_64",
+          "peakRssBytes": 223997952,
+          "withinBudget": true
+        },
+        {
+          "name": "ArcadiaPlus-v1.1.5+3-android-arm64-v8a-debug.apk",
+          "sha256": "6fa9df64401c9a219413cdbe50bd034c166c7e2fce94188c69babc1a982099e5",
+          "abi": "arm64-v8a",
+          "mode": "debug",
+          "installed": true,
+          "installedBytesVerified": true,
+          "primaryCpuAbi": "arm64-v8a",
+          "versionCode": 101050003,
+          "started": true,
+          "amStartWaitStatus": "timeout",
+          "beforeAcknowledgment": {
+            "bytes": {
+              "VmHWM": 880783360,
+              "VmRSS": 867897344,
+              "RssAnon": 451325952,
+              "RssFile": 233177088,
+              "RssShmem": 183394304
+            },
+            "smapsRssByMappingBytes": {
+              "dalvik": 5332992,
+              "anonymous": 316080128,
+              "memfd": 281268224,
+              "jit": 4222976,
+              "system": 119930880,
+              "device": 454656,
+              "ashmem": 602112,
+              "appFile": 19165184,
+              "other": 117952512,
+              "translatorNamed": 3264512
+            },
+            "smapsRollupBytes": {
+              "Rss": 868274176,
+              "Pss": 743077888,
+              "Pss_Anon": 433641472,
+              "Pss_File": 156700672,
+              "Pss_Shmem": 152734720,
+              "Shared_Clean": 82305024,
+              "Shared_Dirty": 67371008,
+              "Private_Clean": 153288704,
+              "Private_Dirty": 565309440,
+              "Swap": 189997056
+            }
+          },
+          "coreLogBeforeAcknowledgment": false,
+          "dashboardLoaded": true,
+          "nativeCoreInitialized": true,
+          "notificationPromptEncountered": true,
+          "sameProcessAtBothSamples": true,
+          "dashboardMemory": {
+            "bytes": {
+              "VmHWM": 1090691072,
+              "VmRSS": 1083453440,
+              "RssAnon": 572534784,
+              "RssFile": 218234880,
+              "RssShmem": 292683776
+            },
+            "smapsRssByMappingBytes": {
+              "dalvik": 5480448,
+              "anonymous": 389857280,
+              "memfd": 443711488,
+              "jit": 4702208,
+              "system": 108998656,
+              "device": 434176,
+              "ashmem": 606208,
+              "appFile": 32489472,
+              "other": 95395840,
+              "translatorNamed": 2084864
+            },
+            "smapsRollupBytes": {
+              "Rss": 1083760640,
+              "Pss": 930306048,
+              "Pss_Anon": 556364800,
+              "Pss_File": 144769024,
+              "Pss_Shmem": 229172224,
+              "Shared_Clean": 78356480,
+              "Shared_Dirty": 103202816,
+              "Private_Clean": 141361152,
+              "Private_Dirty": 760840192,
+              "Swap": 214360064
+            }
+          },
+          "translatorMapped": true,
+          "execution": "ARM translation on x86_64",
+          "peakRssBytes": 1090691072,
+          "withinBudget": false
+        },
+        {
+          "name": "ArcadiaPlus-v1.1.5+3-android-debug.apk",
+          "sha256": "04690217011b63adf1940955e7fe4456c46a4e1470310bdb0fe1eb4eff7405db",
+          "abi": "x86_64",
+          "mode": "debug",
+          "installed": true,
+          "installedBytesVerified": true,
+          "primaryCpuAbi": "x86_64",
+          "versionCode": 101050003,
+          "started": true,
+          "amStartWaitStatus": "ok",
+          "beforeAcknowledgment": {
+            "bytes": {
+              "VmHWM": 501723136,
+              "VmRSS": 499228672,
+              "RssAnon": 249335808,
+              "RssFile": 237047808,
+              "RssShmem": 12845056
+            },
+            "smapsRssByMappingBytes": {
+              "dalvik": 6701056,
+              "anonymous": 217051136,
+              "memfd": 7987200,
+              "jit": 3969024,
+              "system": 113561600,
+              "appFile": 19107840,
+              "other": 130195456,
+              "device": 339968,
+              "ashmem": 602112,
+              "translatorNamed": 0
+            },
+            "smapsRollupBytes": {
+              "Rss": 499515392,
+              "Pss": 401016832,
+              "Pss_Anon": 233055232,
+              "Pss_File": 161779712,
+              "Pss_Shmem": 6180864,
+              "Shared_Clean": 83804160,
+              "Shared_Dirty": 29011968,
+              "Private_Clean": 156110848,
+              "Private_Dirty": 230588416,
+              "Swap": 21786624
+            }
+          },
+          "coreLogBeforeAcknowledgment": false,
+          "dashboardLoaded": true,
+          "nativeCoreInitialized": true,
+          "notificationPromptEncountered": true,
+          "sameProcessAtBothSamples": true,
+          "dashboardMemory": {
+            "bytes": {
+              "VmHWM": 577626112,
+              "VmRSS": 554229760,
+              "RssAnon": 286228480,
+              "RssFile": 253190144,
+              "RssShmem": 14811136
+            },
+            "smapsRssByMappingBytes": {
+              "dalvik": 5562368,
+              "anonymous": 252354560,
+              "memfd": 9203712,
+              "jit": 4788224,
+              "system": 115404800,
+              "appFile": 42885120,
+              "other": 123244544,
+              "device": 339968,
+              "ashmem": 606208,
+              "translatorNamed": 0
+            },
+            "smapsRollupBytes": {
+              "Rss": 554389504,
+              "Pss": 458071040,
+              "Pss_Anon": 269820928,
+              "Pss_File": 181126144,
+              "Pss_Shmem": 7123968,
+              "Shared_Clean": 76877824,
+              "Shared_Dirty": 31133696,
+              "Private_Clean": 179146752,
+              "Private_Dirty": 267231232,
+              "Swap": 21618688
+            }
+          },
+          "translatorMapped": true,
+          "execution": "Native x86_64",
+          "peakRssBytes": 577626112,
+          "withinBudget": false
+        }
+      ],
+      "systemBuild": "AE3A.240806.043",
+      "display": {
+        "widthPx": 720,
+        "heightPx": 1520,
+        "densityDpi": 320
+      },
+      "guestKernelAbi": "x86_64",
+      "guestCpuOnline": "0-1"
+    },
+    "android15Arm64ToUniversal": {
+      "api": 35,
+      "guestAbis": [
+        "x86_64",
+        "arm64-v8a"
+      ],
+      "nativeBridge": "libndk_translation.so",
+      "scope": "Same version installed in place on an x86_64 emulator. The ARM split used Android translation. The universal APK selected its x86_64 libraries automatically. The app retained its UID and private marker.",
+      "packages": [
+        {
+          "name": "ArcadiaPlus-v1.1.5+3-android-arm64-v8a-release.apk",
+          "sha256": "95a805b19995aec06bd6c271f7ad1c2bff7f1537286db34b51fb11532be427fa",
+          "abi": "arm64-v8a",
+          "mode": "release",
+          "installed": true,
+          "installedBytesVerified": true,
+          "primaryCpuAbi": "arm64-v8a",
+          "versionCode": 101050003,
+          "started": true,
+          "amStartWaitStatus": "ok",
+          "dashboardLoaded": true,
+          "nativeCoreInitialized": true,
+          "notificationPromptEncountered": true,
+          "dashboardMemory": {
+            "bytes": {
+              "VmHWM": 416628736,
+              "VmRSS": 416493568,
+              "RssAnon": 187285504,
+              "RssFile": 133316608,
+              "RssShmem": 95891456
+            },
+            "smapsRssByMappingBytes": {
+              "dalvik": 11284480,
+              "anonymous": 88952832,
+              "memfd": 145137664,
+              "jit": 126976,
+              "system": 134963200,
+              "device": 376832,
+              "appFile": 28684288,
+              "translatorNamed": 3325952,
+              "other": 3309568,
+              "ashmem": 606208
+            },
+            "smapsRollupBytes": {
+              "Rss": 416800768,
+              "Pss": 255430656,
+              "Pss_Anon": 139841536,
+              "Pss_File": 51574784,
+              "Pss_Shmem": 64013312,
+              "Shared_Clean": 86708224,
+              "Shared_Dirty": 95326208,
+              "Private_Clean": 46804992,
+              "Private_Dirty": 187961344,
+              "Swap": 171884544
+            }
+          },
+          "universal": {
+            "name": "ArcadiaPlus-v1.1.5+3-android-release.apk",
+            "sha256": "e78033c0eab0d09b89308d4bd023ff24d1ae3a4f3459a23d9bd924bddc8aad38",
+            "primaryCpuAbi": "x86_64",
+            "versionCode": 101050003,
+            "uidRetained": true,
+            "privateFileRetained": true,
+            "dashboardLoaded": true,
+            "dashboardMemory": {
+              "bytes": {
+                "VmHWM": 235102208,
+                "VmRSS": 233705472,
+                "RssAnon": 105779200,
+                "RssFile": 126877696,
+                "RssShmem": 1048576
+              },
+              "smapsRssByMappingBytes": {
+                "dalvik": 13144064,
+                "anonymous": 56655872,
+                "memfd": 266240,
+                "jit": 53248,
+                "system": 128954368,
+                "appFile": 30388224,
+                "device": 266240,
+                "ashmem": 606208,
+                "other": 3338240,
+                "translatorNamed": 434176
+              },
+              "smapsRollupBytes": {
+                "Rss": 234106880,
+                "Pss": 106534912,
+                "Pss_Anon": 59620352,
+                "Pss_File": 46713856,
+                "Pss_Shmem": 200704,
+                "Shared_Clean": 84103168,
+                "Shared_Dirty": 48279552,
+                "Private_Clean": 42913792,
+                "Private_Dirty": 58810368,
+                "Swap": 1495040
+              }
+            },
+            "afterTenSeconds": {
+              "bytes": {
+                "VmHWM": 235102208,
+                "VmRSS": 232431616,
+                "RssAnon": 103981056,
+                "RssFile": 127401984,
+                "RssShmem": 1048576
+              },
+              "smapsRssByMappingBytes": {
+                "dalvik": 13287424,
+                "anonymous": 54603776,
+                "memfd": 266240,
+                "jit": 53248,
+                "system": 129404928,
+                "appFile": 30388224,
+                "device": 266240,
+                "ashmem": 606208,
+                "other": 3338240,
+                "translatorNamed": 434176
+              },
+              "smapsRollupBytes": {
+                "Rss": 232648704,
+                "Pss": 104378368,
+                "Pss_Anon": 57666560,
+                "Pss_File": 46513152,
+                "Pss_Shmem": 198656,
+                "Shared_Clean": 84619264,
+                "Shared_Dirty": 48271360,
+                "Private_Clean": 42848256,
+                "Private_Dirty": 56909824,
+                "Swap": 1495040
+              }
+            },
+            "nativeCoreInitialized": true,
+            "execution": "Native x86_64",
+            "peakRssBytes": 235102208,
+            "withinBudget": true
+          },
+          "translatorMapped": true,
+          "execution": "ARM translation on x86_64",
+          "peakRssBytes": 416628736,
+          "withinBudget": false
+        }
+      ],
+      "systemBuild": "AE3A.240806.043",
+      "display": {
+        "widthPx": 720,
+        "heightPx": 1520,
+        "densityDpi": 320
+      },
+      "guestKernelAbi": "x86_64",
+      "guestCpuOnline": "0-1"
+    },
+    "android7Armv7Release": {
+      "api": 24,
+      "guestAbis": [
+        "armeabi-v7a",
+        "armeabi"
+      ],
+      "nativeBridge": "0",
+      "scope": "Unmodified split packages on an emulated armeabi-v7a system. Installation and dashboard checks only.",
+      "packages": [
+        {
+          "name": "ArcadiaPlus-v1.1.5+3-android-armeabi-v7a-release.apk",
+          "sha256": "e63b7aea219d76ebfa7b3aa7cedad23bdd92d4c3bfdbbff5011bbaaa7f82f87a",
+          "abi": "armeabi-v7a",
+          "mode": "release",
+          "stagedBytesVerified": true,
+          "packageManagerSucceeded": true,
+          "installedBytesVerified": true,
+          "installed": true,
+          "primaryCpuAbi": "armeabi-v7a",
+          "versionCode": 101050003,
+          "started": true,
+          "amStartWaitStatus": "ok",
+          "dashboardLoaded": true,
+          "nativeCoreInitialized": true,
+          "notificationPromptEncountered": false,
+          "dashboardMemory": {
+            "bytes": {
+              "VmHWM": 87982080,
+              "VmRSS": 83906560
+            },
+            "smapsRssByMappingBytes": {
+              "ashmem": 5742592,
+              "dalvik": 11001856,
+              "system": 29401088,
+              "anonymous": 18395136,
+              "other": 303104,
+              "appFile": 20258816,
+              "device": 49152
+            }
+          },
+          "translatorMapped": false,
+          "execution": "Full ARM system emulation",
+          "peakRssBytes": 87982080,
+          "withinBudget": true
+        }
+      ],
+      "systemBuild": "NYC",
+      "display": {
+        "widthPx": 360,
+        "heightPx": 720,
+        "densityDpi": 160
+      },
+      "guestKernelAbi": "armv7l",
+      "guestCpuOnline": "0"
+    },
+    "android7Armv7Debug": {
+      "api": 24,
+      "guestAbis": [
+        "armeabi-v7a",
+        "armeabi"
+      ],
+      "nativeBridge": "0",
+      "scope": "Unmodified split packages on an emulated armeabi-v7a system. Installation and dashboard checks only.",
+      "packages": [
+        {
+          "name": "ArcadiaPlus-v1.1.5+3-android-armeabi-v7a-debug.apk",
+          "sha256": "a9ae5ad57b97ac06c4fb4a1711b56ae55593bb3a33211344d1d1f79bb2c4a857",
+          "abi": "armeabi-v7a",
+          "mode": "debug",
+          "stagedBytesVerified": true,
+          "failure": "TimeoutError",
+          "peakRssBytes": null,
+          "withinBudget": null,
+          "scope": "The ARM guest watchdog terminated the system server while WindowManagerService was blocked. Package service readiness timed out before installation. No application startup sample."
+        }
+      ],
+      "systemBuild": "NYC",
+      "display": {
+        "widthPx": 360,
+        "heightPx": 720,
+        "densityDpi": 160
+      },
+      "guestKernelAbi": "armv7l",
+      "guestCpuOnline": "0"
+    },
+    "android7Armv7DebugRetry": {
+      "api": 24,
+      "guestAbis": [
+        "armeabi-v7a",
+        "armeabi"
+      ],
+      "nativeBridge": "0",
+      "scope": "Separate ARMv7 Android 7.0 boot. The Android launch wait timed out, but ActivityManager later recorded MainActivity on screen. The usage notice was visible and the Dart VM service and core startup appeared in the same process log. VmHWM already exceeded the budget before the dashboard could be verified within the 360-second observation window.",
+      "packages": [
+        {
+          "name": "ArcadiaPlus-v1.1.5+3-android-armeabi-v7a-debug.apk",
+          "sha256": "a9ae5ad57b97ac06c4fb4a1711b56ae55593bb3a33211344d1d1f79bb2c4a857",
+          "abi": "armeabi-v7a",
+          "mode": "debug",
+          "stagedBytesVerified": true,
+          "packageManagerSucceeded": true,
+          "installedBytesVerified": true,
+          "installed": true,
+          "primaryCpuAbi": "armeabi-v7a",
+          "versionCode": 101050003,
+          "started": true,
+          "amStartWaitStatus": "timeout",
+          "dashboardLoaded": false,
+          "memoryWithoutHome": {
+            "VmHWM": 339017728,
+            "VmRSS": 338997248
+          },
+          "translatorInCrashTrace": false,
+          "translatorMapped": false,
+          "execution": "Full ARM system emulation",
+          "peakRssBytes": null,
+          "withinBudget": null,
+          "nativeCoreInitialized": true,
+          "usageNoticeSeen": true,
+          "dartVmServiceSeen": true,
+          "activityDisplayTimeMs": 184119,
+          "observedOverBudget": true
+        }
+      ],
+      "systemBuild": "NYC",
+      "display": {
+        "widthPx": 360,
+        "heightPx": 720,
+        "densityDpi": 160
+      },
+      "guestKernelAbi": "armv7l",
+      "guestCpuOnline": "0"
+    },
+    "android7Armv7DebugExtended": {
+      "api": 24,
+      "name": "ArcadiaPlus-v1.1.5+3-android-armeabi-v7a-debug.apk",
+      "sha256": "a9ae5ad57b97ac06c4fb4a1711b56ae55593bb3a33211344d1d1f79bb2c4a857",
+      "installedBytesVerified": true,
+      "amStartWaitStatus": "timeout",
+      "usageNoticeSeen": true,
+      "noticeObservedAfterLaunchWaitSeconds": 563.2,
+      "peakRssBytes": null,
+      "withinBudget": null,
+      "scope": "Third ARMv7 system boot. Android showed a system process timeout before the usage notice appeared. The emulator reported Windows allocation error 1455, and reading logcat timed out. No dashboard, core or process memory result was confirmed for this attempt."
+    }
   },
   "hapBuildSource": "035726544e8bb9a4adb90455f1c861aa2171dcc6",
   "hapNativeSha256": {
     "libs/arm64-v8a/libarcadia_core.so": "e912a88d1eab01ea7afeabd48ff13534a5039fe7f79833734c58b2f52b03ebb3",
     "libs/arm64-v8a/librust_lib_arcadiaplus.so": "1bbb0f7abe2d7725970500ac50966e8e26794ec06a47dd7d28de48198e7e840d"
+  },
+  "motionRetest": {
+    "applicationSource": "b6ffe66a361787fb67ab5bb22b8637ad7483c0ca",
+    "scope": "Rebuilt after changing the frame pressure behavior of the globe and wallpaper. The preceding measurements and checksums describe the earlier builds. Rust libraries and standalone executable match their earlier counterparts byte for byte. Android uses the same test signer and HarmonyOS is unsigned.",
+    "filesSha256": {
+      "ArcadiaPlus-1.1.5+3-ohos-arm64-unsigned.hap": "3f18e34d70dee083ff37a9292a64c48c681229a27eb9980a70e2e21c913b9fb3",
+      "ArcadiaPlus-1.1.5+3-windows-x64-local.zip": "fc847a16d349dcd59e5ce6b5d38f818af44340176440b7b2246938c2e3199d9c",
+      "ArcadiaPlus-v1.1.5+3-android-arm64-v8a-debug.apk": "d3147e41660d0799b344ea87708001b5df4e0a26943f46e9ed28c9dab89459fb",
+      "ArcadiaPlus-v1.1.5+3-android-arm64-v8a-release.apk": "6115853478fc193ce74d37c79a077d85f9f1bf1640d3f549cc9f10c607d562ca",
+      "ArcadiaPlus-v1.1.5+3-android-armeabi-v7a-debug.apk": "d8b4d6a0157538cab366c7e44d5dba35f4a8b5c7ec7aef1eb152eeca26b41e04",
+      "ArcadiaPlus-v1.1.5+3-android-armeabi-v7a-release.apk": "467038133decb77748ffe47989cdc77171ce38be6b614d3c607e6b0f1b0cf56d",
+      "ArcadiaPlus-v1.1.5+3-android-debug.apk": "46cfc8f0a096a254af0cbd14881c361db71fa62914261513355c4adcc1f3732e",
+      "ArcadiaPlus-v1.1.5+3-android-release.apk": "d9fb8d8045bf09676f8e8652bf3b5814eeeb8a441f58f10c183b9cc1f6289241"
+    },
+    "flutterAllIntegrations": {
+      "passed": 1286,
+      "testFiles": 84,
+      "skipped": 0,
+      "addedTest": "app_render_policy_test.dart",
+      "scope": "Same integration inputs as the preceding full run, with one additional test. A batch of slow frame timings reproduced stationary petals on the previous source and verified continued motion, pauses, recovery and disposal on the updated source."
+    },
+    "targetedFlutterPassed": 53,
+    "previewCount": 24,
+    "previewSourcesSha256": "6ce8416d21b18480faa4a780f0e0bb20dd5d399eac04c5ee0baf60d5c6c1780e",
+    "allPreviewBytesUnchanged": true,
+    "pythonOnWindows": {
+      "passed": 137,
+      "skipped": 1
+    },
+    "ohos": {
+      "flutterAssets": 337,
+      "flutterTestsPassed": 334,
+      "flutterTestsSkipped": 1,
+      "separateRouteSuitePassed": 6,
+      "scope": "The Flutter OHOS SDK ran 25 test files on Windows. The six routing tests passed separately with the packaged Windows DLL, including the skipped native test. The unsigned ARM64 HAP passed the archive and symbol checks. No HarmonyOS device was connected."
+    },
+    "isolatedDevice": {
+      "isolatedApkSha256": "3ab447cac17cc76f3dec8571a6ba4a82041673fd88df2d747491f525ef435276",
+      "nativeSha256": "5a7d0a30c14fbd757c81b1b0b4d9d904eaf479b35d900a5ffc16e2a352bfd8ba",
+      "scope": "Instrumented ARM64 Release APK with separate ID and storage. FlutterView on a private display, with a separate service hosting the display. Does not start VPN or import user profiles.",
+      "model": "PLK110",
+      "apiLevel": 37,
+      "abi": "arm64-v8a",
+      "virtualDisplay": {
+        "width": 1272,
+        "height": 2772,
+        "dpi": 560
+      },
+      "runs": [
+        {
+          "current": true,
+          "direct": true,
+          "engine": true,
+          "exit": true,
+          "height": 2772,
+          "home": true,
+          "homeRssAnon": 95539200,
+          "homeRssFile": 170414080,
+          "homeRssShmem": 2621440,
+          "homeVmHWM": 268574720,
+          "homeVmRSS": 268574720,
+          "memory": true,
+          "onPrivateDisplay": true,
+          "phase": "end",
+          "preRssAnon": 31371264,
+          "preRssFile": 82366464,
+          "preRssShmem": 2142208,
+          "preVmHWM": 115879936,
+          "preVmRSS": 115879936,
+          "provider": true,
+          "proxy": true,
+          "quick": true,
+          "remainder": true,
+          "rendered": true,
+          "scrollRssAnon": 99368960,
+          "scrollRssFile": 172814336,
+          "scrollRssShmem": 2637824,
+          "scrollVmHWM": 274821120,
+          "scrollVmRSS": 274821120,
+          "scrolls": 1,
+          "service": true,
+          "settledRssAnon": 98787328,
+          "settledRssFile": 172679168,
+          "settledRssShmem": 2666496,
+          "settledVmHWM": 275181568,
+          "settledVmRSS": 274132992,
+          "speed": true,
+          "traffic": true,
+          "width": 1272,
+          "nativeInitialized": true,
+          "renderer": "Vulkan",
+          "peakRssBytes": 275181568,
+          "withinBudget": true
+        },
+        {
+          "current": true,
+          "direct": true,
+          "engine": true,
+          "exit": true,
+          "height": 2772,
+          "home": true,
+          "homeRssAnon": 87216128,
+          "homeRssFile": 165380096,
+          "homeRssShmem": 2613248,
+          "homeVmHWM": 255209472,
+          "homeVmRSS": 255209472,
+          "memory": true,
+          "onPrivateDisplay": true,
+          "phase": "end",
+          "preRssAnon": 31379456,
+          "preRssFile": 82198528,
+          "preRssShmem": 2142208,
+          "preVmHWM": 115720192,
+          "preVmRSS": 115720192,
+          "provider": true,
+          "proxy": true,
+          "quick": true,
+          "remainder": true,
+          "rendered": true,
+          "scrollRssAnon": 91570176,
+          "scrollRssFile": 169074688,
+          "scrollRssShmem": 2695168,
+          "scrollVmHWM": 263340032,
+          "scrollVmRSS": 263340032,
+          "scrolls": 2,
+          "service": true,
+          "settledRssAnon": 95526912,
+          "settledRssFile": 170205184,
+          "settledRssShmem": 2695168,
+          "settledVmHWM": 268427264,
+          "settledVmRSS": 268427264,
+          "speed": true,
+          "traffic": true,
+          "width": 1272,
+          "nativeInitialized": true,
+          "renderer": "Vulkan",
+          "peakRssBytes": 268427264,
+          "withinBudget": true
+        }
+      ],
+      "installedBytesVerified": true,
+      "tileActivityResolved": true,
+      "previousInstallationsUnchanged": true,
+      "isolatedAppRemoved": true,
+      "sameVpnNetworkBeforeAndAfter": true
+    },
+    "windows": {
+      "timestampUtc": "2026-12-31T13:25:36.499332+00:00",
+      "scope": "Windows x64 Release diagnostics, first application build against the motion fix. Three alternating pairs per workload with a separate preferences directory and identical native libraries. The diagnostic entry point checks petal movement across ten transitions. Background jobs shared the host.",
+      "backend": "OpenGLESSDF",
+      "gpu": "NVIDIA RTX A4000 Laptop GPU",
+      "budgetBytes": 300000000,
+      "beforeDartAotSha256": "d6b8c26a8b3810950a69faabd9c2d560bb6576a5366e7bf1b2e0fd9c98a5a2c4",
+      "afterDartAotSha256": "bba59cdcb03031380d3a11d7ea9ced592ba9d48d76fd7e67a53f1f72cbe91c6a",
+      "runnerSha256": "310aa57795460bdfeda77f1bb28570678a29e16d3bb39088c8f2113f83cebc75",
+      "nativeBridgeSha256": "0b9814c186af75d93d1a99e5cd8210ccedda4e9dc6be84a669e3a9d39aa854fe",
+      "workloads": {
+        "rules": {
+          "samples": [
+            {
+              "build": "before",
+              "pair": 1,
+              "cpuMilliseconds": 4281.25,
+              "wallMilliseconds": 2814,
+              "engine": "Corduit v0.5.3",
+              "entries": 150001,
+              "requests": 16,
+              "ruleHits": 16,
+              "noticePeakBytes": 111788032,
+              "firstDashboardPeakBytes": 149553152,
+              "dashboardPeakBytes": 156020736,
+              "providerPeakBytes": 173002752,
+              "initializedPeakBytes": 173002752,
+              "startedPeakBytes": 173002752,
+              "coreHeapBytes": 2576700,
+              "peakRssBytes": 178331648,
+              "budgetBytes": 300000000,
+              "withinBudget": true
+            },
+            {
+              "build": "after",
+              "pair": 1,
+              "cpuMilliseconds": 4125.0,
+              "wallMilliseconds": 3131,
+              "engine": "Corduit v0.5.3",
+              "entries": 150001,
+              "requests": 16,
+              "ruleHits": 16,
+              "noticePeakBytes": 111349760,
+              "firstDashboardPeakBytes": 147910656,
+              "dashboardPeakBytes": 157188096,
+              "providerPeakBytes": 177553408,
+              "initializedPeakBytes": 177553408,
+              "startedPeakBytes": 177553408,
+              "coreHeapBytes": 2560485,
+              "peakRssBytes": 178147328,
+              "budgetBytes": 300000000,
+              "withinBudget": true
+            },
+            {
+              "build": "after",
+              "pair": 2,
+              "cpuMilliseconds": 3484.375,
+              "wallMilliseconds": 3036,
+              "engine": "Corduit v0.5.3",
+              "entries": 150001,
+              "requests": 16,
+              "ruleHits": 16,
+              "noticePeakBytes": 112201728,
+              "firstDashboardPeakBytes": 148090880,
+              "dashboardPeakBytes": 156930048,
+              "providerPeakBytes": 174850048,
+              "initializedPeakBytes": 174850048,
+              "startedPeakBytes": 174850048,
+              "coreHeapBytes": 2544297,
+              "peakRssBytes": 181166080,
+              "budgetBytes": 300000000,
+              "withinBudget": true
+            },
+            {
+              "build": "before",
+              "pair": 2,
+              "cpuMilliseconds": 3734.375,
+              "wallMilliseconds": 2473,
+              "engine": "Corduit v0.5.3",
+              "entries": 150001,
+              "requests": 16,
+              "ruleHits": 16,
+              "noticePeakBytes": 111906816,
+              "firstDashboardPeakBytes": 149762048,
+              "dashboardPeakBytes": 155418624,
+              "providerPeakBytes": 179970048,
+              "initializedPeakBytes": 179970048,
+              "startedPeakBytes": 179970048,
+              "coreHeapBytes": 2626124,
+              "peakRssBytes": 179970048,
+              "budgetBytes": 300000000,
+              "withinBudget": true
+            },
+            {
+              "build": "before",
+              "pair": 3,
+              "cpuMilliseconds": 3078.125,
+              "wallMilliseconds": 2249,
+              "engine": "Corduit v0.5.3",
+              "entries": 150001,
+              "requests": 16,
+              "ruleHits": 16,
+              "noticePeakBytes": 111833088,
+              "firstDashboardPeakBytes": 145948672,
+              "dashboardPeakBytes": 155885568,
+              "providerPeakBytes": 177479680,
+              "initializedPeakBytes": 179011584,
+              "startedPeakBytes": 180072448,
+              "coreHeapBytes": 2692076,
+              "peakRssBytes": 186085376,
+              "budgetBytes": 300000000,
+              "withinBudget": true
+            },
+            {
+              "build": "after",
+              "pair": 3,
+              "cpuMilliseconds": 3265.625,
+              "wallMilliseconds": 2284,
+              "engine": "Corduit v0.5.3",
+              "entries": 150001,
+              "requests": 16,
+              "ruleHits": 16,
+              "noticePeakBytes": 111902720,
+              "firstDashboardPeakBytes": 147435520,
+              "dashboardPeakBytes": 156905472,
+              "providerPeakBytes": 179380224,
+              "initializedPeakBytes": 179380224,
+              "startedPeakBytes": 179380224,
+              "coreHeapBytes": 2691961,
+              "peakRssBytes": 179380224,
+              "budgetBytes": 300000000,
+              "withinBudget": true
+            }
+          ],
+          "median": {
+            "before": {
+              "peakRssBytes": 179970048,
+              "cpuMilliseconds": 3734.375,
+              "wallMilliseconds": 2473
+            },
+            "after": {
+              "peakRssBytes": 179380224,
+              "cpuMilliseconds": 3484.375,
+              "wallMilliseconds": 3036
+            }
+          }
+        },
+        "petals": {
+          "samples": [
+            {
+              "build": "before",
+              "pair": 1,
+              "cpuMilliseconds": 7890.625,
+              "wallMilliseconds": 10542,
+              "transitions": 10,
+              "background": "animatedPetals",
+              "frames": 380,
+              "refreshHz": 60.0,
+              "widthPx": 1184.0,
+              "heightPx": 761.0,
+              "buildP95Us": 2823,
+              "rasterP95Us": 6453,
+              "overBudget": 2,
+              "peakRssBytes": 194834432,
+              "budgetBytes": 300000000
+            },
+            {
+              "build": "after",
+              "pair": 1,
+              "cpuMilliseconds": 7093.75,
+              "wallMilliseconds": 9305,
+              "transitions": 10,
+              "background": "animatedPetals",
+              "frames": 382,
+              "refreshHz": 60.0,
+              "widthPx": 1184.0,
+              "heightPx": 761.0,
+              "buildP95Us": 2776,
+              "rasterP95Us": 6167,
+              "overBudget": 2,
+              "peakRssBytes": 197939200,
+              "budgetBytes": 300000000
+            },
+            {
+              "build": "after",
+              "pair": 2,
+              "cpuMilliseconds": 8109.375,
+              "wallMilliseconds": 10580,
+              "transitions": 10,
+              "background": "animatedPetals",
+              "frames": 382,
+              "refreshHz": 60.0,
+              "widthPx": 1184.0,
+              "heightPx": 761.0,
+              "buildP95Us": 2895,
+              "rasterP95Us": 6670,
+              "overBudget": 3,
+              "peakRssBytes": 195715072,
+              "budgetBytes": 300000000
+            },
+            {
+              "build": "before",
+              "pair": 2,
+              "cpuMilliseconds": 8234.375,
+              "wallMilliseconds": 9521,
+              "transitions": 10,
+              "background": "animatedPetals",
+              "frames": 386,
+              "refreshHz": 60.0,
+              "widthPx": 1184.0,
+              "heightPx": 761.0,
+              "buildP95Us": 3221,
+              "rasterP95Us": 7279,
+              "overBudget": 4,
+              "peakRssBytes": 194945024,
+              "budgetBytes": 300000000
+            },
+            {
+              "build": "before",
+              "pair": 3,
+              "cpuMilliseconds": 7781.25,
+              "wallMilliseconds": 9531,
+              "transitions": 10,
+              "background": "animatedPetals",
+              "frames": 384,
+              "refreshHz": 60.0,
+              "widthPx": 1184.0,
+              "heightPx": 761.0,
+              "buildP95Us": 2427,
+              "rasterP95Us": 6236,
+              "overBudget": 2,
+              "peakRssBytes": 192274432,
+              "budgetBytes": 300000000
+            },
+            {
+              "build": "after",
+              "pair": 3,
+              "cpuMilliseconds": 7765.625,
+              "wallMilliseconds": 9618,
+              "transitions": 10,
+              "background": "animatedPetals",
+              "frames": 386,
+              "refreshHz": 60.0,
+              "widthPx": 1184.0,
+              "heightPx": 761.0,
+              "buildP95Us": 3003,
+              "rasterP95Us": 6370,
+              "overBudget": 4,
+              "peakRssBytes": 193249280,
+              "budgetBytes": 300000000
+            }
+          ],
+          "median": {
+            "before": {
+              "peakRssBytes": 194834432,
+              "cpuMilliseconds": 7890.625,
+              "wallMilliseconds": 9531,
+              "buildP95Us": 2823,
+              "rasterP95Us": 6453,
+              "overBudget": 2
+            },
+            "after": {
+              "peakRssBytes": 195715072,
+              "cpuMilliseconds": 7765.625,
+              "wallMilliseconds": 9618,
+              "buildP95Us": 2895,
+              "rasterP95Us": 6370,
+              "overBudget": 3
+            }
+          }
+        },
+        "wallpaper": {
+          "samples": [
+            {
+              "build": "before",
+              "pair": 1,
+              "cpuMilliseconds": 5734.375,
+              "wallMilliseconds": 9845,
+              "transitions": 10,
+              "background": "image",
+              "wallpaperPages": [
+                "/basic-config",
+                "/dns-settings",
+                "/about",
+                "/wallpaper",
+                "/sniffer-settings"
+              ],
+              "frames": 287,
+              "refreshHz": 60.0,
+              "widthPx": 1184.0,
+              "heightPx": 761.0,
+              "buildP95Us": 3183,
+              "rasterP95Us": 6589,
+              "overBudget": 5,
+              "peakRssBytes": 195891200,
+              "budgetBytes": 300000000
+            },
+            {
+              "build": "after",
+              "pair": 1,
+              "cpuMilliseconds": 5671.875,
+              "wallMilliseconds": 9770,
+              "transitions": 10,
+              "background": "image",
+              "wallpaperPages": [
+                "/basic-config",
+                "/dns-settings",
+                "/about",
+                "/wallpaper",
+                "/sniffer-settings"
+              ],
+              "frames": 288,
+              "refreshHz": 60.0,
+              "widthPx": 1184.0,
+              "heightPx": 761.0,
+              "buildP95Us": 2772,
+              "rasterP95Us": 6060,
+              "overBudget": 5,
+              "peakRssBytes": 195162112,
+              "budgetBytes": 300000000
+            },
+            {
+              "build": "after",
+              "pair": 2,
+              "cpuMilliseconds": 5281.25,
+              "wallMilliseconds": 8624,
+              "transitions": 10,
+              "background": "image",
+              "wallpaperPages": [
+                "/basic-config",
+                "/dns-settings",
+                "/about",
+                "/wallpaper",
+                "/sniffer-settings"
+              ],
+              "frames": 293,
+              "refreshHz": 60.0,
+              "widthPx": 1184.0,
+              "heightPx": 761.0,
+              "buildP95Us": 2628,
+              "rasterP95Us": 5053,
+              "overBudget": 3,
+              "peakRssBytes": 196997120,
+              "budgetBytes": 300000000
+            },
+            {
+              "build": "before",
+              "pair": 2,
+              "cpuMilliseconds": 5656.25,
+              "wallMilliseconds": 8652,
+              "transitions": 10,
+              "background": "image",
+              "wallpaperPages": [
+                "/basic-config",
+                "/dns-settings",
+                "/about",
+                "/wallpaper",
+                "/sniffer-settings"
+              ],
+              "frames": 271,
+              "refreshHz": 60.0,
+              "widthPx": 1184.0,
+              "heightPx": 761.0,
+              "buildP95Us": 3618,
+              "rasterP95Us": 6105,
+              "overBudget": 5,
+              "peakRssBytes": 195485696,
+              "budgetBytes": 300000000
+            },
+            {
+              "build": "before",
+              "pair": 3,
+              "cpuMilliseconds": 5765.625,
+              "wallMilliseconds": 8747,
+              "transitions": 10,
+              "background": "image",
+              "wallpaperPages": [
+                "/basic-config",
+                "/dns-settings",
+                "/about",
+                "/wallpaper",
+                "/sniffer-settings"
+              ],
+              "frames": 280,
+              "refreshHz": 60.0,
+              "widthPx": 1184.0,
+              "heightPx": 761.0,
+              "buildP95Us": 3025,
+              "rasterP95Us": 5949,
+              "overBudget": 4,
+              "peakRssBytes": 190365696,
+              "budgetBytes": 300000000
+            },
+            {
+              "build": "after",
+              "pair": 3,
+              "cpuMilliseconds": 6156.25,
+              "wallMilliseconds": 9090,
+              "transitions": 10,
+              "background": "image",
+              "wallpaperPages": [
+                "/basic-config",
+                "/dns-settings",
+                "/about",
+                "/wallpaper",
+                "/sniffer-settings"
+              ],
+              "frames": 288,
+              "refreshHz": 60.0,
+              "widthPx": 1184.0,
+              "heightPx": 761.0,
+              "buildP95Us": 4190,
+              "rasterP95Us": 6838,
+              "overBudget": 5,
+              "peakRssBytes": 196210688,
+              "budgetBytes": 300000000
+            }
+          ],
+          "median": {
+            "before": {
+              "peakRssBytes": 195485696,
+              "cpuMilliseconds": 5734.375,
+              "wallMilliseconds": 8747,
+              "buildP95Us": 3183,
+              "rasterP95Us": 6105,
+              "overBudget": 5
+            },
+            "after": {
+              "peakRssBytes": 196210688,
+              "cpuMilliseconds": 5671.875,
+              "wallMilliseconds": 9090,
+              "buildP95Us": 2772,
+              "rasterP95Us": 6060,
+              "overBudget": 5
+            }
+          }
+        }
+      },
+      "glass": {
+        "displacedRimPixels": 423,
+        "displacedCapsulePixels": 2782,
+        "blur": true,
+        "lens": true,
+        "shaderSupported": true,
+        "redMinusBlue": [
+          -51,
+          40
+        ],
+        "scrollAtSimulatedRssBytes": 230000000,
+        "solidAtSimulatedRssBytes": 370000000,
+        "afterRssRedMinusBlue": -51,
+        "scrollRedMinusBlue": [
+          -51,
+          -51,
+          -51,
+          -51,
+          -51,
+          -51,
+          -51,
+          -51,
+          -49,
+          -38,
+          -18,
+          9,
+          29,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ],
+        "recoveredRedMinusBlue": -51,
+        "finishes": {
+          "localGaussianSigma": 16,
+          "dedicatedRefractionOnly": false,
+          "columns": [
+            "edgeDelta",
+            "fieldDelta",
+            "upperRedMinusBlue",
+            "lowerRedMinusBlue"
+          ],
+          "gaussianSigma0": [
+            63,
+            63,
+            27,
+            27
+          ],
+          "gaussianSigma16": [
+            15,
+            63,
+            28,
+            27
+          ],
+          "aeroSigma0": [
+            61,
+            49,
+            13,
+            14
+          ],
+          "aeroSigma16": [
+            14,
+            49,
+            13,
+            14
+          ],
+          "liquidSigma0": [
+            62,
+            56,
+            24,
+            26
+          ],
+          "liquidSigma16": [
+            14,
+            56,
+            25,
+            26
+          ],
+          "solid": [
+            0,
+            0,
+            -3,
+            -3
+          ],
+          "sharpEdgeRows": [
+            16,
+            20,
+            24,
+            36,
+            44,
+            52,
+            64,
+            68,
+            72
+          ],
+          "refractedEdgeRows": [
+            15,
+            19,
+            23,
+            36,
+            44,
+            52,
+            65,
+            69,
+            73
+          ]
+        },
+        "indicator": {
+          "localGaussianSigma": 8,
+          "dedicatedRefractionOnly": true,
+          "columns": [
+            "edgeDelta",
+            "fieldDelta",
+            "upperRedMinusBlue",
+            "lowerRedMinusBlue"
+          ],
+          "gaussianSigma0": [
+            49,
+            49,
+            6,
+            6
+          ],
+          "gaussianSigma16": [
+            20,
+            49,
+            6,
+            6
+          ],
+          "aeroSigma0": [
+            39,
+            24,
+            -7,
+            -14
+          ],
+          "aeroSigma16": [
+            17,
+            24,
+            -7,
+            -14
+          ],
+          "liquidSigma0": [
+            45,
+            38,
+            -1,
+            0
+          ],
+          "liquidSigma16": [
+            45,
+            38,
+            -1,
+            0
+          ],
+          "solid": [
+            0,
+            0,
+            -21,
+            -21
+          ],
+          "sharpEdgeRows": [
+            16,
+            20,
+            24,
+            36,
+            44,
+            52,
+            64,
+            68,
+            72
+          ],
+          "refractedEdgeRows": [
+            15,
+            19,
+            23,
+            36,
+            44,
+            52,
+            65,
+            69,
+            73
+          ]
+        }
+      },
+      "wallpaperCache": {
+        "sourcePx": [
+          1536,
+          1536
+        ],
+        "samples": [
+          {
+            "blur": 0.0,
+            "constrained": false,
+            "extent": 1536,
+            "frameBytes": 9437184,
+            "sharedByPreview": true,
+            "cachedWithPreviewBytes": 9437184,
+            "cachedAfterReleaseBytes": 0
+          },
+          {
+            "blur": 18.0,
+            "constrained": false,
+            "extent": 768,
+            "frameBytes": 2359296,
+            "sharedByPreview": true,
+            "cachedWithPreviewBytes": 2359296,
+            "cachedAfterReleaseBytes": 0
+          },
+          {
+            "blur": 18.0,
+            "constrained": true,
+            "extent": 512,
+            "frameBytes": 1048576,
+            "sharedByPreview": true,
+            "cachedWithPreviewBytes": 1048576,
+            "cachedAfterReleaseBytes": 0
+          }
+        ]
+      }
+    }
   }
 }

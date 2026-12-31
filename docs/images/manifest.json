@@ -2,8 +2,8 @@
   "kind": "Flutter widget render on Windows",
   "state": "Offline, stopped service, untested service and speed cards, zero traffic, synthetic IPv4 and IPv6 reports",
   "appearance": "Material 3 Expressive dashboard with reduced motion and default navigation",
-  "base_revision": "edbf32a551e757c3652ba9be14aa334f615a58b0",
-  "render_sources_sha256": "41cf297e629512c0bea6235503f1cfbabab4941e70087665508db01aafcc714a",
+  "base_revision": "b6ffe66a361787fb67ab5bb22b8637ad7483c0ca",
+  "render_sources_sha256": "6ce8416d21b18480faa4a780f0e0bb20dd5d399eac04c5ee0baf60d5c6c1780e",
   "source_files": 249,
   "images": [
     {

@@ -71,6 +71,11 @@ The URL field, clipboard and QR scanner accept HTTP(S), `clash://install-config`
 
 Choose **Profiles → Add Profile → Scan QR code** to import a subscription URL, node share link or supported profile document. Android, iOS, macOS and HarmonyOS NEXT support live camera scanning. Photo and screenshot import is available across all six platforms, including Windows and Linux. Images are decoded on the device. Review and confirm the source before saving a profile or connecting to a subscription server. Photos are limited to 16 MiB and 24 million pixels.
 
+Copy the complete Clash Meta or VLESS subscription URL from the provider. If the response is a web page, check that the address points to the subscription feed and the token is still valid. Keep subscription URLs and node links private because they may contain credentials.
+
+<details>
+<summary>Node formats, OpenVPN, WebDAV and tunnel options</summary>
+
 The address field accepts `ss`, `vmess`, `vless`, `trojan`, `socks`, `socks5`, `anytls`, `hy2`, `hysteria2`, `tuic`, `sudoku`, `naive+https` and `naive+quic` links. ArcadiaPlus creates a `Proxy` selector and a `MATCH,Proxy` rule. If a VLESS node fails validation, the app shows its position and the affected field. You can review the remaining nodes before saving a new profile. A failed refresh keeps the previous profile and its routing rules.
 
 Choose **Profiles → Add Profile → Custom nodes** to enter a server and protocol settings, paste one link per line or import one Clash node, a YAML list or a JSON array. Choose a node from the new selector. Use **Edit** to change a local profile’s name or content. A provider refresh can only replace its own profile.
@@ -93,6 +98,8 @@ Corduit 0.5.3 supports a native single-path Tsubasa v2 IP tunnel. In `proxies`, 
 
 For Tsubasa streams, hybrid key exchange, error correction, multipath or Nowhere, use the official client's loopback SOCKS5 listener. With desktop TUN capture, add the external client's remote endpoint to `tun.route-exclude-address` as an IPv4 `/32` or IPv6 `/128` to retain its physical route. The profile supplies the interface, MTU, routes and DNS interception settings. Enable capture in the app. [Corduit transports](https://github.com/blueokanna/Corduit/blob/main/wiki/Transports.md#tsubasa-and-nowhere)
 
+</details>
+
 ### Create a copy with WASM
 
 Choose **Create copy with WASM** and select a reviewed local `.wasm` module. It must export `memory`, `alloc` and `transform` and can read the entire profile, including credentials. The default runtime accepts modules up to 4 MiB and limits fuel and linear memory. Review proxy, group, rule and DNS changes before saving the copy. Closing the preview discards the result.
@@ -100,6 +107,9 @@ Choose **Create copy with WASM** and select a reviewed local `.wasm` module. It 
 Desktop releases use `arcadia-core` for **Unbounded mode**. Confirm the module review for each run. The worker receives the profile through anonymous pipes and preserves the Clash format. Closing the preview terminates the worker. The module, request and result each have a 16 MiB limit. Removing fuel and linear-memory limits can exhaust system memory. Mobile builds always use the bounded runtime. After a local desktop build, run `python scripts/stage_profile_worker.py <bundle-directory>`.
 
 [WASM ABI](https://github.com/blueokanna/Corduit/blob/main/wiki/Profile-Workflows.md)
+<details>
+<summary>Sniffing, Age keys, custom rules and Quantumult X</summary>
+
 ### Sniffing and Age keys
 
 In **Settings → Sniffer Settings**, select a strategy and configure ports and destination overrides separately for HTTP, TLS and QUIC. Enter a comma-separated list of ports and ranges such as `80, 8080-8880`. Valid ports run from `1` through `65535`. Leave a port field blank or select **Use profile** to inherit the corresponding value. Save the settings and reload the profile to apply them.
@@ -134,6 +144,8 @@ With `REJECT` explicitly selected, the pinned ClashModule snapshot yielded 100,0
 
 `[dns]` supports plain DNS, DoH, DoQ, split DNS, static addresses, exact aliases, `no-ipv6` and `no-system`. The Android and HarmonyOS VPN processes supply the physical network's current DNS addresses. `server=/lan.example/system` and `[Host]` entries using `server:system` fail closed when those addresses are unavailable. Physical DNS uses UDP port 53 and remains subject to strict encryption settings. A `no-system` import fails if an existing split rule requires system DNS.
 
+</details>
+
 ### Encrypted DNS
 
 New installations and fields missing from older settings use the defaults below. Upgrades preserve explicit choices. Strict mode takes precedence over conflicting settings.
@@ -145,6 +157,9 @@ New installations and fields missing from older settings use the defaults below.
 | Block plaintext DNS (strict) | Off | Enforces encrypted upstreams, disables local recursion and blocks incompatible plaintext resolution paths |
 
 **The default policy can still send plaintext DNS queries.** RecurseX starts at the DNS root and queries servers over UDP or TCP port 53. Enable strict mode when all DNS transport must be encrypted. Profiles that isolate DNS through a proxy group, a physical network or dedicated encrypted routing omit the local resolver from that upstream group. The HarmonyOS VPN extension uses the configured upstreams and does not start RecurseX in the UI process.
+
+<details>
+<summary>Strict mode, LAN discovery, upstreams and Fake-IP</summary>
 
 In strict mode the standard Android VPN captures IPv4, IPv6, LAN unicast and ArcadiaPlus traffic. Corduit handles UDP and TCP port 53. Rule and Global modes reject connections bypassing the resolver on ports 53 and 853. Lookups and bootstrap use encrypted endpoints with certificate verification and return a DNS error on failure.
 
@@ -167,6 +182,8 @@ ArcadiaPlus defaults to Fake-IP when the profile leaves the mode unspecified. Pr
 Fake-IP allocates IPv4 leases. With IPv6 enabled, use Redir-Host or a `fake-ip-filter` entry to obtain real AAAA records. Reconnect the VPN after changing the DNS mode or filters to apply the client DNS policy. The current Corduit release returns `SERVFAIL` when its active Fake-IP pool exhausts its leases. If saving or migrating DNS settings fails, the application retains the previously saved encryption policy.
 
 See the [Encrypted DNS directory](https://encrypteddns.pages.dev/) and the endpoint documentation from [AliDNS](https://www.alidns.com/), [Quad9](https://quad9.net/service/service-addresses-and-features/), [Control D](https://docs.controld.com/docs/free-dns), and [AdGuard DNS](https://adguard-dns.io/kb/general/dns-providers/).
+
+</details>
 
 ## Interface preview
 
@@ -208,6 +225,9 @@ The tablet preview uses the Android target layout. HarmonyOS NEXT has a dedicate
 ## Standalone desktop core
 
 Build `arcadia-core` on Windows, macOS or Linux. It loads local Clash or native Corduit profiles in YAML, JSON, TOML or RustBinary. Validate a profile with `--check`, or run it with `--config` and stop it with `Ctrl+C`. On macOS and Linux, `SIGTERM` also stops the core.
+
+<details>
+<summary>Build commands, profile conversion and runtime options</summary>
 
 ```sh
 cargo build --manifest-path rust/Cargo.toml --locked --release --features standalone --bin arcadia-core
@@ -252,6 +272,8 @@ On 2026-12-26 we repeated the workload with a local Corduit 0.5.0 build, rotatin
 | Python timeout, first | 24.23 ms | 16.56 ms | 18.02 ms |
 | Python timeout, last | 25.90 ms | 24.58 ms | 23.91 ms |
 
+</details>
+
 ## Platform support
 
 Available installation packages are listed under each version in [Releases](https://github.com/blueokanna/ArcadiaPlus/releases).
@@ -269,6 +291,9 @@ The standard Android VPN starts and stops with the proxy and works without root.
 
 A physical network change clears stale DNS entries and cancels pending dials while retaining valid Fake-IP mappings. Existing TCP connections may need to reconnect. Android confirms startup and shutdown per session and waits for the packet worker to exit before closing the tunnel. [Handover test procedure](docs/routing-and-android-validation.md#android-切网与-fake-ip-租约)
 
+<details>
+<summary>Earlier Android builds, DNS probes and profile latency tests</summary>
+
 An earlier [Android Debug integration build](docs/routing-and-android-validation.md#android-构建) used the adjacent Corduit 0.5.2 checkout and included ARM64, ARMv7 and x86_64. All 19 native libraries across the two 64-bit ABIs passed 16 KiB alignment checks. Removing unused ZIP space reduced that APK to 389,547,869 bytes while preserving the content hashes of all 1,302 entries. Both APKs passed [VPN handover](docs/routing-and-android-validation.md#android-api-35-的-vpn-与切网) and [strict DNS checks](docs/benchmarks/2026-12-30-android-api35-strict-0.5.2-hot19.json) on API 35 x86_64 emulators. The earlier [Debug and locally signed Release tests](docs/benchmarks/2026-12-28-android-api35-corduit-0.5.1.json) used Corduit 0.5.1.
 
 To reproduce a preselected latency test, select a subscription or local profile, stop the VPN and relaunch the app. In **Proxies**, test a group and then touch and hold a probe-capable node. Use `adb shell dumpsys connectivity` to confirm that the probes run with the ArcadiaPlus VPN stopped. Use the loopback fixture and the independent device probe for DNS traffic checks. [Loopback fixture](scripts/android_vpn_fixture.py) · [Device probe](scripts/verify_android_device.py)
@@ -281,6 +306,8 @@ On the same emulator, the VPN used a profile that omitted `enhanced-mode` with *
 
 To rerun the native regression on Windows, set `CALIVENE_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR` to the Release output directory and run `flutter test test/configured_proxy_engine_test.dart`.
 
+</details>
+
 **Settings → Network Settings → Network capture** shows the engine’s SolidTCP stack. Changing DNS interception reconnects a running VPN.
 
 | Mode | DNS handling | Allowed in strict mode |
@@ -292,7 +319,7 @@ To rerun the native regression on Windows, set `CALIVENE_DART_LOAD_EXTERNAL_LIBR
 
 When the UI reattaches, ArcadiaPlus checks the VPN session, configuration fingerprint and routing mode. In Global mode the strict DNS rejection rules still take precedence over the `GLOBAL` outbound.
 
-After the initial acknowledgment, the Android Quick Settings tile connects the active profile or disconnects the VPN. Before acknowledgment, the tile opens the app. The collapsed VPN notification shows upload and download rates. Expand it for tunnel byte totals and the underlying network’s IPv4 and IPv6 addresses. ColorOS Fluid Cloud presentation depends on the ROM and system settings. On systems that support the tile preferences action, long-press the tile to open the app.
+Tap the Android Quick Settings tile to connect the active profile or disconnect the VPN. Before the initial acknowledgment, a tap opens the app. On systems that support the tile preferences action, long-press the tile to open the main screen. The collapsed VPN notification shows upload and download rates. Expand it for tunnel byte totals and the underlying network’s IPv4 and IPv6 addresses. ColorOS Fluid Cloud presentation depends on the ROM and system settings.
 
 ### Android Root capture and Tailscale
 
@@ -327,9 +354,9 @@ ArcadiaPlus checks for subscription updates at launch and while running, using e
 
 The exit card starts a lookup as it approaches the viewport and cancels outstanding requests when it leaves the prefetch area or the user leaves Home. Checks run directly while stopped. Android strict mode encrypts these DNS lookups. Running checks use the confirmed HTTP listener and pause when capture state is uncertain. Providers see the request’s exit address. Address lookups may use CheckIP, IPQuery, ipify or IP.SB. Different destinations can use different exits. [CheckIP](https://checkip.com/)
 
-The exit card displays copyable IPv4 and IPv6 addresses, location, network classification and one risk score. Available ASN, ownership, confidence, source and observation time appear in the same card. Multi-source assessments use the overall risk label. The Human and Bot percentages describe HTTP requests observed by Cloudflare Radar for the ASN. The display omits missing fields and identifies unrated addresses. IPv4 and IPv6 have separate rows. Scroll long addresses horizontally or copy the entire address.
+The exit card shows IPv4 and IPv6 on separate rows. Scroll long addresses horizontally or copy the entire address. The card includes the location, network classification, ASN, ownership, confidence, source and observation time when available. It distinguishes overall risk from single-source ratings and flags unrated addresses. The Human and Bot percentages describe HTTP requests observed by Cloudflare Radar for the ASN.
 
-The dotted globe draws on Roughly Here for visual inspiration and renders Natural Earth land data offline. Valid coordinates from the active exit report place an approximate IP geolocation marker. Where space allows, dragging horizontally within the card rotates the globe, which stays in place on release. [Design reference](https://roughlyhere.com/) · [Geographic data and terms of use](https://www.naturalearthdata.com/about/terms-of-use/) A pulse marks the estimated exit. Arcs indicate direction and intensity using measured transfer rates. Their endpoints at the rim have no geographic meaning.
+The dotted globe takes visual cues from [Roughly Here](https://roughlyhere.com/) and renders [Natural Earth land data](https://www.naturalearthdata.com/about/terms-of-use/) offline. A pulse marks the estimated exit location. Arcs show direction and intensity using measured transfer rates. Their endpoints at the rim have no geographic meaning. Where space allows, drag horizontally to rotate the globe. It holds its position when released.
 
 Active counts use the connection list’s tracker. Cumulative connections, retained UDP mappings and half-open TCP connections are separate. In a Windows loopback test, closing 2,016 SOCKS5 relays in batches took the active count from 2,016 to 1 and then 0. See the [device validation notes](docs/routing-and-android-validation.md).
 
@@ -340,6 +367,9 @@ On import, the application checks that routing rules reference declared outbound
 ### Protocols and listeners
 
 **About → Supported Protocols** lists outbound protocols and variants for the running core. The directory groups names alphabetically and wraps them to the available width. Each initial stays with the first entry in its group.
+
+<details>
+<summary>Corduit 0.5.3 protocols, listeners, relay chains and rule formats</summary>
 
 In [layout tests](test/sniffer_age_test.dart) with the bundled fonts and Corduit 0.5.1, the directory height fell from 956 to 522 dp at a viewport width of 412 dp and from 2,797 to 1,770 dp at 320 dp with 2× text scaling. The tests also check that every name appears in order and fits within the directory. [Measurements and previews at four widths](docs/images/README.md#settings--设置)
 
@@ -386,6 +416,8 @@ For external sing-box SRS v1–5 files, specify `format: srs` or `format: binary
 
 For HLS downloads, inspect both playlist and media-segment domains. Fake-IP helps retain domain identity behind shared CDN addresses. It cannot recover names hidden by an application's own DoH or cached real IPs. See the [routing validation notes](docs/routing-and-android-validation.md) for limitations and testing instructions.
 
+</details>
+
 ## Layout and rendering
 
 **Settings → Interface font** offers the system font, HarmonyOS Sans, HarmonyOS Sans with Google Sans Flex, and imported fonts. The mixed option uses HarmonyOS Sans for Chinese and Google Sans Flex for its supported scripts and numerals. Import a TTF, OTF or a ZIP containing those fonts. The selected file may be up to 16 MiB and the extracted font data up to 48 MiB. The selection and imported files stay on the device. HarmonyOS Sans is bundled from Huawei’s official font package. [Font source](https://developer.huawei.com/consumer/cn/design/resource-V1/) · [Font license](assets/fonts/LICENSE-HarmonyOSSans.txt)
@@ -403,6 +435,9 @@ In **Settings**, choose Automatic, List or Grid independently for **Add Profile 
 Test nodes from subscriptions or local profiles as soon as a profile is selected. The latency button tests the selected group, and touching and holding a node tests it individually. Probes use the configured HTTP or HTTPS target and run up to four at a time. Results show milliseconds, icons and colours for fast, moderate, slow and failed probes. Relay groups show end-to-end latency.
 
 ### Themes, backgrounds and navigation
+
+<details>
+<summary>Dynamic colours, wallpapers, navigation finishes and memory policy</summary>
 
 **Settings → Theme Style → Custom colour** accepts hue, saturation and brightness adjustments, a six-digit hexadecimal value with or without `#`, or three RGB values from 0 to 255. The preview, sliders and valid inputs stay in sync. Saving generates light and dark Material 3 Expressive palettes. Cancelling leaves the current theme unchanged. [Colour picker preview](docs/images/README.md#settings--设置)
 
@@ -438,9 +473,14 @@ An OS memory warning pauses petal and globe animations. Address lookups continue
 
 Logs, connections, DNS queries and rules stop polling when another page covers them. DNS history keeps the latest 80 entries. Switching to DNS releases the connection snapshot. The rules page builds warnings and rule sets on demand, reads up to 200 rules per page and keeps up to 5,000 rows for scrolling. Search covers the full table.
 
+</details>
+
 ### Dashboard components and frame budget
 
 Home accounts for the navigation rail, safe areas and text scaling, with a maximum content width of 1,480 dp. Wide layouts pair the engine with traffic, Quick Actions with Service Status, and exit details with the speed test. Narrow windows and large text switch to one column. Hidden cards leave no gaps. The engine button uses a spring transition for its corners. Download and upload use primary and tertiary tones, with direct and proxy session totals below.
+
+<details>
+<summary>32 service checks, measurement paths and public servers</summary>
 
 **Service Status** covers 32 endpoints across Essentials, Streaming & Media, Social & Messaging, and Search & Development. Essentials includes Disney+, Google, GitHub, Gemini, Claude, Muse AI, YouTube and ChatGPT. Select a mark to test one endpoint, use the header button to test the group or choose **Test all services** from the group menu. Each tile shows the brand mark and latency to the first HTTPS response headers. Tooltips provide the service name, HTTP status or connection error. A screen reader reads those details from the same button it activates. [Service endpoints](lib/src/services/dashboard_services.dart) · [Brand sources](assets/service_marks/SOURCES.md)
 
@@ -461,9 +501,11 @@ The picker offers two-way LibreSpeed nodes in Czechia, Japan and the United Stat
 | Geometry | 28 dp card corners and 12 dp standard or 8 dp compact gaps. Narrow screens use 14 dp horizontal and 12 dp vertical padding, wide screens use 16 dp |
 | Hierarchy | Tonal elevation with zero added card shadows. Material buttons own interaction states. Text wraps to the available width and text scale |
 
+</details>
+
 Memory updates immediately on becoming visible and every three seconds thereafter. The left gauge shows live allocations tracked by the Rust allocator in this process. The right estimates the remainder by subtracting that value from process RSS. Both use the **300,000,000-byte** process target. Allocated and resident bytes differ, so missing samples and negative differences appear as `—`. The HarmonyOS VPN extension requires separate process measurements.
 
-The display refresh rate sets the build and raster frame budget. Sustained overruns hold the petals at their current phase, cap subsequent app-defined entrance and panel animations at 160 ms and limit navigation to at most one low-radius Gaussian blur pass. Consecutive stable frame samples restore effects. Service startup and shutdown pause decoration. Pointer tracking and scrolling follow Flutter’s frame scheduler. Motion follows the system’s reduced-motion setting.
+The display refresh rate sets the frame budget for building and rasterizing the UI. During sustained overruns, petals and exit markers update at 10 Hz while keeping their rotation and pulse periods. Entrance and panel animations take at most 160 ms, and navigation uses at most one low-radius Gaussian blur pass. Stable frame timings restore the usual update rate. Starting or stopping the core pauses the petals. The system’s reduced-motion setting always takes precedence.
 
 Flutter’s platform embedder selects the applicable Vulkan, OpenGL ES or Metal backend. On Android, `VpnService.Builder.establish()` returns a file descriptor for the virtual interface. Corduit reads packets in userspace and forwards them through native sockets. Android’s tethering offload serves traffic between the modem and Wi-Fi or USB. The current VPN interface provides no verifiable NPU offload path. [Impeller](https://docs.flutter.dev/perf/impeller) · [Android VpnService](https://developer.android.com/reference/android/net/VpnService) · [Android tethering offload](https://source.android.com/docs/core/data/tethering-offload)
 
@@ -536,7 +578,13 @@ Local builds measured on 2026-12-31 use peak working set on Windows and the high
 | Same emulator · x86_64 Debug | URL import with the same VPN sequence | 658.62 / 661.07 |
 | Same emulator · x86_64 Debug | Local file import, 150,001 rules and 16 concurrent loopback echoes with the same VPN sequence | 507.65 / 621.60 |
 
-All four Debug runs had already reached 484.22–498.74 MB at the first-use notice. The emulator used locally signed x86_64 APKs. The Quick Settings tile preferences intent opened the main activity in the same process. Long-press handling still depends on the device’s system UI.
+All four Debug runs had already reached 484.22–498.74 MB at the first-use notice. These emulator runs used locally signed x86_64 APKs.
+
+Long-pressing the Quick Settings tile opened ArcadiaPlus in light and dark mode on Android 11 and 15 emulators. Android 15 initially marked the tile unavailable. In a separate test with VPN consent, tapping the tile started the VPN from a cold process. Four trips to Home and back kept the same process and tunnel. Another tap disconnected the VPN. Peak memory was 242.86 MB. [Tile and memory trim tests](docs/routing-and-android-validation.md#快捷设置磁贴)
+
+An Android 15 upgrade from `1.1.5+2` used universal Release APKs signed with the same local test certificate. The app UID, active profile ID and profile file digest stayed unchanged. Both versions forwarded loopback traffic and stopped the VPN successfully. [Upgrade and ABI checks](docs/routing-and-android-validation.md#android-覆盖升级与架构对照)
+
+On the Android 15 emulator, translated ARM64 Release peaked at 407.63 MB on Home. The native x86_64 libraries in the universal APK peaked at 224.00 MB. Translated ARMv7 Debug crashed with `SIGSEGV` on Android 11. Under full ARMv7 system emulation on Android 7.0, Release peaked at 87.98 MB on Home and Debug reached 339.02 MB before Home could be verified. These startup checks ran with the VPN off.
 
 The PLK110 test package shared the ARM64 Release APK’s Rust library and used a different Dart AOT and test host. It had separate storage and was removed afterward. The device retained its installed applications and active VPN. The test left VPN control with the existing client and used no personal subscription.
 
@@ -554,7 +602,9 @@ With an image wallpaper, median peak memory fell by about 4 MB. Frames exceeding
 
 Windows probed 32 public services. Direct connections received 15 HTTP responses. A local Corduit listener with `MATCH,DIRECT` received 12. Counts include error responses. Aliyun downloads completed on both paths. Intercon in Russia completed only on the direct path. Prague completed on neither. A separate Calivene integration test returned download, upload, exit IP, ISP and city for both direct and selected proxy paths.
 
-Subscription tests covered panel formats, signed query parameters and native configuration validation. The pinned corpus contained 100,052 rules in 17 Quantumult X filter lists. Three live indexes and three rule files passed validation through an IPv4 proxy scoped to the test process. The public IPv6 DNS over TLS connection timed out.
+After the animation fix, the full Flutter integration run passed 1,286 tests across 84 files with no skips. The [Android 15 import test](docs/routing-and-android-validation.md#android-订阅导入与错误恢复) verified signed query parameters and error messages for five HTTP errors and an HTML login page. Six consecutive failures left the profile list empty. A valid link then imported successfully and the VPN forwarded loopback traffic.
+
+The pinned corpus contained 100,052 rules in 17 Quantumult X filter lists. Three live indexes and three rule files passed validation through an IPv4 proxy scoped to the test process. A separate public IPv6 DNS over TLS test timed out.
 
 [Per-run data, build hashes and scope](docs/benchmarks/2026-12-31-corduit-0.5.3-application.json) · [Windows test harness](scripts/verify_memory_budget.dart)
 
