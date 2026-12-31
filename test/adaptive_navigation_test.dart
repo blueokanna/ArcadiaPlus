@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:arcadia_expressive/material.dart';
 import 'package:arcadiaplus/src/l10n/app_localizations.dart';
 import 'package:arcadiaplus/src/providers/navigation_preferences.dart';
@@ -95,6 +97,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(TextButton), findsNWidgets(5));
       expect(find.byKey(const ValueKey('nav-/logs')), findsNothing);
+      final destinations = tester.semantics
+          .simulatedAccessibilityTraversal()
+          .where((node) => items.containsValue(node.label));
+      expect(
+        destinations.map((node) => node.label),
+        orderedEquals(items.values),
+      );
       var edge = 0.0;
       for (final item in items.entries) {
         final button = find.byKey(ValueKey('nav-${item.key}'));
@@ -110,7 +119,9 @@ void main() {
           matching: find.byType(Tooltip),
         );
         expect(tester.widget<Tooltip>(tooltip).message, item.value);
-        expect(tester.getSemantics(button).label, item.value);
+        final semantics = tester.getSemantics(button).getSemanticsData();
+        expect(semantics.label, item.value);
+        expect(semantics.hasAction(SemanticsAction.tap), isTrue);
         await tester.tap(find.text(item.value));
         await tester.pumpAndSettle();
         expect(find.text('page:${item.key}'), findsOneWidget);

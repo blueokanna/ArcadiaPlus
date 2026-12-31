@@ -10,6 +10,7 @@
 - Compare short downloads from up to three low-latency speed test servers and retry failed transfers within the original data limit. Offer the lowest measured latency in manual proxy groups after a batch test.
 - Stream common YAML domain, CIDR and classical rule lists. Validate logical conditions, port ranges and process paths, and keep provider order across concurrent downloads.
 - Use Home, Proxies, Profiles, Requests and Settings in the bottom bar, sidebar and navigation preview. Open runtime logs from Settings.
+- Keep all five sidebar destinations accessible to screen readers on HarmonyOS when switching to a wide layout.
 - Limit startup waits for optional appearance settings and load saved font packs off the UI isolate.
 - Pause polling on hidden diagnostics pages. Build DNS history, conversion warnings and rule sets as they enter the viewport. Preserve unchanged log rows and update rule counters without copying the loaded table.
 - Separate IPv4 and IPv6, animate exit traffic from measured rates and open the speed server list above navigation. Use compact bottom navigation on portrait tablets and platform-specific light and dark icons.

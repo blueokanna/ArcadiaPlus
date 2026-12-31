@@ -26,7 +26,7 @@ In **Profiles**, add a Clash subscription, import a file or paste a share link. 
 
 ## Installation
 
-Download the package for your platform from [Releases](https://github.com/blueokanna/ArcadiaPlus/releases) and check its digest against `SHA256SUMS` for that version. The current release is [v1.1.5+2](https://github.com/blueokanna/ArcadiaPlus/releases/tag/v1.1.5%2B2). Version `1.1.5+3` is under development.
+Download the package for your platform from the [latest stable release](https://github.com/blueokanna/ArcadiaPlus/releases/latest) and check its digest against `SHA256SUMS` for that version. [All releases](https://github.com/blueokanna/ArcadiaPlus/releases)
 
 - **Windows x64**. Run the `*-windows-x64-setup.exe` installer or extract the `*-windows-x64-portable.zip` archive and launch `arcadiaplus.exe`. Both include the MSVC runtime. During upgrades, Windows Restart Manager closes instances holding files open, and Setup launches the app through Windows Shell when installation finishes.
 - **Android 7.0 (API 24) or later**. Choose `*-android-arm64-v8a-release.apk` for 64-bit ARM or `*-android-armeabi-v7a-release.apk` for 32-bit ARM. Use the universal `*-android-release.apk` for x86_64 or if the architecture is unknown. Matching Debug packages are available for development.

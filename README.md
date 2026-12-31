@@ -26,7 +26,7 @@ ArcadiaPlus 是跨平台代理客户端，提供订阅管理、策略路由、�
 
 ## 安装
 
-从[发行页](https://github.com/blueokanna/ArcadiaPlus/releases)下载适合设备的安装包，按同一版本的 `SHA256SUMS` 核对文件摘要。当前正式版为 [v1.1.5+2](https://github.com/blueokanna/ArcadiaPlus/releases/tag/v1.1.5%2B2)。`1.1.5+3` 为开发验证版本。
+从[最新正式版](https://github.com/blueokanna/ArcadiaPlus/releases/latest)下载适合设备的安装包，按同一版本的 `SHA256SUMS` 核对文件摘要。[历史版本](https://github.com/blueokanna/ArcadiaPlus/releases)
 
 - **Windows x64**：运行 `*-windows-x64-setup.exe`，或解压 `*-windows-x64-portable.zip` 后运行 `arcadiaplus.exe`。两种包均随附 MSVC 运行库。覆盖安装时，Windows Restart Manager 负责关闭占用文件的旧实例，安装完成后通过 Windows Shell 启动应用。
 - **Android 7.0（API 24）及以上**。64 位 ARM 系统选 `*-android-arm64-v8a-release.apk`，32 位 ARM 系统选 `*-android-armeabi-v7a-release.apk`。x86_64 或架构不确定时选通用包 `*-android-release.apk`。对应的 Debug 包用于调试。

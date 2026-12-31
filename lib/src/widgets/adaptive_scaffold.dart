@@ -70,7 +70,9 @@ class AdaptiveScaffold extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const AppNavigationBar(vertical: true),
-              Expanded(child: body),
+              // Keep the nested Navigator's modal barriers from hiding the
+              // adjacent rail from screen readers on Flutter OHOS.
+              Expanded(child: Semantics(container: true, child: body)),
             ],
           ),
         ),
