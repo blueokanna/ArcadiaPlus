@@ -1,0 +1,999 @@
+{
+  "fresh": {
+    "host": "Windows-11-10.0.26300-SP0",
+    "socket_io": "Winsock blocking with I/O deadlines",
+    "workload": "Mixed port, 10,001 IP-CIDR rules, 20 warm-up and 200 timed 256-byte SOCKS5 echoes per process",
+    "binaries": {
+      "arcadia": {
+        "version": "arcadia-core 1.2.0 (Corduit v0.5.3)",
+        "sha256": "6e5d7d698fb73099ca9d691ba2de8646fffa0b806ccfe7bc0da1bf9a0a1fcd7a"
+      },
+      "concord": {
+        "version": "0.1.1",
+        "sha256": "f1f4bdc92fa0b06cf4cd639998fe8493a400c2288c431529c981d642d58d674b"
+      },
+      "mihomo": {
+        "version": "Mihomo Meta v1.19.36 windows amd64 with go1.26.12 Thu Dec 24 13:34:34 UTC 2026\nUse tags: with_gvisor",
+        "sha256": "f57bb7a7989c0a47aa48d397d0a7bd389e04780a1d2021afb34ad84da851d9aa"
+      },
+      "sing-box": {
+        "version": "sing-box version 1.14.11\n\nEnvironment: go1.26.12 windows/amd64\nTags: with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale,with_cloudflared,with_naive_outbound,with_purego,with_usbip,with_openvpn,with_openconnect,http2legacy,badlinkname,tfogo_checklinkname0\nRevision: dd41fd809165ededc39f55d8017713cc7a223b30\nCGO: disabled",
+        "sha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6"
+      },
+      "baseline": {
+        "version": "arcadia-core 1.2.0 (Corduit v0.5.2)",
+        "sha256": "56d8c50c04c20eeef67b41271700c73e4829bd6a1e1f418f6dac1a9742c6e815"
+      }
+    },
+    "cases": [
+      {
+        "matched_rule": 1,
+        "medians": {
+          "arcadia": {
+            "median_us": 1021.55,
+            "p95_us": 2012.7,
+            "idle_bytes": 16031744,
+            "peak_bytes": 16031744
+          },
+          "concord": {
+            "median_us": 1076.95,
+            "p95_us": 1741.0,
+            "idle_bytes": 19386368,
+            "peak_bytes": 19386368
+          },
+          "mihomo": {
+            "median_us": 1152.85,
+            "p95_us": 1729.4,
+            "idle_bytes": 32563200,
+            "peak_bytes": 32690176
+          },
+          "sing-box": {
+            "median_us": 1183.15,
+            "p95_us": 1726.5,
+            "idle_bytes": 73830400,
+            "peak_bytes": 135979008
+          },
+          "baseline": {
+            "median_us": 1098.15,
+            "p95_us": 22833.1,
+            "idle_bytes": 15310848,
+            "peak_bytes": 15310848
+          }
+        },
+        "samples": [
+          {
+            "arcadia": {
+              "n": 200,
+              "median_us": 1094.65,
+              "p95_us": 2012.7,
+              "idle_bytes": 16019456,
+              "peak_bytes": 16019456
+            },
+            "concord": {
+              "n": 200,
+              "median_us": 1127.7,
+              "p95_us": 1749.2,
+              "idle_bytes": 19398656,
+              "peak_bytes": 19398656
+            },
+            "mihomo": {
+              "n": 200,
+              "median_us": 1228.45,
+              "p95_us": 1785.3,
+              "idle_bytes": 32485376,
+              "peak_bytes": 32485376
+            },
+            "sing-box": {
+              "n": 200,
+              "median_us": 1243.6,
+              "p95_us": 1726.5,
+              "idle_bytes": 73601024,
+              "peak_bytes": 135979008
+            },
+            "baseline": {
+              "n": 200,
+              "median_us": 1158.8,
+              "p95_us": 25262.8,
+              "idle_bytes": 15351808,
+              "peak_bytes": 15351808
+            }
+          },
+          {
+            "concord": {
+              "n": 200,
+              "median_us": 974.0,
+              "p95_us": 1449.3,
+              "idle_bytes": 19386368,
+              "peak_bytes": 19386368
+            },
+            "mihomo": {
+              "n": 200,
+              "median_us": 1026.25,
+              "p95_us": 1435.7,
+              "idle_bytes": 32563200,
+              "peak_bytes": 32563200
+            },
+            "sing-box": {
+              "n": 200,
+              "median_us": 1059.2,
+              "p95_us": 1495.8,
+              "idle_bytes": 73830400,
+              "peak_bytes": 136724480
+            },
+            "baseline": {
+              "n": 200,
+              "median_us": 954.75,
+              "p95_us": 22833.1,
+              "idle_bytes": 15351808,
+              "peak_bytes": 15351808
+            },
+            "arcadia": {
+              "n": 200,
+              "median_us": 908.55,
+              "p95_us": 1806.7,
+              "idle_bytes": 16011264,
+              "peak_bytes": 16011264
+            }
+          },
+          {
+            "mihomo": {
+              "n": 200,
+              "median_us": 1123.6,
+              "p95_us": 1500.5,
+              "idle_bytes": 32370688,
+              "peak_bytes": 32886784
+            },
+            "sing-box": {
+              "n": 200,
+              "median_us": 1132.2,
+              "p95_us": 1434.0,
+              "idle_bytes": 76836864,
+              "peak_bytes": 134705152
+            },
+            "baseline": {
+              "n": 200,
+              "median_us": 1004.7,
+              "p95_us": 23924.0,
+              "idle_bytes": 15298560,
+              "peak_bytes": 15298560
+            },
+            "arcadia": {
+              "n": 200,
+              "median_us": 959.05,
+              "p95_us": 1886.0,
+              "idle_bytes": 16060416,
+              "peak_bytes": 16060416
+            },
+            "concord": {
+              "n": 200,
+              "median_us": 1002.3499999999999,
+              "p95_us": 1511.4,
+              "idle_bytes": 19390464,
+              "peak_bytes": 19390464
+            }
+          },
+          {
+            "sing-box": {
+              "n": 200,
+              "median_us": 3405.25,
+              "p95_us": 15043.1,
+              "idle_bytes": 73801728,
+              "peak_bytes": 135643136
+            },
+            "baseline": {
+              "n": 200,
+              "median_us": 1660.4,
+              "p95_us": 19180.4,
+              "idle_bytes": 15310848,
+              "peak_bytes": 15310848
+            },
+            "arcadia": {
+              "n": 200,
+              "median_us": 1380.85,
+              "p95_us": 2064.8,
+              "idle_bytes": 16031744,
+              "peak_bytes": 16031744
+            },
+            "concord": {
+              "n": 200,
+              "median_us": 1327.5,
+              "p95_us": 1873.9,
+              "idle_bytes": 19345408,
+              "peak_bytes": 19345408
+            },
+            "mihomo": {
+              "n": 200,
+              "median_us": 2788.7,
+              "p95_us": 16556.3,
+              "idle_bytes": 33435648,
+              "peak_bytes": 34201600
+            }
+          },
+          {
+            "baseline": {
+              "n": 200,
+              "median_us": 1098.15,
+              "p95_us": 22161.7,
+              "idle_bytes": 15310848,
+              "peak_bytes": 15310848
+            },
+            "arcadia": {
+              "n": 200,
+              "median_us": 1021.55,
+              "p95_us": 2042.4,
+              "idle_bytes": 16871424,
+              "peak_bytes": 16871424
+            },
+            "concord": {
+              "n": 200,
+              "median_us": 1076.95,
+              "p95_us": 1741.0,
+              "idle_bytes": 19288064,
+              "peak_bytes": 19288064
+            },
+            "mihomo": {
+              "n": 200,
+              "median_us": 1152.85,
+              "p95_us": 1729.4,
+              "idle_bytes": 32690176,
+              "peak_bytes": 32690176
+            },
+            "sing-box": {
+              "n": 200,
+              "median_us": 1183.15,
+              "p95_us": 1759.5,
+              "idle_bytes": 77115392,
+              "peak_bytes": 136122368
+            }
+          }
+        ]
+      },
+      {
+        "matched_rule": 10001,
+        "medians": {
+          "arcadia": {
+            "median_us": 1220.05,
+            "p95_us": 1956.3,
+            "idle_bytes": 16044032,
+            "peak_bytes": 16044032
+          },
+          "concord": {
+            "median_us": 1198.8,
+            "p95_us": 1809.1,
+            "idle_bytes": 19378176,
+            "peak_bytes": 19378176
+          },
+          "mihomo": {
+            "median_us": 1905.0500000000002,
+            "p95_us": 3775.0,
+            "idle_bytes": 32477184,
+            "peak_bytes": 32477184
+          },
+          "sing-box": {
+            "median_us": 2084.5,
+            "p95_us": 4208.2,
+            "idle_bytes": 73330688,
+            "peak_bytes": 134598656
+          },
+          "baseline": {
+            "median_us": 1343.6,
+            "p95_us": 25712.2,
+            "idle_bytes": 15360000,
+            "peak_bytes": 15360000
+          }
+        },
+        "samples": [
+          {
+            "arcadia": {
+              "n": 200,
+              "median_us": 1283.1,
+              "p95_us": 2104.5,
+              "idle_bytes": 16863232,
+              "peak_bytes": 16863232
+            },
+            "concord": {
+              "n": 200,
+              "median_us": 1198.8,
+              "p95_us": 1802.4,
+              "idle_bytes": 19312640,
+              "peak_bytes": 19312640
+            },
+            "mihomo": {
+              "n": 200,
+              "median_us": 1905.0500000000002,
+              "p95_us": 3408.5,
+              "idle_bytes": 32477184,
+              "peak_bytes": 32477184
+            },
+            "sing-box": {
+              "n": 200,
+              "median_us": 2124.25,
+              "p95_us": 4163.7,
+              "idle_bytes": 73027584,
+              "peak_bytes": 134598656
+            },
+            "baseline": {
+              "n": 200,
+              "median_us": 1456.25,
+              "p95_us": 25712.2,
+              "idle_bytes": 15368192,
+              "peak_bytes": 15368192
+            }
+          },
+          {
+            "concord": {
+              "n": 200,
+              "median_us": 1219.25,
+              "p95_us": 1950.9,
+              "idle_bytes": 19480576,
+              "peak_bytes": 19480576
+            },
+            "mihomo": {
+              "n": 200,
+              "median_us": 1962.1,
+              "p95_us": 4568.0,
+              "idle_bytes": 32583680,
+              "peak_bytes": 32583680
+            },
+            "sing-box": {
+              "n": 200,
+              "median_us": 2084.5,
+              "p95_us": 4208.2,
+              "idle_bytes": 73334784,
+              "peak_bytes": 134488064
+            },
+            "baseline": {
+              "n": 200,
+              "median_us": 1335.7,
+              "p95_us": 26028.8,
+              "idle_bytes": 15388672,
+              "peak_bytes": 15388672
+            },
+            "arcadia": {
+              "n": 200,
+              "median_us": 1203.75,
+              "p95_us": 1956.3,
+              "idle_bytes": 16031744,
+              "peak_bytes": 16031744
+            }
+          },
+          {
+            "mihomo": {
+              "n": 200,
+              "median_us": 1849.9,
+              "p95_us": 3775.0,
+              "idle_bytes": 32694272,
+              "peak_bytes": 32694272
+            },
+            "sing-box": {
+              "n": 200,
+              "median_us": 2013.1,
+              "p95_us": 4576.8,
+              "idle_bytes": 73416704,
+              "peak_bytes": 134578176
+            },
+            "baseline": {
+              "n": 200,
+              "median_us": 1381.1,
+              "p95_us": 26161.4,
+              "idle_bytes": 15360000,
+              "peak_bytes": 15360000
+            },
+            "arcadia": {
+              "n": 200,
+              "median_us": 1220.05,
+              "p95_us": 1945.7,
+              "idle_bytes": 16044032,
+              "peak_bytes": 16044032
+            },
+            "concord": {
+              "n": 200,
+              "median_us": 1179.7,
+              "p95_us": 1921.2,
+              "idle_bytes": 19324928,
+              "peak_bytes": 19324928
+            }
+          },
+          {
+            "sing-box": {
+              "n": 200,
+              "median_us": 1817.7,
+              "p95_us": 2501.5,
+              "idle_bytes": 73330688,
+              "peak_bytes": 134995968
+            },
+            "baseline": {
+              "n": 200,
+              "median_us": 1166.8000000000002,
+              "p95_us": 25639.7,
+              "idle_bytes": 15339520,
+              "peak_bytes": 15339520
+            },
+            "arcadia": {
+              "n": 200,
+              "median_us": 1035.35,
+              "p95_us": 1883.8,
+              "idle_bytes": 16060416,
+              "peak_bytes": 16060416
+            },
+            "concord": {
+              "n": 200,
+              "median_us": 1046.45,
+              "p95_us": 1782.1,
+              "idle_bytes": 19406848,
+              "peak_bytes": 19406848
+            },
+            "mihomo": {
+              "n": 200,
+              "median_us": 1623.9,
+              "p95_us": 2231.7,
+              "idle_bytes": 32354304,
+              "peak_bytes": 32354304
+            }
+          },
+          {
+            "baseline": {
+              "n": 200,
+              "median_us": 1343.6,
+              "p95_us": 24461.7,
+              "idle_bytes": 15343616,
+              "peak_bytes": 15343616
+            },
+            "arcadia": {
+              "n": 200,
+              "median_us": 1220.9,
+              "p95_us": 1990.4,
+              "idle_bytes": 16023552,
+              "peak_bytes": 16023552
+            },
+            "concord": {
+              "n": 200,
+              "median_us": 1260.05,
+              "p95_us": 1809.1,
+              "idle_bytes": 19378176,
+              "peak_bytes": 19378176
+            },
+            "mihomo": {
+              "n": 200,
+              "median_us": 2075.45,
+              "p95_us": 7511.7,
+              "idle_bytes": 32423936,
+              "peak_bytes": 32423936
+            },
+            "sing-box": {
+              "n": 200,
+              "median_us": 2343.8,
+              "p95_us": 8925.6,
+              "idle_bytes": 73297920,
+              "peak_bytes": 135262208
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "reused": {
+    "host": "Windows-11-10.0.26300-SP0",
+    "socket_io": "Winsock blocking with I/O deadlines",
+    "workload": "10,001 IP-CIDR rules, last rule matches. Per connection, 40 warmups and 400 timed 256-byte echoes, then 32 warmups and 512 timed 64 KiB echoes. One payload per round trip, verified at both endpoints.",
+    "binaries": {
+      "arcadia": {
+        "version": "arcadia-core 1.2.0 (Corduit v0.5.3)",
+        "sha256": "6e5d7d698fb73099ca9d691ba2de8646fffa0b806ccfe7bc0da1bf9a0a1fcd7a"
+      },
+      "concord": {
+        "version": "0.1.1",
+        "sha256": "f1f4bdc92fa0b06cf4cd639998fe8493a400c2288c431529c981d642d58d674b"
+      },
+      "mihomo": {
+        "version": "Mihomo Meta v1.19.36 windows amd64 with go1.26.12 Thu Dec 24 13:34:34 UTC 2026\nUse tags: with_gvisor",
+        "sha256": "f57bb7a7989c0a47aa48d397d0a7bd389e04780a1d2021afb34ad84da851d9aa"
+      },
+      "sing-box": {
+        "version": "sing-box version 1.14.11\n\nEnvironment: go1.26.12 windows/amd64\nTags: with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale,with_cloudflared,with_naive_outbound,with_purego,with_usbip,with_openvpn,with_openconnect,http2legacy,badlinkname,tfogo_checklinkname0\nRevision: dd41fd809165ededc39f55d8017713cc7a223b30\nCGO: disabled",
+        "sha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6"
+      },
+      "baseline": {
+        "version": "arcadia-core 1.2.0 (Corduit v0.5.2)",
+        "sha256": "56d8c50c04c20eeef67b41271700c73e4829bd6a1e1f418f6dac1a9742c6e815"
+      }
+    },
+    "cases": [
+      {
+        "matched_rule": 10001,
+        "medians": {
+          "arcadia": {
+            "smallEchoP95Us": 120.3,
+            "largeEchoMiBPerSecond": 360.8223592595474,
+            "peakBytes": 16171008
+          },
+          "concord": {
+            "smallEchoP95Us": 118.9,
+            "largeEchoMiBPerSecond": 298.9081445930786,
+            "peakBytes": 19259392
+          },
+          "mihomo": {
+            "smallEchoP95Us": 121.3,
+            "largeEchoMiBPerSecond": 294.35410430805626,
+            "peakBytes": 32178176
+          },
+          "sing-box": {
+            "smallEchoP95Us": 126.8,
+            "largeEchoMiBPerSecond": 306.6746785426436,
+            "peakBytes": 136519680
+          },
+          "baseline": {
+            "smallEchoP95Us": 115.9,
+            "largeEchoMiBPerSecond": 335.43609837502174,
+            "peakBytes": 15355904
+          }
+        },
+        "samples": [
+          {
+            "arcadia": {
+              "256": {
+                "n": 400,
+                "medianUs": 70.1,
+                "p95Us": 120.8,
+                "elapsedNs": 31986700,
+                "verifiedMiBPerSecond": 3.0530267267332984
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 150.7,
+                "p95Us": 207.3,
+                "elapsedNs": 82325400,
+                "verifiedMiBPerSecond": 388.70142143251053
+              },
+              "idle_bytes": 16224256,
+              "peak_bytes": 16224256
+            },
+            "concord": {
+              "256": {
+                "n": 400,
+                "medianUs": 73.45,
+                "p95Us": 114.7,
+                "elapsedNs": 34680000,
+                "verifiedMiBPerSecond": 2.8159241637831602
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 192.7,
+                "p95Us": 274.8,
+                "elapsedNs": 107056300,
+                "verifiedMiBPerSecond": 298.9081445930786
+              },
+              "idle_bytes": 19341312,
+              "peak_bytes": 19341312
+            },
+            "mihomo": {
+              "256": {
+                "n": 400,
+                "medianUs": 78.15,
+                "p95Us": 125.9,
+                "elapsedNs": 34990800,
+                "verifiedMiBPerSecond": 2.790912182630863
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 202.2,
+                "p95Us": 263.2,
+                "elapsedNs": 108198700,
+                "verifiedMiBPerSecond": 295.752167077793
+              },
+              "idle_bytes": 31240192,
+              "peak_bytes": 32600064
+            },
+            "sing-box": {
+              "256": {
+                "n": 400,
+                "medianUs": 73.85,
+                "p95Us": 128.2,
+                "elapsedNs": 35668200,
+                "verifiedMiBPerSecond": 2.737907996478656
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 157.5,
+                "p95Us": 231.2,
+                "elapsedNs": 91086500,
+                "verifiedMiBPerSecond": 351.3144099290235
+              },
+              "idle_bytes": 72413184,
+              "peak_bytes": 136519680
+            },
+            "baseline": {
+              "256": {
+                "n": 400,
+                "medianUs": 78.75,
+                "p95Us": 112.6,
+                "elapsedNs": 32924400,
+                "verifiedMiBPerSecond": 2.966075311926717
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 138.4,
+                "p95Us": 209.8,
+                "elapsedNs": 80386200,
+                "verifiedMiBPerSecond": 398.07827711721666
+              },
+              "idle_bytes": 15372288,
+              "peak_bytes": 15372288
+            }
+          },
+          {
+            "concord": {
+              "256": {
+                "n": 400,
+                "medianUs": 73.4,
+                "p95Us": 119.5,
+                "elapsedNs": 34439900,
+                "verifiedMiBPerSecond": 2.83555556200802
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 190.0,
+                "p95Us": 267.7,
+                "elapsedNs": 106079700,
+                "verifiedMiBPerSecond": 301.6599782993353
+              },
+              "idle_bytes": 19259392,
+              "peak_bytes": 19259392
+            },
+            "mihomo": {
+              "256": {
+                "n": 400,
+                "medianUs": 76.8,
+                "p95Us": 119.6,
+                "elapsedNs": 35988600,
+                "verifiedMiBPerSecond": 2.713532896528345
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 180.75,
+                "p95Us": 286.8,
+                "elapsedNs": 106510100,
+                "verifiedMiBPerSecond": 300.44099104216406
+              },
+              "idle_bytes": 30367744,
+              "peak_bytes": 31363072
+            },
+            "sing-box": {
+              "256": {
+                "n": 400,
+                "medianUs": 76.95,
+                "p95Us": 126.8,
+                "elapsedNs": 35283900,
+                "verifiedMiBPerSecond": 2.7677283406879627
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 172.7,
+                "p95Us": 256.3,
+                "elapsedNs": 104345100,
+                "verifiedMiBPerSecond": 306.6746785426436
+              },
+              "idle_bytes": 71798784,
+              "peak_bytes": 136970240
+            },
+            "baseline": {
+              "256": {
+                "n": 400,
+                "medianUs": 81.45,
+                "p95Us": 134.7,
+                "elapsedNs": 36880100,
+                "verifiedMiBPerSecond": 2.6479388613371437
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 146.15,
+                "p95Us": 250.8,
+                "elapsedNs": 95398200,
+                "verifiedMiBPerSecond": 335.43609837502174
+              },
+              "idle_bytes": 15355904,
+              "peak_bytes": 15355904
+            },
+            "arcadia": {
+              "256": {
+                "n": 400,
+                "medianUs": 77.1,
+                "p95Us": 112.0,
+                "elapsedNs": 34197500,
+                "verifiedMiBPerSecond": 2.855654653117918
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 146.55,
+                "p95Us": 229.1,
+                "elapsedNs": 88686300,
+                "verifiedMiBPerSecond": 360.8223592595474
+              },
+              "idle_bytes": 16166912,
+              "peak_bytes": 16166912
+            }
+          },
+          {
+            "mihomo": {
+              "256": {
+                "n": 400,
+                "medianUs": 79.55,
+                "p95Us": 127.8,
+                "elapsedNs": 36256300,
+                "verifiedMiBPerSecond": 2.693497405968066
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 212.55,
+                "p95Us": 277.8,
+                "elapsedNs": 113503100,
+                "verifiedMiBPerSecond": 281.93062568335137
+              },
+              "idle_bytes": 30552064,
+              "peak_bytes": 32178176
+            },
+            "sing-box": {
+              "256": {
+                "n": 400,
+                "medianUs": 71.5,
+                "p95Us": 105.2,
+                "elapsedNs": 32551300,
+                "verifiedMiBPerSecond": 3.00007219373727
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 166.9,
+                "p95Us": 258.4,
+                "elapsedNs": 118894100,
+                "verifiedMiBPerSecond": 269.14708131017437
+              },
+              "idle_bytes": 71434240,
+              "peak_bytes": 136663040
+            },
+            "baseline": {
+              "256": {
+                "n": 400,
+                "medianUs": 83.75,
+                "p95Us": 122.2,
+                "elapsedNs": 35798500,
+                "verifiedMiBPerSecond": 2.727942511557747
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 133.55,
+                "p95Us": 234.5,
+                "elapsedNs": 87845600,
+                "verifiedMiBPerSecond": 364.2755015618312
+              },
+              "idle_bytes": 15343616,
+              "peak_bytes": 15343616
+            },
+            "arcadia": {
+              "256": {
+                "n": 400,
+                "medianUs": 77.0,
+                "p95Us": 116.1,
+                "elapsedNs": 32682700,
+                "verifiedMiBPerSecond": 2.9880104764906203
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 147.1,
+                "p95Us": 242.1,
+                "elapsedNs": 101639800,
+                "verifiedMiBPerSecond": 314.83729798759936
+              },
+              "idle_bytes": 16175104,
+              "peak_bytes": 16175104
+            },
+            "concord": {
+              "256": {
+                "n": 400,
+                "medianUs": 72.0,
+                "p95Us": 124.5,
+                "elapsedNs": 34345300,
+                "verifiedMiBPerSecond": 2.843365758924802
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 199.3,
+                "p95Us": 291.6,
+                "elapsedNs": 111224500,
+                "verifiedMiBPerSecond": 287.7063956232665
+              },
+              "idle_bytes": 19251200,
+              "peak_bytes": 19251200
+            }
+          },
+          {
+            "sing-box": {
+              "256": {
+                "n": 400,
+                "medianUs": 107.35,
+                "p95Us": 169.1,
+                "elapsedNs": 48157600,
+                "verifiedMiBPerSecond": 2.027847110321112
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 164.75,
+                "p95Us": 236.7,
+                "elapsedNs": 101597000,
+                "verifiedMiBPerSecond": 314.96993021447486
+              },
+              "idle_bytes": 72110080,
+              "peak_bytes": 136052736
+            },
+            "baseline": {
+              "256": {
+                "n": 400,
+                "medianUs": 77.9,
+                "p95Us": 115.9,
+                "elapsedNs": 34841900,
+                "verifiedMiBPerSecond": 2.80283939739222
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 203.2,
+                "p95Us": 261.1,
+                "elapsedNs": 110248700,
+                "verifiedMiBPerSecond": 290.2528555892269
+              },
+              "idle_bytes": 15331328,
+              "peak_bytes": 15331328
+            },
+            "arcadia": {
+              "256": {
+                "n": 400,
+                "medianUs": 93.85,
+                "p95Us": 143.4,
+                "elapsedNs": 42153800,
+                "verifiedMiBPerSecond": 2.3166654014584687
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 193.6,
+                "p95Us": 263.7,
+                "elapsedNs": 110953600,
+                "verifiedMiBPerSecond": 288.4088483834684
+              },
+              "idle_bytes": 16142336,
+              "peak_bytes": 16142336
+            },
+            "concord": {
+              "256": {
+                "n": 400,
+                "medianUs": 83.3,
+                "p95Us": 118.2,
+                "elapsedNs": 37701700,
+                "verifiedMiBPerSecond": 2.5902346578536246
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 191.65,
+                "p95Us": 247.7,
+                "elapsedNs": 104188500,
+                "verifiedMiBPerSecond": 307.1356243731314
+              },
+              "idle_bytes": 19251200,
+              "peak_bytes": 19251200
+            },
+            "mihomo": {
+              "256": {
+                "n": 400,
+                "medianUs": 86.75,
+                "p95Us": 120.8,
+                "elapsedNs": 38823800,
+                "verifiedMiBPerSecond": 2.5153707262040297
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 204.3,
+                "p95Us": 303.9,
+                "elapsedNs": 129464700,
+                "verifiedMiBPerSecond": 247.17162284391034
+              },
+              "idle_bytes": 31989760,
+              "peak_bytes": 31989760
+            }
+          },
+          {
+            "baseline": {
+              "256": {
+                "n": 400,
+                "medianUs": 70.35,
+                "p95Us": 103.6,
+                "elapsedNs": 33794900,
+                "verifiedMiBPerSecond": 2.8896741816072837
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 143.65,
+                "p95Us": 221.4,
+                "elapsedNs": 106159600,
+                "verifiedMiBPerSecond": 301.43293682342437
+              },
+              "idle_bytes": 15360000,
+              "peak_bytes": 15360000
+            },
+            "arcadia": {
+              "256": {
+                "n": 400,
+                "medianUs": 71.9,
+                "p95Us": 120.3,
+                "elapsedNs": 32765600,
+                "verifiedMiBPerSecond": 2.9804505334863394
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 141.95,
+                "p95Us": 223.6,
+                "elapsedNs": 82954000,
+                "verifiedMiBPerSecond": 385.7559611350869
+              },
+              "idle_bytes": 16171008,
+              "peak_bytes": 16171008
+            },
+            "concord": {
+              "256": {
+                "n": 400,
+                "medianUs": 89.05,
+                "p95Us": 118.9,
+                "elapsedNs": 36930100,
+                "verifiedMiBPerSecond": 2.644353792705679
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 202.85,
+                "p95Us": 277.3,
+                "elapsedNs": 111594100,
+                "verifiedMiBPerSecond": 286.7535111623285
+              },
+              "idle_bytes": 19296256,
+              "peak_bytes": 19296256
+            },
+            "mihomo": {
+              "256": {
+                "n": 400,
+                "medianUs": 80.0,
+                "p95Us": 121.3,
+                "elapsedNs": 36089100,
+                "verifiedMiBPerSecond": 2.7059763197198046
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 194.65,
+                "p95Us": 265.6,
+                "elapsedNs": 108712600,
+                "verifiedMiBPerSecond": 294.35410430805626
+              },
+              "idle_bytes": 31703040,
+              "peak_bytes": 32251904
+            },
+            "sing-box": {
+              "256": {
+                "n": 400,
+                "medianUs": 72.65,
+                "p95Us": 113.5,
+                "elapsedNs": 34063100,
+                "verifiedMiBPerSecond": 2.866921977154164
+              },
+              "65536": {
+                "n": 512,
+                "medianUs": 189.5,
+                "p95Us": 293.9,
+                "elapsedNs": 188119500,
+                "verifiedMiBPerSecond": 170.10464093302394
+              },
+              "idle_bytes": 71761920,
+              "peak_bytes": 135159808
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "scope": "Windows x64 SOCKS5 loopback. The tested core is the executable in the local 1.1.5+3 Windows archive. The baseline comes from the published v1.1.5+2 Windows package. Five runs per case on a shared machine during other builds and emulator testing. Process peaks exclude the Flutter application.",
+  "timestampUtc": "2026-12-31T11:42:26.777035+00:00",
+  "archiveSha256": "45ef3a27997830282796a57ff55e7b7e588caee02c246e3d49983c3256de89bb"
+}

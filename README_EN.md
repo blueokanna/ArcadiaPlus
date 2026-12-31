@@ -26,7 +26,7 @@ In **Profiles**, add a Clash subscription, import a file or paste a share link. 
 
 ## Installation
 
-Download the package for your platform from [Releases](https://github.com/blueokanna/ArcadiaPlus/releases) and check its digest against `SHA256SUMS` for that version. The measurements below cover [v1.1.5+2](https://github.com/blueokanna/ArcadiaPlus/releases/tag/v1.1.5%2B2).
+Download the package for your platform from [Releases](https://github.com/blueokanna/ArcadiaPlus/releases) and check its digest against `SHA256SUMS` for that version. The current release is [v1.1.5+2](https://github.com/blueokanna/ArcadiaPlus/releases/tag/v1.1.5%2B2). Version `1.1.5+3` is under development.
 
 - **Windows x64**. Run the `*-windows-x64-setup.exe` installer or extract the `*-windows-x64-portable.zip` archive and launch `arcadiaplus.exe`. Both include the MSVC runtime. During upgrades, Windows Restart Manager closes instances holding files open, and Setup launches the app through Windows Shell when installation finishes.
 - **Android 7.0 (API 24) or later**. Choose `*-android-arm64-v8a-release.apk` for 64-bit ARM or `*-android-armeabi-v7a-release.apk` for 32-bit ARM. Use the universal `*-android-release.apk` for x86_64 or if the architecture is unknown. Matching Debug packages are available for development.
@@ -432,9 +432,11 @@ The indicator follows the pointer and highlights each destination it passes. Rel
 
 On Android and iOS, presses, selection and active scrolling use system haptic feedback. Traffic statistics keep updating while the app is visible without input focus, including under a picture-in-picture window. UI sampling and animation pause when the window is hidden, and traffic sampling resumes as soon as it becomes visible. The native proxy continues processing traffic. Android notification statistics update independently while the screen is on.
 
-Decoded images use up to 6 MiB and 32 entries on mobile or 12 MiB and 64 entries on desktop. Cache limits halve at 135 MiB RSS. At 240,000,000 bytes the app evicts reclaimable images and limits the cache to 1 MiB and eight entries. The second limit lifts below 215,000,000 bytes. Large rule builds can trigger early cache reductions.
+Decoded images use up to 6 MiB and 32 entries on mobile or 12 MiB and 64 entries on desktop. Cache limits halve at 135 MiB RSS. At 240,000,000 bytes the app evicts reclaimable images and limits the cache to 1 MiB and eight entries. Navigation temporarily uses a solid surface and keeps the selected finish. The second limit lifts below 215,000,000 bytes. Large rule builds can trigger early cache reductions.
 
-An OS memory warning pauses petal and globe animations. Motion can resume after two visible samples without further warnings. Hiding the window releases the wallpaper layer and cached images and suspends sampling.
+An OS memory warning pauses petal and globe animations. Address lookups continue for both IP families while the app skips additional risk and ASN requests. Motion can resume after two visible samples without further warnings. Hiding the window releases the wallpaper layer and cached images and suspends sampling.
+
+Logs, connections, DNS queries and rules stop polling when another page covers them. DNS history keeps the latest 80 entries. Switching to DNS releases the connection snapshot. The rules page builds warnings and rule sets on demand, reads up to 200 rules per page and keeps up to 5,000 rows for scrolling. Search covers the full table.
 
 ### Dashboard components and frame budget
 
@@ -461,7 +463,7 @@ The picker offers two-way LibreSpeed nodes in Czechia, Japan and the United Stat
 
 Memory updates immediately on becoming visible and every three seconds thereafter. The left gauge shows live allocations tracked by the Rust allocator in this process. The right estimates the remainder by subtracting that value from process RSS. Both use the **300,000,000-byte** process target. Allocated and resident bytes differ, so missing samples and negative differences appear as `—`. The HarmonyOS VPN extension requires separate process measurements.
 
-The display refresh rate sets the build and raster frame budget. Sustained overruns hold the petals at their current phase, cap subsequent app-defined entrance and panel animations at 160 ms and limit navigation to at most one low-radius Gaussian blur pass. Consecutive stable frame samples restore effects. Service startup, shutdown and memory pressure pause decoration, and memory pressure limits exit lookups to basic address data. Pointer tracking and scrolling follow Flutter’s frame scheduler. Motion follows the system’s reduced-motion setting.
+The display refresh rate sets the build and raster frame budget. Sustained overruns hold the petals at their current phase, cap subsequent app-defined entrance and panel animations at 160 ms and limit navigation to at most one low-radius Gaussian blur pass. Consecutive stable frame samples restore effects. Service startup and shutdown pause decoration. Pointer tracking and scrolling follow Flutter’s frame scheduler. Motion follows the system’s reduced-motion setting.
 
 Flutter’s platform embedder selects the applicable Vulkan, OpenGL ES or Metal backend. On Android, `VpnService.Builder.establish()` returns a file descriptor for the virtual interface. Corduit reads packets in userspace and forwards them through native sockets. Android’s tethering offload serves traffic between the modem and Wi-Fi or USB. The current VPN interface provides no verifiable NPU offload path. [Impeller](https://docs.flutter.dev/perf/impeller) · [Android VpnService](https://developer.android.com/reference/android/net/VpnService) · [Android tethering offload](https://source.android.com/docs/core/data/tethering-offload)
 
@@ -522,21 +524,55 @@ Windows and Linux open the packaged GeoIP database in place. On Android 7.0 (API
 
 ## Performance measurements
 
+### 1.1.5+3 development build · Application processes
+
+Local builds measured on 2026-12-31 use peak working set on Windows and the highest recorded `VmHWM` across stages on Android. One MB is 1,000,000 bytes. **Some processes exceeded the 300 MB target.**
+
+| Android environment | Workload | Two process peaks (MB) |
+| --- | --- | ---: |
+| PLK110 · ARM64 Release · Vulkan | Isolated package, private display, dashboard launch and scroll | 277.00 / 264.19 |
+| Android 15 emulator · x86_64 Release | URL import, VPN, picture-in-picture, background forwarding and shutdown | 244.06 / 246.76 |
+| Same emulator · x86_64 Release | Local file import, 150,001 rules and 16 concurrent loopback echoes with the same VPN sequence | 227.93 / 254.41 |
+| Same emulator · x86_64 Debug | URL import with the same VPN sequence | 658.62 / 661.07 |
+| Same emulator · x86_64 Debug | Local file import, 150,001 rules and 16 concurrent loopback echoes with the same VPN sequence | 507.65 / 621.60 |
+
+All four Debug runs had already reached 484.22–498.74 MB at the first-use notice. The emulator used locally signed x86_64 APKs. The Quick Settings tile preferences intent opened the main activity in the same process. Long-press handling still depends on the device’s system UI.
+
+The PLK110 test package shared the ARM64 Release APK’s Rust library and used a different Dart AOT and test host. It had separate storage and was removed afterward. The device retained its installed applications and active VPN. The test left VPN control with the existing client and used no personal subscription.
+
+In a separate Release run on the emulator, the Aliyun current-route test displayed an exit IP, ISP and location before and after connecting. Cloudflare Hong Kong measured 55.8 Mbps down and 12.4 Mbps up over the direct path, and 177.4 Mbps down and 24.0 Mbps up through the selected loopback HTTP CONNECT proxy. These single samples verify routing and display behavior. Comparing network performance requires repeated measurements.
+
+Windows x64 used isolated Release diagnostic builds. Both versions shared the runner and Flutter engine, each loading its own Dart AOT and Rust DLL. Each workload alternated between versions for six runs per version. The table shows medians of process peaks and per-run raster P95 values.
+
+| Workload | 1.1.5+2 peak (MB) | 1.1.5+3 peak (MB) | Raster P95 (ms), previous → current |
+| --- | ---: | ---: | ---: |
+| 150,001 rules, all 16 requests matched | 179.24 | 178.77 | — |
+| Animated petals, 10 page transitions | 190.29 | 194.19 | 6.94 → 6.99 |
+| Image wallpaper, 10 page transitions | 195.95 | 191.96 | 7.50 → 8.42 |
+
+With an image wallpaper, median peak memory fell by about 4 MB. Frames exceeding the 60 Hz budget during build or rasterization increased from 45/1,634 to 61/1,548. The host ran other tasks during testing. The wallpaper and preview shared a decoded frame, and all three test sizes left zero cached bytes after release.
+
+Windows probed 32 public services. Direct connections received 15 HTTP responses. A local Corduit listener with `MATCH,DIRECT` received 12. Counts include error responses. Aliyun downloads completed on both paths. Intercon in Russia completed only on the direct path. Prague completed on neither. A separate Calivene integration test returned download, upload, exit IP, ISP and city for both direct and selected proxy paths.
+
+Subscription tests covered panel formats, signed query parameters and native configuration validation. The pinned corpus contained 100,052 rules in 17 Quantumult X filter lists. Three live indexes and three rule files passed validation through an IPv4 proxy scoped to the test process. The public IPv6 DNS over TLS connection timed out.
+
+[Per-run data, build hashes and scope](docs/benchmarks/2026-12-31-corduit-0.5.3-application.json) · [Windows test harness](scripts/verify_memory_budget.dart)
+
 ### 1.1.5+3 development build · Standalone cores on Windows x64
 
-On 2026-12-31 five standalone cores ran the same SOCKS5 loopback workload on a Windows 11 host. The table gives medians across five rounds. New connections matched rule 1 or 10,001. Reused connections matched the last rule with 256-byte and 64 KiB payloads. Memory is peak process working set in the reuse test.
+On 2026-12-31 five standalone cores ran the same SOCKS5 loopback workload on a Windows 11 host. ArcadiaPlus binaries came from the local Windows archive and the published `1.1.5+2` package. The table gives medians across five rounds. New connections matched rule 1 or 10,001. Reused connections matched the last rule with 256-byte payloads for latency and 64 KiB for throughput. Memory is peak process working set in the reuse test.
 
 | Core | First rule P95 (ms) | Last rule P95 (ms) | Reused P95 (μs) | Throughput (MiB/s) | Peak (MiB) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| ArcadiaPlus 1.1.5+3 · Corduit 0.5.3 | 2.446 | 2.598 | 111.1 | 329.92 | 15.42 |
-| ArcadiaPlus 1.1.5+2 · Corduit 0.5.2 | 23.391 | 24.693 | 130.4 | 336.05 | 14.66 |
-| Concord 0.1.1 | 2.119 | 2.386 | 135.9 | 296.40 | 18.48 |
-| mihomo 1.19.36 | 2.690 | 5.135 | 126.5 | 292.26 | 30.77 |
-| sing-box 1.14.11 | 3.090 | 5.716 | 120.9 | 213.51 | 128.03 |
+| ArcadiaPlus 1.1.5+3 · Corduit 0.5.3 | 2.013 | 1.956 | 120.3 | 360.82 | 15.42 |
+| ArcadiaPlus 1.1.5+2 · Corduit 0.5.2 | 22.833 | 25.712 | 115.9 | 335.44 | 14.64 |
+| Concord 0.1.1 | 1.741 | 1.809 | 118.9 | 298.91 | 18.37 |
+| mihomo 1.19.36 | 1.729 | 3.775 | 121.3 | 294.35 | 30.69 |
+| sing-box 1.14.11 | 1.726 | 4.208 | 126.8 | 306.67 | 130.20 |
 
-Compared with the published `1.1.5+2` build, this development build lowered new-connection latency. Reuse throughput fell by about 1.8% and peak working set rose by about 0.76 MiB. Compilation ran concurrently on the host. Results apply to this loopback workload only. Full VPN clients and public networks require separate measurements.
+Both development builds lowered new-connection latency relative to `1.1.5+2`. In the table above, reuse latency rose by 4.4 μs, throughput rose by 7.6% and peak working set increased by 0.78 MiB. Reuse throughput fell by 1.8% in the earlier build. The host ran other tasks during testing, and the throughput change varied in direction. Results apply only to this loopback workload. Full VPN clients and public networks require separate measurements.
 
-[Samples and binary hashes](docs/benchmarks/2026-12-31-corduit-0.5.3-windows.json) · [Benchmark driver](scripts/benchmark_standalone_windows.py)
+[Packaged core samples and hashes](docs/benchmarks/2026-12-31-corduit-0.5.3-packaged-windows.json) · [Earlier build](docs/benchmarks/2026-12-31-corduit-0.5.3-windows.json) · [Benchmark driver](scripts/benchmark_standalone_windows.py)
 
 <details>
 <summary>Published 1.1.5+2 and historical measurements</summary>

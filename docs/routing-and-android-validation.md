@@ -1,5 +1,25 @@
 # 分流与 Android 验证记录
 
+## 2026-12-31 Corduit 0.5.3 与 Calivene 1.1.0
+
+本次使用 `1.1.5+3` 本地测试包。Windows 测试从压缩包对应的 Release 目录加载 Rust 动态库，Android 模拟器安装测试签名的 x86_64 分包。各项测试的二进制摘要、进程峰值和分阶段读数见[应用实测](benchmarks/2026-12-31-corduit-0.5.3-application.json)。
+
+### Windows 本地协议与路由恢复
+
+[路由测试](../test/ordered_routes_test.dart)将域名静态映射到回环源站，实际转发 HTTP 请求。源站回复前按目标端口读取活动连接，同时检查响应状态和正文。首个请求经过 Shadowsocks 2022，热重载后第二个请求经过 Snell v6，数字回环地址走直连。另一次[进程重启测试](../scripts/verify_memory_budget.dart)核对全局模式、监听端口与代理组选择，恢复后经原端口收到预期的回环响应。
+
+| 目标 | 观察到的入站和出站 | HTTP 响应 |
+| --- | --- | --- |
+| 域名 `/ss` | `front/ss-local`、`ss-in/DIRECT` | `200` · `via /ss` |
+| 热重载后的域名 `/snell` | `front/snell-local`、`snell-in/DIRECT` | `200` · `via /snell` |
+| 回环地址 `/local` | `front/DIRECT` | `200` · `via /local` |
+
+### Android VPN 与首页
+
+Android 15 模拟器分别运行四次 Release 和四次 Debug。每个构建包含两次 URL 导入和两次系统文件选择器导入。文件组加载 150,001 条本地规则，16 路并发 CONNECT 回显均命中末条域名规则。每次均检查画中画、隐藏时的原生转发、回到前台和停止服务。Release 峰值最高 254,414,848 字节。Debug 峰值最高 661,065,728 字节，四次均在首次使用提示页超过 300,000,000 字节。
+
+单独运行的 Release 公网测试在服务停止和连接时均收到 bilibili 的 HTTP 200 响应。当前路由使用阿里云镜像下载，出口信息由独立查询提供。直连和指定 HTTP CONNECT 代理测速使用 Cloudflare 返回的出口信息。实测记录仅保留字段是否可用和测速机房。PLK110 真机另用独立包和私有显示验证 ARM64 首页，保留原 VPN 和应用数据。
+
 ## 2026-12-30 Corduit 0.5.2 本地联调
 
 本节记录使用相邻工作区的 Corduit 0.5.2、Courierust 1.1.4 和 Fastun 0.2.0 的联调构建。`1.1.5+2` 的默认构建已锁定 crates.io 发行包，可单独检出 ArcadiaPlus。

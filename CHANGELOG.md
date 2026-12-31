@@ -5,7 +5,8 @@
 - Migrate the Dart and Rust bindings to Calivene 1.1.0 and pin Corduit 0.5.3. Windows TUN uses Corduit's built-in Wintun backend.
 - Accept local WebAssembly modules for profile transforms. Keep the bounded runtime and the separately reviewed desktop worker. Remove the JavaScript runtime and its assets.
 - Handle encoded subscription install links in the URL field, clipboard and QR scanner. Detect redirect loops and report server access restrictions without disclosing credentials.
-- Show native heap usage and estimated remaining process memory every three seconds while visible. Reduce cache sizes and probe concurrency under load. Keep service startup available when estimated headroom is low.
+- Show the Rust heap and estimated app memory outside that heap side by side every three seconds while visible. Reduce cache sizes and probe concurrency under load. Keep service startup available when estimated headroom is low.
+- Pause polling on hidden diagnostics pages. Build DNS history, conversion warnings and rule sets as they enter the viewport. Preserve unchanged log rows and update rule counters without copying the loaded table.
 - Separate IPv4 and IPv6, animate exit traffic from measured rates and open the speed server list above navigation. Use compact bottom navigation on portrait tablets and platform-specific light and dark icons.
 - Open the app from the Android Quick Settings tile on long press where supported by System UI.
 

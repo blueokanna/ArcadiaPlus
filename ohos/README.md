@@ -87,7 +87,7 @@ python ohos/scripts/build_rust_ohos.py
 
 可通过 `--ndk` 或 `OHOS_NDK` 指定 DevEco Studio 的 `openharmony/native` 目录。脚本支持含空格的路径，并在打包前校验目标架构和 VPN 扩展所需的 Rust 符号。
 
-- `ohos/entry/src/main/cpp/thirdparty/arm64-v8a/librust_lib_arcadiaplus.a`
+- `ohos/entry/src/main/cpp/rust/arm64-v8a/librust_lib_arcadiaplus.a`
   —— 静态链接进 `libarcadia_core.so`（扩展进程的引擎）。
 - `ohos/entry/libs/arm64-v8a/librust_lib_arcadiaplus.so`
   用于 UI 进程的 Calivene 绑定。`entry/libs` 是模块的本地库目录，
@@ -97,11 +97,11 @@ python ohos/scripts/build_rust_ohos.py
 
 脚本使用 `--locked`，默认从 crates.io 加载 Corduit 0.5.3。仅在指定 `--sibling-corduit` 时使用相邻仓库。VPN 扩展和 Flutter 分别使用同次构建生成的静态库与动态库。首页按 3 秒间隔采集 UI 进程的 Rust 存活分配和 RSS。VPN 扩展占用需独立采集。[本地内核联调说明](../README.md#引擎来源与本地联调)
 
-VPN 运行期间，首页直连与代理测速都在持有 TUN 描述符和套接字保护回调的扩展进程执行。界面通过当前会话的 `speed-tags` 分页读取出站，用 `speed-prepare` 取得有效期 10 秒的任务票据，再由 `speed-run` 调度 NAPI 工作线程。`speed-cancel` 只取消匹配的任务。断开 VPN 时清理任务和出站快照。未连接扩展时使用本进程的 Flutter Rust Bridge。设备验收应包含 VPN 授权、网络切换、任务取消和重新连接后的两条路径。
+VPN 运行期间，首页直连与代理测速都在持有 TUN 描述符和套接字保护回调的扩展进程执行。界面通过当前会话的 `speed-tags` 分页读取出站，用 `speed-prepare` 取得有效期 10 秒的任务票据，再由 `speed-run` 调度 NAPI 工作线程。`speed-cancel` 只取消匹配的任务。断开 VPN 时清理任务和出站快照。未连接扩展时通过 Calivene 调用 UI 进程内的 Rust 动态库。设备验收应包含 VPN 授权、网络切换、任务取消和重新连接后的两条路径。
 
 ### 2. 构建 HAP
 
-Flutter OHOS 构建时会重写 `app.json5`。通过 `--build-number` 传入完整版本码，确保补丁版本升级后即使构建序号从 1 重新开始，版本码也会递增。例如 `1.1.5+2` 对应 `101050002`。校验脚本会读取成品 `module.json`，核对应用标识、版本名和版本码。
+Flutter OHOS 构建时会重写 `app.json5`。通过 `--build-number` 传入完整版本码，确保补丁版本升级后即使构建序号从 1 重新开始，版本码也会递增。`1.1.5+3` 对应 `101050003`。校验脚本会读取成品 `module.json`，核对应用标识、版本名和版本码。
 
 ```bash
 code="$(python3 scripts/mobile_version.py)"
@@ -117,11 +117,11 @@ flutter build hap --release --build-number="$code"                 # 已配置 s
 `overrides`/`flutter_module` 模块。调试与真机安装依旧可以用 DevEco Studio 打开
 `ohos/` 目录完成。
 
-#### Corduit 0.5.2 联调记录
+#### Corduit 0.5.3 联调记录
 
-2026-12-30 在独立副本中用 Flutter `3.41.10-ohos-1.0.0`（`244a0e8a`）和 Dart 3.11.5 离线解析鸿蒙配置。Rust 1.97.0 通过本地路径构建 Corduit 0.5.2，使用 Courierust 1.1.4、`opt-level=1` 和 16 个代码生成单元，关闭 LTO。修正 AArch64 的 AES 和 NEON 编译条件后，Rust 发布构建无警告，静态分析和 151 项定向测试通过。此次 ARM64 未签名 HAP 的版本为 `1.1.5+1`，大小为 159,751,241 字节，SHA-256 为 `8a1fd5c3c33985efcc9c8b44a8340f4d6fd4fcee4906e45c73493790a52c5cd7`。
+2026-12-31 在独立工程中使用 Flutter OHOS、Dart 3.11 和 Rust 1.97.0 构建 `1.1.5+3`。静态分析通过，329 项专项测试通过、1 项跳过。ARM64 未签名 HAP 通过[产物校验](../scripts/verify_ohos_hap.py)，覆盖 337 项 Flutter 资源、118 个 Calivene 导出、私有 VPN 扩展、静态库摘要、文档通道和四条测速命令。[本地包摘要与验证范围](../docs/benchmarks/2026-12-31-corduit-0.5.3-application.json)
 
-[HAP 校验](../scripts/verify_ohos_hap.py)核对了 339 项 Flutter 资源、私有 VPN 扩展声明、Dart 和 ArkTS 两端的四条测速命令、异步 NAPI 入口、FRB 的 `SpeedProbe` 与出站列表符号、静态库摘要及动态库代码段。`check_profile_assets.py` 核对了 QuickJS Wasm 和许可。两个包内原生库均含系统 CA 目录 `/etc/security/certificates`。构建机 `hdc list targets` 返回空列表，仍需在真机上签名安装、授予 VPN 权限，并分别确认两个进程可以读取系统证书、验证 HTTPS 站点及在网络切换后继续测速。
+构建机未连接 HarmonyOS 设备。签名安装、VPN 授权、两个进程的 HTTPS 证书校验、切网后的测速和各进程峰值内存仍需在真机验证。
 
 ### 3. 签名与安装
 
