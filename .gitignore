@@ -51,10 +51,8 @@ app.*.map.json
 # Kotlin compiler session state
 android/.kotlin/
 
-# HarmonyOS build products: the Rust artifacts under thirdparty/ are staged by
-# ohos/scripts/build-rust-ohos.sh (or .ps1 on Windows) before every DevEco
-# build, and the HARs are produced by `flutter build har` — neither belongs in
-# the repository.
+# Generated HarmonyOS Rust archives, including the legacy staging location.
+/ohos/entry/src/main/cpp/rust/
 /ohos/entry/src/main/cpp/thirdparty/
 /ohos/har/*.har
 /ohos/har/*/

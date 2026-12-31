@@ -21,7 +21,7 @@ else:
 
 ABI = 'libs/arm64-v8a/'
 BRIDGE = 'librust_lib_arcadiaplus.so'
-STATIC = Path('ohos/entry/src/main/cpp/thirdparty/arm64-v8a/librust_lib_arcadiaplus.a')
+STATIC = Path('ohos/entry/src/main/cpp/rust/arm64-v8a/librust_lib_arcadiaplus.a')
 ARCHIVE_ID = b'arcadia-rust-archive-sha256='
 CHANNEL = b'com.arcadiaplus/profile_documents'
 SPEED_COMMANDS = (b'speed-tags', b'speed-prepare', b'speed-run', b'speed-cancel')
