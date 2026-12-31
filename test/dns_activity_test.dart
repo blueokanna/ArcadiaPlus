@@ -46,6 +46,56 @@ DnsQuerySnapshot snapshot(List<DnsQueryEvent> events) => DnsQuerySnapshot(
 
 void main() {
   setUpAll(loadAppFonts);
+  testWidgets('stable snapshots keep rows and long histories are lazy', (
+    tester,
+  ) async {
+    var reads = 0;
+    var changed = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DnsActivityPanel(
+            reader: () async {
+              reads++;
+              return (
+                queries: snapshot(
+                  List.generate(
+                    80,
+                    (i) => event('n$i.example', i, cached: i == 79 && changed),
+                  ),
+                ),
+                status: _status,
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final first = tester.widget(find.text('n79.example'));
+    expect(find.text('n0.example'), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(reads, 2);
+    expect(tester.widget(find.text('n79.example')), same(first));
+    changed = true;
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(find.textContaining('Cached · 2001:db8::42'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('n0.example'),
+      450,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('n0.example'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('query snapshots are bounded and polling stops when hidden', (
     tester,
   ) async {

@@ -20,17 +20,22 @@ class DnsActivityPanel extends StatefulWidget {
 
 class _DnsActivityPanelState extends State<DnsActivityPanel> {
   late final _controller = DnsActivityController(reader: widget.reader);
+  final _searchController = TextEditingController();
   String _search = '';
   String _filter = 'all';
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _controller.setVisible(TickerMode.valuesOf(context).enabled);
+    _controller.setVisible(
+      TickerMode.valuesOf(context).enabled &&
+          ModalRoute.isCurrentOf(context) != false,
+    );
   }
 
   @override
   void dispose() {
+    _searchController.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -43,146 +48,152 @@ class _DnsActivityPanelState extends State<DnsActivityPanel> {
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, _) {
-        final rows = _controller.records.where(
-          (row) =>
-              row.domain.toLowerCase().contains(_search) &&
-              (_filter != 'cache' || row.fromCache) &&
-              (_filter != 'failed' || _failed(row)),
-        );
+        final rows = _controller.records
+            .where(
+              (row) =>
+                  (_search.isEmpty ||
+                      row.domain.toLowerCase().contains(_search)) &&
+                  (_filter != 'cache' || row.fromCache) &&
+                  (_filter != 'failed' || _failed(row)),
+            )
+            .take(widget.compact ? 6 : 80)
+            .toList(growable: false);
         return Card.filled(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.dns_rounded, color: c.primary),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        zh ? 'DNS 查询' : 'DNS queries',
+          clipBehavior: Clip.antiAlias,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide =
+                  constraints.maxWidth >= 792 &&
+                  MediaQuery.textScalerOf(context).scale(14) < 22;
+              final header = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.dns_rounded, color: c.primary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          zh ? 'DNS 查询' : 'DNS queries',
+                          style: t.titleMedium,
+                        ),
+                      ),
+                      Text(
+                        '${_controller.records.length}',
                         style: t.titleMedium,
                       ),
-                    ),
-                    Text('${_controller.records.length}', style: t.titleMedium),
-                    IconButton(
-                      onPressed: _controller.loading
-                          ? null
-                          : _controller.refresh,
-                      tooltip: zh ? '刷新' : 'Refresh',
-                      icon: const Icon(Icons.refresh_rounded),
-                    ),
-                    if (!widget.compact)
                       IconButton(
                         onPressed: _controller.clearing
                             ? null
-                            : _controller.clear,
-                        tooltip: zh ? '清空记录' : 'Clear history',
-                        icon: const Icon(Icons.delete_sweep_outlined),
+                            : _controller.refresh,
+                        tooltip: zh ? '刷新' : 'Refresh',
+                        icon: const Icon(Icons.refresh_rounded),
                       ),
-                  ],
-                ),
-                if (!widget.compact) ...[
-                  const SizedBox(height: 8),
-                  TextField(
-                    onChanged: (value) =>
-                        setState(() => _search = value.trim().toLowerCase()),
-                    decoration: InputDecoration(
-                      hintText: zh ? '搜索域名' : 'Search domains',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final (key, label) in [
-                        ('all', zh ? '全部' : 'All'),
-                        ('cache', zh ? '缓存' : 'Cached'),
-                        ('failed', zh ? '失败' : 'Failed'),
-                      ])
-                        ChoiceChip(
-                          label: Text(label),
-                          selected: _filter == key,
-                          onSelected: (_) => setState(() => _filter = key),
+                      if (!widget.compact)
+                        IconButton(
+                          onPressed: _controller.clearing
+                              ? null
+                              : _controller.clear,
+                          tooltip: zh ? '清空记录' : 'Clear history',
+                          icon: const Icon(Icons.delete_sweep_outlined),
                         ),
                     ],
                   ),
-                ],
-                const SizedBox(height: 12),
-                if (_controller.failed)
-                  Text(
-                    zh
-                        ? '读取失败，保留上次快照'
-                        : 'Read failed; showing the last snapshot',
-                    style: TextStyle(color: c.error),
-                  ),
-                if (rows.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Text(
-                      zh ? '暂无匹配的 DNS 查询' : 'No matching DNS queries',
-                      textAlign: TextAlign.center,
-                      style: t.titleSmall,
+                  if (!widget.compact) ...[
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _searchController,
+                      onChanged: (value) =>
+                          setState(() => _search = value.trim().toLowerCase()),
+                      decoration: InputDecoration(
+                        hintText: zh ? '搜索域名' : 'Search domains',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        isDense: true,
+                      ),
                     ),
-                  )
-                else
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final wide =
-                          constraints.maxWidth >= 760 &&
-                          MediaQuery.textScalerOf(context).scale(14) < 22;
-                      return Column(
-                        children: [
-                          if (wide)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              child: _columns([
-                                Text(zh ? '时间' : 'Time', style: t.labelMedium),
-                                Text(
-                                  zh ? '域名' : 'Domain',
-                                  style: t.labelMedium,
-                                ),
-                                Text(zh ? '类型' : 'Type', style: t.labelMedium),
-                                Text(zh ? '解析' : 'Path', style: t.labelMedium),
-                                Text(
-                                  zh ? '结果' : 'Answer',
-                                  style: t.labelMedium,
-                                ),
-                                Text(
-                                  zh ? '耗时' : 'Duration',
-                                  style: t.labelMedium,
-                                ),
-                              ]),
-                            ),
-                          for (final row in rows.take(widget.compact ? 6 : 80))
-                            _QueryRow(row: row, wide: wide, zh: zh),
-                        ],
-                      );
-                    },
-                  ),
-                const SizedBox(height: 12),
-                Text(
-                  zh
-                      ? '最近 80 条解析记录 · 累计 ${_controller.total} 次。包含内核查址与本机递归；同一次访问可能触发多条解析，未进入解析器的 Fake-IP 合成不在此列。'
-                      : 'Latest 80 resolver calls · ${_controller.total} completed. Includes engine lookups and local recursion, not Fake-IP synthesis. One visit can trigger multiple calls.',
-                  style: t.bodySmall?.copyWith(color: c.onSurfaceVariant),
-                ),
-                if (_controller.dropped > BigInt.zero)
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final (key, label) in [
+                          ('all', zh ? '全部' : 'All'),
+                          ('cache', zh ? '缓存' : 'Cached'),
+                          ('failed', zh ? '失败' : 'Failed'),
+                        ])
+                          ChoiceChip(
+                            label: Text(label),
+                            selected: _filter == key,
+                            onSelected: (_) => setState(() => _filter = key),
+                          ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  if (_controller.failed)
+                    Text(
+                      zh
+                          ? '读取失败，保留上次快照'
+                          : 'Read failed; showing the last snapshot',
+                      style: TextStyle(color: c.error),
+                    ),
+                  if (rows.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Text(
+                        zh ? '暂无匹配的 DNS 查询' : 'No matching DNS queries',
+                        textAlign: TextAlign.center,
+                        style: t.titleSmall,
+                      ),
+                    )
+                  else if (wide)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: _columns([
+                        Text(zh ? '时间' : 'Time', style: t.labelMedium),
+                        Text(zh ? '域名' : 'Domain', style: t.labelMedium),
+                        Text(zh ? '类型' : 'Type', style: t.labelMedium),
+                        Text(zh ? '解析' : 'Path', style: t.labelMedium),
+                        Text(zh ? '结果' : 'Answer', style: t.labelMedium),
+                        Text(zh ? '耗时' : 'Duration', style: t.labelMedium),
+                      ]),
+                    ),
+                ],
+              );
+              final footer = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 12),
                   Text(
                     zh
-                        ? '繁忙时跳过 ${_controller.dropped} 条记录，解析不受影响。'
-                        : '${_controller.dropped} observations skipped under contention; resolution is unaffected.',
-                    style: t.bodySmall,
+                        ? '最近 80 条解析记录 · 累计 ${_controller.total} 次。包含内核查址与本机递归；同一次访问可能触发多条解析，未进入解析器的 Fake-IP 合成不在此列。'
+                        : 'Latest 80 resolver calls · ${_controller.total} completed. Includes engine lookups and local recursion, not Fake-IP synthesis. One visit can trigger multiple calls.',
+                    style: t.bodySmall?.copyWith(color: c.onSurfaceVariant),
                   ),
-              ],
-            ),
+                  if (_controller.dropped > BigInt.zero)
+                    Text(
+                      zh
+                          ? '繁忙时跳过 ${_controller.dropped} 条记录，解析不受影响。'
+                          : '${_controller.dropped} observations skipped under contention; resolution is unaffected.',
+                      style: t.bodySmall,
+                    ),
+                ],
+              );
+              return ListView.builder(
+                padding: const EdgeInsets.all(16),
+                shrinkWrap: widget.compact || !constraints.hasBoundedHeight,
+                primary: false,
+                itemCount: rows.length + 2,
+                itemBuilder: (context, index) {
+                  if (index == 0) return header;
+                  if (index > rows.length) return footer;
+                  return _QueryRow(row: rows[index - 1], wide: wide, zh: zh);
+                },
+              );
+            },
           ),
         );
       },

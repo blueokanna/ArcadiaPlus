@@ -68,6 +68,29 @@ void main() {
     SharedPreferences.resetStatic();
   });
   test(
+    'disposing a replaced app state keeps the current VPN listener',
+    () async {
+      SharedPreferencesStorePlatform.instance = _Preferences();
+      await storage.init();
+      final platform = PlatformProxyService.instance;
+      final previous = AppStateProvider();
+      final previousCallback = platform.onVpnStatusChanged;
+      final current = AppStateProvider();
+      final currentCallback = platform.onVpnStatusChanged;
+      try {
+        expect(currentCallback, isNotNull);
+        expect(currentCallback, isNot(previousCallback));
+        previous.dispose();
+        expect(platform.onVpnStatusChanged, same(currentCallback));
+        await previous.refreshConnections();
+      } finally {
+        current.dispose();
+      }
+      expect(platform.onVpnStatusChanged, isNull);
+    },
+  );
+
+  test(
     'mode and concurrent settings edits survive a fresh preference load',
     () async {
       final backend = _Preferences();

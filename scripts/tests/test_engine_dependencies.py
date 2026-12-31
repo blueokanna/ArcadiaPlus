@@ -202,6 +202,7 @@ class DependencyChecks(unittest.TestCase):
         manifest = engine.read_toml(rust / 'Cargo.toml')
         engine.validate_manifest(manifest)
         locked = engine.validate_lock(engine.read_toml(rust / 'Cargo.lock'))
+        self.assertEqual(locked['calivene'], self.expected['calivene'])
         self.assertEqual(manifest['dependencies']['corduit']['version'], '=' + locked['corduit'])
         self.assertEqual(locked['courierust'], self.expected['courierust'])
         self.assertEqual(set(locked), set(engine.PACKAGES))

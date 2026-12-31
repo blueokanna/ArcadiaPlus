@@ -297,7 +297,7 @@ class ExitIpController extends ChangeNotifier {
     final cancelled = _cancel = Completer<void>();
     final deadline = Timer(const Duration(seconds: 24), _cancelLookup);
     Future<void> enrich(ExitIpReport base) async {
-      if (AppMemoryPolicy.constrained.value) return;
+      if (AppMemoryPolicy.underPressure.value) return;
       final address = InternetAddress(base.ip);
       void publish(ExitIpReport updated) {
         if (!current()) return;
@@ -314,7 +314,7 @@ class ExitIpController extends ChangeNotifier {
         if (!current() || details == null) return;
         publish(base.assessed(details));
         final asn = details.asn;
-        if (asn == null || !current() || AppMemoryPolicy.constrained.value) {
+        if (asn == null || !current() || AppMemoryPolicy.underPressure.value) {
           return;
         }
         final traffic = parseAsnTraffic(

@@ -385,6 +385,11 @@ void main() {
   testWidgets(
     'IPv6 CheckIP wins over a late secondary result and IPv4 stays separate',
     (tester) async {
+      final cache = ImageCache();
+      addTearDown(() => AppMemoryPolicy.configure(cache));
+      AppMemoryPolicy.sample(cache, 275000000);
+      expect(AppMemoryPolicy.constrained.value, isTrue);
+      expect(AppMemoryPolicy.underPressure.value, isFalse);
       final adapter = _Probe();
       final controller = ExitIpController(
         clientFactory: (_, _) => Dio()..httpClientAdapter = adapter,
@@ -464,6 +469,32 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('OS pressure keeps address lookups and defers extra downloads', (
+    tester,
+  ) async {
+    final cache = ImageCache();
+    addTearDown(() => AppMemoryPolicy.configure(cache));
+    AppMemoryPolicy.sample(cache, null, pressure: true);
+    final adapter = _Probe();
+    final controller = ExitIpController(
+      clientFactory: (_, _) => Dio()..httpClientAdapter = adapter,
+    );
+    addTearDown(controller.dispose);
+    controller.configure(useProxy: false, port: 0, active: true);
+    adapter.lateV6.complete(
+      ResponseBody.fromString('{"ip":"2001:db8::2"}', 200),
+    );
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(controller.ipv4?.ip, '203.0.113.12');
+    expect(controller.ipv6?.ip, exitIpv6);
+    expect(controller.loading, isFalse);
+    expect(controller.report?.assessment, isNull);
+    expect(
+      adapter.requests.where((uri) => uri.host == 'checkip.com'),
+      hasLength(1),
+    );
+  });
 
   testWidgets('lookup deadline releases sockets and rejects late responses', (
     tester,

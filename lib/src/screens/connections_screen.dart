@@ -33,81 +33,47 @@ class ConnectionsScreen extends StatefulWidget {
   State<ConnectionsScreen> createState() => _ConnectionsScreenState();
 }
 
-class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
+class _ConnectionsScreenState extends State<ConnectionsScreen> {
   static const Duration _listInterval = Duration(seconds: 3);
 
   Timer? _listTimer;
-  bool _onTop = true;
-  bool _visibleDestination = true;
-  bool _observingLifecycle = false;
+  bool _pageVisible = false;
   bool _dns = false;
   AppStateProvider? _appState;
 
   @override
+  void initState() {
+    super.initState();
+    AppLifecycle.instance.visible.addListener(_syncTimer);
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _visibleDestination = TickerMode.valuesOf(context).enabled;
+    _pageVisible =
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
     _appState = context.read<AppStateProvider>();
-    final route = ModalRoute.of(context);
-    if (route != null) {
-      routeObserver.subscribe(this, route);
-      _onTop = route.isCurrent;
-    }
-    if (!_observingLifecycle) {
-      _observingLifecycle = true;
-      AppLifecycle.instance.visible.addListener(_syncTimer);
-    }
     _syncTimer();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted &&
-          _onTop &&
-          _visibleDestination &&
-          AppLifecycle.instance.isVisible) {
-        context.read<AppStateProvider>().refreshConnections();
-      }
-    });
   }
 
   @override
   void dispose() {
-    routeObserver.unsubscribe(this);
-    if (_observingLifecycle) {
-      AppLifecycle.instance.visible.removeListener(_syncTimer);
-      _observingLifecycle = false;
-    }
+    AppLifecycle.instance.visible.removeListener(_syncTimer);
     _listTimer?.cancel();
     _appState?.discardConnectionSnapshot();
     super.dispose();
   }
 
-  void _setOnTop(bool onTop) {
-    if (_onTop == onTop) return;
-    _onTop = onTop;
-    _syncTimer();
-    if (onTop && _visibleDestination && AppLifecycle.instance.isVisible) {
-      context.read<AppStateProvider>().refreshConnections();
-    }
-  }
-
-  @override
-  void didPush() => _setOnTop(true);
-
-  @override
-  void didPopNext() => _setOnTop(true);
-
-  @override
-  void didPushNext() => _setOnTop(false);
-
-  @override
-  void didPop() => _setOnTop(false);
-
   void _syncTimer() {
-    if (_onTop &&
-        _visibleDestination &&
-        !_dns &&
-        AppLifecycle.instance.isVisible) {
-      _listTimer ??= Timer.periodic(_listInterval, (_) {
-        if (mounted) context.read<AppStateProvider>().refreshConnections();
+    if (_pageVisible && !_dns && AppLifecycle.instance.isVisible) {
+      if (_listTimer != null) return;
+      final timer = _listTimer = Timer.periodic(
+        _listInterval,
+        (_) => _appState?.refreshConnections(),
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && timer.isActive) _appState?.refreshConnections();
       });
     } else {
       _listTimer?.cancel();
@@ -120,7 +86,7 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
     if (!PlatformUtils.isOHOS || !appState.isServiceRunning) {
       await appState.refreshStatus();
     }
-    await appState.refreshConnections();
+    if (mounted && _listTimer != null) await appState.refreshConnections();
   }
 
   @override
@@ -138,9 +104,10 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
           ),
         ),
         actions: [
-          Consumer<AppStateProvider>(
-            builder: (context, appState, child) {
-              if (appState.activeConnections.isNotEmpty) {
+          Selector<AppStateProvider, bool>(
+            selector: (_, state) => state.activeConnections.isNotEmpty,
+            builder: (context, hasConnections, child) {
+              if (hasConnections && !_dns) {
                 return TextButton.icon(
                   onPressed: () => _showCloseAllDialog(context),
                   icon: const Icon(Icons.close),
@@ -185,18 +152,19 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> with RouteAware {
               selected: _dns,
               onChanged: (dns) {
                 setState(() => _dns = dns);
+                if (dns) _appState?.discardConnectionSnapshot();
                 _syncTimer();
               },
             ),
           ),
           Expanded(
             child: _dns
-                ? SingleChildScrollView(
+                ? Padding(
                     padding: PageInsets.scroll(
                       context,
                       const EdgeInsets.all(12),
                     ),
-                    child: DnsActivityPanel(),
+                    child: const DnsActivityPanel(),
                   )
                 : Selector<AppStateProvider, (bool, List<ActiveConnection>)>(
                     selector: (_, state) =>

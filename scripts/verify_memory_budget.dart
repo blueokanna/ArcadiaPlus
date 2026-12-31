@@ -253,7 +253,12 @@ Future<void> main(List<String> arguments) async {
       },
       'rules': ['RULE-SET,local,DIRECT', 'MATCH,REJECT'],
     });
-    final report = await providers.prepare('benchmark', profile);
+    final report = await providers.prepare(
+      'benchmark',
+      profile,
+      allowLocalFiles: true,
+      allowNetwork: false,
+    );
     final providerPeak = ProcessInfo.maxRss;
     if (report.entryCount != count + 1) throw StateError('Incomplete provider');
     final config = ConfigConverter.convertClashYamlToJson(

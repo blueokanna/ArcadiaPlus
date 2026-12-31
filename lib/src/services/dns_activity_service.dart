@@ -47,6 +47,30 @@ class DnsActivityController extends ChangeNotifier {
   int _generation = 0;
   Timer? _timer;
 
+  // Calivene gives each snapshot fresh answer lists. Compare their contents
+  // before replacing the visible rows or notifying the viewport.
+  bool _sameRecords(List<DnsQueryEvent> events) {
+    if (records.length != events.length.clamp(0, 80)) return false;
+    for (var i = 0; i < records.length; i++) {
+      final previous = records[i];
+      final next = events[events.length - 1 - i];
+      if (previous.id != next.id ||
+          previous.completedAtMs != next.completedAtMs ||
+          previous.domain != next.domain ||
+          previous.queryType != next.queryType ||
+          previous.path != next.path ||
+          previous.outcome != next.outcome ||
+          previous.fromCache != next.fromCache ||
+          previous.stale != next.stale ||
+          previous.elapsedUs != next.elapsedUs ||
+          previous.truncated != next.truncated ||
+          !listEquals(previous.answers, next.answers)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   void setVisible(bool value) {
     if (_visible == value) return;
     _visible = value;
@@ -85,21 +109,34 @@ class DnsActivityController extends ChangeNotifier {
     }
     final generation = _generation;
     loading = true;
+    var changed = false;
     try {
       final value = await reader();
       if (_disposed || generation != _generation) return;
-      records = List.unmodifiable(
-        value?.queries.events.reversed.take(80) ?? const <DnsQueryEvent>[],
-      );
-      total = value?.queries.total ?? BigInt.zero;
-      dropped = value?.queries.dropped ?? BigInt.zero;
+      final nextTotal = value?.queries.total ?? BigInt.zero;
+      final nextDropped = value?.queries.dropped ?? BigInt.zero;
+      final events = value?.queries.events ?? const <DnsQueryEvent>[];
+      changed =
+          failed ||
+          total != nextTotal ||
+          dropped != nextDropped ||
+          status != value?.status;
+      if (!_sameRecords(events)) {
+        records = List.unmodifiable(events.reversed.take(80));
+        changed = true;
+      }
+      total = nextTotal;
+      dropped = nextDropped;
       status = value?.status;
       failed = false;
     } catch (_) {
-      if (!_disposed && generation == _generation) failed = true;
+      if (!_disposed && generation == _generation) {
+        changed = !failed;
+        failed = true;
+      }
     } finally {
       loading = false;
-      if (!_disposed && generation == _generation) notifyListeners();
+      if (changed && !_disposed && generation == _generation) notifyListeners();
     }
   }
 

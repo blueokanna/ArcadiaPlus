@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 class ConnectionState extends ChangeNotifier implements AppStateProvider {
+  int reads = 0;
   @override
   bool get isServiceRunning => true;
   @override
@@ -17,7 +18,10 @@ class ConnectionState extends ChangeNotifier implements AppStateProvider {
   @override
   String getFormattedTraffic(BigInt bytes) => bytes.toString();
   @override
-  Future<void> refreshConnections() async {}
+  Future<void> refreshConnections() async {
+    reads++;
+  }
+
   @override
   Future<void> refreshStatus() async {}
   @override
@@ -44,6 +48,34 @@ ActiveConnection connection(String id) => ActiveConnection(
 );
 
 void main() {
+  testWidgets('connection polling follows visibility without duplicate reads', (
+    tester,
+  ) async {
+    final state = ConnectionState();
+    addTearDown(state.dispose);
+    Widget page(bool visible) => ChangeNotifierProvider<AppStateProvider>.value(
+      value: state,
+      child: MaterialApp(
+        home: TickerMode(enabled: visible, child: const ConnectionsScreen()),
+      ),
+    );
+    await tester.pumpWidget(page(false));
+    await tester.pump(const Duration(seconds: 6));
+    expect(state.reads, 0);
+    await tester.pumpWidget(page(true));
+    expect(state.reads, 1);
+    await tester.pump(const Duration(seconds: 3));
+    expect(state.reads, 2);
+    await tester.pumpWidget(page(false));
+    await tester.pump(const Duration(seconds: 6));
+    expect(state.reads, 2);
+    await tester.pumpWidget(page(true));
+    expect(state.reads, 3);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
+    expect(state.reads, 3);
+  });
+
   testWidgets(
     'traffic updates preserve rows and reordered rows preserve animation state',
     (tester) async {
