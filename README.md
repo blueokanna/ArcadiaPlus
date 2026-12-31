@@ -26,10 +26,12 @@ ArcadiaPlus 是跨平台代理客户端，提供订阅管理、策略路由、�
 
 ## 安装
 
-从对应版本获取安装包，并核对发行页提供的 SHA-256 摘要。[下载发行包](https://github.com/blueokanna/ArcadiaPlus/releases)
+从[发行页](https://github.com/blueokanna/ArcadiaPlus/releases)下载适合设备的安装包，按同一版本的 `SHA256SUMS` 核对文件摘要。当前实测版本为 [v1.1.5+2](https://github.com/blueokanna/ArcadiaPlus/releases/tag/v1.1.5%2B2)。
 
 - **Windows x64**：运行 `*-windows-x64-setup.exe`，或解压 `*-windows-x64-portable.zip` 后运行 `arcadiaplus.exe`。两种包均随附 MSVC 运行库。覆盖安装时，Windows Restart Manager 负责关闭占用文件的旧实例，安装完成后通过 Windows Shell 启动应用。
 - **Android 7.0（API 24）及以上**。64 位 ARM 系统选 `*-android-arm64-v8a-release.apk`，32 位 ARM 系统选 `*-android-armeabi-v7a-release.apk`。x86_64 或架构不确定时选通用包 `*-android-release.apk`。对应的 Debug 包用于调试。
+
+**x86_64 设备和模拟器请使用通用包。** 该包包含原生 x86_64 库。单独安装 ARM 包时，系统可能通过指令转译运行应用，实测曾出现启动崩溃和进程峰值超过 300 MB 的情况。误装 ARM Release 分包时，可用同版本、同签名的通用 Release 包覆盖安装。请保留应用数据。
 
 若旧版 Windows 安装器报错 `CreateProcess failed; code 740`，请打开 `arcadiaplus.exe` 的「属性 → 兼容性」。如果勾选了「以管理员身份运行此程序」，取消勾选后可按当前用户权限启动。[Windows 启动验证](docs/routing-and-android-validation.md#windows-安装与启动)
 
@@ -277,7 +279,7 @@ Android 普通 VPN 无需 Root，随代理自动启停。首页依次显示加�
 
 切换物理网络时，Corduit 清除旧 DNS 缓存、取消进行中的拨号，并保留有效的 Fake-IP 映射。原有 TCP 连接可能需要重连。Android 按会话确认启动和停止，关闭隧道前先等待数据包线程退出。[切网复测方法](docs/routing-and-android-validation.md#android-切网与-fake-ip-租约)
 
-Corduit 0.5.2 的 [Android Debug 构建](docs/routing-and-android-validation.md#android-构建)覆盖 ARM64、ARMv7 和 x86_64。两个 64 位 ABI 的 19 个原生库均通过 16 KiB 对齐检查。清理 ZIP 空隙后，APK 为 389,547,869 字节，1,302 个条目的内容摘要不变。增量包与重排包均在 API 35 x86_64 模拟器上通过[普通模式切网](docs/routing-and-android-validation.md#android-api-35-的-vpn-与切网)与[严格 DNS 验证](docs/benchmarks/2026-12-30-android-api35-strict-0.5.2-hot19.json)。此前的 [Debug 与本地签名 Release 实测](docs/benchmarks/2026-12-28-android-api35-corduit-0.5.1.json)使用 Corduit 0.5.1。
+早期使用相邻 Corduit 0.5.2 源码的 [Android Debug 联调包](docs/routing-and-android-validation.md#android-构建)覆盖 ARM64、ARMv7 和 x86_64。两个 64 位 ABI 的 19 个原生库均通过 16 KiB 对齐检查。清理 ZIP 空隙后，联调包为 389,547,869 字节，1,302 个条目的内容摘要不变。增量包与重排包均在 API 35 x86_64 模拟器上通过[普通模式切网](docs/routing-and-android-validation.md#android-api-35-的-vpn-与切网)与[严格 DNS 验证](docs/benchmarks/2026-12-30-android-api35-strict-0.5.2-hot19.json)。此前的 [Debug 与本地签名 Release 实测](docs/benchmarks/2026-12-28-android-api35-corduit-0.5.1.json)使用 Corduit 0.5.1。
 
 复测预选测速时，先启用一个订阅或本地配置，停止 VPN 并重新打开应用。在「代理」页运行一次组测速，再长按可探测的单个节点。可用 `adb shell dumpsys connectivity` 确认测速期间没有建立 ArcadiaPlus VPN。DNS 数据面可用独立回环配置和设备探针验证。[回环配置](scripts/android_vpn_fixture.py) · [设备探针](scripts/verify_android_device.py)
 
@@ -398,7 +400,7 @@ HLS 下载应分别检查播放列表与媒体分片域名。Fake-IP 有助于�
 
 「设置 → 界面字体」提供系统字体、HarmonyOS Sans、HarmonyOS Sans 与 Google Sans Flex 混排，以及导入字体。混排用 HarmonyOS Sans 显示中文，Google Sans Flex 显示其覆盖的外文与数字。可导入 TTF、OTF 或含这些字体的 ZIP 包。源文件上限为 16 MiB，ZIP 解压后的字体总量上限为 48 MiB。字体选择和导入文件保存在本机。随附 HarmonyOS Sans 源自华为官方字体包。 [字体来源](https://developer.huawei.com/consumer/cn/design/resource-V1/) · [许可协议](assets/fonts/LICENSE-HarmonyOSSans.txt)
 
-窄屏首页从上到下展示 Corduit 控制、快捷操作、服务状态、流量统计、出口 IP 评估和网络测速。宽屏将流量统计放在内核右侧。「首页布局」可调整可选卡片的显隐与间距，并沿用旧版设置。
+窄屏首页默认依次展示 Corduit 控制、快捷操作、服务状态、流量统计、出口 IP 评估和网络测速。点右上角的「首页布局」可调整卡片的显隐与间距。舒展模式间距为 12 dp，紧凑模式为 8 dp。首页标题为 29 sp、字重 800，卡片标题为 19 sp、字重 700，正文按层级使用 17、15 和 13 sp。
 
 布局回归覆盖 320 dp 双倍字号、手机、平板和宽屏窗口，并检查长 IPv6 地址展示与完整复制。[首页布局测试](test/dashboard_ui_test.dart) · [双栈出口测试](test/checkip_test.dart)
 
@@ -487,11 +489,11 @@ Windows 静态分析通过，110 项 Python 测试全部通过。全量 Flutter 
 
 Ubuntu 24.04.5 LTS x64 虚拟机完成 Linux Release 构建，149 项界面与服务测试、15 项路由测试通过。其中 13 项内存策略测试在调整测试计时器的清理逻辑后再次通过。独立执行器、QuickJS 资源和 Xvfb 窗口启动检查通过。窗口测试使用软件 GL，无障碍总线不可用，尚未验证 Linux 硬件加速和屏幕阅读器。
 
-HarmonyOS 兼容工程静态分析通过，定向回归 341 项通过，1 项依赖宿主原生库的测试跳过。未签名 ARM64 HAP 通过文档通道、VPN 扩展、Rust 桥接和资源检查。iOS、macOS 已完成 Swift 语法检查和 `Info.plist` 解析。Apple 平台完整构建、HarmonyOS 真机 VPN 和当前工作树的托管 CI 仍待验证。
+该历史版本的 HarmonyOS 兼容工程通过静态分析和 341 项定向回归，跳过 1 项依赖宿主原生库的测试。未签名 ARM64 HAP 通过文档通道、VPN 扩展、Rust 桥接和资源检查。当时的 Apple 平台验证仅覆盖 Swift 语法检查和 `Info.plist` 解析。
 
 Android ARM64 和 x64 Release 隔离测试包均通过签名、JNI 导出、16 KiB 对齐与 QuickJS 资源检查。41 项 JVM 测试全部通过，Release Lint 报告 0 个错误、18 个警告。警告涉及资源、平台兼容性、动态库加载和 API 使用等。
 
-此前在 PLK110（Android 17，API 37）上验证过一版 ARM64 隔离测试包。在 1272 × 2772、560 dpi 下，底部五个导航按钮的无障碍边界相邻，最短边为 65.43 dp。Android 振动服务的一次历史快照记录了该包已完成的 27 次 `SEGMENT_FREQUENT_TICK`、14 次 `SEGMENT_TICK` 和 1 次 `CONFIRM`。这些记录可确认系统执行了触感请求。本次 ARM64 构建尚未在该设备上复测，实际渲染后端、各材质折射、触感强度、壁纸导入、本地文件测速和 DNS 数据面仍待验证。
+此前在 PLK110（Android 17，API 37）上验证过一版 ARM64 隔离测试包。在 1272 × 2772、560 dpi 下，底部五个导航按钮的无障碍边界相邻，最短边为 65.43 dp。Android 振动服务的一次历史快照记录了该包已完成的 27 次 `SEGMENT_FREQUENT_TICK`、14 次 `SEGMENT_TICK` 和 1 次 `CONFIRM`。这些记录可确认系统执行了触感请求。新版的材质折射、触感强度、壁纸导入、本地文件测速和 DNS 数据面仍待真机验证。
 
 #### Android 15 模拟器
 
@@ -525,6 +527,293 @@ Windows 和 Linux 可直接打开安装目录中的 GeoIP 文件。Android 7.0�
 
 ## 性能实测
 
+### 1.1.5+2 · Corduit 0.5.2
+
+**整进程峰值未全面满足 300 MB 预算。** Android 模拟器上，正式通用包的原生 x86_64 Release 在 14 次测量中最高为 248.40 MB。原生 x86_64 Debug 和转译运行的 ARM64 包在所有取得读数的测试中均超限。
+
+**与 1.1.5+1 相比，Windows 有两项性能回退。** 五内核回环测试中，新连接命中首条规则的 P95 为 0.96 → 24.78 ms。另用默认设置测试动态花瓣导航，栅格化 P95 为 2.837 → 7.201 ms。两项均取多轮中位数，界面测试期间宿主机负载有波动。
+
+[`v1.1.5+2`](https://github.com/blueokanna/ArcadiaPlus/releases/tag/v1.1.5%2B2) 对应提交 `f92dc9c`。[发布工作流](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52782094648)与[标签依赖审计](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52782094602)通过。下载的 14 个文件均与 GitHub 摘要一致，`SHA256SUMS` 中 12 项全部匹配。更新清单包含 8 个目标，其中 Android 仅列出 3 个 Release 包。[逐轮样本、文件摘要和测试范围](docs/benchmarks/2026-12-30-corduit-0.5.2-release.json)
+
+Android 的 6 个 APK 均通过 v2 签名和 16 KiB ZIP 对齐检查。三个 Release 包沿用上一版证书，SHA-256 指纹为 `3983a19e4b3c963b03cb5708774e0b08b3503f5a0fc92037f13d8789c3ef3e51`。Debug 包使用独立证书。ARMv7 和 ARM64 分包内的 Flutter 资源、对应架构的原生库均与同模式通用包一致。
+
+| Android 1.1.5+2 下载 | Release | Debug |
+| --- | ---: | ---: |
+| ARMv7（32 位） | [99.93 MB](https://github.com/blueokanna/ArcadiaPlus/releases/download/v1.1.5%2B2/ArcadiaPlus-v1.1.5%2B2-android-armeabi-v7a-release.apk) | [180.01 MB](https://github.com/blueokanna/ArcadiaPlus/releases/download/v1.1.5%2B2/ArcadiaPlus-v1.1.5%2B2-android-armeabi-v7a-debug.apk) |
+| ARM64（64 位） | [108.78 MB](https://github.com/blueokanna/ArcadiaPlus/releases/download/v1.1.5%2B2/ArcadiaPlus-v1.1.5%2B2-android-arm64-v8a-release.apk) | [224.16 MB](https://github.com/blueokanna/ArcadiaPlus/releases/download/v1.1.5%2B2/ArcadiaPlus-v1.1.5%2B2-android-arm64-v8a-debug.apk) |
+| 通用包（含 x86_64） | [204.84 MB](https://github.com/blueokanna/ArcadiaPlus/releases/download/v1.1.5%2B2/ArcadiaPlus-v1.1.5%2B2-android-release.apk) | [391.25 MB](https://github.com/blueokanna/ArcadiaPlus/releases/download/v1.1.5%2B2/ArcadiaPlus-v1.1.5%2B2-android-debug.apk) |
+
+表中为 APK 文件大小。上一版通用包的 Release 和 Debug 分别为 202.51 MB 和 385.50 MB。
+
+Windows 便携包和 Linux 压缩包中的独立内核通过配置、QuickJS、WASM 限制、任务取消、SOCKS5 路由和停机测试。Linux DEB 与压缩包中的 353 份文件一致。未签名的 HarmonyOS HAP 版本码为 `101050002`，与 Android 一致。HarmonyOS 真机 VPN 仍需验证。Apple 平台通过了 [CI 构建](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52773191163)，本次未发布 Apple 安装包。
+
+#### 正式通用 APK 的整进程峰值
+
+Android 15 x86_64 模拟器先后运行 GitHub 两版通用 Release 包，每版每项清空应用数据后冷启动两次。测试覆盖画中画流量、后台 VPN、前台恢复和停止服务。规则负载还验证了 16 路并发回显。下表按 `VmHWM` 计算，1 MB = 1,000,000 字节。样本量有限，两版按版本分批测量。
+
+| 负载 | 1.1.5+1 峰值中位数 | 1.1.5+2 峰值中位数 | 1.1.5+2 两次峰值 |
+| --- | ---: | ---: | ---: |
+| 普通 VPN | 242.69 MB | 243.20 MB | 242.57、243.84 MB |
+| VPN 与 150,001 条规则 | 238.40 MB | 237.26 MB | 226.12、248.40 MB |
+
+另一次升级测试中，上一版主动提示更新。关闭提示后用 ADB 覆盖安装已核验的通用包，版本码从 `101050001` 升到 `101050002`，保留 UID 和私有测试文件。新版首页的直连、代理和当前路径测速入口均可用。
+
+#### 正式 APK 的 300 MB 内存预算
+
+在 x86 和 x86_64 模拟器上，`1.1.5+2` 正式 APK 共取得 31 个进程峰值，其中 12 个超过 300 MB。每个进程只取一次最高读数。各组覆盖的启动、升级、VPN 和测速负载不同。未取得读数的启动失败、ARM 整系统模拟、真机隔离测试及本地构建单独记录。
+
+| 执行方式 | 进程最高峰值 | 超预算进程 / 已测进程 |
+| --- | ---: | ---: |
+| 原生 x86_64 Release | 248.40 MB | 0 / 14 |
+| 原生 x86_64 Debug | 589.73 MB | 3 / 3 |
+| ARMv7 转译 Release | 280.56 MB | 0 / 5 |
+| ARM64 转译 Release | 417.38 MB | 6 / 6 |
+| ARM64 转译 Debug | 1,122.61 MB | 3 / 3 |
+
+读数包括共享驻留页和进程内的转译开销。ARMv7 Debug 在 Android 11 转译时崩溃，未取得首页峰值。
+
+#### 两版正式 APK 冷启动对照
+
+在同一 Android 15 x86_64 系统镜像上分版本测试。每个包全新安装两次，第二轮倒序。下表是同一进程在首次使用提示页和首页的累计 `VmHWM` 中位数。上一版通用包指定 ABI，新版使用原生 x86_64 通用包和转译 ARM64 分包。
+
+| 执行方式 | 提示页，+1 → +2 | 首页，+1 → +2 |
+| --- | ---: | ---: |
+| 原生 x86_64 Release | 204.70 → 205.91 MB | 222.01 → 223.69 MB |
+| 原生 x86_64 Debug | 499.72 → 504.22 MB | 537.57 → 548.47 MB |
+| ARM64 转译 Release | 352.48 → 353.43 MB | 400.04 → 403.62 MB |
+| ARM64 转译 Debug | 773.43 → 792.80 MB | 955.58 → 1,060.70 MB |
+
+新版原生 Debug 的单次最高峰值为 589.73 MB。两轮中，两个 Debug 包和转译 ARM64 Release 在提示页就已超过 300 MB，此时尚未记录内核初始化成功。累计峰值之差无法单独衡量内核开销。
+
+两版转译 ARM64 Debug 的四次启动均超过 Android Activity Manager 的等待期限，随后仍能确认提示页、首页和内核初始化。
+
+#### ARM 整系统模拟
+
+在 360 × 720、160 dpi 下使用宿主机 OpenGL，分别安装未经修改的正式分包。每项读回已安装的 APK 核对摘要，确认首页可见、内核初始化成功，记录当时的进程 `VmHWM`。每项仅一次离线冷启动，未运行 VPN，不能据此推算 ARM 真机占用。
+
+| 系统 | 分包 | 进程峰值 |
+| --- | --- | ---: |
+| Android 7.0 | ARMv7 Release | 87.68 MB |
+| Android 7.0 | ARMv7 Debug | 355.00 MB |
+
+模拟器请求了两个 CPU，系统实际只报告一个在线 CPU。
+
+此前在 Android 7.0 ARMv7 模拟器上，首次安装成功后无法读回 APK。另一次测试中，Android 看门狗在窗口服务阻塞时终止了系统进程。关闭 GPU 模拟后，正式 ARMv7 Release 安装并通过摘要核验，但 Flutter 无法选择 EGL 配置，创建渲染表面时触发 `SIGABRT`。
+
+在 Release 之后接着安装 ARMv7 Debug 时，系统界面无响应，窗口服务阻塞。新建模拟器实例单独安装 Debug 后，`am start -W` 等待超时，随后确认首页可见，同一应用进程记录了 Dart VM 服务启动和内核首次初始化成功。进程峰值超过预算 55,004,416 字节。
+
+**合计**　加上这两次 ARMv7 冷启动，正式 APK 在各类模拟器上有读数的 33 个进程中有 13 个超限。各组负载和样本量不同，不能据此推算用户设备上的超限比例。
+
+Android 7.1 ARM64 模拟器缩小屏幕后未再记录帧缓冲区分配错误，系统仍未完成启动。测试在 `zygote` 第九次启动时结束，尚未安装 APK。
+
+#### x86 系统上的 ARM 转译与升级
+
+Android 11 x86_64 模拟器上的正式 ARMv7 Release 可以打开首页，峰值为 269.62 MB。ARMv7 Debug 在转译时触发 `SIGSEGV`，ARM64 Debug 和 Release 均触发 `SIGILL`。上一版通用包强制使用相同 ABI 后复现了这三项异常。另一个 32 位 x86 镜像上，ARMv7 Release 启动峰值为 280.56 MB，Debug 同样在转译时触发 `SIGSEGV`。
+
+正式签名的升级测试分别在 Android 11 和 15 上进行。将上一版通用包按 ARMv7 或 ARM64 安装，再用对应分包升级，均可进入首页并初始化内核。另用同版本的通用 Release 包覆盖 ARM 分包，系统自动改用原生 x86_64。两台模拟器的进程峰值分别从 263.65 降至 211.63 MB、从 415.94 降至 234.49 MB。四次覆盖安装都保留了应用 UID 和私有测试文件。
+
+#### ARM64 真机隔离验证
+
+Android 17 真机上使用单独签名和包名的测试程序。10 个原生库均与正式 ARM64 Release 包逐字节一致，包括 Dart AOT、Flutter 和 Rust。341 项 Flutter 资源中 332 项一致，其余差异涉及许可文本、来源说明及原生资源清单。系统拒绝在私有显示上启动 Activity，测试改用 `Presentation` 承载 `FlutterView`，分辨率为 1272 × 2772，密度为 560 dpi。
+
+四轮均使用 Impeller Vulkan，内核初始化成功，滚动后读到了直连、代理和当前路由三个测速入口。前两轮峰值为 271.79 和 261.32 MB。补充英文标题匹配和滚动中途采样后，两轮复测均读到首页全部六个模块，峰值为 286.40 和 262.48 MB。进程读数包含测试驱动，不含独立的显示服务。测试未覆盖正式 Activity 启动、真机升级或 VPN 转发。
+
+#### 正式通用 APK 的公网测速
+
+Android 15 模拟器使用 AliDNS IPv4 测试配置，系统 DNS 保持不变。VPN 运行时，直连和指定代理均显示测速端观察到的出口 IP、运营商和地区。只有指定 `ViaRule` 的 Cloudflare 请求经过本地 CONNECT 监听器。两轮连接到不同站点，速率仅代表当次路径。
+
+| Cloudflare 站点 | 直连下载 / 上传 | 直连 HTTPS 延迟 | 指定代理下载 / 上传 | 代理 HTTPS 延迟 | 整轮进程峰值 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 香港 | 43.7 / 11.0 Mbps | 32 ms | 138.7 / 27.6 Mbps | 96 ms | 228.87 MB |
+| 伦敦 | 23.9 / 6.03 Mbps | 270 ms | 24.8 / 1.92 Mbps | 653 ms | 230.15 MB |
+
+当前路由选择阿里云下载镜像。VPN 停止和运行时，首轮分别为 190.1 和 191.1 kbps，复测为 259.3 和 240.9 kbps。首轮只在停机时读到独立查询标记。复测向下滚动后，两种状态均读到独立查询的 IP、运营商和地区。查询与镜像可能命中不同的路由规则。两轮共四次 bilibili 检测均返回 HTTP 200。
+
+#### Windows 正式便携包与其他独立内核
+
+两版 GitHub 便携包中的 `arcadia-core.exe` 与另外三个独立内核轮换顺序，共测五轮。每轮加载相同的 10,001 条 IP-CIDR 规则，使用阻塞套接字在本机回环测试。新连接每个位置预热 20 次，再测 200 次 SOCKS5 建连及 256 字节回显。复用连接命中末条规则，预热后分别测 400 次 256 字节和 512 次 64 KiB 回显。表中为逐轮结果的中位数，速率按每次往返一份已校验的载荷计算。测试不含 Flutter、VPN 接管和公网传输。
+
+| 独立内核 | 新连接 P95，首条 / 末条 | 复用 256 字节 P95 | 复用 64 KiB 回显速率 | 复用测试峰值工作集 |
+| --- | ---: | ---: | ---: | ---: |
+| ArcadiaPlus 1.1.5+1 | 0.96 / 0.99 ms | 73.3 μs | 509.63 MiB/s | 14.22 MiB |
+| ArcadiaPlus 1.1.5+2 | 24.78 / 25.18 ms | 77.2 μs | 522.52 MiB/s | 14.65 MiB |
+| Concord 0.1.1+3 | 1.49 / 1.39 ms | 82.3 μs | 423.52 MiB/s | 18.40 MiB |
+| mihomo 1.19.36 | 1.40 / 2.10 ms | 86.7 μs | 408.51 MiB/s | 30.93 MiB |
+| sing-box 1.14.11 | 1.26 / 2.06 ms | 90.8 μs | 416.49 MiB/s | 130.02 MiB |
+
+**新版的 Windows 新连接尾延迟明显升高。** 另将两版正式内核单独交替测试四轮，首条 / 末条命中 P95 从 1.04 / 1.08 升至 16.05 / 16.20 ms。两版正式 DLL 在阻塞模式下的两轮首条 P95 中位数从 1.15 升至 25.09 ms，Python 超时模式下从 16.66 升至 31.33 ms。
+
+两版单独配对时，复用连接的小包 P95 从 92.45 升至 105.50 μs，64 KiB 速率从 443.59 降至 387.48 MiB/s。两组测试的吞吐变化方向相反，尚不能确认复用吞吐有稳定提升。
+
+<details>
+<summary>发行后修复、布局回归与本地诊断数据</summary>
+
+#### 发行后的源码验证
+
+[PR #5](https://github.com/blueokanna/ArcadiaPlus/pull/5) 的改动未包含在 `v1.1.5+2` 中。Android 更新器在首选 x86_64 的系统上优先选择通用包。窄屏先为地址和复制按钮留出宽度，大字号时允许 IPv4 在八位组之间换行。当前路由测速仅为相同 IP 补充缺失的运营商和地区信息。查询失败时保留速率，单独提示出口信息不可用。
+
+`fb1e48f` 的[合并检查](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52791152742)通过 10 个作业，8 个 APK 均用测试证书验证。后续 `9f132ef` 与 `dd3e7a8` 的本地合并测试通过 Flutter 833 项、Rust 69 项，分别跳过 15 和 5 项。HarmonyOS 通过 179 项专项测试，未签名 ARM64 HAP 通过版本、资源和原生库检查。Windows 上的 QuickJS 测试曾返回一次 `Execution`，随后三次单独重跑和完整回归均通过，原因尚未确定。
+
+`c9ecee4` 修复了同一 IPv6 地址因压缩写法不同而无法补全运营商的问题。首个地址保留原样，不合并不同地址或不同地址族。与 `ed6ba5e` 的合并测试通过 Flutter 839 项、首页 352 个组合和 Windows 正式原生库联调 49 项，分别跳过 16、0、1 项。[10 个 CI 作业](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52807465869)均检出合并提交 `1af28a2` 并通过，8 个 APK 使用测试证书。
+
+同一合并版本的 HarmonyOS 专项测试通过 223 项、跳过 2 项，未签名 HAP 通过版本码、资源和原生库检查。Ubuntu 24.04 虚拟机以相同 Rust 源码通过 69 项、忽略 5 项。Windows QuickJS 另用 32 个独立进程复测，全部通过。
+
+Rust 的 DNS 地址筛选、规则窗口、搜索、配置指纹格式化及 HarmonyOS 分页仅依赖 `core` 和 `alloc`。独立 `no_std` 模块通过 4 项测试，并在 `thumbv7em-none-eabi` 和 `aarch64-unknown-none` 上编译通过。文件、平台桥接和网络运行时仍依赖 `std`。
+
+依赖锁文件与发行版一致。RustSec 离线快照覆盖 1,712 条公告，审计 213 个依赖时无匹配或警告。发行时的 OSV 检查对 130 个托管 Pub 包未发现匹配公告。
+
+重新渲染了 24 张中英文首页预览，覆盖手机、平板、桌面和明暗主题。PNG 均与发行标签中的文件逐字节一致。预览使用离线样例数据。
+
+本地为 `accc656d` 和 `6163664e` 两棵合并树各构建了 8 个测试签名 APK，涵盖 ARMv7、ARM64、x86_64 和通用包的 Debug 与 Release。两轮各通过 41 项 JVM 测试，Release Lint 各有 18 条警告、0 个错误。分包内的原生库和 Flutter 资源与同轮同模式通用包一致。两棵树的原生源码相同，第二轮复用了经摘要核验的 Rust JNI 库。
+
+在 Android 15 模拟器上，`6163664e` 的本地 x86_64 Release 通过香港 Cloudflare 测得直连下载 / 上传 32.5 / 7.69 Mbps，指定 `ViaRule` 为 104.1 / 30.2 Mbps。当前路由使用阿里云镜像，VPN 停止和运行时分别为 181.1 和 184.2 kbps。以上测试均显示出口 IP、运营商和地区。另一次测试中，本地代理为两个独立出口查询返回 HTTP 502，界面保留了 266.3 kbps 的下载结果并提示出口信息不可用。
+
+两轮普通 VPN 和 150,001 条规则负载的峰值中位数分别为 243.27 和 231.94 MB，测速与 VPN 测试的最高峰值为 252.16 MB。两轮规则测试均命中最后一条规则，完成 16 路并发回显。另验证了按钮取消按压后恢复、内存读数刷新和出口 IP 行内显示。
+
+#### Android Debug 内存对照
+
+在 Android 15 x86_64 模拟器上，用同一本地 Android 宿主和 Flutter 3.50.4 对照四组 Debug 包。前三组运行 `6163664e` 的 Dart 代码。各组全新安装两次，第二轮倒序。表中为进程 `VmHWM` 中位数。
+
+| 测试配置 | Dart 内核文件 | 首次使用提示页 | 首页或单控件 |
+| --- | ---: | ---: | ---: |
+| 默认打包 | 127.81 MB | 516.64 MB | 560.93 MB |
+| 不压缩内核和 isolate 快照 | 127.81 MB | 505.90 MB | 586.28 MB |
+| 移除内嵌源码 | 65.87 MB | 367.60 MB | 414.16 MB |
+| 只显示一个文本控件 | 53.27 MB | — | 329.26 MB |
+
+八次测量均超过 300 MB，单次最高为 593.22 MB。单控件组保留 Android 宿主和插件，跳过首页和 Dart 侧的 Corduit 初始化。移除内嵌源码会影响调试，正式包未采用这些实验设置。首轮中途重启过模拟器，另有一次启动等待超时且没有内存读数。
+
+#### Windows 服务检测与当前路由测速
+
+Windows 合并版诊断程序直连和经过本地 `MATCH,DIRECT` 监听器各检测了 32 项服务，分别收到 15 和 13 个 HTTP 响应，其中 2xx 响应分别为 12 和 10 个。监听器直接转发。收到响应只能说明该次请求有回包。
+
+| Windows 当前路由测速 | 直连下载 / 上传，Mbps | 本地监听器下载 / 上传，Mbps |
+| --- | ---: | ---: |
+| 阿里云 | 0.18 / — | 0.18 / — |
+| 清华镜像 | 99.44 / — | 103.26 / — |
+| 俄罗斯 Intercon | 2.72 / — | 16.66 / — |
+| 东京 | 43.17 / 0.87 | 41.98 / 0.86 |
+| 纽约 | 18.51 / — | — / — |
+| 布拉格，两轮 | — / — | — / — |
+| 自动选择东京 | 48.61 / 13.67 | 88.93 / 8.46 |
+
+横线表示没有读数。前三个节点只测下载，两条路径均取得出口 IP、运营商和地区。布拉格两轮均未取得速率。手选东京时，监听器路径只返回了出口 IP。自动选择东京时，两条路径均取得完整出口信息。
+
+#### Windows 两个发行标签的界面对照
+
+用 Flutter 3.50.4 编译两个标签各自的 Release 诊断入口，加载对应正式包的 Rust DLL 和执行器。两版共用隔离运行器和渲染器，窗口为 1184 × 761，刷新率 60 Hz。每次启动重置测试偏好，本地代理拒绝测试进程的在线更新请求。每项交替运行四对，导航每轮切换十次。表中为逐轮中位数。
+
+| 负载 | 进程峰值，+1 → +2 | 进程 CPU 时间，+1 → +2 | 帧构建 P95，+1 → +2 | 栅格化 P95，+1 → +2 |
+| --- | ---: | ---: | ---: | ---: |
+| 150,001 条规则 | 164.71 → 172.25 MB | 3.305 → 3.031 s | — | — |
+| 动态花瓣 | 170.12 → 187.97 MB | 5.883 → 8.539 s | 2.678 → 9.327 ms | 2.837 → 7.201 ms |
+| 图片壁纸 | 180.72 → 192.79 MB | 5.016 → 5.984 s | 3.277 → 2.320 ms | 5.925 → 6.210 ms |
+
+两版均按相同的帧号范围统计构建和栅格化耗时。只有新版诊断入口会在运行时检查花瓣动画是否推进、壁纸路径是否匹配。
+
+花瓣测试时宿主机 CPU 使用率中位数分别为 78.3% 和 91.8%，并行任务可能影响结果。一次导航中断和两次超时涉及的测试组均已重测。JSON 保留了中断记录及沿用旧偏好的对照。
+
+按 60 Hz 计算，构建或栅格化耗时超过 16.67 ms 的帧，在动态花瓣下从 10/1,482 增至 52/1,385，在图片壁纸下从 27/1,091 降至 10/1,122。
+
+另在新版花瓣下仅切换导航效果，液态玻璃与纯色的栅格化 P95 中位数分别为 21.580 和 4.447 ms。两组宿主机 CPU 使用率中位数均超过 93%。液态玻璃四轮分别为 6.23、6.56、42.69、36.60 ms。
+
+补测分两批，每批四轮，每轮轮换四种导航设置。A 批开始前宿主机 CPU 使用率为 75.0% 和 89.9%。降至 31.1% 和 29.5% 后，B 批倒序重测全部 16 次。表中每格按 A / B 排列，内存、耗时和 CPU 使用率为各批中位数，帧数为各批合计。
+
+| 动态花瓣与导航设置 | 进程峰值，MB | 栅格化 P95，ms | 宿主机 CPU | A 批超预算帧 / 总帧数 | B 批超预算帧 / 总帧数 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 上一版默认 | 175.04 / 169.59 | 2.940 / 2.234 | 89.7% / 34.5% | 26 / 1,487 | 13 / 1,493 |
+
+按 A / B 两批分别统计，上一版默认导航的帧构建 P95 为 3.087 / 1.778 ms，新版液态玻璃为 2.938 / 1.927 ms。
+| 新版液态玻璃 | 188.28 / 188.47 | 6.545 / 5.214 | 83.6% / 39.1% | 10 / 1,506 | 17 / 1,441 |
+
+按 A / B 两批分别统计，上一版默认导航的帧构建 P95 为 3.087 / 1.778 ms，新版液态玻璃为 2.938 / 1.927 ms。
+| 新版高斯模糊 | 185.99 / 184.76 | 6.123 / 4.318 | 85.2% / 27.2% | 26 / 1,459 | 1 / 1,510 |
+
+按 A / B 两批分别统计，上一版默认导航的帧构建 P95 为 3.087 / 1.778 ms，新版液态玻璃为 2.938 / 1.927 ms。
+| 新版纯色 | 175.55 / 175.76 | 4.147 / 3.170 | 79.4% / 29.9% | 30 / 1,446 | 8 / 1,475 |
+
+按 A / B 两批分别统计，上一版默认导航的帧构建 P95 为 3.087 / 1.778 ms，新版液态玻璃为 2.938 / 1.927 ms。
+
+两批中，新版默认液态玻璃的栅格化 P95 均高于上一版默认值，超预算帧占比的变化方向不一致。A 批第三轮纯色的栅格化 P95 达 21.43 ms。B 批第四轮宿主机 CPU 使用率最高达 96.9%。两批均保留了全部样本。
+
+#### 发行候选版本
+
+候选提交 `f92dc9c` 通过[全部 10 个 CI 作业](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52773191163)和 [Rust 依赖审计](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52773191388)。该提交沿用横屏修复版 `71dab6b` 的应用源码，修正了 HarmonyOS 打包版本。下载的 CI HAP 中，`module.json` 和 `pack.info` 均记录版本码 `101050002`。
+
+Windows 上通过 791 项 Flutter 测试，跳过 14 项。另测 11 种语言、10 种窗口尺寸和明暗主题，共 220 种首页布局。1440 × 960 下六张卡片均进入首屏，俄语测速卡底边还需滚动 3 dp。分栏测试覆盖 963 / 964、1099 / 1100 dp 和字号放大 1.5 倍时的 1537 / 1538 dp。
+
+扩展回归覆盖 16 种尺寸、11 种语言和两种主题，352 个组合均通过。用 `flutter test --dart-define=DASHBOARD_ALL_LOCALES=true test/dashboard_ui_test.dart --plain-name "expressive shell"` 复测滚动、分栏、横屏安全区和配置入口。
+
+在 Windows x64 上交替冷启动 12 月 29 日的首页基线与 `9e8e55e`。两版使用相同的 Flutter 渲染器和[诊断入口](scripts/verify_memory_budget.dart)，分别加载 Corduit 0.5.1 和 0.5.2。表中为整个进程的工作集峰值。
+
+| Windows Release 负载 | 配对数 | 峰值中位数，基线 → 新版 | 新版最高峰值 |
+| --- | ---: | ---: | ---: |
+| 150,001 条规则 | 4 | 174.82 → 190.46 MB | 193.91 MB |
+| 1,000,001 条规则 | 3 | 202.13 → 208.88 MB | 209.76 MB |
+| 花瓣导航 | 3 | 197.67 → 189.51 MB | 190.79 MB |
+| 壁纸导航 | 3 | 195.33 → 197.73 MB | 199.43 MB |
+
+每轮规则测试均命中 16 次并发回显。每轮导航切换 10 次，花瓣的栅格化 P95 中位数从 7.156 降至 6.134 ms，壁纸从 7.079 升至 7.137 ms。宿主机同时运行其他构建，少量样本只能说明本次负载的表现。
+
+32 个 HTTPS 服务在直连和本地监听器路径上分别收到 17 和 13 个 HTTP 响应。布拉格节点完成双向传输，阿里云和俄罗斯 Intercon 节点完成下载，三者均在两条路径上取得出口地址、运营商和地区。本地监听器按 `DIRECT` 规则转发。
+
+另用 Windows 便携包内的原生桥测试 Cloudflare。系统 DNS 环境下曾超时，改用 AliDNS DoH IPv4 测试配置后，香港节点直连下载 / 上传为 72.07 / 149.21 Mbps，经 IPv6 CONNECT 代理为 47.71 / 5.32 Mbps。此配置仅用于联调，公网速率随时间和路径变化。
+
+#### Android 整进程内存
+
+在 Android 15 x86_64 模拟器上交替冷启动 12 月 29 日的首页基线与 `9e8e55e`，每版各两次。每次清空应用数据，启动 VPN，验证画中画流量和后台隧道，返回前台后停止 VPN。规则负载额外验证 16 个并发回显均命中最后一条规则。峰值取进程的 `VmHWM`，按每 KiB 1,024 字节换算。
+
+| Android Release 负载 | 基线峰值中位数 | 新版峰值中位数 | 新版两次峰值 |
+| --- | ---: | ---: | ---: |
+| 普通 VPN | 243.75 MB | 221.46 MB | 227.58、215.33 MB |
+| VPN 与 150,001 条规则 | 239.52 MB | 249.67 MB | 246.99、252.35 MB |
+
+模拟器使用 2 个虚拟 CPU 和 Impeller OpenGL ES。启动参数请求 1,792 MiB，模拟器将内存调至 2,560 MiB。普通 VPN 测试遇到 ADB 清理失败，保留首个完整基线样本，重启模拟器后完成其余三次。表中样本均低于 300 MB，真机、其他渲染后端和更大输入的峰值仍需实测。
+
+另在 160 dpi 下验证首页测速。首轮 Cloudflare 直连和指定代理均未完成。复测时开启 VPN，测试配置和本地 CONNECT 代理均使用 AliDNS 的 IPv4 解析。直连香港下载 / 上传为 22.0 / 8.91 Mbps，指定 `ViaRule` 经伦敦为 25.6 / 1.93 Mbps。两条路径都显示了测速服务器报告的出口 IP、运营商和地区。当前路由选择阿里云镜像时，启用 VPN 前后分别测得 181.9 和 183.7 kbps，出口由独立查询提供。
+
+横屏修复后的本地 APK 又完成了两轮配对。普通 VPN 的峰值中位数为基线 244.61 MB、修复版 245.91 MB，规则负载分别为 238.81 和 250.76 MB。使用同一测试配置复测时，两路均连接香港，直连下载 / 上传为 48.3 / 9.15 Mbps，指定代理为 253.3 / 34.7 Mbps。只有指定代理通过本地 CONNECT 监听器。公网读数仅代表当次测试。
+
+Android 11 x86_64 模拟器通过 `libndk_translation` 运行 ARM 程序。本地四份 ARM 分包均通过安装、ABI 和摘要检查。ARMv7 Release 可进入首页，ARMv7 Debug 触发 `SIGSEGV`，ARM64 两包触发 `SIGILL`。上一版 GitHub 通用包指定相同 ABI 后复现了这三项异常。转译测试不能确认 ARM 真机兼容性。
+
+**包含 ARM 转译在内的整进程测试未达到 300 MB 目标。** 在 Android 15 x86_64 模拟器上，本地 ARM64 分包均能打开首页并初始化内核。Release 首次显示峰值 381.6 MB，另一次启动的 `VmHWM` 为 433.18 MB，Debug 为 863.82 MB。上一版正式包指定 ARM64 后为 395.09 MB。同一镜像使用 x86_64 原生库时，上一版和本地新版 Release 分别为 222.04 和 225.67 MB。Android 11 上的 ARMv7 Release 转译样本分别为 277.11 和 258.85 MB。各次冷启动独立测量，未扣除转译器映射。
+
+在相同版本和签名下，另用本地通用包覆盖安装 ARM 分包。Android 15 上进程峰值从 397.63 降至 212.62 MB，Android 11 上从 266.73 降至 216.76 MB。两次都自动选中 x86_64，应用 UID 和私有测试文件均保留。以上数据来自独立的覆盖安装测试，无法推算 ARM 真机的内存占用。
+
+#### Windows 独立内核
+
+新建连接使用[回环测试](scripts/benchmark_standalone_windows.py)，10,001 条 IP-CIDR 规则，阻塞 I/O，每轮预热 20 次、测量 200 次，列出第二批四轮的 P95 中位数。复用连接在末条命中后测量 400 次 256 字节回显和 512 次 64 KiB 回显，列出五轮中位数。速率按每次往返一份载荷计算，包含本地收发程序开销。测试范围限于独立内核和本地回环，不含 VPN 接管、应用界面和公网链路。
+
+| 内核 | 新连接 P95，首条 / 末条 | 复用连接 P95 | 复用连接回显速率 | 复用测试峰值工作集 |
+| --- | ---: | ---: | ---: | ---: |
+| Arcadia · Corduit 0.5.2 | 25.486 / 24.452 ms | 0.157 ms | 240.75 MiB/s | 14.59 MiB |
+| Concord 0.1.1+3 | 1.471 / 1.542 ms | 0.155 ms | 243.93 MiB/s | 18.29 MiB |
+| mihomo 1.19.36 | 1.508 / 2.293 ms | 0.187 ms | 148.67 MiB/s | 30.54 MiB |
+| sing-box 1.14.11 | 1.287 / 2.518 ms | 0.186 ms | 119.21 MiB/s | 128.81 MiB |
+
+与 12 月 29 日基线单独配对时，首条命中的新连接 P95 从 1.421 ms 升至 16.341 ms。分段测量显示等待主要集中在 SOCKS5 CONNECT 应答前。独立的 `socket2` 实验中，建连后立即调用 `peer_addr()` 有 130/400 次耗时超过 10 ms。该实验只能说明这一步可能增加延迟。
+
+使用[原生桥测试](scripts/benchmark_proxy_latency.py)加载两个版本的 DLL，每个规则位置各测两轮。首条命中的 P95 中位数在阻塞模式下从 2.05 升至 24.71 ms，Python 超时模式下从 25.85 降至 25.56 ms。客户端的 I/O 模式会影响比较结果。
+
+用同一组二进制文件复测，首条新连接 P95 为旧版 2.58 ms、新版 23.63 ms。复用连接的 256 字节回显 P95 分别为 0.143 和 0.135 ms，64 KiB 回显速率分别为 267.02 和 253.34 MiB/s。
+
+再将 GitHub `v1.1.5+1` 便携包与本地横屏修复版配对四轮。独立内核首条 / 末条新连接 P95 从 1.381 / 1.422 升至 16.105 / 15.817 ms，复用小包 P95 从 91.9 降至 89.6 μs，64 KiB 回显速率从 442.75 升至 519.81 MiB/s。复测时，将各版可执行文件放在 Windows 仓库根目录。
+
+复测上方的正式包对照时，使用两个 Windows 便携包中的执行器和 DLL。将 `1.1.5+1` 的文件分别命名为 `previous.exe` 和 `previous.dll`，`1.1.5+2` 保持原文件名。前两条命令各运行四轮，接下来的两条各运行五轮。
+
+```powershell
+python scripts/benchmark_standalone_windows.py ./arcadia-core.exe --baseline ./previous.exe --blocking-io --samples fresh-pair.json
+python scripts/benchmark_standalone_windows.py ./arcadia-core.exe --baseline ./previous.exe --established --samples established-pair.json
+python scripts/benchmark_standalone_windows.py ./arcadia-core.exe ./concord.exe ./mihomo.exe --baseline ./previous.exe --sing-box ./sing-box.exe --blocking-io --samples fresh-five.json
+python scripts/benchmark_standalone_windows.py ./arcadia-core.exe ./concord.exe ./mihomo.exe --baseline ./previous.exe --sing-box ./sing-box.exe --established --samples established-five.json
+python scripts/benchmark_proxy_latency.py ./rust_lib_arcadiaplus.dll ./mihomo.exe --baseline-dll ./previous.dll --blocking-io --samples bridge.json
+```
+
+</details>
+
+<details>
+<summary>历史首页 Release 记录</summary>
+
 ### 2026-12-29 服务状态与 Release 内存基线
 
 Windows x64 Release 与上一版使用相同的 Flutter 渲染后端、Corduit 桥接库和测试运行器，按两种顺序交替启动。每轮规则负载完成 16 个并发回显，每轮渲染负载执行 10 次页面切换。数据为进程生命周期工作集峰值，每 MB 为 1,000,000 字节。[逐轮样本与构建摘要](docs/benchmarks/2026-12-29-dashboard-v4.json)
@@ -552,9 +841,6 @@ Android VPN 对照使用专用 API 35 x86_64 模拟器，配置 Impeller OpenGL 
 本轮新版 Release 进程最高实测峰值为 **254.88 MB**，距 300 MB 预算尚有 **45.12 MB**。该结果覆盖上述 Windows 与 Android 模拟器负载。
 
 Windows 静态分析通过，Flutter 回归通过 758 项、跳过 5 项，Python 回归通过 110 项。320 dp、双倍字号和高对比度下，11 种语言的分组菜单均通过验证。Ubuntu x64 通过 100 项界面与服务测试、15 项路由测试和 Xvfb 窗口检查。HarmonyOS 通过 100 项界面与服务测试和 17 项网络与 VPN 生命周期测试。RustSec 和 OSV Pub 对锁定依赖均无匹配公告。[验证与构建摘要](docs/benchmarks/2026-12-29-dashboard-v4.json)
-
-<details>
-<summary>历史首页 Release 记录</summary>
 
 ### 初版首页网络诊断记录
 
@@ -850,7 +1136,9 @@ cargo test --manifest-path rust/Cargo.toml --locked
 | iOS（未签名构建） | `flutter build ios --release --no-codesign` |
 | Linux | `flutter build linux --release` |
 
-Windows 构建需要 Visual Studio 的「使用 C++ 的桌面开发」工作负载、MSVC 可再发行文件，以及创建 Flutter 插件符号链接的权限。Android 分类器与 CargoKit 引擎均使用 Rust 1.97.0，需安装 `armv7-linux-androideabi`、`aarch64-linux-android` 和 `x86_64-linux-android` 目标。分类器采用 `no_std`。规则分页、搜索和物理 DNS 筛选可仅用 `core` 与 `alloc` 编译。平台桥接、文件和网络运行时依赖 `std`。
+Windows 构建需要 Visual Studio 的「使用 C++ 的桌面开发」工作负载、MSVC 可再发行文件，以及创建 Flutter 插件符号链接的权限。Android 分类器与 CargoKit 引擎均使用 Rust 1.97.0，需安装 `armv7-linux-androideabi`、`aarch64-linux-android` 和 `x86_64-linux-android` 目标。
+
+Android 分类器采用 `no_std`。[规则分页、搜索和物理 DNS 筛选](rust/src/portable.rs)仅依赖 `core` 与 `alloc`，已为 `thumbv7em-none-eabi` 和 `aarch64-unknown-none` 两个裸机目标编译为 Rust 库。发行后的验证还覆盖了配置指纹格式化和 HarmonyOS 跨进程分页。平台桥接、文件和网络运行时依赖 `std`。
 
 从仓库根目录运行以下命令，可复现 CI 的 Android JVM 测试和 Release Lint。Windows 将 `./gradlew` 替换为 `.\gradlew.bat`。
 
@@ -890,7 +1178,7 @@ cargo +stable test --manifest-path rust/Cargo.toml --all-features --locked
 python scripts/verify_android_apks.py --llvm-nm "$ANDROID_NDK_NM"
 ```
 
-脚本检查 Debug 与 Release 各四包的签名、版本、ABI、Flutter 运行时、JNI、测速入口、分类器和资源。ARMv7 要求 4 KiB 对齐，ARM64 和 x86_64 要求 16 KiB 对齐。[发行工作流](.github/workflows/release.yml)在验证后暂存两种 ARM 分包及通用包，共六包。更新清单仅列出三种 Release 包。缺少完整签名材料时，请核对构建警告和证书指纹再分发。
+脚本检查 Debug 与 Release 各四包的签名、版本、ABI、Flutter 运行时、JNI、测速入口、分类器和资源。ARMv7 要求 4 KiB 对齐，ARM64 和 x86_64 要求 16 KiB 对齐。[发行工作流](.github/workflows/release.yml)在验证后暂存两种 ARM 分包及通用包，共六包。更新清单仅列出三种 Release 包。官方仓库要求 Release 包沿用 `v1.1.5+1` 的签名证书，并禁止 Debug 包使用该证书。本地可用 `--release-certificate-sha256` 指定预期的证书指纹。
 
 更新 `pubspec.yaml` 的版本时，在 `CHANGELOG.md` 中为同一版本补齐发布说明，标题包含构建号，例如 `## 1.1.3+3`。提交前运行 `python scripts/check_release_notes.py`，核对版本、标题唯一性和条目内容。[变更记录](CHANGELOG.md)
 

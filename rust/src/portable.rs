@@ -6,6 +6,34 @@ extern crate alloc;
 
 use self::alloc::vec::Vec;
 
+#[cfg(any(target_env = "ohos", test, arcadia_no_std))]
+#[path = "portable/pages.rs"]
+pub mod pages;
+
+/// Android and HarmonyOS exchange the same lowercase configuration fingerprint.
+#[cfg(any(target_os = "android", target_env = "ohos", test, arcadia_no_std))]
+pub fn fingerprint(hash: &[u8; 32]) -> self::alloc::string::String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut result = self::alloc::string::String::with_capacity(hash.len() * 2);
+    for &byte in hash {
+        result.push(HEX[usize::from(byte >> 4)] as char);
+        result.push(HEX[usize::from(byte & 15)] as char);
+    }
+    result
+}
+
+#[test]
+fn fingerprint_preserves_both_nibbles_and_leading_zeros() {
+    let mut bytes = [0u8; 32];
+    for (i, byte) in bytes.iter_mut().enumerate() {
+        *byte = if i < 16 { i as u8 } else { (i as u8 - 16) << 4 };
+    }
+    assert_eq!(
+        fingerprint(&bytes),
+        "000102030405060708090a0b0c0d0e0f00102030405060708090a0b0c0d0e0f0"
+    );
+}
+
 pub const MAX_WINDOW: u32 = 500;
 pub const MAX_SEARCH: u32 = 500;
 

@@ -26,10 +26,12 @@ In **Profiles**, add a Clash subscription, import a file or paste a share link. 
 
 ## Installation
 
-Download the package for your platform and verify its SHA-256 digest against the release manifest. [Releases](https://github.com/blueokanna/ArcadiaPlus/releases)
+Download the package for your platform from [Releases](https://github.com/blueokanna/ArcadiaPlus/releases) and check its digest against `SHA256SUMS` for that version. The measurements below cover [v1.1.5+2](https://github.com/blueokanna/ArcadiaPlus/releases/tag/v1.1.5%2B2).
 
 - **Windows x64**. Run the `*-windows-x64-setup.exe` installer or extract the `*-windows-x64-portable.zip` archive and launch `arcadiaplus.exe`. Both include the MSVC runtime. During upgrades, Windows Restart Manager closes instances holding files open, and Setup launches the app through Windows Shell when installation finishes.
 - **Android 7.0 (API 24) or later**. Choose `*-android-arm64-v8a-release.apk` for 64-bit ARM or `*-android-armeabi-v7a-release.apk` for 32-bit ARM. Use the universal `*-android-release.apk` for x86_64 or if the architecture is unknown. Matching Debug packages are available for development.
+
+**Use the universal APK on x86_64 devices and emulators.** It includes native x86_64 libraries. Installing an ARM split can trigger instruction translation. Some translated runs crashed at startup or exceeded 300 MB of process memory. If you installed an ARM Release split by mistake, install the universal Release APK with the same version and signing key over it to keep your data.
 
 If an older Windows installer reports `CreateProcess failed; code 740`, open **Properties → Compatibility** for `arcadiaplus.exe`. Clear **Run this program as an administrator** if it is selected to launch ArcadiaPlus with the current user’s permissions. [Windows launch validation](docs/routing-and-android-validation.md#windows-安装与启动)
 
@@ -273,7 +275,7 @@ The standard Android VPN starts and stops with the proxy and works without root.
 
 A physical network change clears stale DNS entries and cancels pending dials while retaining valid Fake-IP mappings. Existing TCP connections may need to reconnect. Android confirms startup and shutdown per session and waits for the packet worker to exit before closing the tunnel. [Handover test procedure](docs/routing-and-android-validation.md#android-切网与-fake-ip-租约)
 
-The [Android Debug build with Corduit 0.5.2](docs/routing-and-android-validation.md#android-构建) includes ARM64, ARMv7 and x86_64. All 19 native libraries across the two 64-bit ABIs passed 16 KiB alignment checks. Removing unused ZIP space reduced the APK to 389,547,869 bytes while preserving the content hashes of all 1,302 entries. Both APKs passed [VPN handover](docs/routing-and-android-validation.md#android-api-35-的-vpn-与切网) and [strict DNS checks](docs/benchmarks/2026-12-30-android-api35-strict-0.5.2-hot19.json) on API 35 x86_64 emulators. The earlier [Debug and locally signed Release tests](docs/benchmarks/2026-12-28-android-api35-corduit-0.5.1.json) used Corduit 0.5.1.
+An earlier [Android Debug integration build](docs/routing-and-android-validation.md#android-构建) used the adjacent Corduit 0.5.2 checkout and included ARM64, ARMv7 and x86_64. All 19 native libraries across the two 64-bit ABIs passed 16 KiB alignment checks. Removing unused ZIP space reduced that APK to 389,547,869 bytes while preserving the content hashes of all 1,302 entries. Both APKs passed [VPN handover](docs/routing-and-android-validation.md#android-api-35-的-vpn-与切网) and [strict DNS checks](docs/benchmarks/2026-12-30-android-api35-strict-0.5.2-hot19.json) on API 35 x86_64 emulators. The earlier [Debug and locally signed Release tests](docs/benchmarks/2026-12-28-android-api35-corduit-0.5.1.json) used Corduit 0.5.1.
 
 To reproduce a preselected latency test, select a subscription or local profile, stop the VPN and relaunch the app. In **Proxies**, test a group and then touch and hold a probe-capable node. Use `adb shell dumpsys connectivity` to confirm that the probes run with the ArcadiaPlus VPN stopped. Use the loopback fixture and the independent device probe for DNS traffic checks. [Loopback fixture](scripts/android_vpn_fixture.py) · [Device probe](scripts/verify_android_device.py)
 
@@ -394,7 +396,7 @@ For HLS downloads, inspect both playlist and media-segment domains. Fake-IP help
 
 **Settings → Interface font** offers the system font, HarmonyOS Sans, HarmonyOS Sans with Google Sans Flex, and imported fonts. The mixed option uses HarmonyOS Sans for Chinese and Google Sans Flex for its supported scripts and numerals. Import a TTF, OTF or a ZIP containing those fonts. The selected file may be up to 16 MiB and the extracted font data up to 48 MiB. The selection and imported files stay on the device. HarmonyOS Sans is bundled from Huawei’s official font package. [Font source](https://developer.huawei.com/consumer/cn/design/resource-V1/) · [Font license](assets/fonts/LICENSE-HarmonyOSSans.txt)
 
-On narrow screens, Home shows the Corduit control, Quick Actions, Service Status, Traffic Statistics, Exit IP Assessment and Network Speed Test in that order. Wide layouts place traffic statistics beside the engine. **Dashboard layout** controls optional card visibility and spacing and retains migrated preferences.
+On narrow screens, Home defaults to the Corduit control, Quick Actions, Service Status, Traffic Statistics, Exit IP Assessment and Network Speed Test in that order. Open **Dashboard layout** at the top right to choose visible cards and set the spacing to 12 dp (Comfortable) or 8 dp (Compact). The page title uses 29 sp at weight 800, card headings use 19 sp at weight 700, and body text uses 17, 15 and 13 sp.
 
 Layout tests cover 320 dp at double text scale, phones, tablets and wide windows. Exit IP tests verify that the full IPv6 address is available on the card and through the copy action. [Dashboard tests](test/dashboard_ui_test.dart) · [Dual-stack exit tests](test/checkip_test.dart)
 
@@ -483,11 +485,11 @@ The [navigation contrast test](test/navigation_appearance_test.dart) used minimu
 
 An Ubuntu 24.04.5 LTS x64 virtual machine built the Linux Release bundle and passed 149 UI and service tests and 15 routing tests. The 13 memory policy tests in the UI suite passed again after a change to test timer cleanup. The standalone worker, QuickJS assets and window startup under Xvfb passed verification. The window test used software GL without an accessibility bus. Linux hardware acceleration and screen readers remain unverified.
 
-The HarmonyOS compatibility project passed static analysis and 341 targeted tests. One test requiring a host native library was skipped. The unsigned ARM64 HAP passed document channel, VPN extension, Rust bridge and asset checks. Swift parsing and `Info.plist` validation passed for iOS and macOS. Full Apple builds, VPN operation on a physical HarmonyOS device and hosted CI for this working tree remain unverified.
+For this earlier build, the HarmonyOS compatibility project passed static analysis and 341 targeted tests. One test requiring a host native library was skipped. The unsigned ARM64 HAP passed document channel, VPN extension, Rust bridge and asset checks. Apple platform checks at that time covered Swift parsing and `Info.plist` validation.
 
 The isolated Android ARM64 and x64 Release APKs passed signature, JNI export, 16 KiB alignment and QuickJS asset checks. All 41 JVM tests passed. Release Lint reported zero errors and 18 warnings covering resources, platform compatibility, native library loading and API usage.
 
-An earlier isolated ARM64 APK was verified on a PLK110 running Android 17 (API 37). At 1272 × 2772 and 560 dpi, the five bottom navigation buttons had adjacent accessibility bounds with a minimum side of 65.43 dp. A snapshot of Android’s vibration history recorded 27 completed `SEGMENT_FREQUENT_TICK` events, 14 `SEGMENT_TICK` events and one `CONFIRM` event from the test package. These records confirm system execution of haptic requests. The current ARM64 build still requires device checks for the rendering backend, refraction by finish, perceived haptic intensity, wallpaper import, local profile latency and DNS routing.
+An earlier isolated ARM64 APK was verified on a PLK110 running Android 17 (API 37). At 1272 × 2772 and 560 dpi, the five bottom navigation buttons had adjacent accessibility bounds with a minimum side of 65.43 dp. A snapshot of Android’s vibration history recorded 27 completed `SEGMENT_FREQUENT_TICK` events, 14 `SEGMENT_TICK` events and one `CONFIRM` event from the test package. These records confirm system execution of haptic requests. The current ARM64 build still requires device checks for refraction by finish, perceived haptic intensity, wallpaper import, local profile latency and DNS routing.
 
 #### Android 15 emulator
 
@@ -521,6 +523,293 @@ Windows and Linux open the packaged GeoIP database in place. On Android 7.0 (API
 
 ## Performance measurements
 
+### 1.1.5+2 · Corduit 0.5.2
+
+**Some process peaks exceeded 300 MB.** On Android emulators, native x86_64 Release from the published universal APK peaked at 248.40 MB across 14 measurements. Every measured native x86_64 Debug and translated ARM64 process exceeded the budget.
+
+**Two Windows metrics regressed from 1.1.5+1.** In the five-core loopback comparison, first-rule P95 for new connections rose from 0.96 to 24.78 ms. Separate navigation tests with default settings and animated petals showed raster P95 rising from 2.837 to 7.201 ms. Both comparisons use medians across runs. Host load varied during the UI tests.
+
+[`v1.1.5+2`](https://github.com/blueokanna/ArcadiaPlus/releases/tag/v1.1.5%2B2) points to `f92dc9c`. The [release workflow](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52782094648) and [tag dependency audit](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52782094602) passed. All 14 downloads matched the GitHub digests and all 12 entries in `SHA256SUMS` matched the files. The update manifest lists eight targets, including the three Android Release APKs. [Samples, digests and scope](docs/benchmarks/2026-12-30-corduit-0.5.2-release.json)
+
+All six APKs passed v2 signature and 16 KiB ZIP alignment checks. The three Release APKs retained the previous signing certificate with SHA-256 fingerprint `3983a19e4b3c963b03cb5708774e0b08b3503f5a0fc92037f13d8789c3ef3e51`. Debug builds used a separate certificate. Each ARMv7 and ARM64 split matched the Flutter assets and native libraries for its ABI in the corresponding universal APK.
+
+| Android 1.1.5+2 downloads | Release | Debug |
+| --- | ---: | ---: |
+| ARMv7 (32-bit) | [99.93 MB](https://github.com/blueokanna/ArcadiaPlus/releases/download/v1.1.5%2B2/ArcadiaPlus-v1.1.5%2B2-android-armeabi-v7a-release.apk) | [180.01 MB](https://github.com/blueokanna/ArcadiaPlus/releases/download/v1.1.5%2B2/ArcadiaPlus-v1.1.5%2B2-android-armeabi-v7a-debug.apk) |
+| ARM64 (64-bit) | [108.78 MB](https://github.com/blueokanna/ArcadiaPlus/releases/download/v1.1.5%2B2/ArcadiaPlus-v1.1.5%2B2-android-arm64-v8a-release.apk) | [224.16 MB](https://github.com/blueokanna/ArcadiaPlus/releases/download/v1.1.5%2B2/ArcadiaPlus-v1.1.5%2B2-android-arm64-v8a-debug.apk) |
+| Universal (includes x86_64) | [204.84 MB](https://github.com/blueokanna/ArcadiaPlus/releases/download/v1.1.5%2B2/ArcadiaPlus-v1.1.5%2B2-android-release.apk) | [391.25 MB](https://github.com/blueokanna/ArcadiaPlus/releases/download/v1.1.5%2B2/ArcadiaPlus-v1.1.5%2B2-android-debug.apk) |
+
+The table shows APK download sizes. The previous universal APKs were 202.51 MB for Release and 385.50 MB for Debug.
+
+The standalone workers from the Windows and Linux archives passed profile validation, QuickJS, WASM limits, cancellation, SOCKS5 routing and shutdown tests. All 353 Linux bundle files matched across the DEB and archive. The unsigned HarmonyOS HAP and Android APKs used version code `101050002`. Physical HarmonyOS VPN behavior remains unverified. The Apple platforms passed [CI builds](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52773191163). This release has no Apple packages.
+
+#### Process memory in the published universal APKs
+
+The same Android 15 x86_64 emulator ran the two GitHub Release APKs in separate batches. Each workload used two cold starts per version with fresh storage. Every run checked picture-in-picture traffic, background VPN operation, foreground recovery and shutdown. The rule workload also verified 16 concurrent echoes. Peaks come from `VmHWM`, with 1 MB equal to 1,000,000 bytes. The sample is small and grouped by version.
+
+| Workload | 1.1.5+1 median peak | 1.1.5+2 median peak | Both 1.1.5+2 peaks |
+| --- | ---: | ---: | ---: |
+| Standard VPN | 242.69 MB | 243.20 MB | 242.57 and 243.84 MB |
+| VPN with 150,001 rules | 238.40 MB | 237.26 MB | 226.12 and 248.40 MB |
+
+In a separate upgrade test the previous APK offered the update. After dismissing the prompt, the test installed the verified universal APK in place with ADB. The version code increased from `101050001` to `101050002`. The UID and private test file survived, and Home displayed all three speed controls.
+
+#### The 300 MB budget for published APKs
+
+On x86 and x86_64 emulators, 12 of 31 measured processes running the published `1.1.5+2` APKs exceeded 300 MB. Each process contributes its highest reading. The groups cover different combinations of startup, upgrades, VPN and speed tests. Failed starts without readings, full ARM system emulation, the isolated phone test and local builds are recorded separately.
+
+| Execution | Highest process peak | Over budget / measured |
+| --- | ---: | ---: |
+| Native x86_64 Release | 248.40 MB | 0 / 14 |
+| Native x86_64 Debug | 589.73 MB | 3 / 3 |
+| Translated ARMv7 Release | 280.56 MB | 0 / 5 |
+| Translated ARM64 Release | 417.38 MB | 6 / 6 |
+| Translated ARM64 Debug | 1,122.61 MB | 3 / 3 |
+
+Measurements include shared resident pages and any in-process translation overhead. ARMv7 Debug crashed under translation on Android 11 before a Home peak could be measured.
+
+#### Cold starts on both published versions
+
+The same Android 15 x86_64 image ran both versions in separate batches. Each APK ran twice after fresh installs, with the order reversed in round two. The table gives median cumulative `VmHWM` at the first-use notice and on Home in the same process. The previous universal APK used an explicit ABI. The new version used the universal APK for native x86_64 and the ARM64 split for translation.
+
+| Execution | First-use notice, +1 → +2 | Home, +1 → +2 |
+| --- | ---: | ---: |
+| Native x86_64 Release | 204.70 → 205.91 MB | 222.01 → 223.69 MB |
+| Native x86_64 Debug | 499.72 → 504.22 MB | 537.57 → 548.47 MB |
+| Translated ARM64 Release | 352.48 → 353.43 MB | 400.04 → 403.62 MB |
+| Translated ARM64 Debug | 773.43 → 792.80 MB | 955.58 → 1,060.70 MB |
+
+Native Debug peaked at 589.73 MB on the new version. In both rounds, both Debug packages and translated ARM64 Release already exceeded 300 MB at the notice, before the core logged successful initialization. The difference between cumulative peaks cannot isolate the cost of the core.
+
+All four translated ARM64 Debug launches across both versions exceeded the Android Activity Manager wait time. The test subsequently verified the notice, Home and core initialization in all four.
+
+#### Full ARM system emulation
+
+The emulator used host OpenGL at 360 × 720 and 160 dpi. Each run verified the installed APK against the published split digest, confirmed the dashboard and core initialization, and recorded process `VmHWM` at that point. Each row covers one offline cold start without VPN traffic. These readings do not estimate memory use on physical ARM devices.
+
+| System | Split | Process peak |
+| --- | --- | ---: |
+| Android 7.0 | ARMv7 Release | 87.68 MB |
+| Android 7.0 | ARMv7 Debug | 355.00 MB |
+
+The emulator requested two CPUs. Android reported one online CPU.
+
+On the first Android 7.0 ARMv7 attempt installation succeeded but APK readback failed. In a later attempt the Android watchdog killed the system process while the window service was blocked. With GPU emulation disabled, the published ARMv7 Release APK installed and matched its digest. Flutter could not select an EGL configuration and aborted with `SIGABRT` while creating the rendering surface.
+
+Android System UI stopped responding and the window service blocked while installing ARMv7 Debug after Release. On a fresh emulator instance with Debug alone, `am start -W` timed out. Home subsequently appeared, and the same app process logged the Dart VM service and successful core initialization on the first attempt. The peak exceeded the budget by 55,004,416 bytes.
+
+**Across all emulators**, including these two ARMv7 cold starts, 13 of 33 measured processes running the published APKs exceeded the budget. The workloads and group sizes differ. These counts cannot predict how often devices in use will exceed the budget.
+
+The Android 7.1 ARM64 emulator no longer logged a framebuffer allocation error with the smaller display, but Android still failed to boot. The test stopped at the ninth `zygote` start, before APK installation.
+
+#### ARM translation and upgrades on x86 systems
+
+On Android 11 x86_64 the published ARMv7 Release split opened Home with a peak of 269.62 MB. Translation raised `SIGSEGV` in ARMv7 Debug and `SIGILL` in both ARM64 builds. The previous universal APKs reproduced all three failures with the same ABIs selected. On a separate 32-bit x86 image, the translated ARMv7 Release split reached 280.56 MB at startup and Debug again raised `SIGSEGV`.
+
+The signed upgrade tests installed the previous universal APK with ARMv7 on Android 11 and ARM64 on Android 15. Upgrading to the matching split opened Home and initialized the core in both cases. In separate tests, installing the same-version universal Release APK over each ARM split switched both systems to native x86_64. Peaks fell from 263.65 to 211.63 MB on Android 11 and from 415.94 to 234.49 MB on Android 15. All four installations retained the app UID and private test file.
+
+#### Isolated test on a physical ARM64 phone
+
+An Android 17 phone ran a separately signed test app with its own package ID. All ten native libraries matched the published ARM64 Release APK byte for byte, including Dart AOT, Flutter and Rust. Of 341 Flutter assets, 332 matched exactly. The differences involved license text, source notes and the native asset manifest. Android denied Activity launch on the private display, so a `Presentation` hosted the `FlutterView` at 1272 × 2772 and 560 dpi.
+
+All four runs used Impeller Vulkan, initialized the core and exposed all three speed controls after scrolling. The first two runs peaked at 271.79 and 261.32 MB. After matching capitalized English headings and sampling midway through each scroll, both repeats detected all six dashboard sections and peaked at 286.40 and 262.48 MB. Process peaks included the instrumentation runner and excluded the separate display service. This test did not cover production Activity startup, in-place upgrades or VPN forwarding on the phone.
+
+#### Public speed tests in the published universal APK
+
+An Android 15 emulator used an AliDNS IPv4 test profile without changing system DNS. With the VPN running, both paths displayed the exit IP, operator and region reported by the test server. Only the selected `ViaRule` proxy sent Cloudflare requests through the local CONNECT listener. The two runs reached different sites. Rates describe the individual paths at the time of each test.
+
+| Cloudflare site | Direct down / up | Direct HTTPS latency | Selected proxy down / up | Proxy HTTPS latency | Process peak for the run |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Hong Kong | 43.7 / 11.0 Mbps | 32 ms | 138.7 / 27.6 Mbps | 96 ms | 228.87 MB |
+| London | 23.9 / 6.03 Mbps | 270 ms | 24.8 / 1.92 Mbps | 653 ms | 230.15 MB |
+
+Current-route downloads from the Aliyun mirror reached 190.1 and 191.1 kbps with the VPN stopped and running. The repeat reached 259.3 and 240.9 kbps respectively. The first run captured the separate IP lookup label only with the VPN stopped. After scrolling farther, the repeat captured the IP, operator and region in both states. The lookup and mirror may match different routing rules. All four bilibili probes returned HTTP 200.
+
+#### Published Windows packages and other standalone cores
+
+We ran `arcadia-core.exe` from both GitHub portable archives alongside three other standalone cores, rotating their launch order across five rounds. Each process loaded the same 10,001 IP-CIDR rules. A blocking loopback client warmed up 20 times per position, then timed 200 new SOCKS5 connections with a 256-byte echo each. Established connections matched the last rule. After warmup each carried 400 echoes of 256 bytes and 512 of 64 KiB. The table reports medians across rounds. Rates count one verified payload per round trip. These tests exclude Flutter, VPN capture and public networks.
+
+| Standalone core | Fresh P95, first / last | Established 256-byte P95 | Established 64 KiB echo rate | Established peak working set |
+| --- | ---: | ---: | ---: | ---: |
+| ArcadiaPlus 1.1.5+1 | 0.96 / 0.99 ms | 73.3 μs | 509.63 MiB/s | 14.22 MiB |
+| ArcadiaPlus 1.1.5+2 | 24.78 / 25.18 ms | 77.2 μs | 522.52 MiB/s | 14.65 MiB |
+| Concord 0.1.1+3 | 1.49 / 1.39 ms | 82.3 μs | 423.52 MiB/s | 18.40 MiB |
+| mihomo 1.19.36 | 1.40 / 2.10 ms | 86.7 μs | 408.51 MiB/s | 30.93 MiB |
+| sing-box 1.14.11 | 1.26 / 2.06 ms | 90.8 μs | 416.49 MiB/s | 130.02 MiB |
+
+**Tail latency rose substantially for new Windows connections.** In four separate alternating rounds with only the two published ArcadiaPlus workers, first / last rule P95 rose from 1.04 / 1.08 to 16.05 / 16.20 ms. Two rounds with the published DLLs showed a rise in median first-rule P95 from 1.15 to 25.09 ms with blocking sockets and from 16.66 to 31.33 ms with Python timeout sockets.
+
+In the two-worker comparison, established small-echo P95 rose from 92.45 to 105.50 μs. The 64 KiB rate fell from 443.59 to 387.48 MiB/s. The two comparisons moved in opposite directions on throughput, so the measurements do not establish a consistent gain.
+
+<details>
+<summary>Post-release fixes, layout regressions and local diagnostics</summary>
+
+#### Post-release source checks
+
+The changes in [PR #5](https://github.com/blueokanna/ArcadiaPlus/pull/5) came after `v1.1.5+2`. The Android updater prefers the universal package on systems that list x86_64 first. Narrow screens reserve space for the address and copy button. Large text can wrap IPv4 addresses between octets. Current-route measurements fill in missing operator and location details only for the same IP. If the lookup fails, the speed remains visible with a separate notice about the missing exit information.
+
+All ten [integration jobs](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52791152742) passed for `fb1e48f`, with test signatures on all eight APKs. A later local merge of `9f132ef` and `dd3e7a8` passed 833 Flutter and 69 Rust tests, with 15 and five skipped respectively. HarmonyOS passed 179 focused tests and the unsigned ARM64 HAP passed version, asset and native library checks. A Windows QuickJS test returned `Execution` once. Three isolated retries and full reruns passed. The cause remains unknown.
+
+`c9ecee4` fixed missing operator details when two providers use different spellings of the same IPv6 address. It preserves the first spelling and keeps different addresses and address families separate. The merge with `ed6ba5e` passed 839 Flutter tests, 352 dashboard cases and 49 checks with the published Windows native libraries. The respective skip counts were 16, zero and one. All [ten CI jobs](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52807465869) checked out merge commit `1af28a2` and passed, with test signatures on eight APKs.
+
+The HarmonyOS suite for the same merge passed 223 tests and skipped two. The unsigned HAP passed version, asset and native checks. An Ubuntu 24.04 VM ran the same Rust sources with 69 passes and five ignored tests. All 32 additional Windows QuickJS checks passed in separate processes.
+
+Rust DNS filtering, rule windows, search, configuration fingerprint formatting and HarmonyOS paging use only `core` and `alloc`. The isolated `no_std` module passed four tests and compiled for `thumbv7em-none-eabi` and `aarch64-unknown-none`. Files, platform bridges and network runtimes still use `std`.
+
+Dependency lockfiles match the release. An offline RustSec snapshot with 1,712 advisories yielded no matches or warnings for 213 dependencies. The release OSV check found no matching advisories for 130 hosted Pub packages.
+
+We rendered all 24 Chinese and English dashboard previews again using offline fixtures. The phone, tablet and desktop PNGs in both themes were byte-identical to the images in the release tag.
+
+We locally built eight test-signed APKs for each merge tree, `accc656d` and `6163664e`, covering Debug and Release for ARMv7, ARM64, x86_64 and universal. Each run passed 41 JVM tests. Release Lint reported 18 warnings and no errors in each. Native libraries and Flutter assets in each split matched its universal APK. The two trees shared identical native sources, so the second build reused the verified Rust JNI libraries.
+
+On the Android 15 emulator, the local x86_64 Release from `6163664e` measured 32.5 / 7.69 Mbps down / up directly and 104.1 / 30.2 Mbps via `ViaRule` at Cloudflare Hong Kong. The Aliyun mirror returned 181.1 kbps with the VPN stopped and 184.2 kbps with it running. All four tests displayed the exit IP, operator and location. In a separate run the local proxy returned HTTP 502 for both exit lookups. The UI retained the 266.3 kbps download result and showed an exit lookup warning.
+
+Across two rounds the median process peaks were 243.27 MB for standard VPN and 231.94 MB with 150,001 rules. The highest peak across these speed and VPN tests was 252.16 MB. Both rule runs matched the last rule and completed 16 concurrent echoes. Separate checks verified that the button recovered after a cancelled press, the memory reading refreshed and the exit IP appeared inline.
+
+#### Android Debug memory comparison
+
+Four Debug builds used the same local Android host and Flutter 3.50.4 on an Android 15 x86_64 emulator. The first three ran the Dart code from `6163664e`. Each build ran twice after fresh installs, reversing the order in round two. The table shows median process `VmHWM`.
+
+| Configuration | Dart kernel file | First-use notice | Home or single widget |
+| --- | ---: | ---: | ---: |
+| Default packaging | 127.81 MB | 516.64 MB | 560.93 MB |
+| Uncompressed kernel and isolate snapshot | 127.81 MB | 505.90 MB | 586.28 MB |
+| Omit embedded source text | 65.87 MB | 367.60 MB | 414.16 MB |
+| Single text widget | 53.27 MB | — | 329.26 MB |
+
+All eight measurements exceeded 300 MB, with a maximum of 593.22 MB. The single-widget run retained the Android host and plugins, skipped Home and did not call Corduit from Dart. Omitting embedded sources affects debugging. The published APKs retain their original settings. The emulator restarted partway through round one. A separate launch wait timed out before any memory sample.
+
+#### Windows service probes and current-route speed tests
+
+The Windows diagnostic build probed 32 services directly and through a local `MATCH,DIRECT` listener. The paths returned 15 and 13 HTTP responses respectively, including 12 and 10 with 2xx status. The listener forwarded traffic directly. A response alone does not establish full service availability.
+
+| Windows current-route tests | Direct down / up, Mbps | Local listener down / up, Mbps |
+| --- | ---: | ---: |
+| Aliyun | 0.18 / — | 0.18 / — |
+| Tsinghua mirror | 99.44 / — | 103.26 / — |
+| Intercon, Russia | 2.72 / — | 16.66 / — |
+| Tokyo | 43.17 / 0.87 | 41.98 / 0.86 |
+| New York | 18.51 / — | — / — |
+| Prague, two attempts | — / — | — / — |
+| Automatic, Tokyo | 48.61 / 13.67 | 88.93 / 8.46 |
+
+A dash means no reading. The first three endpoints are download-only and returned the exit IP, operator and location on both paths. Neither Prague attempt returned a rate. The manual Tokyo test reported only the exit IP through the listener. Automatic selection reached Tokyo with all three fields on both paths.
+
+#### Windows UI comparison of the two release tags
+
+Flutter 3.50.4 compiled the Release diagnostic entry point from each tag. Each used its own published Rust DLL and worker, with a shared isolated runner and renderer at 1184 × 761 and 60 Hz. Each start used fresh preferences. A local proxy rejected update checks for the test processes. Four pairs alternated order per workload, with ten transitions per navigation run. Values are medians across runs.
+
+| Workload | Process peak, +1 → +2 | Process CPU time, +1 → +2 | Frame build P95, +1 → +2 | Raster P95, +1 → +2 |
+| --- | ---: | ---: | ---: | ---: |
+| 150,001 rules | 164.71 → 172.25 MB | 3.305 → 3.031 s | — | — |
+| Animated petals | 170.12 → 187.97 MB | 5.883 → 8.539 s | 2.678 → 9.327 ms | 2.837 → 7.201 ms |
+| Image wallpaper | 180.72 → 192.79 MB | 5.016 → 5.984 s | 3.277 → 2.320 ms | 5.925 → 6.210 ms |
+
+Both versions used the same frame selection and timing calculations. Only the newer diagnostic checked at runtime that the petals advanced and that the wallpaper path matched the test image.
+
+Median host CPU use during the petal runs was 78.3% and 91.8% respectively. Concurrent work may have affected the results. We repeated the affected groups after one navigation interruption and two timeouts. The JSON includes these interruptions and a comparison using previously saved preferences.
+
+At 60 Hz, frames exceeding the 16.67 ms budget in either build or raster rose from 10 of 1,482 to 52 of 1,385 with animated petals. With an image wallpaper the count fell from 27 of 1,091 to 10 of 1,122.
+
+Changing only the navigation effect on the newer build with petals gave median raster P95 of 21.580 ms for liquid glass and 4.447 ms for solid navigation. Median host CPU use exceeded 93% in both groups. Liquid glass varied widely at 6.23, 6.56, 42.69 and 36.60 ms across four runs.
+
+Two more batches rotated four settings across four rounds each. Host CPU readings were 75.0% and 89.9% before batch A. After readings of 31.1% and 29.5%, batch B repeated all 16 starts in reverse order. Paired values show A / B. Each batch reports medians for memory, time and CPU use, and totals for frame counts.
+
+| Navigation with animated petals | Process peak, MB | Raster P95, ms | Host CPU | A over budget / total | B over budget / total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous default | 175.04 / 169.59 | 2.940 / 2.234 | 89.7% / 34.5% | 26 / 1,487 | 13 / 1,493 |
+
+Median frame build P95 in A / B was 3.087 / 1.778 ms for the previous default and 2.938 / 1.927 ms for the new liquid glass setting.
+| New liquid glass | 188.28 / 188.47 | 6.545 / 5.214 | 83.6% / 39.1% | 10 / 1,506 | 17 / 1,441 |
+
+Median frame build P95 in A / B was 3.087 / 1.778 ms for the previous default and 2.938 / 1.927 ms for the new liquid glass setting.
+| New Gaussian blur | 185.99 / 184.76 | 6.123 / 4.318 | 85.2% / 27.2% | 26 / 1,459 | 1 / 1,510 |
+
+Median frame build P95 in A / B was 3.087 / 1.778 ms for the previous default and 2.938 / 1.927 ms for the new liquid glass setting.
+| New solid | 175.55 / 175.76 | 4.147 / 3.170 | 79.4% / 29.9% | 30 / 1,446 | 8 / 1,475 |
+
+Median frame build P95 in A / B was 3.087 / 1.778 ms for the previous default and 2.938 / 1.927 ms for the new liquid glass setting.
+
+In both batches, median raster P95 with the new liquid glass default exceeded the previous default. The share of frames over budget moved in opposite directions. Solid navigation reached 21.43 ms in the third round of A. Host CPU use reached 96.9% in the last round of B. Both batches retain every sample.
+
+#### Release candidate
+
+Candidate `f92dc9c` passed [all ten CI jobs](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52773191163) and the [Rust dependency audit](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52773191388). This commit kept the application code from the landscape fix in `71dab6b` and corrected the HarmonyOS build number. Both `module.json` and `pack.info` in the downloaded CI HAP contained version code `101050002`.
+
+On Windows, 791 Flutter tests passed and 14 were skipped. A separate dashboard run covered 220 combinations of 11 locales, ten window sizes and two themes. All six cards entered the initial viewport at 1440 × 960. The last 3 dp of the speed card in Russian were visible after scrolling. Regression tests cover column changes at 963 / 964 and 1099 / 1100 dp, and at 1537 / 1538 dp with 1.5× text scaling.
+
+The extended regression suite passed all 352 combinations of 16 sizes, 11 locales and two themes. Run `flutter test --dart-define=DASHBOARD_ALL_LOCALES=true test/dashboard_ui_test.dart --plain-name "expressive shell"` to check scrolling, columns, landscape insets and navigation to Profiles.
+
+Windows x64 cold launches alternated between the December 29 dashboard baseline and `9e8e55e`. Both used the same Flutter renderer and [diagnostic entry point](scripts/verify_memory_budget.dart), with Corduit 0.5.1 and 0.5.2 respectively. The table reports the lifetime peak working set of each process.
+
+| Windows Release workload | Pairs | Median peak, baseline → new | Highest new peak |
+| --- | ---: | ---: | ---: |
+| 150,001 rules | 4 | 174.82 → 190.46 MB | 193.91 MB |
+| 1,000,001 rules | 3 | 202.13 → 208.88 MB | 209.76 MB |
+| Petal navigation | 3 | 197.67 → 189.51 MB | 190.79 MB |
+| Wallpaper navigation | 3 | 195.33 → 197.73 MB | 199.43 MB |
+
+All 16 concurrent echoes matched in each rule run. Across ten transitions per navigation run, median raster P95 fell from 7.156 to 6.134 ms with petals and rose from 7.079 to 7.137 ms with wallpaper. Other builds shared the host. The small sample describes these workloads only.
+
+Of 32 HTTPS services, 17 returned HTTP responses directly and 13 through the local listener. Prague completed both transfers. Aliyun and Russia’s Intercon completed downloads. All three returned an exit address, operator and region over both paths. The local listener used a `DIRECT` rule.
+
+A separate Cloudflare test used the native bridge from the Windows portable archive. An initial run timed out with system DNS. With an IPv4 AliDNS DoH test configuration, Hong Kong measured 72.07 / 149.21 Mbps down / up directly and 47.71 / 5.32 Mbps through an IPv6 CONNECT proxy. This DNS choice applies only to the test. Public rates depend on time and route.
+
+#### Android process memory
+
+The Android 15 x86_64 emulator ran two cold launches each of the December 29 dashboard baseline and `9e8e55e` per workload. Each run cleared app data, started the VPN, checked picture-in-picture traffic and background tunneling, returned to the foreground and stopped the VPN. The rule workload also checked that 16 concurrent echoes matched the last entry. Peak memory comes from process `VmHWM`, with 1,024 bytes per KiB.
+
+| Android Release workload | Baseline median peak | New median peak | Both new peaks |
+| --- | ---: | ---: | ---: |
+| Standard VPN | 243.75 MB | 221.46 MB | 227.58 and 215.33 MB |
+| VPN with 150,001 rules | 239.52 MB | 249.67 MB | 246.99 and 252.35 MB |
+
+The emulator used two virtual CPUs and Impeller OpenGL ES. It raised the requested 1,792 MiB of RAM to 2,560 MiB. An ADB cleanup failure interrupted the standard VPN series. The first completed baseline sample was retained and the remaining three runs were completed after restarting the emulator. All native x86_64 peaks in this table were below 300 MB. Physical devices, other renderers and larger inputs still need separate measurements.
+
+The Home speed controls were also tested at 160 dpi. Both Cloudflare paths failed on the first attempt. A second run used an active VPN and AliDNS IPv4 resolution for the test profile and the local CONNECT peer. Download / upload reached 22.0 / 8.91 Mbps directly through Hong Kong and 25.6 / 1.93 Mbps through London with `ViaRule`. Both paths displayed the exit IP, operator and region reported by the test server. The current route measured 181.9 and 183.7 kbps from the Aliyun mirror before and after VPN startup, with exit details from separate lookups.
+
+Two more paired runs used the local APK with the landscape fix. The median peak for the standard VPN was 244.61 MB on the baseline and 245.91 MB with the fix. With rules loaded, the medians were 238.81 and 250.76 MB. Both paths reached Hong Kong on the repeat speed test. Download / upload measured 48.3 / 9.15 Mbps directly and 253.3 / 34.7 Mbps through the selected proxy. Only the latter contacted the local CONNECT listener. Public transfer rates describe that run alone.
+
+An Android 11 x86_64 emulator ran ARM code through `libndk_translation`. All four local ARM splits passed installation, ABI and digest checks. ARMv7 Release opened Home. ARMv7 Debug raised `SIGSEGV`, and both ARM64 builds raised `SIGILL`. The previous universal APKs from GitHub reproduced all three failures with the same ABIs selected. Translation results alone cannot establish compatibility with physical ARM devices.
+
+**ARM translation pushed whole-process memory above the 300 MB budget.** Both local ARM64 splits opened Home and initialized the core on an Android 15 x86_64 emulator. Release showed a peak of 381.6 MB on its first run. Another cold launch recorded a `VmHWM` of 433.18 MB for Release and a separate Debug run reached 863.82 MB. The previous official release reached 395.09 MB with ARM64 selected. Using native x86_64 libraries on the same image, the previous and local Release builds reached 222.04 and 225.67 MB. The translated ARMv7 Release runs on Android 11 reached 277.11 and 258.85 MB respectively. Each measurement used a separate launch and includes any translation overhead.
+
+In separate tests we installed the local universal APK over each ARM split with the same version and signing key. The peak fell from 397.63 to 212.62 MB on Android 15 and from 266.73 to 216.76 MB on Android 11. Both systems selected x86_64 automatically and preserved the UID and a private test file. These emulator measurements cannot predict memory use on physical ARM devices.
+
+#### Windows standalone cores
+
+The [fresh connection benchmark](scripts/benchmark_standalone_windows.py) used 10,001 IP-CIDR rules and blocking I/O, with 20 warmups and 200 timed echoes per run. The table reports the median P95 of four runs in the second batch. The established connection test matched the last rule and timed 400 echoes of 256 bytes and 512 echoes of 64 KiB per connection. It reports medians over five runs. The rate counts one payload per round trip and includes local client and server costs. The test excludes VPN capture, application UI and public networks.
+
+| Core | Fresh P95, first / last | Established P95 | Established echo rate | Established test peak working set |
+| --- | ---: | ---: | ---: | ---: |
+| Arcadia · Corduit 0.5.2 | 25.486 / 24.452 ms | 0.157 ms | 240.75 MiB/s | 14.59 MiB |
+| Concord 0.1.1+3 | 1.471 / 1.542 ms | 0.155 ms | 243.93 MiB/s | 18.29 MiB |
+| mihomo 1.19.36 | 1.508 / 2.293 ms | 0.187 ms | 148.67 MiB/s | 30.54 MiB |
+| sing-box 1.14.11 | 1.287 / 2.518 ms | 0.186 ms | 119.21 MiB/s | 128.81 MiB |
+
+In a paired comparison against the December 29 baseline, fresh connection P95 on the first rule rose from 1.421 ms to 16.341 ms. Most of the delay occurred before the SOCKS5 CONNECT reply. In an isolated `socket2` experiment, querying `peer_addr()` immediately after connecting took over 10 ms in 130 of 400 trials. This identifies a possible contributor to the delay.
+
+The [native bridge benchmark](scripts/benchmark_proxy_latency.py) loaded both DLLs for two runs per rule position. First-rule median P95 rose from 2.05 to 24.71 ms with blocking sockets and fell from 25.85 to 25.56 ms with Python timeout sockets. The client I/O mode affects the comparison.
+
+A repeat with the same binaries measured first-rule fresh P95 at 2.58 ms on the previous build and 23.63 ms on the new one. Established 256-byte echo P95 was 0.143 and 0.135 ms respectively. The 64 KiB echo rates were 267.02 and 253.34 MiB/s.
+
+Four more paired runs compared the GitHub `v1.1.5+1` portable archive with the local landscape build. Fresh connection P95 for the first / last rule rose from 1.381 / 1.422 to 16.105 / 15.817 ms. Established small echo P95 fell from 91.9 to 89.6 μs, and 64 KiB echo throughput rose from 442.75 to 519.81 MiB/s. To reproduce these measurements, place the executables in the repository root on Windows.
+
+To repeat the published comparisons, use the worker and DLL from each Windows portable archive. Name the `1.1.5+1` files `previous.exe` and `previous.dll` and keep the original names from `1.1.5+2`. The first two commands run four rounds each. The next two run five rounds each.
+
+```powershell
+python scripts/benchmark_standalone_windows.py ./arcadia-core.exe --baseline ./previous.exe --blocking-io --samples fresh-pair.json
+python scripts/benchmark_standalone_windows.py ./arcadia-core.exe --baseline ./previous.exe --established --samples established-pair.json
+python scripts/benchmark_standalone_windows.py ./arcadia-core.exe ./concord.exe ./mihomo.exe --baseline ./previous.exe --sing-box ./sing-box.exe --blocking-io --samples fresh-five.json
+python scripts/benchmark_standalone_windows.py ./arcadia-core.exe ./concord.exe ./mihomo.exe --baseline ./previous.exe --sing-box ./sing-box.exe --established --samples established-five.json
+python scripts/benchmark_proxy_latency.py ./rust_lib_arcadiaplus.dll ./mihomo.exe --baseline-dll ./previous.dll --blocking-io --samples bridge.json
+```
+
+</details>
+
+<details>
+<summary>Historical dashboard Release results</summary>
+
 ### December 29, 2026 service and Release memory baseline
 
 The Windows x64 Release comparison reused the Flutter renderer, Corduit bridge and diagnostic runner from the previous build, with alternating launch order. Each rule run completed 16 concurrent echoes and each rendering run exercised 10 page transitions. Peak memory is the process lifetime working-set high-water mark. One MB is 1,000,000 bytes. [Samples and build digests](docs/benchmarks/2026-12-29-dashboard-v4.json)
@@ -548,9 +837,6 @@ The Android VPN comparison used a dedicated API 35 x86_64 emulator with Impeller
 The highest measured process peak for the new Release builds was **254.88 MB**, leaving **45.12 MB** under the 300 MB budget across the Windows and Android emulator workloads above.
 
 Windows static analysis passed. Flutter passed 758 tests with five skips, and Python passed all 110 tests. The catalogue menu passed checks in all 11 locales at 320 dp with double text scale and high contrast. Ubuntu x64 passed 100 UI and service tests, 15 routing tests and the Xvfb window check. HarmonyOS passed 100 UI and service tests and 17 network and VPN lifecycle tests. RustSec and OSV Pub returned zero matching advisories for the locked dependencies. [Verification and build digests](docs/benchmarks/2026-12-29-dashboard-v4.json)
-
-<details>
-<summary>Historical dashboard Release results</summary>
 
 ### Initial dashboard diagnostics record
 
@@ -846,7 +1132,9 @@ Each platform requires Flutter's native build tools on the corresponding host sy
 | iOS (unsigned build) | `flutter build ios --release --no-codesign` |
 | Linux | `flutter build linux --release` |
 
-Windows builds require Visual Studio’s **Desktop development with C++** workload, the MSVC redistributable files and permission to create Flutter plugin symlinks. Both the Android classifier and CargoKit engine use Rust 1.97.0. Install the `armv7-linux-androideabi`, `aarch64-linux-android` and `x86_64-linux-android` targets. The classifier uses `no_std`. Rule pagination, search and physical DNS filtering compile with just `core` and `alloc`. Platform bridges, file access and network runtimes require `std`.
+Windows builds require Visual Studio’s **Desktop development with C++** workload, the MSVC redistributable files and permission to create Flutter plugin symlinks. Both the Android classifier and CargoKit engine use Rust 1.97.0. Install the `armv7-linux-androideabi`, `aarch64-linux-android` and `x86_64-linux-android` targets.
+
+The Android classifier uses `no_std`. [Rule pagination, search and physical DNS filtering](rust/src/portable.rs) compiled as Rust libraries for two bare-metal targets, `thumbv7em-none-eabi` and `aarch64-unknown-none`, using only `core` and `alloc`. Post-release checks also covered configuration fingerprint formatting and HarmonyOS message pagination. Platform bridges, file access and network runtimes require `std`.
 
 Run the following commands from the repository root to reproduce the Android JVM tests and release lint checks in CI. On Windows, use `.\gradlew.bat` in place of `./gradlew`.
 
@@ -886,7 +1174,7 @@ Set `ANDROID_HOME` to the SDK directory and `ANDROID_NDK_NM` to the `llvm-nm` ex
 python scripts/verify_android_apks.py --llvm-nm "$ANDROID_NDK_NM"
 ```
 
-The verifier checks four APKs in each mode for signatures, versions, ABIs, Flutter runtime, JNI, speed test exports, classifier and assets. ARMv7 requires 4 KiB alignment. ARM64 and x86_64 require 16 KiB. The [release workflow](.github/workflows/release.yml) stages two ARM variants and the universal APK in both modes, six files in total. The update manifest lists only the three Release packages. Check signing warnings and certificate fingerprints before distribution.
+The verifier checks four APKs in each mode for signatures, versions, ABIs, Flutter runtime, JNI, speed test exports, classifier and assets. ARMv7 requires 4 KiB alignment. ARM64 and x86_64 require 16 KiB. The [release workflow](.github/workflows/release.yml) stages two ARM variants and the universal APK in both modes, six files in total. The update manifest lists only the three Release packages. Official Release builds must use the `v1.1.5+1` signing certificate. Debug builds must use a different key. Pass `--release-certificate-sha256` to check an expected fingerprint locally.
 
 When changing the version in `pubspec.yaml`, add release notes for the same version in `CHANGELOG.md`. Include the build number in the heading, as in `## 1.1.3+3`. Run `python scripts/check_release_notes.py` before committing to check the version, heading and entries. [Changelog](CHANGELOG.md)
 

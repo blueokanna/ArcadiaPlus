@@ -22,7 +22,8 @@ function Resolve-Symlinks {
             $realPath += '/'
         }
 
-        $item = Get-Item $realPath
+        # Flutter can place its plugin link under hidden AppData or a path with brackets.
+        $item = Get-Item -LiteralPath $realPath -Force
         if ($item.LinkTarget) {
             $realPath = $item.LinkTarget.Replace('\', '/')
         }

@@ -11,6 +11,11 @@ import subprocess
 import tempfile
 import zipfile
 
+if __package__:
+    from .mobile_version import project_version
+else:
+    from mobile_version import project_version
+
 
 ABI = 'libs/arm64-v8a/'
 BRIDGE = 'librust_lib_arcadiaplus.so'
@@ -84,6 +89,14 @@ def check_archive(data, static):
         raise ValueError('HAP VPN extension differs from the staged Rust archive')
 
 
+def verify_identity(app):
+    version, _, code = project_version()
+    if (app.get('bundleName') != 'com.blueokanna.arcadiaplus' or app.get('versionName') != version
+            or type(app.get('versionCode')) is not int or app['versionCode'] != code):
+        raise ValueError(f'Expected com.blueokanna.arcadiaplus {version} with versionCode {code}, '
+                         f"got {app.get('bundleName')} {app.get('versionName')} with versionCode {app.get('versionCode')}")
+
+
 def verify(hap, staged, static=STATIC):
     with zipfile.ZipFile(hap) as archive, tempfile.TemporaryDirectory() as work:
         directory = Path(work)
@@ -91,6 +104,7 @@ def verify(hap, staged, static=STATIC):
         if len(set(names)) != len(names) or archive.testzip() is not None:
             raise ValueError('HAP contains duplicate entries or invalid checksums')
         manifest = json.loads(archive.read('module.json'))
+        verify_identity(manifest['app'])
         extensions = manifest['module'].get('extensionAbilities', [])
         if not any(e.get('name') == 'ArcadiaPlusVpnAbility' and e.get('type') == 'vpn'
                    and e.get('exported') is False for e in extensions):

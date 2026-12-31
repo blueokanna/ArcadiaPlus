@@ -113,6 +113,7 @@ class ExitIpReport {
       checkedAt: DateTime.now(),
       organization:
           _reportText(isp['org']) ??
+          _reportText(isp['isp']) ??
           _reportText(data['organization']) ??
           _reportText(data['isp']),
       countryCode: country != null && _countryCode.hasMatch(country)

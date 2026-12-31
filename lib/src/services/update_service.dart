@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:arcadiaplus/src/utils/device_info_utils.dart';
 import 'package:arcadiaplus/src/utils/release_version.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
@@ -147,8 +148,11 @@ class UpdateService {
     String? operatingSystem,
     String? executable,
     Abi? abi,
+    String? preferredAndroidAbi,
   }) : _client = client ?? MaintenanceHttp.client(),
        _abi = abi ?? Abi.current(),
+       _preferredAndroidAbi =
+           preferredAndroidAbi ?? DeviceInfoUtils.preferredAndroidAbi,
        _dio = dio ?? MaintenanceHttp.dio(),
        _executable = executable ?? Platform.resolvedExecutable,
        _platform = switch (operatingSystem ?? Platform.operatingSystem) {
@@ -172,6 +176,7 @@ class UpdateService {
 
   final String _platform;
   final Abi _abi;
+  final String? _preferredAndroidAbi;
   final String _executable;
   final http.Client _client;
   final Dio _dio;
@@ -340,8 +345,11 @@ class UpdateService {
   // Compare its full OS and architecture name, keeping the x64 restriction.
   bool _isAbi(Abi expected) => _abi.toString() == expected.toString();
 
-  // Use the running process ABI. A 64-bit CPU can host a 32-bit Android OS.
   UpdatePackage? get _androidSplit {
+    // An ARM-only APK can run under translation on x86_64. The universal
+    // update includes a native x86_64 library and avoids another translated run.
+    if (_preferredAndroidAbi == 'x86_64') return null;
+    // On ARM, preserve the process ABI, including 32-bit Android on ARM64.
     if (_isAbi(Abi.androidArm64)) return UpdatePackage.apkArm64;
     if (_isAbi(Abi.androidArm)) return UpdatePackage.apkArmv7;
     return null;

@@ -54,7 +54,9 @@ final class NetworkSpeedTest {
   static const _downloadFloor = 8 << 10;
   static const _uploadSeed = 64 << 10;
   static const _total = Duration(seconds: 29);
-  static const _identifyTimeout = Duration(milliseconds: 2400);
+  // Allow time for the HTTPS response after the three-second connect limit.
+  // Every request still shares the transfer's overall deadline.
+  static const _identifyTimeout = Duration(seconds: 4);
   static final _range = RegExp(r'^bytes 0-(\d+)/(\d+)$');
   static final _firstToken = RegExp(r'^([^\s]+)');
 
@@ -439,25 +441,39 @@ final class NetworkSpeedTest {
           'country_code': info['country_code'] ?? info['country'],
         }, source: server.name);
       });
-      if (first != null &&
-          (first.organization != null && first.location != null ||
-              server.id == SpeedTestEndpoint.custom)) {
-        return (report: first, sameServer: true);
+      if (server.id == SpeedTestEndpoint.custom) {
+        return first == null ? null : (report: first, sameServer: true);
       }
-      if (server.id == SpeedTestEndpoint.custom) return null;
     }
+    // A mirror and an IP service may use different policy routes. Preserve
+    // the original observation and only enrich the same address.
+    final sameServer = first != null;
     for (final url in [
       'https://api.ip.sb/geoip',
       'https://api.ipquery.io/?format=json',
     ]) {
+      if (first?.organization != null && first?.location != null) break;
       final uri = Uri.parse(url);
       final report = await _attempt(
         () async => ExitIpReport.parse(await _json(uri), source: uri.host),
       );
       if (report == null) continue;
-      if (first == null) return (report: report, sameServer: false);
-      if (first.ip != report.ip) continue;
-      final merged = ExitIpReport(
+      if (first == null) {
+        first = report;
+        continue;
+      }
+      // Both reports contain validated literals. IPv6 spelling can differ
+      // between providers, but the first spelling stays visible and copyable.
+      if (first.ip != report.ip &&
+          InternetAddress(first.ip) != InternetAddress(report.ip)) {
+        continue;
+      }
+      if ((first.organization != null || report.organization == null) &&
+          (first.location != null || report.location == null) &&
+          (first.countryCode != null || report.countryCode == null)) {
+        continue;
+      }
+      first = ExitIpReport(
         ip: first.ip,
         source: '${first.source} · ${report.source}',
         checkedAt: first.checkedAt,
@@ -465,9 +481,8 @@ final class NetworkSpeedTest {
         location: first.location ?? report.location,
         countryCode: first.countryCode ?? report.countryCode,
       );
-      return (report: merged, sameServer: true);
     }
-    return first == null ? null : (report: first, sameServer: true);
+    return first == null ? null : (report: first, sameServer: sameServer);
   }
 
   static Map<String, dynamic> _ispFields(Object? raw) {

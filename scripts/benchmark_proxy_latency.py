@@ -55,20 +55,25 @@ class WindowsBlockingEcho(socketserver.BaseRequestHandler):
         self.request.sendall(read_exact(self.request, len(PAYLOAD)))
 
 
+def connect_socks5(client, destination):
+    """Open a SOCKS5 tunnel to the loopback echo server on an existing socket."""
+    client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    client.sendall(b'\x05\x01\x00')
+    if read_exact(client, 2) != b'\x05\x00':
+        raise ValueError('SOCKS5 greeting failed')
+    client.sendall(b'\x05\x01\x00\x01' + socket.inet_aton(HOST) + struct.pack('!H', destination))
+    version, status, _, kind = read_exact(client, 4)
+    if (version, status) != (5, 0):
+        raise ValueError(f'SOCKS5 CONNECT failed ({version}, {status})')
+    address_size = read_exact(client, 1)[0] if kind == 3 else {1: 4, 4: 16}[kind]
+    read_exact(client, address_size + 2)
+
+
 def proxy_round_trip(port, destination, *, blocking_windows_io=False):
     with socket.create_connection((HOST, port), timeout=None if blocking_windows_io else 5) as client:
         if blocking_windows_io:
             windows_io_timeout(client)
-        client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        client.sendall(b'\x05\x01\x00')
-        if read_exact(client, 2) != b'\x05\x00':
-            raise ValueError('SOCKS5 greeting failed')
-        client.sendall(b'\x05\x01\x00\x01' + socket.inet_aton(HOST) + struct.pack('!H', destination))
-        version, status, _, kind = read_exact(client, 4)
-        if (version, status) != (5, 0):
-            raise ValueError(f'SOCKS5 CONNECT failed ({version}, {status})')
-        address_size = read_exact(client, 1)[0] if kind == 3 else {1: 4, 4: 16}[kind]
-        read_exact(client, address_size + 2)
+        connect_socks5(client, destination)
         client.sendall(PAYLOAD)
         if read_exact(client, len(PAYLOAD)) != PAYLOAD:
             raise ValueError('Unexpected echo payload')
@@ -247,7 +252,11 @@ def main():
     parser.add_argument('--samples', type=Path, help='Write all timed round trips in microseconds to JSON')
     parser.add_argument('--match-last', action='store_true',
                         help='Place the matching rule after 10,000 unrelated IPv4 prefixes')
+    parser.add_argument('--blocking-io', action='store_true',
+                        help='Use Winsock I/O deadlines on blocking client and origin sockets')
     options = parser.parse_args()
+    if options.blocking_io and os.name != 'nt':
+        parser.error('Winsock I/O deadlines require Windows')
     dll, executable = options.dll.resolve(strict=True), options.mihomo.resolve(strict=True)
     libraries = {'ArcadiaPlus/Corduit': dll}
     if options.baseline_dll:
@@ -264,8 +273,10 @@ def main():
                 running.enter_context(corduit(path, ports[name], networks))
             running.enter_context(mihomo(executable, ports['Mihomo'], networks, Path(temp)))
             with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context('spawn')) as client:
-                samples = client.submit(measure, list(ports.items())).result()
+                samples = client.submit(measure, list(ports.items()),
+                                        blocking_windows_io=options.blocking_io).result()
     report = {'round_trip': summarize(samples), 'matched_rule': match_index + 1, 'mihomo_version': version,
+              'socket_io': 'Winsock blocking with I/O deadlines' if options.blocking_io else 'Python timeout sockets',
               'dll_sha256': file_digest(dll), 'mihomo_sha256': file_digest(executable)}
     if options.baseline_dll:
         report['baseline_sha256'] = file_digest(baseline)

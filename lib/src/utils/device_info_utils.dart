@@ -13,6 +13,10 @@ class DeviceInfoUtils {
   static bool _initialized = false;
   static bool _isHarmonyOS = false;
 
+  /// Android lists the system's preferred ABI before translated alternatives.
+  static String? get preferredAndroidAbi =>
+      _androidInfo?.supportedAbis.firstOrNull;
+
   /// 初始化设备信息
   static Future<void> initialize() async {
     if (_initialized) return;
