@@ -24,6 +24,8 @@ import zipfile
 from verify_android_device import dns_wire_counters, installed_apk_path, require_wire_emulator, run, verify_apk, vpn_network
 
 PACKAGE = "com.blueokanna.arcadiaplus"
+PROCESS_BUDGET_BYTES = 300_000_000
+MEMORY_STAGES = ("dashboard_kib", "connected_kib", "disconnected_kib")
 SOURCES = {"CheckIP", "IPQuery", "ipify", "IP.SB"}
 LABELS = {
     "stopped": {"Stopped", "已停止"},
@@ -80,6 +82,11 @@ def memory_kib(status):
     if len(pairs) != 2 or not fields.get("VmHWM", 0) >= fields.get("VmRSS", 0) > 0:
         raise RuntimeError("Invalid RSS or high-water mark in process status")
     return fields
+
+
+def peak_rss_bytes(sample):
+    # A later /proc sample can be lower than the value seen while connected.
+    return max(sample[stage]["VmHWM"] for stage in MEMORY_STAGES) * 1024
 
 
 LIBRARIES = ('librust_lib_arcadiaplus.so', 'libflutter.so', 'libapp.so')
@@ -256,6 +263,8 @@ class Dashboard:
             raise
         time.sleep(2)
         result["disconnected_kib"] = self.sample(pid)
+        result["peak_rss_bytes"] = peak_rss_bytes(result)
+        result["within_budget"] = result["peak_rss_bytes"] <= PROCESS_BUDGET_BYTES
         if smaps_apk is not None:
             result['disconnected_smaps'] = self.mappings(pid, smaps_apk)
         self.network(False)
@@ -275,16 +284,19 @@ def main():
     args = parser.parse_args()
     dashboard = Dashboard(args.serial)
     report = {"package": PACKAGE, "apk_sha256": dashboard.check_apk(args.apk),
-              "utc": datetime.now(timezone.utc).isoformat(), "samples": []}
+              "utc": datetime.now(timezone.utc).isoformat(), "budget_bytes": PROCESS_BUDGET_BYTES, "samples": []}
     samples = report["samples"]
     for _ in range(args.rounds):
         samples.append(dashboard.measure(args.dns_wire, smaps_apk=args.apk if args.smaps else None))
     if dashboard.check_apk(args.apk) != report["apk_sha256"]:
         raise RuntimeError("The installed APK changed during measurement")
+    report["max_peak_rss_bytes"] = max(row["peak_rss_bytes"] for row in samples)
+    report["runs_over_budget"] = sum(not row["within_budget"] for row in samples)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print("Median cold launch (ms)", statistics.median(row["total_time_ms"] for row in samples))
-    for stage in ("dashboard_kib", "connected_kib", "disconnected_kib"):
+    print("Maximum process peak (bytes)", report["max_peak_rss_bytes"], "runs over budget", report["runs_over_budget"])
+    for stage in MEMORY_STAGES:
         print(stage, {key: round(statistics.median(row[stage][key] for row in samples) / 1024, 1)
                       for key in ("VmRSS", "VmHWM")}, "MiB")
 

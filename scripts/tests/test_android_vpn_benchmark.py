@@ -44,6 +44,17 @@ class AndroidVpnBenchmarkTest(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(RuntimeError):
                 bench.memory_kib(invalid)
 
+    def test_process_peak_keeps_the_highest_stage_and_uses_decimal_budget(self):
+        sample = {"dashboard_kib": {"VmHWM": 210000}, "connected_kib": {"VmHWM": 292969},
+                  "disconnected_kib": {"VmHWM": 292968}}
+        self.assertEqual(bench.peak_rss_bytes(sample), 300000256)
+        self.assertGreater(bench.peak_rss_bytes(sample), bench.PROCESS_BUDGET_BYTES)
+        sample["connected_kib"]["VmHWM"] = 290000
+        self.assertLess(bench.peak_rss_bytes(sample), bench.PROCESS_BUDGET_BYTES)
+        del sample["connected_kib"]
+        with self.assertRaises(KeyError):
+            bench.peak_rss_bytes(sample)
+
     def test_dashboard_source_distinguishes_fallback_from_timeout(self):
         with patch.object(bench, "require_wire_emulator"):
             dashboard = bench.Dashboard("emulator-5554")
@@ -150,13 +161,16 @@ class AndroidVpnBenchmarkTest(unittest.TestCase):
                 dashboard.network = Mock(side_effect=[None, None, '50', '50', None, None])
                 dashboard.require_no_root_capture = Mock()
                 dashboard.wait = Mock(return_value='IPQuery')
-                dashboard.sample = Mock(side_effect=[100, 120, 110])
+                samples = [{'VmHWM': high, 'VmRSS': high - 10} for high in (100, 120, 110)]
+                dashboard.sample = Mock(side_effect=samples)
                 dashboard.mappings = Mock(side_effect=[1, 2, 3])
                 result = dashboard.measure(False, smaps_apk=profile)
                 self.assertEqual(result['vpn_network'], '50')
+                self.assertEqual(result['peak_rss_bytes'], 120 * 1024)
+                self.assertTrue(result['within_budget'])
                 sleep.assert_called_once_with(2)
                 for i, stage in enumerate(['dashboard', 'connected', 'disconnected']):
-                    self.assertEqual(result[f'{stage}_kib'], [100, 120, 110][i])
+                    self.assertEqual(result[f'{stage}_kib'], samples[i])
                     self.assertEqual(result.get(f'{stage}_smaps'), (i + 1) if profile else None)
                 self.assertEqual(dashboard.mappings.call_count, 3 if profile else 0)
                 if profile:
