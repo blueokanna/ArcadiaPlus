@@ -615,7 +615,7 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
     int currentValue,
     Future<void> Function(int) onSave,
   ) {
-    final controller = TextEditingController(text: currentValue.toString());
+    var input = currentValue.toString();
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
 
@@ -623,8 +623,9 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: TextField(
-          controller: controller,
+        content: TextFormField(
+          initialValue: input,
+          onChanged: (text) => input = text,
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -641,7 +642,7 @@ class _BasicConfigScreenState extends State<BasicConfigScreen> {
           ),
           FilledButton(
             onPressed: () async {
-              final port = int.tryParse(controller.text);
+              final port = int.tryParse(input);
               if (port != null && port > 0 && port <= 65535) {
                 if (await saveSetting(context, onSave(port)) &&
                     context.mounted &&

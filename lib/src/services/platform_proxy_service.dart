@@ -575,7 +575,10 @@ class PlatformProxyService extends ChangeNotifier {
           : 'Could not confirm Windows administrator privileges.';
       return false;
     }
-    await rust_api.ensureWintunDll();
+    if (!await rust_api.isWintunAvailable()) {
+      _lastTunError = 'Windows TUN requires a native x64 or ARM64 build.';
+      return false;
+    }
     return _enableDesktopTun(mode);
   }
 

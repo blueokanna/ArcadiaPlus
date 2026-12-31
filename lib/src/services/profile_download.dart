@@ -20,12 +20,57 @@ final class SubscriptionTooLarge extends FormatException {
 abstract final class ProfileDownload {
   static const maxBytes = 16 * 1024 * 1024;
   static const timeout = Duration(seconds: 30);
+  static final _install = RegExp(
+    r'^(?:(?:clash|clash-meta|clash-verge|mihomo)://install-config|sing-box://import-remote-profile)/?\?',
+    caseSensitive: false,
+  );
+  static final _invalid = RegExp(r'[\x00-\x1f\x7f\\]|%(?![0-9a-fA-F]{2})');
+
+  static bool isSubscription(String text) =>
+      RegExp(r'^https?://', caseSensitive: false).hasMatch(text) ||
+      _install.hasMatch(text);
+
+  /// Unwrap only explicit subscription imports. Decode the URL once, without
+  /// form decoding which would turn a literal '+' in a token into a space.
+  static Uri subscriptionAddress(String input) {
+    final text = input.trim();
+    final prefix = _install.firstMatch(text);
+    if (prefix == null) return parseAddress(text);
+    const invalid = FormatException('Invalid subscription install link');
+    if (text.length > 65536 || _invalid.hasMatch(text)) throw invalid;
+    try {
+      String? target;
+      for (final entry
+          in text.substring(prefix.end).split('#').first.split('&')) {
+        final separator = entry.indexOf('=');
+        if (separator < 1) throw invalid;
+        final key = Uri.decodeComponent(entry.substring(0, separator))
+            .toLowerCase();
+        if (key == 'name' || key == 'title') continue;
+        if (key != 'url' || target != null) throw invalid;
+        final value = entry.substring(separator + 1);
+        target = value.startsWith(RegExp('https?://', caseSensitive: false))
+            ? value
+            : Uri.decodeComponent(value);
+      }
+      if (target == null ||
+          _install.hasMatch(target) ||
+          _invalid.hasMatch(target)) {
+        throw invalid;
+      }
+      return parseAddress(target);
+    } on FormatException {
+      throw invalid;
+    } on ArgumentError {
+      throw invalid;
+    }
+  }
 
   static Uri parseAddress(String input) {
     // A pasted second line may be a share link with its own credentials.
     // Uri.parse would escape the newline and send both lines to the first host.
     final text = input.trim();
-    if (RegExp(r'[\x00-\x1f\x7f]').hasMatch(text)) {
+    if (_invalid.hasMatch(text) || text.length > 65536) {
       throw const FormatException('Expected one subscription URL');
     }
     final address = Uri.tryParse(text);
@@ -38,6 +83,7 @@ abstract final class ProfileDownload {
   static Future<http.Response> get(
     Uri uri, {
     http.Client Function()? clientFactory,
+    Future<void>? abortTrigger,
     int byteLimit = maxBytes,
     Duration deadline = timeout,
   }) async {
@@ -50,8 +96,13 @@ abstract final class ProfileDownload {
     final client = (clientFactory ?? MaintenanceHttp.client)();
     try {
       return await (() async {
-        final response = await _getFollowingRedirects(client, uri);
+        final response = await _getFollowingRedirects(
+          client,
+          uri.removeFragment(),
+          abortTrigger,
+        );
         if (response.statusCode != 200) {
+          await response.stream.listen((_) {}).cancel();
           throw SubscriptionStatus(response.statusCode);
         }
         return http.Response.bytes(
@@ -93,22 +144,36 @@ abstract final class ProfileDownload {
   static Future<http.StreamedResponse> _getFollowingRedirects(
     http.Client client,
     Uri uri,
+    Future<void>? abortTrigger,
   ) async {
+    final visited = <Uri>{};
     for (var redirects = 0; redirects <= 5; redirects++) {
-      final request = http.Request('GET', uri)
-        ..followRedirects = false
-        ..headers.addAll({
-          'User-Agent': 'ArcadiaPlus/1.1 (Clash.Meta compatible)',
-          'Accept': 'application/yaml, text/yaml, application/json, text/plain, */*;q=0.5',
-        });
+      if (!visited.add(uri)) break;
+      final request =
+          http.AbortableRequest('GET', uri, abortTrigger: abortTrigger)
+            ..followRedirects = false
+            ..headers.addAll({
+              'User-Agent': 'ArcadiaPlus/1.1 (Clash.Meta compatible)',
+              'Accept': 'application/yaml, text/yaml, application/json, text/plain, */*;q=0.5',
+            });
       final response = await client.send(request);
       if (!const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
         return response;
       }
       await response.stream.listen((_) {}).cancel();
       final location = response.headers['location'];
-      if (location == null || redirects == 5) break;
-      final next = uri.resolve(location);
+      if (location == null ||
+          location.trim().isEmpty ||
+          redirects == 5 ||
+          _invalid.hasMatch(location)) {
+        break;
+      }
+      final Uri next;
+      try {
+        next = uri.resolve(location).removeFragment();
+      } on FormatException {
+        throw const FormatException('Invalid subscription redirect');
+      }
       if (!_validUrl(next) ||
           (uri.scheme == 'https' && next.scheme != 'https')) {
         throw const FormatException('Subscription redirect is unsafe');

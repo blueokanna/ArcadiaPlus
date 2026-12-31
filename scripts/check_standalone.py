@@ -47,11 +47,7 @@ hostname = %APPEND% review.example''', encoding='utf-8')
 
 def check_transforms(executable, directory, profile):
     # wasm32 identity transform with exported memory, alloc and transform.
-    module = bytes.fromhex(
-        '0061736d01000000010c0260017f017f60027f7f017e'
-        '03030200010503010001071e03066d656d6f7279020005616c6c6f630000'
-        '097472616e73666f726d00010a0c02040041000b05002001ad0b'
-    )
+    module = passthrough()
     script = directory / 'transform.wasm'
     script.write_bytes(module)
     output = subprocess.check_output([executable, '--transform', script, profile], timeout=15)
@@ -74,28 +70,12 @@ def check_transforms(executable, directory, profile):
     if json.loads(unbounded) != json.loads(expanded.read_bytes()):
         raise RuntimeError('Trusted modes disagree on the transformed profile')
 
-    guest = directory / 'local.js'
-    guest.write_text('async function main(config) { await Promise.resolve(); '
-                     'config.rules.unshift("DOMAIN,js.example,REJECT"); return config; }', encoding='utf-8')
-    original = directory / 'input.json'
-    original.write_text('{"rules":["MATCH,DIRECT"]}', encoding='utf-8')
-    for mode in ['--transform', '--transform-trusted', '--transform-unbounded']:
-        js = subprocess.check_output([executable, mode, guest, original], timeout=30)
-        if b'js.example' not in js or b'function main' in js:
-            raise RuntimeError('QuickJS WASM returned an unexpected profile')
-    multiple = directory / 'multiple.json'
-    multiple.write_bytes(original.read_bytes() + b',{}')
-    failed = subprocess.run([executable, '--transform', guest, multiple], capture_output=True, timeout=30)
-    if failed.returncode != 1 or failed.stdout:
-        raise RuntimeError('Expected exactly one JSON object in the guest request')
-    guest.write_text('const fn = async c => { console.log("private"); return c; }; export default fn;', encoding='utf-8')
-    exported = subprocess.run([executable, '--transform', guest, original], capture_output=True, timeout=30, check=True)
-    if json.loads(exported.stdout) != json.loads(original.read_bytes()) or b'private' in exported.stderr:
-        raise RuntimeError('The self-contained JS module failed to preserve its input or leaked diagnostics')
-    guest.write_text('function main() { throw Error("private"); }', encoding='utf-8')
-    failed = subprocess.run([executable, '--transform', guest, original], capture_output=True, timeout=30)
-    if failed.returncode != 1 or failed.stdout or b'private' in failed.stderr:
-        raise RuntimeError('A failed JS policy leaked a result or exception')
+    invalid = directory / 'invalid.wasm'
+    invalid.write_bytes(b'private invalid module')
+    for mode in ('--transform', '--transform-trusted', '--transform-unbounded'):
+        failed = subprocess.run([executable, mode, invalid, profile], capture_output=True, timeout=15)
+        if failed.returncode != 1 or failed.stdout or b'private' in failed.stderr:
+            raise RuntimeError('Invalid module accepted or input disclosed')
 
     # With 4,097 pages, even the expanded mode must reject before allocation.
     script.write_bytes(module.replace(bytes.fromhex('0503010001'), bytes.fromhex('050401008120')))
@@ -113,13 +93,18 @@ def check_transforms(executable, directory, profile):
         raise RuntimeError('A runaway transform did not stop at its resource limit')
 
 
-def check_worker(executable):
-    guest = (Path(__file__).resolve().parents[1] / 'assets/profile-js.wasm').read_bytes()
+def passthrough():
+    return bytes.fromhex(
+        '0061736d01000000010c0260017f017f60027f7f017e'
+        '03030200010503010001071e03066d656d6f7279020005616c6c6f630000'
+        '097472616e73666f726d00010a0c02040041000b05002001ad0b'
+    )
 
-    def exchange(source, *, disconnect=False):
+
+def check_worker(executable):
+    def exchange(guest, *, disconnect=False):
         profile = {'rules': ['MATCH,DIRECT'], 'mixed-port': 7897}
-        args = ['ab' * 104, source, profile]
-        request = json.dumps({'args': args}).encode('utf-8')
+        request = json.dumps(profile).encode('utf-8')
         with subprocess.Popen([executable, '--reviewed-stdio-v1'], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) as worker:
             try:
@@ -135,13 +120,15 @@ def check_worker(executable):
                 if worker.poll() is None:
                     worker.kill()
 
-    code, output, errors = exchange('async function main(c) { c["mixed-port"]++; return c; }')
-    if code or errors or json.loads(output) != {'rules': ['MATCH,DIRECT'], 'mixed-port': 7898}:
+    guest = passthrough()
+    code, output, errors = exchange(guest)
+    if code or errors or json.loads(output) != {'rules': ['MATCH,DIRECT'], 'mixed-port': 7897}:
         raise RuntimeError('The desktop worker failed to preserve the Clash profile')
-    code, output, errors = exchange('function main() { throw new Error("private"); }')
+    code, output, errors = exchange(guest[:-14] + bytes.fromhex('0a0b02040041000b040000000b'))
     if code != 5 or output or errors:
         raise RuntimeError('The desktop worker leaked output or diagnostics after a script error')
-    code, output, errors = exchange('function main() { while (true) {} }', disconnect=True)
+    loop = guest[:-14] + bytes.fromhex('0a1002040041000b090003400c000b42000b')
+    code, output, errors = exchange(loop, disconnect=True)
     if code != 3 or output or errors:
         raise RuntimeError('The desktop worker did not cancel after its parent closed the pipe')
 

@@ -237,7 +237,7 @@ void main() {
         }
         expect(
           find.byKey(const ValueKey('floating-navigation')),
-          size.width < 600 ? findsOneWidget : findsNothing,
+          size.width < 600 || label == 'tablet' ? findsOneWidget : findsNothing,
         );
         if (capture) {
           final checks = find.byType(ServiceChecksCard);
@@ -248,9 +248,14 @@ void main() {
           final checkContext = tester.element(checks);
           final brands = tester.widgetList<Image>(imageWidgets).toList();
           expect(brands, hasLength(8));
+          final visibleImages = tester
+              .widgetList<Image>(find.byType(Image))
+              .toList();
           await tester.runAsync(() async {
             await Future.wait(
-              brands.map((brand) => precacheImage(brand.image, checkContext)),
+              visibleImages.map(
+                (image) => precacheImage(image.image, checkContext),
+              ),
             );
           });
           await tester.pumpAndSettle();

@@ -118,7 +118,7 @@ void _registerAndroidCommands() {
 void _showUi() {
   if (_uiMounted) return;
   _uiMounted = true;
-  AppMemoryPolicy.start();
+  AppMemoryPolicy.start(readCore: NativeCoreService.instance.readCoreHeap);
   AppRenderPolicy.start();
   runApp(const ArcadiaPlusBootstrap());
 }

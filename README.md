@@ -67,6 +67,8 @@ ArcadiaPlus 是跨平台代理客户端，提供订阅管理、策略路由、�
 
 HTTP(S) 订阅默认开启自动更新，间隔为 120 分钟，可在单项订阅的编辑页修改。文件、剪贴板和订阅正文支持 UTF-8 编码的 Clash YAML、JSON、逐行节点链接和 Base64 列表，大小上限为 16 MiB。鸿蒙通过系统文档选择器读取授权文件，保存本地副本。取消选择不会修改配置。
 
+地址栏、剪贴板和二维码支持 HTTP(S) 链接、`clash://install-config` 系列链接和 `sing-box://import-remote-profile`。在安装链接中用 `url` 传递完整编码的订阅地址。保留签名参数的顺序和重复项。更新失败时保留已有配置。
+
 进入「配置 → 添加配置 → 扫码导入」。Android、iOS、macOS 与 HarmonyOS NEXT 支持摄像头取景，Windows 与 Linux 可选择照片或截图。各平台在本机识别图片中的二维码，接受 HTTP(S) 订阅地址、节点分享链接和受支持的配置正文。核对来源并确认后才会保存配置或连接订阅服务器。照片文件上限为 16 MiB，像素数上限为 2400 万。
 
 从服务商后台复制完整的 Clash Meta 或 VLESS 订阅地址。若提示链接返回网页，请检查是否复制了官网或登录页，以及订阅令牌是否仍有效。订阅地址和节点链接都可能包含凭据，请勿公开分享。
@@ -91,25 +93,17 @@ Windows 首次下载 HTTPS 规则集时可使用系统中已启用的其他本�
 
 客户端使用合成节点离线校验内核的传输能力。订阅中的隧道证书和私钥须使用内联 PEM。SSH 须配置固定的 `host-key`。[协议与监听](#协议与监听)
 
-Corduit 0.5.2 可直接接入 Tsubasa v2 单路径 IP 隧道。在 `proxies` 中指定 `type: tsubasa`、`server`、`port`、`password`，并填写 `ip` 或 `ipv6`，双栈可同时填写。隧道内地址不带前缀长度。`mtu` 默认为 1280，IPv4 允许 576 至 1500，启用 IPv6 后下限为 1280。用作多跳入口时，第二跳须填写隧道支持的单播 IP，且不得与本机隧道地址相同。
+Corduit 0.5.3 可直接接入 Tsubasa v2 单路径 IP 隧道。在 `proxies` 中指定 `type: tsubasa`、`server`、`port`、`password`，并填写 `ip` 或 `ipv6`，双栈可同时填写。隧道内地址不带前缀长度。`mtu` 默认为 1280，IPv4 允许 576 至 1500，启用 IPv6 后下限为 1280。用作多跳入口时，第二跳须填写隧道支持的单播 IP，且不得与本机隧道地址相同。
 
 Tsubasa 流模式、混合密钥交换、纠错、多路径和 Nowhere 通过官方客户端的回环 SOCKS5 端口接入。启用桌面 TUN 时，在 `tun.route-exclude-address` 中为外部客户端的远端传输地址添加 IPv4 `/32` 或 IPv6 `/128`，保留上游物理路由。接口、MTU、路由和 DNS 接管参数由配置传入，在应用中开启接管。[Corduit 传输说明](https://github.com/blueokanna/Corduit/blob/main/wiki/Transports.zh-CN.md#tsubasa-与-nowhere)
 
 ### 用 WASM 生成副本
 
-在配置菜单选择「用 WASM 生成副本」，打开经过审查的本地 `.wasm`（最多 4 MiB）或 UTF-8 `.js`（最多 1 MiB）。脚本能读取完整配置，包括凭据和已合并的自定义规则。应用一次执行一个转换，限制指令预算和线性内存。检查节点、策略组、规则数量和 DNS 变更后，可命名并保存独立副本。关闭预览会放弃结果。
+选择「用 WASM 生成副本」，打开已审查的本地 `.wasm` 模块。模块须导出 `memory`、`alloc` 和 `transform`，可以读取完整配置及其中的凭据。默认上限为 4 MiB，运行时限制指令数和线性内存。检查节点、策略组、规则及 DNS 的变化后，命名并保存副本。关闭预览会丢弃结果。
 
-Windows、macOS 和 Linux 发行包内置 `arcadia-core`，可选择「无预算模式」。每次运行均须确认已审查脚本。独立进程通过匿名管道接收配置、保留 Clash 格式，关闭预览即终止。该模式取消 Corduit 的指令与线性内存预算，失控脚本可能耗尽系统内存。WASM 文件上限为 16 MiB，JS 文件上限为 1 MiB，请求与结果上限各为 16 MiB。移动版使用有预算的运行时。本地桌面构建可在 `flutter build` 后执行 `python scripts/stage_profile_worker.py <应用包目录>`。[执行器打包脚本](scripts/stage_profile_worker.py)
+桌面发行包使用 `arcadia-core` 提供「无预算模式」。每次须确认已审查模块。进程通过匿名管道接收配置，保留 Clash 格式，关闭预览即终止。模块、请求和结果分别限制为 16 MiB。此模式取消指令和线性内存预算，失控模块可能耗尽系统内存。移动端始终使用受限模式。桌面本地构建后运行 `python scripts/stage_profile_worker.py <bundle-directory>`。
 
-JS 仅在打包的 QuickJS WASM 模块内运行。可声明同步或异步 `main(config)`，也可在单文件 ES 模块中导出 `main` 或默认函数。入口须返回配置对象。Rust guest 为每次调用使用独立的内存、时间快照和随机种子。`console.log` 等日志会被丢弃，避免输出凭据。脚本无法导入外部模块，也没有文件、网络、浏览器或 Surge/Loon 宿主接口。Python 构建脚本校验 QuickJS 与工具链归档的摘要，并拒绝含宿主导入的产物。[WASM 接口](https://github.com/blueokanna/Corduit/blob/main/wiki/Profile-Workflows.zh-CN.md) · [构建脚本](scripts/profile-js/build.py) · [QuickJS 许可](assets/QuickJS-LICENSE.txt)
-
-```js
-function main(config) {
-  config.rules = ["DOMAIN,ads.example.org,REJECT", ...(config.rules ?? [])];
-  return config;
-}
-```
-
+[WASM ABI](https://github.com/blueokanna/Corduit/blob/main/wiki/Profile-Workflows.md)
 ### 嗅探与 Age 密钥
 
 在「设置 → 嗅探设置」中选择嗅探策略，分别为 HTTP、TLS 和 QUIC 指定端口及目标地址覆盖方式。端口支持逗号分隔的单个端口和闭区间，例如 `80, 8080-8880`，有效范围为 `1–65535`。端口留空或开关选择「沿用配置」时，该项使用当前配置的值。保存后重新加载配置即可生效。
@@ -225,13 +219,13 @@ cargo build --manifest-path rust/Cargo.toml --locked --release --features standa
 ./rust/target/release/arcadia-core --config /path/to/profile.yaml
 ```
 
-Windows 的可执行文件为 `rust\target\release\arcadia-core.exe`，运行需要 MSVC 运行库。启用 TUN 时，将匹配架构的 `wintun.dll` 放在可执行文件旁。配置的相对资源路径以工作目录为基准，也可填写绝对路径。
+Windows 下的 `rust\target\release\arcadia-core.exe` 需要 MSVC 运行库。TUN 使用 Corduit 内置的 Wintun 后端，需要管理员权限和受支持的签名驱动。相对资源路径以工作目录为基准。
 
-裸核可以离线转换配置。`.wasm` 可读取 YAML 或 JSON，`.js` 通过内置 QuickJS WASM 读取 JSON。`--transform` 使用与应用相同的预算并保留输出格式。`--transform-trusted` 允许 16 MiB 模块、256 MiB 线性内存及 24 亿 fuel。`--transform-unbounded` 取消内核的指令和内存预算，仅适用于已审核的本地代码，建议在可终止的独立进程中运行。死循环或内存耗尽需要由外部处理。后两种模式输出 Corduit 原生 JSON 并在标准错误报告用量。配置输入输出仍受 16 MiB 上限和格式校验约束，JS 文件上限仍为 1 MiB。转换不会启动代理，输出可能包含凭据。
+独立内核可离线执行 WASM，支持 YAML 和 JSON 配置。`--transform` 沿用应用预算并保留原格式。`--transform-trusted` 允许 16 MiB 模块、256 MiB 线性内存和 24 亿 fuel。`--transform-unbounded` 取消内核的指令和内存预算，仅适合已审查的模块，应在可终止的独立进程中运行。后两种模式输出 Corduit JSON，在标准错误报告用量。配置输入输出受 16 MiB 限制。转换不会启动代理，输出可能包含凭据。
 
 ```sh
 ./rust/target/release/arcadia-core --transform-trusted policy.wasm profile.yaml > generated.json
-./rust/target/release/arcadia-core --transform-unbounded policy.js profile.json > reviewed.json
+./rust/target/release/arcadia-core --transform-unbounded policy.wasm profile.json > reviewed.json
 ./rust/target/release/arcadia-core --check generated.json
 ```
 
@@ -289,7 +283,7 @@ Android 普通 VPN 无需 Root，随代理自动启停。首页依次显示加�
 
 同一模拟器在「覆盖 DNS」关闭时，使用省略 `enhanced-mode` 的配置启动 VPN。独立探针延迟 2 秒启动，两轮 UDP 和 TCP 查询均返回 `198.18.20.107`。第二轮在再次查询前通过原租约连接了指定出口。IPv4、IPv6 和拒绝规则均通过验证，测试结束后 VPN 已释放。状态卡显示 RecurseX 在回环地址监听。该测试未切换物理网络，也未追踪到根服务器的递归查询。此前另一版 APK 的零延时探针曾在首次发送 UDP 数据报时收到 `EPERM`。[测试记录与 APK 校验值](docs/benchmarks/2026-12-29-navigation-effects.json) · [默认模式复测步骤](docs/routing-and-android-validation.md#android-切网与-fake-ip-租约)
 
-复测 Windows 原生路径时，将 `FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR` 指向 Windows Release 输出目录，再运行 `flutter test test/configured_proxy_engine_test.dart`。
+复测 Windows 原生路径时，将 `CALIVENE_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR` 指向 Windows Release 输出目录，再运行 `flutter test test/configured_proxy_engine_test.dart`。
 
 「设置 → 网络设置 → 网络接管」显示当前内核提供的 SolidTCP 堆栈。更改 DNS 接管模式会重连运行中的 VPN。
 
@@ -302,7 +296,7 @@ Android 普通 VPN 无需 Root，随代理自动启停。首页依次显示加�
 
 重新打开界面时，应用核对 VPN 会话、配置指纹与路由模式。切换到全局模式时，严格 DNS 的拒绝规则仍优先于 `GLOBAL` 出口。
 
-首次确认免责条款后，Android 快捷设置磁贴可直接连接当前配置或断开 VPN。首次确认前，磁贴会打开应用。VPN 通知折叠时显示实时上下行速率，展开后显示本次隧道的累计流量及底层网络的 IPv4、IPv6 地址。ColorOS 流体云的呈现取决于 ROM 与系统设置。
+首次确认免责条款后，Android 快捷设置磁贴可直接连接当前配置或断开 VPN。首次确认前，磁贴会打开应用。VPN 通知折叠时显示实时上下行速率，展开后显示本次隧道的累计流量及底层网络的 IPv4、IPv6 地址。ColorOS 流体云的呈现取决于 ROM 与系统设置。 支持磁贴偏好操作的系统可长按磁贴进入应用。
 
 ### Android Root 与 Tailscale
 
@@ -337,9 +331,9 @@ TCP 重定向排除本机、局域网、`100.64.0.0/10`、ArcadiaPlus 和可识�
 
 出口卡接近可视范围时开始查询，离开首页或滚出预取范围后取消未完成的请求。停机时直接查询，Android 严格模式使用加密解析。运行时查询经过已确认的 HTTP 监听器，接管状态不明确时暂停。查询服务可看到请求的出口地址，补充查询可能使用 IPQuery、ipify 和 IP.SB。分流下各目标可能使用不同出口。[CheckIP](https://checkip.com/)
 
-出口 IP 卡直接展示可复制的 IPv4、IPv6、位置、网络用途以及已取得的 ASN、归属、置信度、来源和时间。多源聚合标为综合风险，单源结果标为单源风险。Human/Bot 比例对应 Cloudflare Radar 在该 ASN 观察到的 HTTP 请求。缺失字段省略，风险未评级时显示相应状态。
+出口 IP 卡直接展示可复制的 IPv4、IPv6、位置、网络用途以及已取得的 ASN、归属、置信度、来源和时间。多源聚合标为综合风险，单源结果标为单源风险。Human/Bot 比例对应 Cloudflare Radar 在该 ASN 观察到的 HTTP 请求。缺失字段省略，风险未评级时显示相应状态。 IPv4、IPv6 分行显示。长地址可左右滚动，复制时保留完整地址。
 
-点阵地球取材于 Roughly Here 的视觉设计，使用 Natural Earth 陆地数据离线绘制。位置标记采用当前出口报告中的有效经纬度，表示 IP 地理数据库给出的大致位置。宽度允许时可在卡片内横向拖动地球，松手后保持静止。[视觉参考](https://roughlyhere.com/) · [地理数据与使用条款](https://www.naturalearthdata.com/about/terms-of-use/)
+点阵地球取材于 Roughly Here 的视觉设计，使用 Natural Earth 陆地数据离线绘制。位置标记采用当前出口报告中的有效经纬度，表示 IP 地理数据库给出的大致位置。宽度允许时可在卡片内横向拖动地球，松手后保持静止。[视觉参考](https://roughlyhere.com/) · [地理数据与使用条款](https://www.naturalearthdata.com/about/terms-of-use/) 出口光点随坐标定位，弧线依据实测上下行速率表示流量方向和强度。弧线边缘的位置仅用于示意。
 
 活动连接与连接列表使用同一跟踪器。累计建连数、待回收的 UDP 映射与 TCP 半连接不计入活动数。Windows 回环测试中，2,016 条 SOCKS5 连接分批关闭后，活动数依次为 2,016、1 和 0。参见[设备验证与复测步骤](docs/routing-and-android-validation.md)。
 
@@ -353,7 +347,7 @@ Android VPN 断开后，系统恢复正常路由。Corduit 0.4.8 在发往 HTTP 
 
 使用内置字体与 Corduit 0.5.1 运行[布局测试](test/sniffer_age_test.dart)时，412 dp 宽度下的目录高度由 956 dp 降至 522 dp。320 dp 宽度、2 倍字号下，目录高度由 2,797 dp 降至 1,770 dp。测试同时检查名称顺序、完整性与布局边界。[四组尺寸与界面预览](docs/images/README.md#settings--设置)
 
-| Corduit 0.5.2 | 配置支持 |
+| Corduit 0.5.3 | 配置支持 |
 | --- | --- |
 | 代理出站 | AnyTLS、GOST Relay、Hysteria v1/v2、Mieru、ShadowQUIC、Shadowsocks 2017 与 2022、ShadowsocksR、ShadowTLS v1–v3、Snell v3–v6、SSH、Sudoku、TCP Relay、Trojan、TUIC v4/v5、VLESS（含 Vision 与 XUDP）、VMess |
 | HTTP 与 SOCKS 出站 | HTTP/HTTPS CONNECT、MASQUE CONNECT-IP 与 CONNECT-UDP、NaiveProxy HTTP/2 与 HTTP/3、SOCKS4/4a/5 |
@@ -436,15 +430,15 @@ Android 显式启用硬件加速和 Impeller。Release 由 Flutter 引擎根据�
 | Aero Glass | 两层分别应用高斯模糊和饱和度矩阵，叠加渐变反光 |
 | 实色 | 使用不透明主题色，关闭背景滤镜 |
 
-模糊强度 σ 可设为 0–32，默认为 12。着色强度和指示器弹性分别默认为 35% 和 70%。底部胶囊与安全区的额外间距可设为 0–96 dp，默认为 12 dp。短屏会限制上移距离，列表末尾留白和悬浮按钮位置随导航栏高度调整。宽屏默认显示侧边导航，可开启「宽屏使用底部导航栏」。系统高对比度模式下使用实色导航和静态花瓣。
+模糊强度 σ 可设为 0–32，默认为 12。着色强度和指示器弹性分别默认为 35% 和 70%。底部胶囊与安全区的额外间距可设为 0–96 dp，默认为 12 dp。短屏会限制上移距离，列表末尾留白和悬浮按钮位置随导航栏高度调整。竖屏平板使用底部导航。宽屏桌面和横屏平板默认显示侧边导航，可开启「宽屏使用底部导航栏」。桌面侧栏图标圆角为 12 dp。系统高对比度模式下使用实色导航和静态花瓣。
 
 拖动时指示器跟随指针，依次照亮经过的项目。松手后吸附到最近项并执行与点按相同的导航操作。取消手势时指示器回到当前页面。系统启用减少动态效果时，指示器直接定位，花瓣停止变形与旋转。二级页面共享路由过渡时间线，选择菜单随所属页面关闭。[Android 拖动、松手与点按对照](docs/images/README.md#drag-and-release--拖动与松手)
 
 Android 和 iOS 的按压、选项切换及主动滚动反馈交由系统触感接口处理。应用失去焦点但仍可见时，包括视频小窗覆盖场景，当前页面的流量统计持续刷新。窗口不可见时暂停界面采样和动画，重新可见时立即恢复流量采样。原生代理继续处理流量，Android 通知栏在屏幕亮起时独立刷新。
 
-Flutter 解码图片缓存上限为移动端 6 MiB、32 项，桌面端 12 MiB、64 项。前台每 5 秒采样进程 RSS，进入首页、加载活动配置和构建规则索引前另外检查余量。达到 135 MiB 时将缓存减半。达到 240,000,000 字节时缩至 1 MiB、8 项，释放可回收图像，暂停壁纸模糊、装饰动画和导航折射，并提前卸载退出中的主页面。RSS 低于 215,000,000 字节后解除这一限制。
+移动端图片缓存上限为 6 MiB、32 项，桌面为 12 MiB、64 项。RSS 达到 135 MiB 时缓存减半，达到 240,000,000 字节时缩至 1 MiB、8 项，并清除可回收的图像。RSS 低于 215,000,000 字节时解除第二级限制。大规则集构建前会主动缩减缓存。
 
-系统内存告警会在窗口可见时切换到实色导航和静态花瓣。连续两次可见采样没有新告警且 RSS 回到恢复区间时，界面恢复所选材质。窗口隐藏时释放壁纸图层和缓存图片，暂停采样。
+系统报告内存压力时，界面暂停花瓣和地球动效。前台连续两次采样未收到新警告后可恢复动画。窗口隐藏时释放壁纸图层和缓存图片，暂停采样。
 
 ### 首页组件与帧预算
 
@@ -460,20 +454,23 @@ Flutter 解码图片缓存上限为移动端 6 MiB、32 项，桌面端 12 MiB�
 
 「当前路由」保留自选节点。内核停机时直连，启动后经本地 HTTP 或混合监听器，由当前规则决定出口。测试数据上限为 12 MiB 下载与 4 MiB 上传。使用独立 IP 查询时，界面标明查询来源。
 
-公共节点包括捷克、日本和美国的双向 LibreSpeed 节点，以及俄罗斯 Intercon、中国大陆阿里云和清华镜像的下载选项。可手动选点，也可在**设置 → 高级配置**配置自托管的 HTTPS LibreSpeed 节点。上传不可用时保留下载读数。离开首页、失焦、系统内存告警或路径变化会中止检测。服务检测与测速分别要求 32 MB 和 40 MB 的估算内存余量。大型规则索引也按条目数检查构建余量。
+公共节点包括捷克、日本和美国的双向 LibreSpeed 节点，以及俄罗斯 Intercon、中国大陆阿里云和清华镜像的下载选项。可手动选点，也可在**设置 → 高级配置**配置自托管的 HTTPS LibreSpeed 节点。上传不可用时保留下载读数。离开首页、失焦、系统内存告警或路径变化会中止检测。选点列表在导航栏上方打开。内存占用较高时服务检测改为串行。
 
 | 元件属性 | 规范 |
 | --- | --- |
-| 色彩 | 使用 Material `ColorScheme` 的容器色与对应文字色。风险和内存超出预算使用 `errorContainer` 与 `onErrorContainer` |
+| 色彩 | 使用 Material `ColorScheme` 容器与前景色。内核与应用内存分别使用主色和第三色 |
 | 字阶 | 首页标题 29 sp、字重 800，分区标题 19 sp、字重 700。正文三级为 17、15、13 sp，读数使用等宽数字 |
 | 形状与间距 | 卡片圆角 28 dp，标准间距 12 dp，紧凑间距 8 dp。窄屏卡片内边距为水平 14 dp、垂直 12 dp，宽屏为 16 dp |
 | 层级 | 卡片采用色调层级和零额外投影。交互状态由 Material 按钮处理，布局随字号和可用宽度换行 |
 
-内核卡内的内存 Tile 显示应用进程当前 RSS 和进程生命周期峰值。窗口可见时首次立即取样，此后每 10 秒复用缓存策略的采样结果刷新一次。内存预算按 **300,000,000 字节**计算。该读数包含共享驻留页，独立进程及系统 GPU 分配需通过对应平台工具另行采集。
+内存读数在窗口可见时立即刷新，之后每 3 秒同步采样。左侧为本进程 Rust 分配器记录的存活分配量，右侧为进程 RSS 减去该值的估算。两项均按 **300,000,000 字节**的整进程目标绘制。分配量与驻留页口径不同，读数缺失或差值为负时显示 `—`。HarmonyOS VPN 扩展运行在独立进程中，需单独测量。
 
 系统刷新率决定 UI 构建和栅格化的单帧预算。持续超预算时暂停装饰花瓣，将后续自定义入场和面板动画限至 160 ms，导航至多保留一层低半径高斯模糊。连续稳定的帧样本恢复效果。内核启动、停止或内存紧张时暂停装饰，内存紧张时只执行基础出口查询。指针追踪和滚动遵循 Flutter 帧调度，减少动态效果遵循系统设置。
 
 Flutter 平台嵌入层决定当前设备可用的 Vulkan、OpenGL ES 或 Metal 后端。Android `VpnService.Builder.establish()` 提供虚拟网卡的文件描述符，Corduit 在用户空间读取报文并通过原生套接字转发。Android 的网络共享硬件卸载面向调制解调器与 Wi‑Fi 或 USB 之间的流量，当前 VPN 路径没有可验证的 NPU 卸载接口。[Impeller](https://docs.flutter.dev/perf/impeller) · [Android VpnService](https://developer.android.com/reference/android/net/VpnService) · [Android 网络共享卸载](https://source.android.com/docs/core/data/tethering-offload)
+
+<details>
+<summary>历史构建与早期导航测试</summary>
 
 ### Corduit 0.5.2 相邻源码联调记录
 
@@ -517,6 +514,8 @@ Release 包另行验证了取色器的交互。开启动态配色后，预置主
 
 Release 包通过混合代理端口传输本地 HTTP CONNECT 流量。视频画中画覆盖期间，首页下载总量从 1.6 MB 增至 3.2 MB。按下系统主屏幕键后，VPN 保持连接，通知栏的隧道下载总量从 861 B 增至 1.1 kB。返回应用时，首页显示 9.3 MB。首页和通知栏分别统计代理流量与隧道流量，两个计数器的统计范围不同。[构建校验值与验证范围](docs/benchmarks/2026-12-29-navigation-effects.json)
 
+</details>
+
 ### 规则与地理位置数据缓存
 
 本地规则文件的暂存和摘要校验在后台隔离区执行。每次读取复用不超过 64 KiB 的缓冲区，同时检查文件初始大小和累计读取量。文本规则集使用 64 KiB 输出缓冲区规范化。大型域名表分块编译为 SRS，写入匹配器时复用键缓冲区。Windows 与 HarmonyOS 在一次 UTF-8 编码过程中计算回滚快照的摘要并压缩内容。
@@ -526,6 +525,25 @@ Release 包通过混合代理端口传输本地 HTTP CONNECT 流量。视频画�
 Windows 和 Linux 可直接打开安装目录中的 GeoIP 文件。Android 7.0（API 24）及以上版本在后台用 64 KiB 缓冲区核对本地数据库与 APK 条目的长度和 CRC32。内容一致时复用已有文件。检测到等长更新或文件损坏时，应用先校验并同步同一目录下的临时文件，再通过 `rename(2)` 原子替换数据库。替换失败时保留原文件。标准 APK 路径无需将整份数据库载入 Dart。基础 APK 缺少该条目时，应用改用 Flutter 资源加载器。Corduit 负责校验数据库格式。
 
 ## 性能实测
+
+### 1.1.5+3 开发版 · Windows x64 独立内核
+
+2026-12-31 在同一台 Windows 11 主机上对五个独立进程进行 SOCKS5 回环测试。下表列出五轮中位数。新连接分别命中第 1 条和第 10,001 条规则。复用连接命中最后一条规则，使用 256 字节和 64 KiB 载荷。峰值为复用测试的进程工作集。
+
+| 内核 | 首条新连接 P95 (ms) | 末条新连接 P95 (ms) | 复用 P95 (μs) | 吞吐 (MiB/s) | 峰值 (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ArcadiaPlus 1.1.5+3 · Corduit 0.5.3 | 2.446 | 2.598 | 111.1 | 329.92 | 15.42 |
+| ArcadiaPlus 1.1.5+2 · Corduit 0.5.2 | 23.391 | 24.693 | 130.4 | 336.05 | 14.66 |
+| Concord 0.1.1 | 2.119 | 2.386 | 135.9 | 296.40 | 18.48 |
+| mihomo 1.19.36 | 2.690 | 5.135 | 126.5 | 292.26 | 30.77 |
+| sing-box 1.14.11 | 3.090 | 5.716 | 120.9 | 213.51 | 128.03 |
+
+相对 `1.1.5+2` 正式包，本次开发构建的新连接耗时下降，复用吞吐下降约 1.8%，峰值工作集增加约 0.76 MiB。测试期间主机同时执行编译任务。结果仅反映本次回环负载，无法推断整机 VPN 表现或公网速率。
+
+[原始样本与二进制摘要](docs/benchmarks/2026-12-31-corduit-0.5.3-windows.json) · [测试脚本](scripts/benchmark_standalone_windows.py)
+
+<details>
+<summary>1.1.5+2 正式发行与历史性能记录</summary>
 
 ### 1.1.5+2 · Corduit 0.5.2
 
@@ -1113,9 +1131,13 @@ flutter build windows --release
 
 </details>
 
+</details>
+
 ## 开发
 
 主线使用 Flutter **3.50.2** 和 Dart **3.14.2**。Rust CI 固定 **1.97.0**，Android CI 使用 JDK **17** 与 NDK **28.2.13676358**。两端依赖版本记录在锁文件中。
+
+Dart 与 Rust 使用 [Calivene 1.1.0](https://pub.dev/packages/calivene)。绑定已纳入版本管理。变更 Rust 公共接口后，在仓库根目录用同版本的 `calivene_codegen generate` 按 [calivene.yaml](calivene.yaml) 重新生成绑定。
 
 ```sh
 git clone https://github.com/blueokanna/ArcadiaPlus.git
@@ -1153,7 +1175,7 @@ Release Lint 检查应用模块的最低 API 兼容性。检查失败时，GitHu
 
 ### 引擎来源与本地联调
 
-[rust/Cargo.toml](rust/Cargo.toml) 将桌面、独立内核和移动端的 Corduit 精确锁定为 crates.io 的 `0.5.2`。[依赖锁文件](rust/Cargo.lock)同时锁定 Fastun `0.2.0`、Tokio `1.55.1`、RecurseX `0.2.7`、Courierust `1.1.4` 和 NextJson `0.1.6`。在 ArcadiaPlus 根目录执行以下检查。
+[rust/Cargo.toml](rust/Cargo.toml) 将桌面、独立内核和移动端的 Corduit 精确锁定为 crates.io 的 `0.5.3`。[依赖锁文件](rust/Cargo.lock)同时锁定 Fastun `0.2.0`、Tokio `1.55.1`、RecurseX `0.2.7`、Courierust `1.1.4` 和 NextJson `0.1.6`。在 ArcadiaPlus 根目录执行以下检查。
 
 ```powershell
 python scripts/check_engine_dependencies.py
@@ -1220,7 +1242,7 @@ scripts/                     构建检查、图标生成与设备验证
 
 项目源码按 **PolyForm Noncommercial License 1.0.0** 提供。许可范围、修改与分发条件见 [LICENSE](LICENSE)。第三方字体、GeoIP 数据与 Wintun 等资源适用各自的许可。
 
-核心依赖包括 Flutter、Rust、Flutter Rust Bridge、Corduit 与 RecurseX。具体版本与功能开关见 [pubspec.yaml](pubspec.yaml) 和 [rust/Cargo.toml](rust/Cargo.toml)。
+核心依赖包括 Flutter、Rust、Calivene、Corduit 与 RecurseX。具体版本与功能开关见 [pubspec.yaml](pubspec.yaml) 和 [rust/Cargo.toml](rust/Cargo.toml)。
 
 ### 许可方附加条款
 

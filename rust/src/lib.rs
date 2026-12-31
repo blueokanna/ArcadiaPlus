@@ -2,7 +2,7 @@
 //!
 //! The proxy engine itself lives in [`corduit`]: everything this crate
 //! does is FFI plumbing — flattening corduit's synchronous API into the
-//! async surface `flutter_rust_bridge` expects, mirroring corduit's DTOs
+//! async surface Calivene exposes, mirroring corduit's DTOs
 //! as bridge-local types, and hosting the pieces that are genuinely
 //! ArcadiaPlus-specific (the Android `VpnService` JNI hooks and the
 //! RecurseX recursive DNS front-end).
@@ -17,14 +17,9 @@
 //!
 //! [corduit]: https://crates.io/crates/corduit
 
-#![allow(unexpected_cfgs)]
-
 mod binary_rules;
-// FRB emits lint names introduced after our MSRV; keep this allowance scoped
-// to generated code, without weakening diagnostics in the handwritten bridge.
+mod calivene_generated;
 mod engine_profile;
-#[allow(unknown_lints)]
-mod frb_generated;
 mod geo_database;
 mod logging;
 mod memory;

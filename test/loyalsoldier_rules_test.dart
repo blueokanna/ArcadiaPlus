@@ -7,9 +7,8 @@ import 'package:arcadiaplus/src/rust/api.dart' as core;
 
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:arcadiaplus/src/rust/frb_generated.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show ExternalLibrary;
+import 'package:arcadiaplus/src/rust/calivene_generated.dart';
+import 'package:calivene/calivene_for_generated.dart' show ExternalLibrary;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -278,7 +277,7 @@ rule-providers:
     type: file
     behavior: ${name.endsWith('cidr') ? 'ipcidr' : 'domain'}
     path: '$source'
-''');
+''', allowLocalFiles: true);
           final state = report.states.single;
           expect(state.ready, true, reason: '$name: ${state.error}');
           expect(state.skipped, 0, reason: name);

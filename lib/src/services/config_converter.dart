@@ -313,6 +313,9 @@ class ConfigConverter {
     // Imports can be offline. Check references against declared providers here,
     // then require their actual files when preparing a replacement or starting.
     final config = RuleCatalog.expand(document);
+    if (!allowLocalListeners) {
+      RuleCatalog.requirePortableSources(config['rule-providers']);
+    }
     final listenerGeneral = ProfileListeners.declared(config)
         ? _extractGeneralConfig(config)
         : null;
@@ -441,6 +444,34 @@ class ConfigConverter {
     String type,
     Map<String, dynamic> options,
   ) {
+    // YAML and JSON must enforce the same TLS policy as share links. A
+    // Shadowsocks plugin can negotiate its own, independent TLS connection.
+    void requireVerification(Map fields) {
+      for (final field in const [
+        'skip-cert-verify',
+        'insecure',
+        'tls-insecure',
+      ]) {
+        if (!fields.containsKey(field)) continue;
+        final value = fields[field];
+        if (value == false ||
+            value is String &&
+                const {
+                  'false',
+                  '0',
+                  'off',
+                  'no',
+                }.contains(value.trim().toLowerCase())) {
+          continue;
+        }
+        throw const FormatException('Subscriptions require verified TLS');
+      }
+    }
+
+    requireVerification(options);
+    if (options['plugin-opts'] case final Map plugin) {
+      requireVerification(plugin);
+    }
     if (!const {
       'ikev2',
       'sstp',
@@ -756,6 +787,7 @@ class ConfigConverter {
     final (outbounds, availableOutbounds) = _extractOutbounds(
       clash,
       strict: requireCompleteRules,
+      portable: !allowLocalListeners,
       onWarning: onWarning,
     );
     // The FFI accepts options as a JSON string. Keep them typed until this boundary.

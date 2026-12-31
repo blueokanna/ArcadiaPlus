@@ -477,7 +477,7 @@ cargo test --manifest-path rust/Cargo.toml --all-features --locked
 
 ```powershell
 $dir = (Resolve-Path 'build/windows/x64/runner/Release').Path
-$env:FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR = $dir
+$env:CALIVENE_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR = $dir
 $dll = (Join-Path $dir 'rust_lib_arcadiaplus.dll').Replace('\', '/')
 flutter test --concurrency=2 --dart-define="RULESET_NATIVE_LIBRARY=$dll" --dart-define="RULESET_FIXTURE_DIR=$env:RULESET_FIXTURE_DIR" --dart-define="METACUBEX_FIXTURE_DIR=$env:METACUBEX_FIXTURE_DIR"
 cargo test --manifest-path rust/Cargo.toml --locked --test routing_domains -- --ignored

@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$Source = "assets/AcadiaPlusLight.jpg"
+    [string]$Source = "assets/AcadiaPlusLight.jpg",
+    [string]$DarkSource = "assets/AcadiaPlusDark.jpg"
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,8 +22,9 @@ function Resolve-RepoPath([string]$RelativePath) {
     return $path
 }
 
-function New-IconBitmap([System.Drawing.Image]$Image, [int]$Size) {
-    $bitmap = [System.Drawing.Bitmap]::new($Size, $Size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+function New-IconBitmap([System.Drawing.Image]$Image, [int]$Size, [switch]$Opaque) {
+    $format = if ($Opaque) { [System.Drawing.Imaging.PixelFormat]::Format24bppRgb } else { [System.Drawing.Imaging.PixelFormat]::Format32bppArgb }
+    $bitmap = [System.Drawing.Bitmap]::new($Size, $Size, $format)
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
     try {
         $graphics.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
@@ -30,17 +32,48 @@ function New-IconBitmap([System.Drawing.Image]$Image, [int]$Size) {
         $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
         $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
         $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-        $graphics.DrawImage($Image, 0, 0, $Size, $Size)
+        $sampling = [System.Drawing.Imaging.ImageAttributes]::new()
+        try {
+            $sampling.SetWrapMode([System.Drawing.Drawing2D.WrapMode]::TileFlipXY)
+            $rect = [System.Drawing.Rectangle]::new(0, 0, $Size, $Size)
+            $graphics.DrawImage($Image, $rect, 0, 0, $Image.Width, $Image.Height, [System.Drawing.GraphicsUnit]::Pixel, $sampling)
+        } finally { $sampling.Dispose() }
     } finally {
         $graphics.Dispose()
     }
     return $bitmap
 }
 
-function Write-Png([System.Drawing.Image]$Image, [int]$Size, [string]$RelativePath) {
+function New-RoundedIcon([System.Drawing.Image]$Image, [int]$Inset = 0) {
+    $edge = 2048 - 2 * $Inset
+    $diameter = [int]($edge * .445)
+    $far = 2048 - $Inset - $diameter
+    $bitmap = [System.Drawing.Bitmap]::new(2048, 2048)
+    $g = [System.Drawing.Graphics]::FromImage($bitmap)
+    $path = [System.Drawing.Drawing2D.GraphicsPath]::new()
+    $brush = [System.Drawing.TextureBrush]::new($Image)
+    try {
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $brush.TranslateTransform($Inset, $Inset)
+        $brush.ScaleTransform($edge / $Image.Width, $edge / $Image.Height)
+        $path.AddArc($Inset, $Inset, $diameter, $diameter, 180, 90)
+        $path.AddArc($far, $Inset, $diameter, $diameter, 270, 90)
+        $path.AddArc($far, $far, $diameter, $diameter, 0, 90)
+        $path.AddArc($Inset, $far, $diameter, $diameter, 90, 90)
+        $path.CloseFigure()
+        $g.FillPath($brush, $path)
+    } finally {
+        $path.Dispose()
+        $brush.Dispose()
+        $g.Dispose()
+    }
+    return $bitmap
+}
+
+function Write-Png([System.Drawing.Image]$Image, [int]$Size, [string]$RelativePath, [switch]$Opaque) {
     $path = Resolve-RepoPath $RelativePath
     [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path)) | Out-Null
-    $bitmap = New-IconBitmap $Image $Size
+    $bitmap = New-IconBitmap $Image $Size -Opaque:$Opaque
     try {
         $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
     } finally {
@@ -142,7 +175,7 @@ function Write-Ico([System.Drawing.Image]$Image, [int[]]$Sizes, [string]$Relativ
     }
 }
 
-function Write-AppleIconSet([System.Drawing.Image]$Image, [string]$RelativeDirectory) {
+function Write-MacIconSet([System.Drawing.Image]$Image, [string]$RelativeDirectory) {
     $directory = Resolve-RepoPath $RelativeDirectory
     $manifest = Get-Content -LiteralPath (Join-Path $directory "Contents.json") -Raw | ConvertFrom-Json
     foreach ($entry in $manifest.images) {
@@ -155,24 +188,43 @@ function Write-AppleIconSet([System.Drawing.Image]$Image, [string]$RelativeDirec
 }
 
 $image = [System.Drawing.Image]::FromFile($sourcePath)
+$dark = [System.Drawing.Image]::FromFile((Resolve-RepoPath $DarkSource))
 try {
-    if ($image.Width -ne $image.Height -or $image.Width -lt 1024) {
-        throw "Icon source must be square and at least 1024x1024; got $($image.Width)x$($image.Height)"
+    foreach ($sourceImage in @($image, $dark)) {
+        if ($sourceImage.Width -ne $sourceImage.Height -or $sourceImage.Width -lt 1024) {
+            throw "Both icons must be square and at least 1024x1024"
+        }
     }
 
-    $android = @{
-        "mdpi" = 48; "hdpi" = 72; "xhdpi" = 96; "xxhdpi" = 144; "xxxhdpi" = 192
+    # Android adaptive icons use the checked-in day/night vector marks. iOS
+    # supplies its own mask and requires opaque square source artwork.
+    $ios = 'ios/Runner/Assets.xcassets/AppIcon.appiconset'
+    Write-Png $image 1024 "$ios/Icon-App-1024x1024@1x.png" -Opaque
+    Write-Png $dark 1024 "$ios/Icon-Dark.png" -Opaque
+    foreach ($mode in @('base', 'dark')) {
+        $isDark = $mode -eq 'dark'
+        $art = if ($isDark) { $dark } else { $image }
+        $suffix = if ($isDark) { '_dark' } else { '' }
+        $rounded = New-RoundedIcon $art
+        $mac = New-RoundedIcon $art 200
+        try {
+            Write-Ico $rounded @(16, 24, 32, 48, 64, 128, 256) "windows/runner/resources/app_icon$suffix.ico"
+            Write-Png $rounded 256 "linux/runner/resources/app_icon$suffix.png"
+            Write-Png $rounded 1024 "ohos/AppScope/resources/$mode/media/app_icon.png"
+            Write-Png $rounded 1024 "ohos/entry/src/main/resources/$mode/media/icon.png"
+            Write-Png $rounded 1024 "ohos/entry/src/main/resources/$mode/media/startIcon.png"
+            if ($isDark) {
+                foreach ($size in @(512, 1024)) {
+                    Write-Png $mac $size "macos/Runner/Assets.xcassets/AppIconDark.imageset/dark_$size.png"
+                }
+            } else {
+                Write-MacIconSet $mac 'macos/Runner/Assets.xcassets/AppIcon.appiconset'
+            }
+        } finally {
+            $rounded.Dispose()
+            $mac.Dispose()
+        }
     }
-    foreach ($density in $android.Keys) {
-        Write-Png $image $android[$density] "android/app/src/main/res/mipmap-$density/ic_launcher.png"
-        Write-Png $image ([int]($android[$density] * 2.25)) "android/app/src/main/res/drawable-$density/ic_launcher_foreground.png"
-    }
-
-    Write-AppleIconSet $image "ios/Runner/Assets.xcassets/AppIcon.appiconset"
-    Write-AppleIconSet $image "macos/Runner/Assets.xcassets/AppIcon.appiconset"
-
-    Write-Ico $image @(16, 24, 32, 48, 64, 128, 256) "windows/runner/resources/app_icon.ico"
-    Write-Png $image 256 "linux/runner/resources/app_icon.png"
 
     Write-Png $image 32 "web/favicon.png"
     Write-Png $image 192 "web/icons/Icon-192.png"
@@ -180,10 +232,8 @@ try {
     Write-Png $image 192 "web/icons/Icon-maskable-192.png"
     Write-Png $image 512 "web/icons/Icon-maskable-512.png"
 
-    Write-Png $image 1024 "ohos/AppScope/resources/base/media/app_icon.png"
-    Write-Png $image 1024 "ohos/entry/src/main/resources/base/media/icon.png"
-    Write-Png $image 1024 "ohos/entry/src/main/resources/base/media/startIcon.png"
 } finally {
+    $dark.Dispose()
     $image.Dispose()
 }
 

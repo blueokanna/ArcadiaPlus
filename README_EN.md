@@ -67,6 +67,8 @@ If an older Windows installer reports `CreateProcess failed; code 740`, open **P
 
 HTTP(S) subscriptions refresh automatically every 120 minutes by default. Each subscription has its own editable interval. Files, clipboard text and subscription responses can contain UTF-8 Clash YAML, JSON, newline-separated share links or a Base64 list. The size limit is 16 MiB. On HarmonyOS the app reads the authorized file using the system document picker and stores a local copy. Cancelling the picker leaves the profiles unchanged.
 
+The URL field, clipboard and QR scanner accept HTTP(S), `clash://install-config` variants and `sing-box://import-remote-profile`. Pass the percent-encoded subscription address in `url`. Import preserves the order of signed parameters and repeated keys. Failed updates retain the saved profile.
+
 Choose **Profiles → Add Profile → Scan QR code** to import a subscription URL, node share link or supported profile document. Android, iOS, macOS and HarmonyOS NEXT support live camera scanning. Photo and screenshot import is available across all six platforms, including Windows and Linux. Images are decoded on the device. Review and confirm the source before saving a profile or connecting to a subscription server. Photos are limited to 16 MiB and 24 million pixels.
 
 The address field accepts `ss`, `vmess`, `vless`, `trojan`, `socks`, `socks5`, `anytls`, `hy2`, `hysteria2`, `tuic`, `sudoku`, `naive+https` and `naive+quic` links. ArcadiaPlus creates a `Proxy` selector and a `MATCH,Proxy` rule. If a VLESS node fails validation, the app shows its position and the affected field. You can review the remaining nodes before saving a new profile. A failed refresh keeps the previous profile and its routing rules.
@@ -87,25 +89,17 @@ For proxied DoH, use the same declared `#Group` on all primary DoH URLs and set 
 
 On Windows, HTTPS rule downloads can use another application's active loopback proxy, respecting bypass entries. This leaves Windows settings and the subscription download path unchanged.
 
-Corduit 0.5.2 supports a native single-path Tsubasa v2 IP tunnel. In `proxies`, specify `type: tsubasa`, `server`, `port`, `password` and either `ip` or `ipv6`. Set both for dual stack. Use inner host addresses without prefix lengths. The default `mtu` is 1280 bytes. IPv4 accepts 576–1500 bytes and IPv6 requires at least 1280. In a relay chain, place Tsubasa first and use a distinct unicast IP address in a configured family for the second hop.
+Corduit 0.5.3 supports a native single-path Tsubasa v2 IP tunnel. In `proxies`, specify `type: tsubasa`, `server`, `port`, `password` and either `ip` or `ipv6`. Set both for dual stack. Use inner host addresses without prefix lengths. The default `mtu` is 1280 bytes. IPv4 accepts 576–1500 bytes and IPv6 requires at least 1280. In a relay chain, place Tsubasa first and use a distinct unicast IP address in a configured family for the second hop.
 
 For Tsubasa streams, hybrid key exchange, error correction, multipath or Nowhere, use the official client's loopback SOCKS5 listener. With desktop TUN capture, add the external client's remote endpoint to `tun.route-exclude-address` as an IPv4 `/32` or IPv6 `/128` to retain its physical route. The profile supplies the interface, MTU, routes and DNS interception settings. Enable capture in the app. [Corduit transports](https://github.com/blueokanna/Corduit/blob/main/wiki/Transports.md#tsubasa-and-nowhere)
 
 ### Create a copy with WASM
 
-Choose **Create copy with WASM** in the profile menu and open a reviewed local `.wasm` (up to 4 MiB) or UTF-8 `.js` (up to 1 MiB). The script can read the entire profile, including credentials and merged custom rules. The app runs one transform at a time within Corduit's instruction and linear-memory budgets. Review the proxy, group and rule counts and any change to DNS, then name and save the copy. Closing the preview discards the result.
+Choose **Create copy with WASM** and select a reviewed local `.wasm` module. It must export `memory`, `alloc` and `transform` and can read the entire profile, including credentials. The default runtime accepts modules up to 4 MiB and limits fuel and linear memory. Review proxy, group, rule and DNS changes before saving the copy. Closing the preview discards the result.
 
-Windows, macOS and Linux release bundles ship `arcadia-core` for **Unbounded mode**. Confirm the review for each run. The worker receives the configuration over anonymous pipes and preserves the Clash format. Closing the preview terminates the process. This mode removes Corduit's fuel and linear-memory budgets. A runaway script can exhaust system memory. WASM files may be up to 16 MiB, JavaScript up to 1 MiB, and the request and result each up to 16 MiB. Mobile builds use the bounded runtime. For a local desktop build, run `python scripts/stage_profile_worker.py <bundle-directory>` after `flutter build`. [Worker staging](scripts/stage_profile_worker.py)
+Desktop releases use `arcadia-core` for **Unbounded mode**. Confirm the module review for each run. The worker receives the profile through anonymous pipes and preserves the Clash format. Closing the preview terminates the worker. The module, request and result each have a 16 MiB limit. Removing fuel and linear-memory limits can exhaust system memory. Mobile builds always use the bounded runtime. After a local desktop build, run `python scripts/stage_profile_worker.py <bundle-directory>`.
 
-JavaScript executes exclusively inside the packaged QuickJS WASM guest. Define a synchronous or async `main(config)`, or export `main` or a default function from a single ES module. The entry point must return a profile object. The Rust guest uses fresh memory, a clock snapshot and a random seed for each call. Console messages are discarded to protect credentials. External modules, files, networking, browser APIs and Surge/Loon host APIs are unavailable to the script. The Python build script verifies the QuickJS and toolchain archives and rejects any guest with host imports. [WASM ABI](https://github.com/blueokanna/Corduit/blob/main/wiki/Profile-Workflows.md) · [Guest build](scripts/profile-js/build.py) · [QuickJS license](assets/QuickJS-LICENSE.txt)
-
-```js
-function main(config) {
-  config.rules = ["DOMAIN,ads.example.org,REJECT", ...(config.rules ?? [])];
-  return config;
-}
-```
-
+[WASM ABI](https://github.com/blueokanna/Corduit/blob/main/wiki/Profile-Workflows.md)
 ### Sniffing and Age keys
 
 In **Settings → Sniffer Settings**, select a strategy and configure ports and destination overrides separately for HTTP, TLS and QUIC. Enter a comma-separated list of ports and ranges such as `80, 8080-8880`. Valid ports run from `1` through `65535`. Leave a port field blank or select **Use profile** to inherit the corresponding value. Save the settings and reload the profile to apply them.
@@ -221,13 +215,13 @@ cargo build --manifest-path rust/Cargo.toml --locked --release --features standa
 ./rust/target/release/arcadia-core --config /path/to/profile.yaml
 ```
 
-On Windows the executable is `rust\target\release\arcadia-core.exe` and requires the MSVC runtime. For TUN, place the matching architecture's `wintun.dll` next to the executable. Relative resource paths are resolved against the working directory.
+On Windows, `rust\target\release\arcadia-core.exe` requires the MSVC runtime. TUN uses Corduit’s built-in Wintun backend and requires administrator privileges and a supported signed driver. Relative resource paths resolve against the working directory.
 
-The standalone core accepts YAML or JSON for `.wasm` and JSON for `.js` through the embedded QuickJS WASM guest. `--transform` uses the app's resource budget and preserves the output dialect. `--transform-trusted` accepts reviewed local modules up to 16 MiB with up to 256 MiB of linear memory and 2.4 billion fuel. `--transform-unbounded` removes the engine's instruction and memory budgets. Run only reviewed code in a process you can terminate externally. Runaway scripts can hang or exhaust memory. Both trusted modes emit native Corduit JSON and report usage on stderr. The 16 MiB profile and 1 MiB JavaScript limits and output validation still apply. Transforms leave the proxy stopped. Output may contain credentials.
+The standalone core runs WASM offline on YAML or JSON profiles. `--transform` uses the app budget and preserves the source format. `--transform-trusted` allows 16 MiB modules, 256 MiB of linear memory and 2.4 billion fuel. `--transform-unbounded` removes instruction and memory budgets. Run only reviewed modules in a process you can terminate. Both trusted modes emit Corduit JSON and report usage to stderr. Profile input and output have a 16 MiB limit. The proxy stays stopped. Output can contain credentials.
 
 ```sh
 ./rust/target/release/arcadia-core --transform-trusted policy.wasm profile.yaml > generated.json
-./rust/target/release/arcadia-core --transform-unbounded policy.js profile.json > reviewed.json
+./rust/target/release/arcadia-core --transform-unbounded policy.wasm profile.json > reviewed.json
 ./rust/target/release/arcadia-core --check generated.json
 ```
 
@@ -285,7 +279,7 @@ The current test build on an Android 15 x86_64 emulator imported a local profile
 
 On the same emulator, the VPN used a profile that omitted `enhanced-mode` with **Override DNS** off. The independent probe started after a two-second delay. Both rounds of UDP and TCP queries returned `198.18.20.107`. The second round reached the expected upstream using the existing lease before querying DNS again. The IPv4, IPv6 and rejection checks passed, and the test released the VPN. The status card showed RecurseX listening on loopback. The physical network stayed unchanged and the test did not trace recursive queries to root servers. On an earlier APK, a probe without a startup delay received `EPERM` on its first UDP send. [Probe results and APK checksums](docs/benchmarks/2026-12-29-navigation-effects.json) · [Default mode test procedure](docs/routing-and-android-validation.md#android-切网与-fake-ip-租约)
 
-To rerun the native regression on Windows, set `FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR` to the Release output directory and run `flutter test test/configured_proxy_engine_test.dart`.
+To rerun the native regression on Windows, set `CALIVENE_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR` to the Release output directory and run `flutter test test/configured_proxy_engine_test.dart`.
 
 **Settings → Network Settings → Network capture** shows the engine’s SolidTCP stack. Changing DNS interception reconnects a running VPN.
 
@@ -298,7 +292,7 @@ To rerun the native regression on Windows, set `FRB_DART_LOAD_EXTERNAL_LIBRARY_N
 
 When the UI reattaches, ArcadiaPlus checks the VPN session, configuration fingerprint and routing mode. In Global mode the strict DNS rejection rules still take precedence over the `GLOBAL` outbound.
 
-After the initial acknowledgment, the Android Quick Settings tile connects the active profile or disconnects the VPN. Before acknowledgment, the tile opens the app. The collapsed VPN notification shows upload and download rates. Expand it for tunnel byte totals and the underlying network’s IPv4 and IPv6 addresses. ColorOS Fluid Cloud presentation depends on the ROM and system settings.
+After the initial acknowledgment, the Android Quick Settings tile connects the active profile or disconnects the VPN. Before acknowledgment, the tile opens the app. The collapsed VPN notification shows upload and download rates. Expand it for tunnel byte totals and the underlying network’s IPv4 and IPv6 addresses. ColorOS Fluid Cloud presentation depends on the ROM and system settings. On systems that support the tile preferences action, long-press the tile to open the app.
 
 ### Android Root capture and Tailscale
 
@@ -333,9 +327,9 @@ ArcadiaPlus checks for subscription updates at launch and while running, using e
 
 The exit card starts a lookup as it approaches the viewport and cancels outstanding requests when it leaves the prefetch area or the user leaves Home. Checks run directly while stopped. Android strict mode encrypts these DNS lookups. Running checks use the confirmed HTTP listener and pause when capture state is uncertain. Providers see the request’s exit address. Address lookups may use CheckIP, IPQuery, ipify or IP.SB. Different destinations can use different exits. [CheckIP](https://checkip.com/)
 
-The exit card displays copyable IPv4 and IPv6 addresses, location, network classification and one risk score. Available ASN, ownership, confidence, source and observation time appear in the same card. Multi-source assessments use the overall risk label. The Human and Bot percentages describe HTTP requests observed by Cloudflare Radar for the ASN. The display omits missing fields and identifies unrated addresses.
+The exit card displays copyable IPv4 and IPv6 addresses, location, network classification and one risk score. Available ASN, ownership, confidence, source and observation time appear in the same card. Multi-source assessments use the overall risk label. The Human and Bot percentages describe HTTP requests observed by Cloudflare Radar for the ASN. The display omits missing fields and identifies unrated addresses. IPv4 and IPv6 have separate rows. Scroll long addresses horizontally or copy the entire address.
 
-The dotted globe draws on Roughly Here for visual inspiration and renders Natural Earth land data offline. Valid coordinates from the active exit report place an approximate IP geolocation marker. Where space allows, dragging horizontally within the card rotates the globe, which stays in place on release. [Design reference](https://roughlyhere.com/) · [Geographic data and terms of use](https://www.naturalearthdata.com/about/terms-of-use/)
+The dotted globe draws on Roughly Here for visual inspiration and renders Natural Earth land data offline. Valid coordinates from the active exit report place an approximate IP geolocation marker. Where space allows, dragging horizontally within the card rotates the globe, which stays in place on release. [Design reference](https://roughlyhere.com/) · [Geographic data and terms of use](https://www.naturalearthdata.com/about/terms-of-use/) A pulse marks the estimated exit. Arcs indicate direction and intensity using measured transfer rates. Their endpoints at the rim have no geographic meaning.
 
 Active counts use the connection list’s tracker. Cumulative connections, retained UDP mappings and half-open TCP connections are separate. In a Windows loopback test, closing 2,016 SOCKS5 relays in batches took the active count from 2,016 to 1 and then 0. See the [device validation notes](docs/routing-and-android-validation.md).
 
@@ -349,7 +343,7 @@ On import, the application checks that routing rules reference declared outbound
 
 In [layout tests](test/sniffer_age_test.dart) with the bundled fonts and Corduit 0.5.1, the directory height fell from 956 to 522 dp at a viewport width of 412 dp and from 2,797 to 1,770 dp at 320 dp with 2× text scaling. The tests also check that every name appears in order and fits within the directory. [Measurements and previews at four widths](docs/images/README.md#settings--设置)
 
-| Corduit 0.5.2 | Configuration support |
+| Corduit 0.5.3 | Configuration support |
 | --- | --- |
 | Proxy outbounds | AnyTLS, GOST Relay, Hysteria v1/v2, Mieru, ShadowQUIC, Shadowsocks 2017 and 2022, ShadowsocksR, ShadowTLS v1–v3, Snell v3–v6, SSH, Sudoku, TCP relay, Trojan, TUIC v4/v5, VLESS with Vision and XUDP, VMess |
 | HTTP and SOCKS outbounds | HTTP/HTTPS CONNECT, MASQUE CONNECT-IP and CONNECT-UDP, NaiveProxy over HTTP/2 or HTTP/3, SOCKS4/4a/5 |
@@ -432,15 +426,15 @@ Image backgrounds use a palette-aware contrast scrim. Menus and modal surfaces r
 | Aero Glass | Both layers apply Gaussian blur and a saturation matrix, then add gradient reflections |
 | Solid | Uses opaque theme colours and disables backdrop filters |
 
-Blur σ ranges from 0 to 32 and defaults to 12. Tint strength defaults to 35% and indicator elasticity to 70%. The gap above the bottom safe area ranges from 0 to 96 dp and defaults to 12 dp. Short windows limit the gap. Scroll padding and floating actions adapt to the measured bar height. Wide screens use a side rail by default. Enable **Bottom bar on wide screens** to use the capsule. High contrast uses solid navigation and static petals.
+Blur σ ranges from 0 to 32 and defaults to 12. Tint strength defaults to 35% and indicator elasticity to 70%. The gap above the bottom safe area ranges from 0 to 96 dp and defaults to 12 dp. Short windows limit the gap. Scroll padding and floating actions adapt to the measured bar height. Portrait tablets use bottom navigation. Wide desktop windows and landscape tablets use a side rail by default. Enable **Bottom bar on wide screens** to use the capsule. The desktop rail shows the app icon with 12 dp corners. High contrast uses solid navigation and static petals.
 
 The indicator follows the pointer and highlights each destination it passes. Releasing it snaps to the nearest item and performs the same navigation as a tap. Cancelling returns the indicator to the current route. Reduced motion disables spring transitions and stops the petals from morphing and rotating. Secondary pages use the route’s transition timeline. Anchored choice menus close with their page. [Compare a drag, release and tap on Android](docs/images/README.md#drag-and-release--拖动与松手)
 
 On Android and iOS, presses, selection and active scrolling use system haptic feedback. Traffic statistics keep updating while the app is visible without input focus, including under a picture-in-picture window. UI sampling and animation pause when the window is hidden, and traffic sampling resumes as soon as it becomes visible. The native proxy continues processing traffic. Android notification statistics update independently while the screen is on.
 
-Flutter limits its decoded image cache to 6 MiB and 32 entries on mobile or 12 MiB and 64 entries on desktop. The app samples visible process RSS every five seconds and checks headroom before showing Home, reading the active profile and building the rule index. It halves cache limits at 135 MiB. At 240,000,000 bytes it reduces the cache to 1 MiB and eight entries, evicts retained images, pauses wallpaper blur, decoration and refraction, and releases outgoing primary pages early. These restrictions lift below 215,000,000 bytes.
+Decoded images use up to 6 MiB and 32 entries on mobile or 12 MiB and 64 entries on desktop. Cache limits halve at 135 MiB RSS. At 240,000,000 bytes the app evicts reclaimable images and limits the cache to 1 MiB and eight entries. The second limit lifts below 215,000,000 bytes. Large rule builds can trigger early cache reductions.
 
-An OS memory warning while the window is visible switches to solid navigation and static petals. Two consecutive visible samples without a warning and RSS within the recovery range restore the saved effects. Hiding the window releases the wallpaper layer and retained images and suspends sampling.
+An OS memory warning pauses petal and globe animations. Motion can resume after two visible samples without further warnings. Hiding the window releases the wallpaper layer and cached images and suspends sampling.
 
 ### Dashboard components and frame budget
 
@@ -456,20 +450,23 @@ If a proxy is reachable only over IPv6, map its hostname to a single IPv6 addres
 
 **Current route** keeps the custom server picker. With the engine stopped, requests go directly. With it running, requests enter the active HTTP or mixed listener and follow the current routing rules. Test payloads are limited to 12 MiB down and 4 MiB up. A separate IP lookup is labelled with its source.
 
-The picker offers two-way LibreSpeed nodes in Czechia, Japan and the United States, plus download options from Intercon in Russia and the Aliyun and Tsinghua mirrors in mainland China. **Settings → Advanced Config** accepts a self-hosted HTTPS LibreSpeed backend. The card retains the measured download when upload is unavailable. Leaving Home, losing focus, an OS memory warning or a route change stops active requests. Service checks require 32 MB of estimated headroom, and throughput tests require 40 MB. Large rule builds check headroom against their entry count.
+The picker offers two-way LibreSpeed nodes in Czechia, Japan and the United States, plus download options from Intercon in Russia and the Aliyun and Tsinghua mirrors in mainland China. **Settings → Advanced Config** accepts a self-hosted HTTPS LibreSpeed backend. The card retains the measured download when upload is unavailable. Leaving Home, losing focus, an OS memory warning or a route change stops active requests. The server picker opens above navigation. Service probes run serially when memory use is high.
 
 | Component property | Specification |
 | --- | --- |
-| Colour | Material `ColorScheme` container and matching foreground roles. High risk and exceeded memory budgets use `errorContainer` and `onErrorContainer` |
+| Colour | Material `ColorScheme` container and foreground roles. The two memory indicators use the primary and tertiary colours |
 | Typography | Home title at 29 sp, weight 800. Section headings at 19 sp, weight 700. Body text at 17, 15 and 13 sp, with tabular figures for readings |
 | Geometry | 28 dp card corners and 12 dp standard or 8 dp compact gaps. Narrow screens use 14 dp horizontal and 12 dp vertical padding, wide screens use 16 dp |
 | Hierarchy | Tonal elevation with zero added card shadows. Material buttons own interaction states. Text wraps to the available width and text scale |
 
-The memory tile shows the application’s current resident set and its lifetime peak. It samples immediately when the window becomes visible and publishes from the existing cache monitor every ten seconds. The budget is **300,000,000 bytes**. RSS includes resident shared pages. Platform tools measure separate processes and system GPU allocations independently.
+Memory updates immediately on becoming visible and every three seconds thereafter. The left gauge shows live allocations tracked by the Rust allocator in this process. The right estimates the remainder by subtracting that value from process RSS. Both use the **300,000,000-byte** process target. Allocated and resident bytes differ, so missing samples and negative differences appear as `—`. The HarmonyOS VPN extension requires separate process measurements.
 
 The display refresh rate sets the build and raster frame budget. Sustained overruns hold the petals at their current phase, cap subsequent app-defined entrance and panel animations at 160 ms and limit navigation to at most one low-radius Gaussian blur pass. Consecutive stable frame samples restore effects. Service startup, shutdown and memory pressure pause decoration, and memory pressure limits exit lookups to basic address data. Pointer tracking and scrolling follow Flutter’s frame scheduler. Motion follows the system’s reduced-motion setting.
 
 Flutter’s platform embedder selects the applicable Vulkan, OpenGL ES or Metal backend. On Android, `VpnService.Builder.establish()` returns a file descriptor for the virtual interface. Corduit reads packets in userspace and forwards them through native sockets. Android’s tethering offload serves traffic between the modem and Wi-Fi or USB. The current VPN interface provides no verifiable NPU offload path. [Impeller](https://docs.flutter.dev/perf/impeller) · [Android VpnService](https://developer.android.com/reference/android/net/VpnService) · [Android tethering offload](https://source.android.com/docs/core/data/tethering-offload)
+
+<details>
+<summary>Historical builds and early navigation tests</summary>
 
 ### Corduit 0.5.2 integration tests with a sibling checkout
 
@@ -513,6 +510,8 @@ The Release build also underwent colour input tests. Enabling dynamic colours di
 
 The Release build carried a local HTTP CONNECT stream through the mixed proxy port. While video played in picture-in-picture, the dashboard download total rose from 1.6 MB to 3.2 MB. After pressing the system Home button, the VPN stayed active and the notification download total increased from 861 B to 1.1 kB. The dashboard showed 9.3 MB on return. The dashboard measures proxy traffic and the notification measures tunnel traffic. The two counters cover different streams. [Build checksums and verification scope](docs/benchmarks/2026-12-29-navigation-effects.json)
 
+</details>
+
 ### Rule and GeoIP caching
 
 A background isolate stages local rule files and verifies digests using a reusable read buffer of at most 64 KiB. It checks both the initial file size and the running byte count. Text rule providers normalize into a reusable 64 KiB output buffer. Large domain providers compile to SRS in bounded blocks and reuse the key buffer while writing each matcher. On Windows and HarmonyOS, rollback snapshots are hashed and compressed in a single UTF-8 pass.
@@ -522,6 +521,25 @@ A background isolate hashes each incoming MRS or SRS file. On a cache miss, the 
 Windows and Linux open the packaged GeoIP database in place. On Android 7.0 (API 24) and later, a background worker uses a 64 KiB buffer to compare the installed file’s length and CRC32 with the APK entry. A matching file stays in place. If content changes or the local copy is damaged, the worker verifies and syncs a temporary file in the same directory, then calls `rename(2)` to replace the database atomically. A failed rename leaves the original file in place. Standard APKs avoid loading the entire file into Dart. When the base APK lacks the entry, the app falls back to the Flutter asset loader. Corduit validates the database format.
 
 ## Performance measurements
+
+### 1.1.5+3 development build · Standalone cores on Windows x64
+
+On 2026-12-31 five standalone cores ran the same SOCKS5 loopback workload on a Windows 11 host. The table gives medians across five rounds. New connections matched rule 1 or 10,001. Reused connections matched the last rule with 256-byte and 64 KiB payloads. Memory is peak process working set in the reuse test.
+
+| Core | First rule P95 (ms) | Last rule P95 (ms) | Reused P95 (μs) | Throughput (MiB/s) | Peak (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ArcadiaPlus 1.1.5+3 · Corduit 0.5.3 | 2.446 | 2.598 | 111.1 | 329.92 | 15.42 |
+| ArcadiaPlus 1.1.5+2 · Corduit 0.5.2 | 23.391 | 24.693 | 130.4 | 336.05 | 14.66 |
+| Concord 0.1.1 | 2.119 | 2.386 | 135.9 | 296.40 | 18.48 |
+| mihomo 1.19.36 | 2.690 | 5.135 | 126.5 | 292.26 | 30.77 |
+| sing-box 1.14.11 | 3.090 | 5.716 | 120.9 | 213.51 | 128.03 |
+
+Compared with the published `1.1.5+2` build, this development build lowered new-connection latency. Reuse throughput fell by about 1.8% and peak working set rose by about 0.76 MiB. Compilation ran concurrently on the host. Results apply to this loopback workload only. Full VPN clients and public networks require separate measurements.
+
+[Samples and binary hashes](docs/benchmarks/2026-12-31-corduit-0.5.3-windows.json) · [Benchmark driver](scripts/benchmark_standalone_windows.py)
+
+<details>
+<summary>Published 1.1.5+2 and historical measurements</summary>
 
 ### 1.1.5+2 · Corduit 0.5.2
 
@@ -1109,9 +1127,13 @@ For the historical dashboard PSS comparison, install the x86_64 APK produced by 
 
 </details>
 
+</details>
+
 ## Development
 
 The main build uses Flutter **3.50.2** and Dart **3.14.2**. Rust CI pins **1.97.0**, and Android CI uses JDK **17** and NDK **28.2.13676358**. The lockfiles record the resolved dependencies.
+
+Dart and Rust use [Calivene 1.1.0](https://pub.dev/packages/calivene). The generated bindings are checked in. After changing the Rust API, run `calivene_codegen generate` with version 1.1.0 at the repository root using [calivene.yaml](calivene.yaml).
 
 ```sh
 git clone https://github.com/blueokanna/ArcadiaPlus.git
@@ -1149,7 +1171,7 @@ Release lint checks the app module against its minimum Android API level. On fai
 
 ### Engine sources and local development
 
-[rust/Cargo.toml](rust/Cargo.toml) pins Corduit `0.5.2` from crates.io for desktop, standalone and mobile builds. The [lockfile](rust/Cargo.lock) also pins Fastun `0.2.0`, Tokio `1.55.1`, RecurseX `0.2.7`, Courierust `1.1.4` and NextJson `0.1.6`. Run these checks from the ArcadiaPlus root.
+[rust/Cargo.toml](rust/Cargo.toml) pins Corduit `0.5.3` from crates.io for desktop, standalone and mobile builds. The [lockfile](rust/Cargo.lock) also pins Fastun `0.2.0`, Tokio `1.55.1`, RecurseX `0.2.7`, Courierust `1.1.4` and NextJson `0.1.6`. Run these checks from the ArcadiaPlus root.
 
 ```powershell
 python scripts/check_engine_dependencies.py
@@ -1216,7 +1238,7 @@ Interface changes should include updated previews. Networking changes should ide
 
 Source code is provided under the **PolyForm Noncommercial License 1.0.0**. The permissions and conditions for modification and distribution are set out in [LICENSE](LICENSE). Third-party fonts, GeoIP data, Wintun and other bundled resources retain their respective licenses.
 
-Core dependencies include Flutter, Rust, Flutter Rust Bridge, Corduit and RecurseX. See [pubspec.yaml](pubspec.yaml) and [rust/Cargo.toml](rust/Cargo.toml) for versions and enabled features.
+Core dependencies include Flutter, Rust, Calivene, Corduit and RecurseX. See [pubspec.yaml](pubspec.yaml) and [rust/Cargo.toml](rust/Cargo.toml) for versions and enabled features.
 
 ### Additional Term Adopted by the Licensor
 

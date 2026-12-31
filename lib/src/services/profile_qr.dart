@@ -18,15 +18,15 @@ final class ProfileQrPayload {
   final String text;
   final Uri? subscription;
   static const maxLength = 8192;
-  static final _http = RegExp(r'^https?://', caseSensitive: false);
 
   static ProfileQrPayload? parse(String raw) {
     if (raw.length > maxLength) return null;
     final text = raw.trim();
     if (text.isEmpty) return null;
     try {
-      if (_http.hasMatch(text)) {
-        return ProfileQrPayload._(text, ProfileDownload.parseAddress(text));
+      if (ProfileDownload.isSubscription(text)) {
+        final uri = ProfileDownload.subscriptionAddress(text);
+        return ProfileQrPayload._(uri.toString(), uri);
       }
       // Preserve the original payload. The import screen must confirm any
       // proposed omissions after the user has accepted the scan.

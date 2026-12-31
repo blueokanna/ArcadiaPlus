@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:arcadiaplus/src/rust/api.dart' as core;
-import 'package:arcadiaplus/src/rust/frb_generated.dart';
+import 'package:arcadiaplus/src/rust/calivene_generated.dart';
 import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/domain_ruleset_encoder.dart';
 import 'package:arcadiaplus/src/services/profile_rule_overrides.dart';
@@ -11,8 +11,7 @@ import 'package:arcadiaplus/src/services/rule_catalog.dart';
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:arcadiaplus/src/services/subscription_content.dart';
 import 'package:arcadiaplus/src/utils/release_version.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show ExternalLibrary;
+import 'package:calivene/calivene_for_generated.dart' show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -1251,7 +1250,7 @@ rules:
   - {match: 'RULE-SET,names', action: reject}
   - {match: MATCH, action: direct}
 ''';
-    final report = await service.prepare('native', yaml);
+    final report = await service.prepare('native', yaml, allowLocalFiles: true);
     expect(report.entryCount, 2);
     final loaded = ConfigConverter.convertClashYamlToJson(
       yaml,
@@ -1264,6 +1263,7 @@ rules:
     final retry = await service.prepare(
       'native',
       yaml,
+      allowLocalFiles: true,
       force: true,
       onWarning: warnings.add,
     );
@@ -1271,7 +1271,10 @@ rules:
     expect(retry.paths, report.paths);
     expect(await File(retry.paths['names']!).readAsBytes(), payload);
     await exerciseReload(version, retry.paths);
-    expect((await service.prepare('empty', yaml)).paths, isEmpty);
+    expect(
+      (await service.prepare('empty', yaml, allowLocalFiles: true)).paths,
+      isEmpty,
+    );
   }, skip: library.isEmpty);
 }
 

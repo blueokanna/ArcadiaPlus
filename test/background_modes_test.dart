@@ -323,7 +323,8 @@ void main() {
       addTearDown(() => AppMemoryPolicy.configure(cache));
       AppMemoryPolicy.sample(cache, 370000000);
       await tester.pump(const Duration(seconds: 2));
-      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(AppMemoryPolicy.constrained.value, isTrue);
       expect(AppMemoryPolicy.underPressure.value, isFalse);
       AppMemoryPolicy.sample(cache, null, pressure: true);
       await tester.pump();
@@ -331,7 +332,7 @@ void main() {
       AppMemoryPolicy.sample(cache, 370000000);
       AppMemoryPolicy.sample(cache, 370000000);
       await tester.pump();
-      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
       AppMemoryPolicy.sample(cache, 100000000);
       await tester.pump();
       expect(tester.binding.transientCallbackCount, greaterThan(0));

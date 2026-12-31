@@ -6,13 +6,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:arcadiaplus/src/rust/api.dart' as core;
-import 'package:arcadiaplus/src/rust/frb_generated.dart';
+import 'package:arcadiaplus/src/rust/calivene_generated.dart';
 import 'package:arcadiaplus/src/services/core_speed_test.dart';
 import 'package:arcadiaplus/src/services/dashboard_diagnostics.dart';
 import 'package:arcadiaplus/src/services/encrypted_dns_policy.dart';
 import 'package:arcadiaplus/src/services/network_speed_test.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show ExternalLibrary;
+import 'package:calivene/calivene_for_generated.dart' show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
 
 Future<int> _port(InternetAddress address) async {

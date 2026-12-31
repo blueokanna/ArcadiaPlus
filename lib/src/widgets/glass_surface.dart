@@ -99,11 +99,14 @@ class GlassSurface extends StatelessWidget {
         final solid = effect == NavigationEffect.solid;
         final filter = _filter(effect, limited: limited);
         final base = indicator
-            ? colors.secondaryContainer
+            ? Color.alphaBlend(
+                colors.primary.withValues(alpha: .10),
+                colors.secondaryContainer,
+              )
             : colors.surfaceContainerLow;
         final tint = appearance.tint;
         final opacity = indicator
-            ? .41 + .45 * tint
+            ? .70 + .26 * tint
             : dark
             ? .78 + .19 * tint
             : .63 + .28 * tint;

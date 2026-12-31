@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tomllib
 
-PACKAGES = ('corduit', 'fastun', 'recurse-x', 'courierust', 'nextjson', 'nextjson-derive', 'tokio')
+PACKAGES = ('calivene', 'corduit', 'fastun', 'recurse-x', 'courierust', 'nextjson', 'nextjson-derive', 'tokio')
 REGISTRY = 'registry+https://github.com/rust-lang/crates.io-index'
 
 
@@ -21,7 +21,7 @@ def validate_manifest(manifest):
     if manifest.get('patch') or manifest.get('replace'):
         raise ValueError('Engine builds must not use patch or replace overrides')
     dependencies = manifest.get('dependencies', {})
-    for name in ('corduit', 'recurse-x', 'nextjson', 'tokio'):
+    for name in ('calivene', 'corduit', 'recurse-x', 'nextjson', 'tokio'):
         value = dependencies.get(name)
         if isinstance(value, str):
             value = {'version': value}
@@ -90,9 +90,11 @@ def validate_graph(metadata, expected, *, sibling=None):
     # Android FFI types even when CI runs on a desktop host.
     if edge(bridge, 'jni') != edge(core, 'jni'):
         raise ValueError('Bridge and Corduit must share the Android JNI crate')
-    frb = edge(bridge, 'flutter_rust_bridge')
-    if edge(bridge, 'tokio') != identities['tokio'] or edge(frb, 'tokio') != identities['tokio']:
-        raise ValueError('ArcadiaPlus and Flutter Rust Bridge must share Tokio')
+    calivene = edge(bridge, 'calivene')
+    if calivene != identities['calivene']:
+        raise ValueError('Bridge must use the locked Calivene runtime')
+    if edge(bridge, 'tokio') != identities['tokio'] or edge(calivene, 'tokio') != identities['tokio']:
+        raise ValueError('ArcadiaPlus and Calivene must share Tokio')
 
 
 def main():

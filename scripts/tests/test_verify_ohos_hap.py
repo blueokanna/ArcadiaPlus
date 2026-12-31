@@ -28,8 +28,7 @@ class HapVerificationTest(unittest.TestCase):
                                 b' networkChanged netConnectionPropertiesChange getDefaultNet'
                                 b' Previous VPN cleanup failed VPN worker stop failed measureSpeed' + commands),
             'resources/rawfile/flutter_assets/AssetManifest.bin': b'assets',
-            'resources/rawfile/flutter_assets/assets/profile-js.wasm': b'\x00asm\x01\x00\x00\x00',
-            'resources/rawfile/flutter_assets/assets/QuickJS-LICENSE.txt': b'MIT',
+
             hap.ABI + 'libapp.so': (elf + hap.CHANNEL + b' pickModule WebDAV pickRules scanRules'
                                     b' /age-key /sniffer-settings qx-filter' + commands),
             hap.ABI + 'libflutter.so': elf,
@@ -91,10 +90,9 @@ class HapVerificationTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, marker.decode()):
                     hap.verify(self.package(), 'staged')
 
-    def test_wasm_policy_must_be_packaged(self):
-        path = 'resources/rawfile/flutter_assets/assets/profile-js.wasm'
-        self.entries[path] = b'not a wasm guest'
-        with self.assertRaisesRegex(ValueError, 'WASM'):
+    def test_asset_manifest_must_be_packaged(self):
+        self.entries['resources/rawfile/flutter_assets/AssetManifest.bin'] = b''
+        with self.assertRaisesRegex(ValueError, 'asset manifest'):
             hap.verify(self.package(), 'unused')
 
     def test_rejects_wrong_architecture_and_public_extension(self):
@@ -113,8 +111,8 @@ class HapVerificationTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'differs'):
                 hap.verify(self.package(), 'staged')
             exports.reset_mock()
-            self.assertEqual(hap.verify(self.package(), 'staged'), (self.app, 3))
-            self.assertEqual([call.args[1] for call in exports.call_args_list], [hap.FRB, hap.VPN])
+            self.assertEqual(hap.verify(self.package(), 'staged'), (self.app, 1))
+            self.assertEqual([call.args[1] for call in exports.call_args_list], [hap.CALIVENE, hap.VPN])
             archive.assert_called_once_with(self.entries[hap.ABI + 'libarcadia_core.so'], hap.STATIC)
 
     def test_normalized_bridge_includes_data_and_leaves_inputs_unchanged(self):

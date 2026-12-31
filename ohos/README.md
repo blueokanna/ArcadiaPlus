@@ -21,7 +21,7 @@ VPN 扩展持有 `VpnExtensionContext`，负责创建系统 TUN、保护出站 s
 
 `AppDirectories.ets` 通过 `path_provider` 通道返回应用级目录。Dart 的 `OhosPreferences` 实现 `SharedPreferencesStorePlatform`，使用 `StandardMessageCodec` 保存值类型，串行写入临时文件再原子替换。两个进程通过应用沙箱中的配置和数据库文件交换数据。
 
-`ProfileDocuments.ets` 在 UI 进程注册 `com.arcadiaplus/profile_documents`。`pick` 读取最多 16 MiB 的配置，`pickModule` 读取最多 4 MiB 的本地脚本。Flutter 另将 `.js` 限制为 1 MiB，并在内置 QuickJS WASM 中运行。`pickRules` 读取最多 2 MiB 的规则或模块文件。系统文档选择器返回临时授权后，插件读取字节并关闭文件，只把文件名和字节传给 Flutter。`scanRules` 通过 Scan Kit 读取二维码原文，下载链接需用户确认。取消选择会保留原配置。
+`ProfileDocuments.ets` 在 UI 进程注册 `com.arcadiaplus/profile_documents`。`pick` 读取最多 16 MiB 的配置，`pickModule` 读取最多 4 MiB 的本地 WASM 模块，`pickRules` 读取最多 2 MiB 的规则或模块文件。系统文档选择器返回临时授权后，插件读取字节并关闭文件，只把文件名和字节传给 Flutter。`scanRules` 通过 Scan Kit 读取二维码原文，下载链接需用户确认。取消选择会保留原配置。
 
 ## 目录结构
 
@@ -90,12 +90,12 @@ python ohos/scripts/build_rust_ohos.py
 - `ohos/entry/src/main/cpp/thirdparty/arm64-v8a/librust_lib_arcadiaplus.a`
   —— 静态链接进 `libarcadia_core.so`（扩展进程的引擎）。
 - `ohos/entry/libs/arm64-v8a/librust_lib_arcadiaplus.so`
-  —— UI 进程的 Flutter 插件库（FRB）。`entry/libs` 是模块的本地库目录，
-  hvigor 会把其中的所有 `.so` 与 `libapp.so` 一起打进 HAP；
-  flutter_rust_bridge 在 `Platform.operatingSystem == 'ohos'` 时按
+  用于 UI 进程的 Calivene 绑定。`entry/libs` 是模块的本地库目录，
+  hvigor 会把其中的所有 `.so` 与 `libapp.so` 一起打进 HAP。
+  Calivene 1.1.0 在 `Platform.operatingSystem == 'ohos'` 时按
   `lib$stem.so` 裸名加载，不需要额外配置路径。
 
-脚本使用 `--locked`，默认从 crates.io 加载 Corduit 0.5.2。仅在指定 `--sibling-corduit` 时使用相邻仓库。VPN 扩展和 Flutter 分别使用同次构建生成的静态库与动态库。[本地内核联调说明](../README.md#引擎来源与本地联调)
+脚本使用 `--locked`，默认从 crates.io 加载 Corduit 0.5.3。仅在指定 `--sibling-corduit` 时使用相邻仓库。VPN 扩展和 Flutter 分别使用同次构建生成的静态库与动态库。首页按 3 秒间隔采集 UI 进程的 Rust 存活分配和 RSS。VPN 扩展占用需独立采集。[本地内核联调说明](../README.md#引擎来源与本地联调)
 
 VPN 运行期间，首页直连与代理测速都在持有 TUN 描述符和套接字保护回调的扩展进程执行。界面通过当前会话的 `speed-tags` 分页读取出站，用 `speed-prepare` 取得有效期 10 秒的任务票据，再由 `speed-run` 调度 NAPI 工作线程。`speed-cancel` 只取消匹配的任务。断开 VPN 时清理任务和出站快照。未连接扩展时使用本进程的 Flutter Rust Bridge。设备验收应包含 VPN 授权、网络切换、任务取消和重新连接后的两条路径。
 

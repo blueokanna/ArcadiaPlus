@@ -37,8 +37,6 @@ final class DashboardDiagnostics extends ChangeNotifier {
     AppMemoryPolicy.underPressure.addListener(_onPressure);
   }
 
-  static const _serviceReserveBytes = 32 * 1000 * 1000;
-  static const _speedReserveBytes = 40 * 1000 * 1000;
   final IpProbeClientFactory? probeFactory;
   final CoreSpeedTest Function() coreFactory;
   final Future<List<String>> Function() proxyTags;
@@ -221,11 +219,7 @@ final class DashboardDiagnostics extends ChangeNotifier {
   Future<void> _checkServices(List<DashboardService> services) async {
     final route = _route;
     if (route == null || !ready || checking || measuring) return;
-    if (!AppMemoryPolicy.checkHeadroom(reserveBytes: _serviceReserveBytes)) {
-      _serviceMemoryLimited = true;
-      _publish();
-      return;
-    }
+    AppMemoryPolicy.checkHeadroom();
     final revision = ProxySelectionEvents.revision;
     final port = route.listener?.port ?? 0;
     final client = _serviceClient =
@@ -239,12 +233,6 @@ final class DashboardDiagnostics extends ChangeNotifier {
         identical(_serviceClient, client) && _sameRoute(route, revision);
     Future<void> worker() async {
       while (current() && next < services.length) {
-        if (!AppMemoryPolicy.hasHeadroom(reserveBytes: _serviceReserveBytes)) {
-          _serviceMemoryLimited = true;
-          _stop();
-          _publish();
-          return;
-        }
         final service = services[next++];
         final cancel = CancelToken();
         _serviceCancels.add(cancel);
@@ -282,13 +270,6 @@ final class DashboardDiagnostics extends ChangeNotifier {
     Future<String?> Function(List<String>) choose,
   ) async {
     if (!canMeasureProxy) return;
-    if (!AppMemoryPolicy.checkHeadroom(reserveBytes: _speedReserveBytes)) {
-      _results[SpeedPath.proxy] = const SpeedTestReading(
-        SpeedTestPhase.memoryLimit,
-      );
-      _publish();
-      return;
-    }
     final generation = ++_generation;
     final revision = ProxySelectionEvents.revision;
     _choosing = true;
@@ -330,11 +311,7 @@ final class DashboardDiagnostics extends ChangeNotifier {
     if (!canMeasureDirect || (path == SpeedPath.proxy && !canMeasureProxy)) {
       return;
     }
-    if (!AppMemoryPolicy.checkHeadroom(reserveBytes: _speedReserveBytes)) {
-      _results[path] = SpeedTestReading(SpeedTestPhase.memoryLimit, tag: tag);
-      _publish();
-      return;
-    }
+    AppMemoryPolicy.checkHeadroom();
     final revision = ProxySelectionEvents.revision;
     final generation = ++_generation;
     bool current() =>
@@ -376,21 +353,14 @@ final class DashboardDiagnostics extends ChangeNotifier {
     final route = _route;
     if (route == null || !ready || checking || measuring) return;
     final revision = ProxySelectionEvents.revision;
-    if (!AppMemoryPolicy.checkHeadroom(reserveBytes: _speedReserveBytes)) {
-      _results[SpeedPath.current] = const SpeedTestReading(
-        SpeedTestPhase.memoryLimit,
-      );
-      _publish();
-      return;
-    }
+    AppMemoryPolicy.checkHeadroom();
     final test = _speedTest = NetworkSpeedTest(
       createClient: () => createProbeHttpClient(
         route.proxy,
         route.listener?.port ?? 0,
         listener: route.listener,
       ),
-      hasHeadroom: () =>
-          AppMemoryPolicy.hasHeadroom(reserveBytes: _speedReserveBytes),
+      hasHeadroom: () => !AppMemoryPolicy.underPressure.value,
     );
     _generation++;
     _active = SpeedPath.current;

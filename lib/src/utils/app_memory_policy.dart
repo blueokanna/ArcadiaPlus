@@ -8,7 +8,7 @@ import 'package:flutter/widgets.dart';
 
 import 'platform_utils.dart';
 
-typedef ProcessMemory = ({int? residentBytes, int? peakBytes});
+typedef ProcessMemory = ({int? residentBytes, int? coreBytes});
 
 /// The release gate measures the whole process. Runtime limits only govern
 /// allocations owned by the app and caches exposed by the rendering backend.
@@ -28,9 +28,7 @@ abstract final class AppMemoryPolicy {
     }
     // Allow for transient allocations when parsing and installing the index.
     final reserve = 24000000 + (32 * entries).clamp(0, 64000000);
-    if (!checkHeadroom(reserveBytes: reserve)) {
-      throw const FormatException('Insufficient memory to build the rule set.');
-    }
+    checkHeadroom(reserveBytes: reserve);
   }
 
   static int? get currentResidentBytes {
@@ -54,7 +52,7 @@ abstract final class AppMemoryPolicy {
   static final _observer = _MemoryObserver();
   static final _memory = ValueNotifier<ProcessMemory>((
     residentBytes: null,
-    peakBytes: null,
+    coreBytes: null,
   ));
   static ValueListenable<ProcessMemory> get memory => _memory;
   // RSS includes shared libraries and graphics mappings. It is useful for
@@ -67,9 +65,11 @@ abstract final class AppMemoryPolicy {
   static bool _reduced = false;
   static bool _started = false;
   static Timer? _monitor;
+  static int? Function()? _readCore;
 
-  static void start() {
+  static void start({int? Function()? readCore}) {
     if (_started) return;
+    _readCore = readCore;
     _started = true;
     final binding = WidgetsBinding.instance;
     binding.addObserver(_observer);
@@ -77,10 +77,10 @@ abstract final class AppMemoryPolicy {
     _syncMonitor(binding.lifecycleState);
   }
 
-  /// Reevaluate graphics before construction and admit optional work only
-  /// when the process has room for its expected short-lived allocations.
-  static bool checkHeadroom({int reserveBytes = 0}) {
-    if (!_started) return !_pressure.value;
+  /// Anticipated transient allocations can shrink caches. A mapped library
+  /// or shared graphics buffer alone must never prevent a service start.
+  static void checkHeadroom({int reserveBytes = 0}) {
+    if (!_started) return;
     final resident = currentResidentBytes;
     if (_monitor != null && resident != null) {
       _applySample(
@@ -88,15 +88,7 @@ abstract final class AppMemoryPolicy {
         resident + reserveBytes,
       );
     }
-    return _hasHeadroom(resident, reserveBytes);
   }
-
-  static bool hasHeadroom({required int reserveBytes}) =>
-      _hasHeadroom(_started ? currentResidentBytes : null, reserveBytes);
-
-  static bool _hasHeadroom(int? resident, int reserveBytes) =>
-      !_pressure.value &&
-      (resident == null || resident + reserveBytes < processBudgetBytes);
 
   static void _syncMonitor(AppLifecycleState? state) {
     if (state == AppLifecycleState.hidden ||
@@ -109,19 +101,20 @@ abstract final class AppMemoryPolicy {
     }
     if (_monitor != null) return;
     final cache = PaintingBinding.instance.imageCache;
-    void measure({required bool publish}) {
+    void measure() {
       final rss = currentResidentBytes;
-      sample(cache, rss);
-      if (publish) {
-        _memory.value = (residentBytes: rss, peakBytes: peakResidentBytes);
+      int? core;
+      try {
+        core = _readCore?.call();
+      } catch (_) {
+        // Native loading can be retried independently of the process sampler.
       }
+      sample(cache, rss);
+      _memory.value = (residentBytes: rss, coreBytes: core);
     }
 
-    measure(publish: true);
-    _monitor = Timer.periodic(const Duration(seconds: 5), (timer) {
-      // Reuse the cache policy's measurement. The HUD only updates at 10 s.
-      measure(publish: timer.tick.isEven);
-    });
+    measure();
+    _monitor = Timer.periodic(const Duration(seconds: 3), (_) => measure());
   }
 
   static void stop() {
@@ -130,7 +123,8 @@ abstract final class AppMemoryPolicy {
     if (!_started) return;
     WidgetsBinding.instance.removeObserver(_observer);
     _started = false;
-    _memory.value = (residentBytes: null, peakBytes: null);
+    _readCore = null;
+    _memory.value = (residentBytes: null, coreBytes: null);
   }
 
   // Separate entry and recovery thresholds prevent repeated decodes while the

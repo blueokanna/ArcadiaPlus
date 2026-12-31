@@ -210,6 +210,44 @@ rules: ['MATCH,出口']
     }
   });
 
+  test('subscriptions cannot disable server verification, including plugins', () {
+    const base = 'name: node, server: edge.example, port: 443';
+    for (final options in [
+      'type: trojan, password: secret, skip-cert-verify: true',
+      'type: hysteria2, password: secret, skip-cert-verify: true',
+      'type: shadowtls, insecure: "yes"',
+      'type: shadowtls, tls-insecure: true',
+      'type: ss, plugin: v2ray-plugin, plugin-opts: {tls: true, skip-cert-verify: "1"}',
+    ]) {
+      final text = 'proxies: [{$base, $options}]\nrules: ["MATCH,node"]';
+      expect(() => SubscriptionContent.prepare(text), throwsFormatException);
+      expect(
+        () => ConfigConverter.convertClashYamlToJson(text),
+        throwsFormatException,
+      );
+    }
+    const safe =
+        'proxies: [{$base, type: trojan, password: test, skip-cert-verify: false}]\nrules: ["MATCH,node"]';
+    expect(SubscriptionContent.prepare(safe), safe);
+  });
+
+  test('only an explicitly chosen local document can name a file rule set', () {
+    for (final key in ['rule-providers', 'rule_providers']) {
+      final text =
+          '$key: {ads: {type: FiLe, behavior: domain, path: private.test}}\nrules: ["RULE-SET,ads,REJECT", "MATCH,DIRECT"]';
+      expect(() => SubscriptionContent.prepare(text), throwsFormatException);
+      expect(
+        SubscriptionContent.prepare(text, allowLocalListeners: true),
+        text,
+      );
+      final remote = text.replaceFirst(
+        'type: FiLe',
+        'type: http, url: https://rules.example/list',
+      );
+      expect(SubscriptionContent.prepare(remote), remote);
+    }
+  });
+
   test('subscriptions cannot select local key files or tailnet state', () {
     for (final options in [
       'type: ike, auth: cert, client-cert: local.pem, client-key: key.pem, ca-cert: ca.pem',

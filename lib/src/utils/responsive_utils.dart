@@ -1642,24 +1642,31 @@ class ResponsiveUtils {
     return const BouncingScrollPhysics();
   }
 
-  static bool shouldShowBottomNav(BuildContext context) {
-    final screenType = getScreenSizeType(context);
-    return screenType == ScreenSizeType.compact;
-  }
+  static bool shouldShowBottomNav(BuildContext context) =>
+      !shouldShowSideNav(context);
 
   static bool shouldShowSideNav(BuildContext context) {
-    final screenType = getScreenSizeType(context);
-    return screenType != ScreenSizeType.compact;
+    final size = MediaQuery.sizeOf(context);
+    // A portrait tablet can use the full width for cards and long addresses.
+    if (size.height > size.width) {
+      final platform = Theme.of(context).platform;
+      if (platform == TargetPlatform.android ||
+          platform == TargetPlatform.iOS ||
+          (!kIsWeb && Platform.operatingSystem == 'ohos')) {
+        return false;
+      }
+    }
+    return getScreenSizeType(context) != ScreenSizeType.compact;
   }
 
   static bool shouldShowNavigationRail(BuildContext context) {
     final screenType = getScreenSizeType(context);
-    return screenType == ScreenSizeType.medium;
+    return screenType == ScreenSizeType.medium && shouldShowSideNav(context);
   }
 
   static bool shouldShowNavigationDrawer(BuildContext context) {
     final screenType = getScreenSizeType(context);
-    return screenType == ScreenSizeType.expanded;
+    return screenType == ScreenSizeType.expanded && shouldShowSideNav(context);
   }
 
   static double getStatusCardHeight(BuildContext context) {

@@ -103,14 +103,14 @@ const serviceCatalogLabels = {
   ),
 };
 
-// Engine, process RSS, peak, unavailable, exit details, overall and source
+// Engine, Rust heap, estimated app remainder, unavailable, exit details, overall and source
 // risk, confidence, agreement, sources, location, native IP, partial data,
 // ASN traffic and the two Cloudflare Radar request categories.
 const dashboardLabels = {
   'en': [
     'Corduit engine',
-    'Process RSS',
-    'Peak',
+    'Core heap',
+    'App memory ≈',
     'Memory sample unavailable',
     'Exit details',
     'Overall risk',
@@ -127,8 +127,8 @@ const dashboardLabels = {
   ],
   'zh_CN': [
     'Corduit 内核',
-    '进程内存 RSS',
-    '峰值',
+    '内核内存',
+    '应用内存 ≈',
     '暂未取得内存读数',
     '出口详情',
     '综合风险',
@@ -145,8 +145,8 @@ const dashboardLabels = {
   ],
   'zh_TW': [
     'Corduit 核心',
-    '程序記憶體 RSS',
-    '峰值',
+    '核心記憶體',
+    '應用記憶體 ≈',
     '暫無記憶體讀數',
     '出口詳細資料',
     '綜合風險',
@@ -163,8 +163,8 @@ const dashboardLabels = {
   ],
   'de': [
     'Corduit-Engine',
-    'Prozess-RSS',
-    'Spitze',
+    'Kern',
+    'App ≈',
     'Kein Speicherwert verfügbar',
     'Ausgangsdetails',
     'Gesamtrisiko',
@@ -181,8 +181,8 @@ const dashboardLabels = {
   ],
   'es': [
     'Motor Corduit',
-    'RSS del proceso',
-    'Pico',
+    'Motor',
+    'App ≈',
     'Medición de memoria no disponible',
     'Detalles de salida',
     'Riesgo general',
@@ -199,8 +199,8 @@ const dashboardLabels = {
   ],
   'fr': [
     'Moteur Corduit',
-    'RSS du processus',
-    'Pic',
+    'Moteur',
+    'Appli ≈',
     'Mesure mémoire indisponible',
     'Détails de la sortie',
     'Risque global',
@@ -217,8 +217,8 @@ const dashboardLabels = {
   ],
   'it': [
     'Motore Corduit',
-    'RSS del processo',
-    'Picco',
+    'Motore',
+    'App ≈',
     'Misura di memoria non disponibile',
     'Dettagli di uscita',
     'Rischio complessivo',
@@ -235,8 +235,8 @@ const dashboardLabels = {
   ],
   'ja': [
     'Corduit エンジン',
-    'プロセス RSS',
-    'ピーク',
+    'コアメモリ',
+    'アプリ ≈',
     'メモリ使用量を取得できません',
     '出口の詳細',
     '総合リスク',
@@ -253,8 +253,8 @@ const dashboardLabels = {
   ],
   'ko': [
     'Corduit 엔진',
-    '프로세스 RSS',
-    '최대',
+    '코어 메모리',
+    '앱 메모리 ≈',
     '메모리 측정값 없음',
     '출구 상세 정보',
     '종합 위험도',
@@ -271,8 +271,8 @@ const dashboardLabels = {
   ],
   'pt': [
     'Motor Corduit',
-    'RSS do processo',
-    'Pico',
+    'Motor',
+    'App ≈',
     'Medição de memória indisponível',
     'Detalhes da saída',
     'Risco geral',
@@ -289,8 +289,8 @@ const dashboardLabels = {
   ],
   'ru': [
     'Ядро Corduit',
-    'RSS процесса',
-    'Пик',
+    'Ядро',
+    'Прил. ≈',
     'Нет данных о памяти',
     'Сведения о выходе',
     'Общий риск',

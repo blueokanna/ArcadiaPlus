@@ -462,6 +462,7 @@ class RuleProviderService {
     String yamlContent, {
     bool force = false,
     bool allowNetwork = true,
+    bool allowLocalFiles = false,
     bool preferCache = false,
     Duration? budget = const Duration(seconds: 30),
     void Function(String message)? onWarning,
@@ -477,7 +478,7 @@ class RuleProviderService {
         persist == null &&
         (validate == null || validateUpdatesOnly) &&
         revision.isEven) {
-      specs = await _readSpecs(yamlContent, onWarning);
+      specs = await _readSpecs(yamlContent, onWarning, allowLocalFiles);
       if (specs.isEmpty) return const RuleProviderReport.empty();
       final cache = _RuleCache(
         _profileDirectory(await _rootDirectory(), profileId),
@@ -486,7 +487,8 @@ class RuleProviderService {
       if (hit != null && revision == _cacheRevision) return hit;
     }
     return _updates.run(() async {
-      final sources = specs ?? await _readSpecs(yamlContent, onWarning);
+      final sources =
+          specs ?? await _readSpecs(yamlContent, onWarning, allowLocalFiles);
       if (sources.isEmpty) {
         const report = RuleProviderReport.empty();
         if (!validateUpdatesOnly) await validate?.call(report);
@@ -568,8 +570,12 @@ class RuleProviderService {
   static Future<List<RuleProviderSpec>> _readSpecs(
     String yamlContent,
     void Function(String)? onWarning,
+    bool allowLocalFiles,
   ) async {
     final section = await compute(_ruleProviderSection, yamlContent);
+    // Stored profiles from older builds also pass this boundary, before
+    // cache fallback, filesystem checks or any provider download.
+    if (!allowLocalFiles) RuleCatalog.requirePortableSources(section);
     return RuleProviderSpec.parse(section, onWarning: onWarning);
   }
 
@@ -760,7 +766,7 @@ class RuleProviderService {
         entries: 0,
         skipped: 0,
         updatedAt: null,
-        error: 'file not found: ${spec.path}',
+        error: 'Local rule file not found',
       );
     }
 
@@ -790,7 +796,7 @@ class RuleProviderService {
       });
       return state;
     } catch (error) {
-      onWarning?.call('Rule provider "${spec.name}" could not be read: $error');
+      onWarning?.call('Local rule provider could not be read.');
       final cached = await _cachedState(spec, cache);
       return cached ??
           RuleProviderState(
@@ -799,7 +805,7 @@ class RuleProviderService {
             entries: 0,
             skipped: 0,
             updatedAt: null,
-            error: error.toString(),
+            error: _ruleError(error),
           );
     }
   }
@@ -945,12 +951,36 @@ class RuleProviderService {
         cachedUpdatedAt: cachedUpdatedAt,
         cachedEntries: cachedEntries,
         cachedSkipped: cachedSkipped,
-        error: error.toString(),
+        error: _ruleError(error),
       );
     } finally {
       timer.cancel();
       if (!abort.isCompleted) abort.complete();
     }
+  }
+
+  // Exceptions from the HTTP client and the YAML reader can include a full
+  // signed URL or a line of source data. Only expose parser-owned diagnostics.
+  static String _ruleError(Object error) {
+    if (error is FormatException && error.source == null) {
+      final message = error.message;
+      if (RegExp(r'^incomplete rule set: [0-9]+ unsupported entries$')
+              .hasMatch(message) ||
+          const {
+            'no usable rules',
+            'incomplete rule set: invalid control character in entry',
+            'invalid rule payload',
+            'Unexpected binary rule payload',
+            'Unexpected binary or invalid UTF-8 rule payload',
+            'every rule payload entry must be a non-empty string',
+            'rule document must contain a payload array',
+            'rule set exceeds the 32 MiB limit',
+            'rule redirects must use HTTPS without credentials',
+          }.contains(message)) {
+        return message;
+      }
+    }
+    return 'Unable to load rule set';
   }
 
   Future<http.StreamedResponse> _sendSecure(
@@ -1494,8 +1524,8 @@ class RuleProviderService {
     final Object? document;
     try {
       document = loadYaml(source.readAsStringSync());
-    } on YamlException catch (error) {
-      throw FormatException('invalid rule payload: ${error.message}');
+    } on YamlException {
+      throw const FormatException('invalid rule payload');
     }
     if (document is Map && document['payload'] is List) {
       (document['payload'] as List).forEach(addEntry);

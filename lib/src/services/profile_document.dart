@@ -28,16 +28,10 @@ class ProfileDocument {
     return file.bytes;
   }
 
-  static Future<({Uint8List bytes, bool javascript})?> pickPolicy({
-    bool reviewed = false,
-  }) async {
-    final file = await _pick(module: true, allowJs: true, reviewed: reviewed);
+  static Future<Uint8List?> pickPolicy({bool reviewed = false}) async {
+    final file = await _pick(module: true, reviewed: reviewed);
     if (file == null) return null;
-    if (file.bytes.isEmpty) throw const FormatException('Empty policy file');
-    return (
-      bytes: file.bytes,
-      javascript: file.name.toLowerCase().endsWith('.js'),
-    );
+    return file.bytes;
   }
 
   static Future<String?> pickRules({bool? harmony}) async {
@@ -48,15 +42,13 @@ class ProfileDocument {
   static Future<({String name, Uint8List bytes, String source})?> _pick({
     bool? harmony,
     required bool module,
-    bool allowJs = false,
     bool reviewed = false,
     bool rules = false,
   }) async {
     int limitFor(String name) {
       if (!module) return rules ? 2 << 20 : ProfileDownload.maxBytes;
-      if (allowJs && name.toLowerCase().endsWith('.js')) return 1 << 20;
-      if (allowJs && !name.toLowerCase().endsWith('.wasm')) {
-        throw const FormatException('Expected a .wasm or .js policy file');
+      if (!name.toLowerCase().endsWith('.wasm')) {
+        throw const FormatException('Expected a .wasm policy file');
       }
       return (reviewed ? 16 : 4) << 20;
     }
@@ -70,8 +62,8 @@ class ProfileDocument {
           : 'pick',
       limitFor: limitFor,
       // Document providers may not declare a MIME type for .sgmodule or .plugin.
-      type: rules || allowJs ? FileType.any : FileType.custom,
-      extensions: rules || allowJs
+      type: rules ? FileType.any : FileType.custom,
+      extensions: rules
           ? null
           : module
           ? ['wasm']

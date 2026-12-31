@@ -547,7 +547,7 @@ rules: ['RULE-SET,local-networks,REJECT']''';
     skip:
         !Platform.isWindows ||
         !Platform.environment.containsKey(
-          'FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR',
+          'CALIVENE_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR',
         ),
   );
 }

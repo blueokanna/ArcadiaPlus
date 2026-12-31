@@ -2,7 +2,7 @@
 //!
 //! The VPN data path runs where the tunnel fd is born: inside the
 //! `VpnExtensionAbility` process. That process hosts no Flutter engine, so the
-//! FRB surface is not available to it — these `extern "C"` functions are the
+//! Calivene surface is not available to it — these `extern "C"` functions are the
 //! whole interface, wrapped by the small NAPI module under
 //! `ohos/entry/src/main/cpp` that the ArkTS side imports as
 //! `libarcadia_core.so`.

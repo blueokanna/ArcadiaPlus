@@ -1134,13 +1134,72 @@ rule-providers:
     },
   );
 
+  test(
+    'stored subscriptions cannot read local rules even on cache hits',
+    () async {
+      final manual = File('${sandbox.path}/manual.txt')
+        ..writeAsStringSync('198.18.0.0/15\n');
+      final service = serviceWith(
+        MockClient((_) async => fail('unexpected request')),
+      );
+      addTearDown(service.dispose);
+      final source = fileProfile(manual.path.replaceAll(r'\', '/'));
+      final trusted = await service.prepare(
+        'stored',
+        source,
+        allowLocalFiles: true,
+      );
+      expect(trusted.paths, contains('manual'));
+      for (final preferCache in [true, false]) {
+        await expectLater(
+          service.prepare(
+            'stored',
+            source,
+            preferCache: preferCache,
+            allowNetwork: false,
+          ),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              isNot(contains('manual.txt')),
+            ),
+          ),
+        );
+      }
+    },
+  );
+
+  test('transport diagnostics omit signed provider addresses', () async {
+    const marker = 'fixture-query-value';
+    final service = serviceWith(
+      MockClient(
+        (request) async => throw http.ClientException('private', request.url),
+      ),
+    );
+    addTearDown(service.dispose);
+    final report = await service.prepare('network', '''
+rule-providers:
+  remote: {type: http, url: 'https://rules.example/list?key=$marker'}
+''');
+    final state = report.states.single;
+    expect(state.ready, isFalse);
+    expect(state.error, isNot(contains(marker)));
+    expect(state.error, isNot(contains('private')));
+  });
+
   test('copies a local provider into the cache', () async {
     final manual = File('${sandbox.path}${Platform.pathSeparator}manual.txt')
       ..writeAsStringSync('198.18.0.0/15\n');
 
-    final report = await serviceWith(
-      MockClient((request) async => http.Response('unused', 404)),
-    ).prepare('profile-1', fileProfile(manual.path.replaceAll(r'\', '/')));
+    final report =
+        await serviceWith(
+          MockClient((request) async => http.Response('unused', 404)),
+        ).prepare(
+          'profile-1',
+          fileProfile(manual.path.replaceAll(r'\', '/')),
+          allowLocalFiles: true,
+        );
 
     final state = report.states.single;
     expect(state.ready, isTrue, reason: state.error ?? '');
@@ -1172,7 +1231,11 @@ rule-providers:
         file.path.replaceAll(r'\', '/'),
         behavior: 'domain',
       );
-      final report = await service.prepare('blocks', profile);
+      final report = await service.prepare(
+        'blocks',
+        profile,
+        allowLocalFiles: true,
+      );
       expect(report.entryCount, 7);
       expect(validations, 1);
       final copy = File(report.paths['manual']!);
@@ -1182,14 +1245,20 @@ rule-providers:
       );
       expect(await copy.readAsBytes(), bytes);
       await file.delete();
-      expect((await service.prepare('blocks', profile)).paths, report.paths);
+      expect(
+        (await service.prepare('blocks', profile, allowLocalFiles: true)).paths,
+        report.paths,
+      );
       final handle = await copy.open(mode: FileMode.append);
       try {
         await handle.truncate(32 * 1024 * 1024 + 1);
       } finally {
         await handle.close();
       }
-      expect((await service.prepare('blocks', profile)).paths, isEmpty);
+      expect(
+        (await service.prepare('blocks', profile, allowLocalFiles: true)).paths,
+        isEmpty,
+      );
     },
   );
 
@@ -1203,7 +1272,11 @@ rule-providers:
       );
       addTearDown(service.dispose);
       final profile = fileProfile(source.path.replaceAll(r'\', '/'));
-      final initial = await service.prepare('file', profile);
+      final initial = await service.prepare(
+        'file',
+        profile,
+        allowLocalFiles: true,
+      );
       final original = initial.paths['manual']!;
       final warnings = <String>[];
       final attempts = <String>[];
@@ -1211,6 +1284,7 @@ rule-providers:
       Future<RuleProviderReport> start({bool force = false}) => service.prepare(
         'file',
         profile,
+        allowLocalFiles: true,
         allowNetwork: false,
         preferCache: true,
         force: force,
@@ -1648,6 +1722,7 @@ rule-providers:
           ).prepare(
             'profile-1',
             fileProfile(file.path.replaceAll(r'\', '/'), behavior: 'domain'),
+            allowLocalFiles: true,
           );
 
       final state = report.states.single;

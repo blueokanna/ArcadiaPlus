@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:arcadiaplus/src/services/checkip.dart';
 import 'package:arcadiaplus/src/services/exit_ip_service.dart';
 import 'package:arcadiaplus/src/theme/app_theme.dart';
+import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
 import 'package:arcadiaplus/src/widgets/exit_globe.dart';
 import 'package:arcadiaplus/src/widgets/ip_assessment_card.dart';
 import 'package:dio/dio.dart';
@@ -105,6 +106,66 @@ class _Probe implements HttpClientAdapter {
 }
 
 void main() {
+  testWidgets('only the visible exit overlay pulses and pressure stops it', (
+    tester,
+  ) async {
+    final cache = ImageCache();
+    addTearDown(() => AppMemoryPolicy.configure(cache));
+    Future<void> mount({bool visible = true, bool reduce = false}) =>
+        tester.pumpWidget(
+          MaterialApp(
+            home: TickerMode(
+              enabled: visible,
+              child: MediaQuery(
+                data: MediaQueryData(disableAnimations: reduce),
+                child: const Center(
+                  child: SizedBox.square(
+                    dimension: 140,
+                    child: ExitGlobe(
+                      coordinates: (latitude: 20.0, longitude: 30.0),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+    await mount();
+    final paints = tester
+        .widgetList<CustomPaint>(
+          find.descendant(
+            of: find.byType(ExitGlobe),
+            matching: find.byType(CustomPaint),
+          ),
+        )
+        .toList();
+    expect(paints, hasLength(2));
+    var background = 0, foreground = 0;
+    void land() => background++;
+    void marker() => foreground++;
+    paints.first.painter!.addListener(land);
+    paints.last.painter!.addListener(marker);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(background, 0);
+    expect(foreground, 2);
+    AppMemoryPolicy.sample(cache, null, pressure: true);
+    await tester.pump(const Duration(seconds: 1));
+    expect(foreground, 2);
+    AppMemoryPolicy.configure(cache);
+    await mount(visible: false);
+    await tester.pump(const Duration(seconds: 1));
+    await mount(reduce: true);
+    await tester.pump(const Duration(seconds: 1));
+    expect(foreground, 2);
+    await mount();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(foreground, 3);
+    paints.first.painter!.removeListener(land);
+    paints.last.painter!.removeListener(marker);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadAppFonts);
 
@@ -118,7 +179,13 @@ void main() {
       tester,
     ) async {
       const address = '198.181.222.123';
+      const ipv6 = '2001:0db8:1111:2222:3333:4444:5555:6666';
       final controller = ExitIpController()
+        ..ipv6 = ExitIpReport(
+          ip: ipv6,
+          source: 'CheckIP',
+          checkedAt: DateTime.utc(2026, 12, 30),
+        )
         ..ipv4 = ExitIpReport(
           ip: address,
           source: 'Fixture',
@@ -157,12 +224,20 @@ void main() {
             widget is Text && (widget.semanticsLabel ?? widget.data) == address,
       );
       expect(value, findsOneWidget);
-      if (scale == 1) {
-        if (width >= 335) expect(find.byType(ExitGlobe), findsOneWidget);
-        expect(tester.getSize(value).height, lessThan(40));
-      } else {
-        expect(tester.getSize(value).height, greaterThan(60));
-      }
+      expect(find.byType(ExitGlobe), findsOneWidget);
+      expect(tester.widget<Text>(value).maxLines, 1);
+      expect(tester.widget<Text>(find.text(ipv6)).softWrap, isFalse);
+      expect(
+        tester.getTopLeft(value).dy,
+        lessThan(tester.getTopLeft(find.text(ipv6)).dy),
+      );
+      final before = tester.getTopLeft(find.text(ipv6)).dx;
+      await tester.drag(
+        find.byKey(const ValueKey(ipv6)),
+        const Offset(-140, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text(ipv6)).dx, lessThan(before));
       String? copied;
       final messenger = tester.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -176,6 +251,8 @@ void main() {
       );
       await tester.tap(find.byTooltip('Copy IPv4'));
       expect(copied, address);
+      await tester.tap(find.byTooltip('Copy IPv6'));
+      expect(copied, ipv6);
       expect(tester.takeException(), isNull);
     });
   }

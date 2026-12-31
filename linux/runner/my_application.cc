@@ -19,6 +19,24 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
+static void update_window_icon(GtkSettings* settings, GParamSpec*, GtkWindow* window) {
+  gboolean dark = FALSE;
+  g_autofree gchar* theme = nullptr;
+  g_object_get(settings, "gtk-application-prefer-dark-theme", &dark,
+               "gtk-theme-name", &theme, nullptr);
+  g_autofree gchar* name = g_ascii_strdown(theme ? theme : "", -1);
+  dark = dark || g_strrstr(name, "dark") != nullptr;
+  g_autofree gchar* executable_path = g_file_read_link("/proc/self/exe", nullptr);
+  if (!executable_path) return;
+  g_autofree gchar* dir = g_path_get_dirname(executable_path);
+  g_autofree gchar* path = g_build_filename(
+      dir, "data", dark ? "app_icon_dark.png" : "app_icon.png", nullptr);
+  g_autoptr(GError) error = nullptr;
+  if (!gtk_window_set_icon_from_file(window, path, &error)) {
+    g_warning("Failed to load application icon: %s", error->message);
+  }
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -31,16 +49,12 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
-  g_autofree gchar* executable_path = g_file_read_link("/proc/self/exe", nullptr);
-  if (executable_path != nullptr) {
-    g_autofree gchar* executable_dir = g_path_get_dirname(executable_path);
-    g_autofree gchar* icon_path =
-        g_build_filename(executable_dir, "data", "app_icon.png", nullptr);
-    g_autoptr(GError) icon_error = nullptr;
-    if (!gtk_window_set_icon_from_file(window, icon_path, &icon_error)) {
-      g_warning("Failed to load application icon: %s", icon_error->message);
-    }
-  }
+  GtkSettings* settings = gtk_widget_get_settings(GTK_WIDGET(window));
+  update_window_icon(settings, nullptr, window);
+  g_signal_connect_object(settings, "notify::gtk-theme-name", G_CALLBACK(update_window_icon),
+                          window, G_CONNECT_DEFAULT);
+  g_signal_connect_object(settings, "notify::gtk-application-prefer-dark-theme",
+                          G_CALLBACK(update_window_icon), window, G_CONNECT_DEFAULT);
 
   // Use a header bar when running in GNOME as this is the common style used
   // by applications and is the setup most users will be using (e.g. Ubuntu

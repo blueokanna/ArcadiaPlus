@@ -195,7 +195,6 @@ class _PetalClockState extends State<_PetalClock>
   void initState() {
     super.initState();
     AppMemoryPolicy.underPressure.addListener(_pressureChanged);
-    AppMemoryPolicy.constrained.addListener(_pressureChanged);
     AppRenderPolicy.limited.addListener(_pressureChanged);
   }
 
@@ -223,7 +222,6 @@ class _PetalClockState extends State<_PetalClock>
         !AppMotion.enabled(context) ||
         MediaQuery.highContrastOf(context) ||
         AppMemoryPolicy.underPressure.value ||
-        AppMemoryPolicy.constrained.value ||
         widget.deferMotion ||
         AppRenderPolicy.limited.value) {
       _motion?.stop();
@@ -239,7 +237,6 @@ class _PetalClockState extends State<_PetalClock>
   @override
   void dispose() {
     AppMemoryPolicy.underPressure.removeListener(_pressureChanged);
-    AppMemoryPolicy.constrained.removeListener(_pressureChanged);
     AppRenderPolicy.limited.removeListener(_pressureChanged);
     _motion?.dispose();
     super.dispose();

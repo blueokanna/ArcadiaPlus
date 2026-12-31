@@ -576,7 +576,7 @@ void _promptForText(
   String currentValue,
   void Function(String) onSave,
 ) {
-  final controller = TextEditingController(text: currentValue);
+  var input = currentValue;
   final colorScheme = Theme.of(context).colorScheme;
   final l10n = AppLocalizations.of(context);
 
@@ -584,15 +584,16 @@ void _promptForText(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(title),
-      content: TextField(
-        controller: controller,
+      content: TextFormField(
+        initialValue: input,
+        onChanged: (text) => input = text,
         decoration: InputDecoration(
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           filled: true,
           fillColor: colorScheme.surfaceContainerHighest,
         ),
         autofocus: true,
-        onSubmitted: (value) {
+        onFieldSubmitted: (value) {
           onSave(value);
           Navigator.pop(context);
         },
@@ -604,14 +605,14 @@ void _promptForText(
         ),
         FilledButton(
           onPressed: () {
-            onSave(controller.text);
+            onSave(input);
             Navigator.pop(context);
           },
           child: Text(l10n?.save ?? 'Save'),
         ),
       ],
     ),
-  ).whenComplete(controller.dispose);
+  );
 }
 
 void _showUpstreamEditor(

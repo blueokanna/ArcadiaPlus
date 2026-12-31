@@ -2,6 +2,8 @@ import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
+  private var appearanceObserver: NSKeyValueObservation?
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
@@ -22,5 +24,9 @@ class MainFlutterWindow: NSWindow {
     }
 
     super.awakeFromNib()
+    appearanceObserver = NSApplication.shared.observe(\.effectiveAppearance, options: [.initial, .new]) { app, _ in
+      let dark = app.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+      app.applicationIconImage = dark ? NSImage(named: "AppIconDark") : nil
+    }
   }
 }

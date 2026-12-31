@@ -23,7 +23,71 @@ class NetworkSpeedCard extends StatelessWidget {
   const NetworkSpeedCard({super.key, required this.diagnostics});
   final DashboardDiagnostics diagnostics;
 
-  static const _edit = 'edit';
+  Future<void> _chooseServer(
+    BuildContext context,
+    AppLocalizations l10n,
+    List<SpeedTestEndpoint> servers,
+    String selected,
+  ) async {
+    final choices = [
+      (SpeedTestEndpoint.automatic, 'LibreSpeed · ${l10n.auto}'),
+      for (final server in servers) (server.id, server.name),
+    ];
+    final result = await showAppBottomSheet<({String? server})>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(sheet).height * .72,
+        ),
+        child: ListView.builder(
+          key: const ValueKey('speed-server-choices'),
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          itemCount: choices.length + 2,
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return Padding(
+                padding: DashboardStyle.tilePadding,
+                child: Text(
+                  l10n.speedServer,
+                  style: Theme.of(sheet).textTheme.titleLarge,
+                ),
+              );
+            }
+            if (index > choices.length) {
+              return ListTile(
+                leading: const Icon(Icons.tune_rounded),
+                title: Text(l10n.speedCustomServer),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.pop(sheet, (server: null)),
+              );
+            }
+            final (id, name) = choices[index - 1];
+            return ListTile(
+              shape: AppShapes.card,
+              selected: id == selected,
+              selectedTileColor: Theme.of(sheet).colorScheme.secondaryContainer,
+              leading: Icon(
+                index == 1 ? Icons.auto_awesome_rounded : Icons.dns_outlined,
+              ),
+              title: Text(name),
+              trailing: id == selected
+                  ? const Icon(Icons.check_circle_rounded)
+                  : null,
+              onTap: () => Navigator.pop(sheet, (server: id)),
+            );
+          },
+        ),
+      ),
+    );
+    if (!context.mounted || result == null) return;
+    if (result.server case final id?) {
+      diagnostics.selectSpeedServer(id);
+    } else {
+      context.push('/advanced-config');
+    }
+  }
 
   Future<String?> _chooseProxy(
     BuildContext context,
@@ -233,61 +297,49 @@ class NetworkSpeedCard extends StatelessWidget {
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    PopupMenuButton<String>(
-                      enabled: !testing,
-                      tooltip: l10n.speedServer,
-                      shape: AppShapes.card,
-                      initialValue: selected?.id ?? SpeedTestEndpoint.automatic,
-                      onSelected: (id) {
-                        if (id == _edit) {
-                          context.push('/advanced-config');
-                        } else {
-                          diagnostics.selectSpeedServer(id);
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        PopupMenuItem(
-                          value: SpeedTestEndpoint.automatic,
-                          child: Text('LibreSpeed · ${l10n.auto}'),
-                        ),
-                        for (final node in nodes)
-                          PopupMenuItem(value: node.id, child: Text(node.name)),
-                        const PopupMenuDivider(),
-                        PopupMenuItem(
-                          value: _edit,
-                          child: Text(l10n.speedCustomServer),
-                        ),
-                      ],
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 6,
-                          children: [
-                            const Icon(Icons.dns_outlined, size: 20),
-                            Flexible(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    l10n.speedCurrent,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall,
-                                  ),
-                                  Text(
-                                    selected?.name ??
-                                        'LibreSpeed · ${l10n.auto}',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall,
-                                  ),
-                                ],
+                    Tooltip(
+                      message: l10n.speedServer,
+                      child: InkWell(
+                        borderRadius: AppShapes.large,
+                        onTap: testing
+                            ? null
+                            : () => _chooseServer(
+                                context,
+                                l10n,
+                                nodes,
+                                selected?.id ?? SpeedTestEndpoint.automatic,
                               ),
-                            ),
-                            const Icon(Icons.expand_more_rounded, size: 19),
-                          ],
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 6,
+                            children: [
+                              const Icon(Icons.dns_outlined, size: 20),
+                              Flexible(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      l10n.speedCurrent,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall,
+                                    ),
+                                    Text(
+                                      selected?.name ??
+                                          'LibreSpeed · ${l10n.auto}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(Icons.expand_more_rounded, size: 19),
+                            ],
+                          ),
                         ),
                       ),
                     ),

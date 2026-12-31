@@ -1,8 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:arcadiaplus/src/rust/api.dart' as core;
-import 'package:arcadiaplus/src/rust/frb_generated.dart';
+import 'package:arcadiaplus/src/rust/calivene_generated.dart';
 import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/profile_document.dart';
 import 'package:arcadiaplus/src/services/profile_policy.dart';
@@ -13,12 +14,25 @@ import 'package:arcadiaplus/src/services/rule_resource.dart';
 import 'package:arcadiaplus/src/services/subscription_content.dart';
 import 'package:arcadiaplus/src/widgets/profile_copy_dialog.dart';
 import 'package:arcadia_expressive/material.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show ExternalLibrary;
+import 'package:calivene/calivene_for_generated.dart' show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:http/testing.dart';
+
+// A single-page module with alloc -> 0 and transform -> input length.
+// Replace just the function bodies to test cancellation and invalid output.
+Uint8List _module([String code = '0a0c02040041000b05002001ad0b']) {
+  const header =
+      '0061736d01000000010c0260017f017f60027f7f017e'
+      '03030200010503010001071e03066d656d6f7279020005616c6c6f630000'
+      '097472616e73666f726d0001';
+  final hex = header + code;
+  return Uint8List.fromList([
+    for (var i = 0; i < hex.length; i += 2)
+      int.parse(hex.substring(i, i + 2), radix: 16),
+  ]);
+}
 
 const base = '''
 proxies: [{name: home, type: socks5, server: 192.0.2.1, port: 1080}]
@@ -741,26 +755,26 @@ const EXTRA_MODS=[
     () async {
       ProfileWorker worker() =>
           ProfileWorker.forTest(File(workerPath).absolute.path);
-      Future<ProfilePreview> preview(String code, ProfileWorker process) =>
+      Future<ProfilePreview> preview(Uint8List code, ProfileWorker process) =>
           ProfilePolicy.preview(
             source: base,
             overrides: rule,
-            policy: (bytes: utf8.encode(code), javascript: true),
+            policy: code,
             reviewedWorker: process,
           );
-      final result = await preview(
-        'export default async function(c) {console.info(c);c.dns = {enable:true,nameserver:["1.1.1.1"]};return c;}',
-        worker(),
-      );
-      expect(result.summary.dnsChanged, isTrue);
+      final result = await preview(_module(), worker());
+      expect(result.summary.dnsChanged, isFalse);
       expect(jsonDecode(result.text)['rules'], [rule, 'MATCH,home']);
       expect(jsonDecode(result.text)['proxies'].single['name'], 'home');
       await expectLater(
-        preview('function main(){return {rules:["MATCH,missing"]}}', worker()),
+        preview(utf8.encode('invalid module'), worker()),
         throwsFormatException,
       );
       final running = worker();
-      final task = preview('function main(){while(true){}}', running);
+      final task = preview(
+        _module('0a1002040041000b090003400c000b42000b'),
+        running,
+      );
       final terminated = expectLater(
         task.timeout(const Duration(seconds: 10)),
         throwsA(isA<StateError>()),
@@ -768,12 +782,12 @@ const EXTRA_MODS=[
       await Future<void>.delayed(const Duration(milliseconds: 350));
       running.cancel();
       await terminated;
-      final clean = await preview('function main(c){return c}', worker());
+      final clean = await preview(_module(), worker());
       expect(clean.summary.dnsChanged, isFalse);
     },
     skip: workerPath.isEmpty,
   );
-  test('packaged WASM policy and native transport validation', () async {
+  test('local WASM policy and native transport validation', () async {
     await RustLib.init(
       externalLibrary: ExternalLibrary.open(File(native).absolute.path),
     );
@@ -797,12 +811,8 @@ tun:
           .onError((Object _, StackTrace _) => false),
       isFalse,
     );
-    final policy = (
-      bytes: utf8.encode(
-        'export async function main(config) { console.log(config); config.rules.unshift("DOMAIN,js.example,REJECT"); return config; }',
-      ),
-      javascript: true,
-    );
+    final policy = _module();
+    expect(core.coreHeapBytes(), greaterThanOrEqualTo(BigInt.zero));
     final preview = await ProfilePolicy.preview(
       source: base,
       overrides: rule,
@@ -811,15 +821,11 @@ tun:
     expect(preview.summary, (
       nodes: 1,
       groups: 0,
-      rules: 3,
+      rules: 2,
       remote: 0,
       dnsChanged: false,
     ));
-    expect(jsonDecode(preview.text)['rules'], [
-      'DOMAIN,js.example,REJECT',
-      rule,
-      'MATCH,home',
-    ]);
+    expect(jsonDecode(preview.text)['rules'], [rule, 'MATCH,home']);
     final version = await core.getVersion();
     if (version.contains('0.5.')) {
       const url = 'https://rules.test/x%2Fy?id=a+b&z=%20';

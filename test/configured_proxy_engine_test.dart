@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:arcadiaplus/src/providers/proxies_provider.dart';
 import 'package:arcadiaplus/src/rust/api.dart' as core;
-import 'package:arcadiaplus/src/rust/frb_generated.dart';
+import 'package:arcadiaplus/src/rust/calivene_generated.dart';
 import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/proxy_engine_service.dart';
 import 'package:arcadiaplus/src/services/proxy_selection_service.dart';
@@ -273,7 +273,7 @@ rules: ['MATCH,DIRECT']
       expect((await core.getDnsConfig()).enhancedMode, 'normal');
     },
     skip:
-        Platform.environment['FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR'] ==
+        Platform.environment['CALIVENE_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR'] ==
             null
         ? 'Point the native loader at a built ArcadiaPlus bridge'
         : false,

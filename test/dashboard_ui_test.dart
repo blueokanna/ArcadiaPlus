@@ -146,8 +146,12 @@ void main() {
     (const Size(600, 842), TargetPlatform.android, 1.0, false),
     (const Size(800, 1280), TargetPlatform.android, 1.0, false),
     (landscape, TargetPlatform.iOS, 1.3, false),
-    (const Size(963, 1256), TargetPlatform.android, 1.0, false),
+    (const Size(875, 1256), TargetPlatform.android, 1.0, false),
+    (const Size(876, 1256), TargetPlatform.android, 1.0, true),
+    (const Size(963, 1256), TargetPlatform.android, 1.0, true),
     (const Size(964, 1256), TargetPlatform.android, 1.0, true),
+    (const Size(1024, 1792), TargetPlatform.android, 1.0, true),
+    (const Size(1032, 1376), TargetPlatform.iOS, 1.0, true),
     (const Size(1000, 900), TargetPlatform.windows, 1.0, false),
     (const Size(1099, 980), TargetPlatform.windows, 1.0, false),
     (const Size(1100, 980), TargetPlatform.windows, 1.0, true),
@@ -237,7 +241,11 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(
           find.byKey(const ValueKey('floating-navigation')),
-          size.width < 600 ? findsOneWidget : findsNothing,
+          size.width < 600 ||
+                  (platform != TargetPlatform.windows &&
+                      size.height > size.width)
+              ? findsOneWidget
+              : findsNothing,
         );
         final home = tester.getRect(find.byType(HomeScreen));
         if (size == landscape) {

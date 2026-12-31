@@ -1,4 +1,4 @@
-group 'com.flutter_rust_bridge.rust_lib_arcadiaplus'
+group 'com.blueokanna.arcadiaplus.rust'
 version '1.0'
 
 buildscript {
@@ -20,7 +20,7 @@ apply plugin: 'com.android.library'
 
 android {
     if (project.android.hasProperty("namespace")) {
-        namespace 'com.flutter_rust_bridge.rust_lib_arcadiaplus'
+        namespace 'com.blueokanna.arcadiaplus.rust'
     }
 
     compileSdkVersion flutter.compileSdkVersion

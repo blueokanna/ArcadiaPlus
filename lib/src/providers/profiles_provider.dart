@@ -113,7 +113,11 @@ class ProfilesProvider extends ChangeNotifier {
     }
   }
 
-  ProfilesProvider({this.onPrepared, this.validateConfig}) {
+  ProfilesProvider({
+    this.onPrepared,
+    this.validateConfig,
+    RuleProviderService? ruleProviders,
+  }) : _ruleProviders = ruleProviders ?? RuleProviderService.instance {
     unawaited(_initialize());
   }
 
@@ -126,8 +130,10 @@ class ProfilesProvider extends ChangeNotifier {
   )?
   onPrepared;
   final Future<bool> Function(String)? validateConfig;
+  final RuleProviderService _ruleProviders;
   final _changes = SerialTaskQueue();
   final _downloads = <String, Future<RuleProviderReport>>{};
+  final _requests = <Completer<void>>{};
   final _retryAfter = <String, DateTime>{};
   Timer? _maintenanceTimer;
   DateTime? _lastRuleCheck;
@@ -209,6 +215,10 @@ class ProfilesProvider extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _maintenanceTimer?.cancel();
+    for (final request in _requests) {
+      request.complete();
+    }
+    _requests.clear();
     AppLifecycle.instance.active.removeListener(_onResume);
     super.dispose();
   }
@@ -248,6 +258,7 @@ class ProfilesProvider extends ChangeNotifier {
     ReviewPartialImport? review,
     RequestVpnLogin? login,
   }) async {
+    if (_disposed) throw const _ImportFailure(ImportIssue.cancelled);
     final PreparedSubscription prepared;
     final PartialImport? partial;
     try {
@@ -268,6 +279,7 @@ class ProfilesProvider extends ChangeNotifier {
       ));
       return _prepareImport(profile, localListeners: localListeners);
     }
+    if (_disposed) throw const _ImportFailure(ImportIssue.cancelled);
     final check = prepared.routeCheck;
     final validate = validateConfig;
     final transport = prepared.transportCheck;
@@ -305,6 +317,31 @@ class ProfilesProvider extends ChangeNotifier {
     return prepared.content;
   }
 
+  // Release the response byte buffer before parsing YAML or waiting for a
+  // review prompt. Only the decoded text and usage metadata cross this boundary.
+  Future<(String, String?)> _readSubscription(Uri address) async {
+    if (_disposed) throw const _ImportFailure(ImportIssue.cancelled);
+    final request = Completer<void>();
+    _requests.add(request);
+    try {
+      final response = await ProfileDownload.get(
+        address,
+        abortTrigger: request.future,
+      );
+      if (_disposed) throw const _ImportFailure(ImportIssue.cancelled);
+      try {
+        return (
+          utf8.decode(response.bodyBytes),
+          response.headers['subscription-userinfo'],
+        );
+      } on FormatException {
+        throw const _ImportFailure(ImportIssue.encoding);
+      }
+    } finally {
+      _requests.remove(request);
+    }
+  }
+
   Future<({Uri address, String content, String? usage})> _fetchSubscription(
     String source, {
     ReviewPartialImport? review,
@@ -312,18 +349,17 @@ class ProfilesProvider extends ChangeNotifier {
   }) async {
     var stage = ImportIssue.address;
     try {
-      final address = ProfileDownload.parseAddress(source);
+      final address = ProfileDownload.subscriptionAddress(source);
       stage = ImportIssue.network;
-      final response = await ProfileDownload.get(address);
-      stage = ImportIssue.encoding;
-      final content = utf8.decode(response.bodyBytes);
+      final (content, usage) = await _readSubscription(address);
       stage = ImportIssue.profile;
       return (
         address: address,
         content: await _prepareImport(content, review: review, login: login),
-        usage: response.headers['subscription-userinfo'],
+        usage: usage,
       );
     } catch (error) {
+      if (_disposed) throw const _ImportFailure(ImportIssue.cancelled);
       throw _ImportFailure.classify(error, stage);
     }
   }
@@ -343,7 +379,8 @@ class ProfilesProvider extends ChangeNotifier {
     RequestVpnLogin? login,
   }) async {
     url = url.trim();
-    if (SubscriptionContent.isNode(url)) {
+    if (!ProfileDownload.isSubscription(url) &&
+        SubscriptionContent.isNode(url)) {
       return addProfileFromFile(name, 'link', url, review: review);
     }
     _isLoading = true;
@@ -383,6 +420,7 @@ class ProfilesProvider extends ChangeNotifier {
 
   Future<void> _addProfile(ProfileConfig profile, String content) =>
       _changes.run(() async {
+        if (_disposed) throw const _ImportFailure(ImportIssue.cancelled);
         await StorageService.instance.addProfile(profile, content: content);
         _profiles.add(profile);
       });
@@ -583,9 +621,10 @@ class ProfilesProvider extends ChangeNotifier {
     // Acquire the profile queue only during commit. A download may already
     // hold the rule queue and be waiting for the profile queue itself.
     final warnings = <String>[];
-    final report = await RuleProviderService.instance.prepare(
+    final report = await _ruleProviders.prepare(
       id,
       content,
+      allowLocalFiles: localListeners,
       force: forceRules,
       preferCache: preferCache,
       budget: preferCache ? const Duration(seconds: 30) : null,
@@ -615,9 +654,10 @@ class ProfilesProvider extends ChangeNotifier {
             ?.localListeners ??
         false;
     final warnings = <String>[];
-    final report = await RuleProviderService.instance.prepare(
+    final report = await _ruleProviders.prepare(
       id,
       content,
+      allowLocalFiles: localListeners,
       force: force,
       budget: null,
       onWarning: warnings.add,
@@ -645,7 +685,7 @@ class ProfilesProvider extends ChangeNotifier {
         if (_activeProfileId == id) _activeProfileId = null;
       });
       // A pending rule refresh may itself be waiting to persist in _changes.
-      await RuleProviderService.instance.forgetProfile(id);
+      await _ruleProviders.forgetProfile(id);
 
       notifyListeners();
     } catch (e) {
@@ -665,6 +705,7 @@ class ProfilesProvider extends ChangeNotifier {
   }) => _changes.run(() async {
     _isLoading = true;
     _error = null;
+    _failure = null;
     notifyListeners();
 
     try {
@@ -674,9 +715,12 @@ class ProfilesProvider extends ChangeNotifier {
       }
 
       final profile = _profiles[index];
+      final address = profile.type == 'url' && source != null
+          ? ProfileDownload.subscriptionAddress(source).toString()
+          : source;
       final updatedProfile = profile.copyWith(
         name: name,
-        source: source,
+        source: address,
         autoUpdate: autoUpdate,
         autoUpdateInterval: autoUpdateInterval,
       );
@@ -687,8 +731,10 @@ class ProfilesProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      debugPrint('Failed to edit profile: $e');
-      _error = e.toString();
+      _recordFailure(
+        e,
+        e is FormatException ? ImportIssue.address : ImportIssue.storage,
+      );
       notifyListeners();
       return false;
     } finally {

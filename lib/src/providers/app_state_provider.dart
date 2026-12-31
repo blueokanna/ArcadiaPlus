@@ -615,6 +615,7 @@ rules: ["MATCH,DIRECT"]
             : await RuleProviderService.instance.prepare(
                 profileId,
                 configContent,
+                allowLocalFiles: localListeners,
                 force: forceRuleSets,
                 preferCache: preferCachedRules,
                 onWarning: warnings.add,
@@ -676,6 +677,7 @@ rules: ["MATCH,DIRECT"]
         report = await RuleProviderService.instance.prepare(
           profile.id,
           source,
+          allowLocalFiles: profile.localListeners,
           force: true,
           budget: null,
           onWarning: warnings.add,

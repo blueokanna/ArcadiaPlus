@@ -286,8 +286,8 @@ class AppLocalizations {
   String get dashboardConnection => _getLocalizedString('dashboardConnection');
   String get dashboardExit => _getLocalizedString('dashboardExit');
   String get dashboardEngine => _dashboardLabels[0];
-  String get processRss => _dashboardLabels[1];
-  String get processPeak => _dashboardLabels[2];
+  String get coreMemory => _dashboardLabels[1];
+  String get appMemory => _dashboardLabels[2];
   String get memorySampleUnavailable => _dashboardLabels[3];
   String get exitDetails => _dashboardLabels[4];
   String get exitOverallRisk => _dashboardLabels[5];

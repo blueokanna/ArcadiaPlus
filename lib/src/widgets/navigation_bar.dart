@@ -36,7 +36,7 @@ class AppNavigationBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final l10n = AppLocalizations.of(context);
     final mobile = switch (Theme.of(context).platform) {
       TargetPlatform.android || TargetPlatform.iOS => true,
@@ -103,7 +103,7 @@ class AppNavigationBar extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final extent = side && expanded
         ? 56.0 + (scale - 1).clamp(0, 2) * 24
-        : 66.0 + (scale - 1).clamp(0, 2) * 28;
+        : (side ? 66.0 : 56.0) + (scale - 1).clamp(0, 2) * 28;
     Widget strip({bool draggable = true}) => _DestinationStrip(
       destinations: destinations,
       selected: index,
@@ -137,17 +137,20 @@ class AppNavigationBar extends StatelessWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: colors.primaryContainer,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              Icons.shield_rounded,
-                              color: colors.onPrimaryContainer,
-                              size: 23,
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.asset(
+                              dark
+                                  ? 'assets/AcadiaPlusDark.jpg'
+                                  : 'assets/AcadiaPlusLight.jpg',
+                              width: 40,
+                              height: 40,
+                              fit: BoxFit.cover,
+                              cacheWidth:
+                                  (40 * MediaQuery.devicePixelRatioOf(context))
+                                      .ceil(),
+                              excludeFromSemantics: expanded,
+                              semanticLabel: expanded ? null : 'ArcadiaPlus',
                             ),
                           ),
                           if (expanded) ...[
@@ -192,7 +195,7 @@ class AppNavigationBar extends StatelessWidget {
     final lift = math.min(appearance.lift, math.max(0.0, available * .4));
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      minimum: const EdgeInsets.fromLTRB(12, 4, 12, 0),
       child: Padding(
         padding: EdgeInsets.only(bottom: lift),
         child: Align(
@@ -201,9 +204,9 @@ class AppNavigationBar extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 520),
             child: GlassSurface(
               key: const ValueKey('floating-navigation'),
-              borderRadius: BorderRadius.circular(extent / 2 + 6),
+              borderRadius: BorderRadius.circular(extent / 2 + 4),
               appearance: appearance,
-              padding: const EdgeInsets.all(6),
+              padding: const EdgeInsets.all(4),
               child: strip(),
             ),
           ),
@@ -563,7 +566,7 @@ class _DestinationStripState extends State<_DestinationStrip> {
                       )
                     : Column(
                         mainAxisAlignment: MainAxisAlignment.center,
-                        children: [icon, const SizedBox(height: 4), label],
+                        children: [icon, const SizedBox(height: 2), label],
                       );
               },
             ),

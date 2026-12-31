@@ -3,10 +3,9 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:arcadiaplus/src/rust/api.dart';
-import 'package:arcadiaplus/src/rust/frb_generated.dart';
+import 'package:arcadiaplus/src/rust/calivene_generated.dart';
 import 'package:arcadiaplus/src/services/domain_ruleset_encoder.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show ExternalLibrary;
+import 'package:calivene/calivene_for_generated.dart' show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
 
 const _entries = 480000;

@@ -437,7 +437,7 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen>
     Future<void> Function(int) onSave, {
     String? suffix,
   }) {
-    final controller = TextEditingController(text: currentValue.toString());
+    var input = currentValue.toString();
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
 
@@ -445,8 +445,9 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen>
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: TextField(
-          controller: controller,
+        content: TextFormField(
+          initialValue: input,
+          onChanged: (text) => input = text,
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -463,7 +464,7 @@ class _AdvancedConfigScreenState extends State<AdvancedConfigScreen>
           ),
           FilledButton(
             onPressed: () async {
-              final value = int.tryParse(controller.text);
+              final value = int.tryParse(input);
               if (value != null && value > 0) {
                 if (await saveSetting(context, onSave(value)) &&
                     context.mounted &&

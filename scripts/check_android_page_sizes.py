@@ -18,8 +18,8 @@ PT_LOAD = 1
 PT_GNU_RELRO = 0x6474E552
 JNI = "Java_com_blueokanna_arcadiaplus_"
 BRIDGE_EXPORTS = {
-    "frbgen_arcadiaplus_wire__crate__api__" + method
-    for method in ("profile_scripts_available", "transform_profile", "generate_age_key", "preview_qx_resources",
+    "calivene_gen_arcadiaplus_wire__crate__api__" + method
+    for method in ("core_heap_bytes", "profile_scripts_available", "transform_profile", "generate_age_key", "preview_qx_resources",
                    "speed_proxy_tags", "SpeedProbe_new", "SpeedProbe_measure", "SpeedProbe_cancel")
 }
 # ELF class and e_machine from the Android NDK ELF ABI definitions.

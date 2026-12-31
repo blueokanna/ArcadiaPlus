@@ -1,6 +1,6 @@
 //! Bridge-local mirrors of corduit's public DTOs.
 //!
-//! `flutter_rust_bridge` walks the types reachable from [`crate::api`],
+//! `calivene` walks the types reachable from [`crate::api`],
 //! so the bridge needs concrete types it can generate code for. These
 //! mirrors exist for that reason only: field-for-field they are
 //! corduit's DTOs, and the `From` impls below are the single place where
@@ -8,12 +8,9 @@
 
 use std::collections::HashMap;
 
-use flutter_rust_bridge::frb;
-
 use corduit as engine;
 
 /// Proxy status information.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct ProxyStatus {
     pub running: bool,
@@ -25,7 +22,6 @@ pub struct ProxyStatus {
 }
 
 /// Traffic statistics.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct TrafficStats {
     pub upload: u64,
@@ -39,7 +35,6 @@ pub struct TrafficStats {
 }
 
 /// Connection information.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct ConnectionInfo {
     pub id: String,
@@ -53,7 +48,6 @@ pub struct ConnectionInfo {
 }
 
 /// System information.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct SystemInfo {
     pub platform: String,
@@ -69,7 +63,6 @@ pub struct SystemInfo {
 }
 
 /// Latency test result.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct LatencyTestResult {
     pub proxy_name: String,
@@ -79,7 +72,6 @@ pub struct LatencyTestResult {
 }
 
 /// Active connection for tracking.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct ActiveConnection {
     pub id: String,
@@ -99,7 +91,6 @@ pub struct ActiveConnection {
 }
 
 /// TUN mode status.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct TunStatus {
     pub enabled: bool,
@@ -109,7 +100,6 @@ pub struct TunStatus {
 }
 
 /// One AppContainer package's UWP loopback exemption state.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct UwpLoopbackEntry {
     /// Package identity name, e.g. `Microsoft.WindowsCalculator`.
@@ -121,7 +111,6 @@ pub struct UwpLoopbackEntry {
 }
 
 /// Traffic statistics DTO.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct TrafficStatsDto {
     pub upload: u64,
@@ -133,7 +122,6 @@ pub struct TrafficStatsDto {
 }
 
 /// Connection DTO.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct ConnectionDto {
     pub id: String,
@@ -149,7 +137,6 @@ pub struct ConnectionDto {
 }
 
 /// Proxy info DTO.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct ProxyInfoDto {
     pub tag: String,
@@ -161,7 +148,6 @@ pub struct ProxyInfoDto {
 }
 
 /// Proxy group DTO.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct ProxyGroupDto {
     pub tag: String,
@@ -171,7 +157,6 @@ pub struct ProxyGroupDto {
 }
 
 /// Only the measured metadata crosses the bridge. Payload buffers stay in Corduit.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct SpeedMeasurement {
     pub tag: Option<String>,
@@ -208,7 +193,6 @@ impl From<engine::engine::speed::Measurement> for SpeedMeasurement {
 }
 
 /// Proxy latency DTO.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct ProxyLatencyDto {
     pub tag: String,
@@ -217,7 +201,6 @@ pub struct ProxyLatencyDto {
 }
 
 /// Rule DTO.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct RuleDto {
     pub rule_type: String,
@@ -232,7 +215,6 @@ pub struct RuleDto {
 /// is tens of thousands of entries in one FFI message, decoded on the UI
 /// isolate. A diagnostic screen never needs all of them at once, so it asks
 /// for a window and the bridge keeps the snapshot on the Rust side.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct RuleWindowDto {
     /// Rules the table holds in total, so the screen can say "x of y" without
@@ -247,7 +229,6 @@ pub struct RuleWindowDto {
 }
 
 /// Rules matching a query, bounded by the caller's limit.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct RuleSearchResultDto {
     /// Rules matching the query anywhere in the table.
@@ -260,7 +241,6 @@ pub struct RuleSearchResultDto {
 
 /// `fallback-filter`: what makes an answer suspect enough to re-resolve it
 /// through `fallback`.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct DnsFallbackFilterDto {
     /// Whether a geographic signal may trigger the re-resolve.
@@ -274,7 +254,6 @@ pub struct DnsFallbackFilterDto {
 }
 
 /// DNS config DTO.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct DnsConfigDto {
     pub enable: bool,
@@ -298,7 +277,6 @@ pub struct DnsConfigDto {
 }
 
 /// RecurseX recursive DNS front-end status.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct RecursiveDnsStatus {
     /// Whether the front-end is accepting queries.
@@ -313,7 +291,6 @@ pub struct RecursiveDnsStatus {
 }
 
 /// Loopback JSON-RPC server status. The token itself is never reported.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct RpcServerStatus {
     /// Whether the server's accept loop is running.
@@ -325,7 +302,6 @@ pub struct RpcServerStatus {
 }
 
 /// Clash-compatible dashboard API status. The secret is never reported.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct ExternalControllerStatus {
     /// Whether the controller's accept loop is running.
@@ -337,7 +313,6 @@ pub struct ExternalControllerStatus {
 }
 
 /// The engine's live `general` settings, read from the running instance.
-#[frb]
 #[derive(Debug, Clone)]
 pub struct GeneralSnapshot {
     /// The configured mode, spelled `rule` / `global` / `direct`.
