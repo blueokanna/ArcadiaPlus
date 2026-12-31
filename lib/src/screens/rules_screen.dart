@@ -62,7 +62,11 @@ class _RulesScreenState extends State<_RuleTable> {
     final client = await _source;
     if (!mounted) throw StateError('Rule viewer closed');
     final read = client?.ruleWindow ?? native.getRulesWindow;
-    return read(offset: offset, limit: _pageSize, refresh: refresh);
+    return read(
+      offset: offset,
+      limit: (_maxLoadedRows - offset).clamp(1, _pageSize),
+      refresh: refresh,
+    );
   }
 
   /// Rows requested per window. Two screenfuls: enough that scrolling does
@@ -159,7 +163,7 @@ class _RulesScreenState extends State<_RuleTable> {
       final window = await _window(offset: 0, refresh: refresh);
       if (!mounted || generation != _generation) return;
       setState(() {
-        _rules = window.rules;
+        _rules = List.of(window.rules);
         _total = window.total;
         _totalMatches = window.totalMatches;
         _loading = false;
@@ -198,15 +202,29 @@ class _RulesScreenState extends State<_RuleTable> {
           _query.isNotEmpty) {
         return;
       }
+      // Status polling must not copy every page already read by scrolling.
+      var reset = _total != window.total || _rules.length < window.rules.length;
+      var changed = reset || _totalMatches != window.totalMatches;
+      for (var i = 0; !reset && i < window.rules.length; i++) {
+        final old = _rules[i];
+        final next = window.rules[i];
+        if (old == next) continue;
+        changed = true;
+        reset =
+            old.ruleType != next.ruleType ||
+            old.outbound != next.outbound ||
+            old.payload != next.payload;
+      }
+      if (!changed) return;
       setState(() {
-        final tableChanged = _total != window.total;
         _total = window.total;
         _totalMatches = window.totalMatches;
-        // Rows past the first page are somebody else's load and are kept; the
-        // head of the list is replaced with the fresh copy.
-        _rules = tableChanged || _rules.length <= window.rules.length
-            ? window.rules
-            : [...window.rules, ..._rules.sublist(window.rules.length)];
+        if (reset) {
+          _generation++;
+          _rules = List.of(window.rules);
+        } else {
+          _rules.setAll(0, window.rules);
+        }
       });
     } catch (error) {
       debugPrint('Failed to refresh the rule table: $error');
@@ -233,13 +251,8 @@ class _RulesScreenState extends State<_RuleTable> {
         return;
       }
       setState(() {
-        // The table can shrink between windows (a reload), in which case the
-        // offset comes back clamped; rows before it are kept and the tail is
-        // replaced by what the engine reports from there on.
-        final head = window.offset <= _rules.length
-            ? _rules.sublist(0, window.offset)
-            : _rules;
-        _rules = [...head, ...window.rules];
+        if (window.offset < _rules.length) _rules.length = window.offset;
+        _rules.addAll(window.rules);
         _total = window.total;
         _totalMatches = window.totalMatches;
       });
@@ -379,10 +392,50 @@ class _RulesScreenState extends State<_RuleTable> {
                   SizedBox(height: spacing * 1.5),
                   _summaryRow(context, report),
                   SizedBox(height: spacing * 1.5),
-                  _warningCard(context, warnings),
-                  SizedBox(height: spacing * 1.5),
-                  _ruleSetCard(context, report, radius),
-                  SizedBox(height: spacing * 1.5),
+                ]),
+              ),
+            ),
+            _diagnosticSection(
+              context,
+              padding: padding,
+              title: l10n?.rulesWarningsTitle ?? 'Conversion warnings',
+              icon: warnings.isEmpty
+                  ? Icons.check_circle_outline
+                  : Icons.warning_amber_rounded,
+              warning: warnings.isNotEmpty,
+              count: warnings.length,
+              empty:
+                  l10n?.rulesWarningsEmpty ??
+                  'Nothing was dropped or rewritten',
+              row: (_, index) => Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  '• ${warnings[index]}',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+            _diagnosticSection(
+              context,
+              padding: padding,
+              title: l10n?.rulesSummaryRuleSets ?? 'Rule sets',
+              icon: Icons.folder_open_outlined,
+              count: report.states.length,
+              empty:
+                  l10n?.rulesRuleSetsEmpty ??
+                  'This profile declares no rule sets',
+              row: (context, index) =>
+                  _ruleSetRow(context, report.states[index], l10n),
+            ),
+            SliverPadding(
+              padding: EdgeInsets.only(
+                left: padding.left,
+                right: padding.right,
+              ),
+              sliver: SliverList(
+                delegate: SliverChildListDelegate([
                   _searchField(context, l10n),
                   const SizedBox(height: 8),
                   _statusBanner(context, l10n),
@@ -705,122 +758,64 @@ class _RulesScreenState extends State<_RuleTable> {
     );
   }
 
-  Widget _warningCard(BuildContext context, List<String> warnings) {
-    final l10n = AppLocalizations.of(context);
+  Widget _diagnosticSection(
+    BuildContext context, {
+    required EdgeInsets padding,
+    required String title,
+    required IconData icon,
+    required int count,
+    required String empty,
+    required IndexedWidgetBuilder row,
+    bool warning = false,
+  }) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final radius = ResponsiveUtils.getBorderRadius(context);
-
-    return Card(
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      color: colorScheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radius),
+    return SliverPadding(
+      padding: EdgeInsets.only(
+        left: padding.left,
+        right: padding.right,
+        bottom: ResponsiveUtils.getSpacing(context) * 1.5,
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  warnings.isEmpty
-                      ? Icons.check_circle_outline
-                      : Icons.warning_amber_rounded,
-                  size: 20,
-                  color: warnings.isEmpty
-                      ? colorScheme.primary
-                      : colorScheme.tertiary,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  l10n?.rulesWarningsTitle ?? 'Conversion warnings',
-                  style: textTheme.titleSmall,
-                ),
-                const Spacer(),
-                Text(
-                  warnings.length.toString(),
-                  style: textTheme.labelLarge?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (warnings.isEmpty)
-              Text(
-                l10n?.rulesWarningsEmpty ?? 'Nothing was dropped or rewritten',
-                style: textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              )
-            else
-              for (final warning in warnings)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(
-                    '• $warning',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-          ],
+      sliver: DecoratedSliver(
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(
+            ResponsiveUtils.getBorderRadius(context),
+          ),
         ),
-      ),
-    );
-  }
-
-  Widget _ruleSetCard(
-    BuildContext context,
-    RuleProviderReport report,
-    double radius,
-  ) {
-    final l10n = AppLocalizations.of(context);
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-
-    return Card(
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      color: colorScheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radius),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.folder_open_outlined,
-                  size: 20,
-                  color: colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  l10n?.rulesSummaryRuleSets ?? 'Rule sets',
-                  style: textTheme.titleSmall,
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (report.states.isEmpty)
-              Text(
-                l10n?.rulesRuleSetsEmpty ??
-                    'This profile declares no rule sets',
+        sliver: SliverPadding(
+          padding: const EdgeInsets.all(16),
+          sliver: SliverList.builder(
+            itemCount: count == 0 ? 2 : count + 1,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        icon,
+                        size: 20,
+                        color: warning
+                            ? colorScheme.tertiary
+                            : colorScheme.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(title, style: textTheme.titleSmall)),
+                      Text('$count', style: textTheme.labelLarge),
+                    ],
+                  ),
+                );
+              }
+              if (count != 0) return row(context, index - 1);
+              return Text(
+                empty,
                 style: textTheme.bodySmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
-              )
-            else
-              for (final state in report.states)
-                _ruleSetRow(context, state, l10n),
-          ],
+              );
+            },
+          ),
         ),
       ),
     );

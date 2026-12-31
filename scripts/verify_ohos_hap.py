@@ -11,10 +11,17 @@ import subprocess
 import tempfile
 import zipfile
 
+if __package__:
+    from .calivene_bindings import required_exports
+    from .mobile_version import project_version
+else:
+    from calivene_bindings import required_exports
+    from mobile_version import project_version
+
 
 ABI = 'libs/arm64-v8a/'
 BRIDGE = 'librust_lib_arcadiaplus.so'
-STATIC = Path('ohos/entry/src/main/cpp/thirdparty/arm64-v8a/librust_lib_arcadiaplus.a')
+STATIC = Path('ohos/entry/src/main/cpp/rust/arm64-v8a/librust_lib_arcadiaplus.a')
 ARCHIVE_ID = b'arcadia-rust-archive-sha256='
 CHANNEL = b'com.arcadiaplus/profile_documents'
 SPEED_COMMANDS = (b'speed-tags', b'speed-prepare', b'speed-run', b'speed-cancel')
@@ -23,9 +30,7 @@ VPN = {'arcadia_ohos_start', 'arcadia_ohos_stop', 'arcadia_ohos_set_protect_call
        'arcadia_ohos_set_proxy_mode', 'arcadia_ohos_archive_id',
        'arcadia_ohos_running', 'arcadia_ohos_query', 'arcadia_ohos_selector', 'arcadia_network_changed',
        'arcadia_ohos_network_changed'}
-FRB = {'frbgen_arcadiaplus_wire__crate__api__' + name for name in
-       ('profile_scripts_available', 'transform_profile', 'generate_age_key', 'preview_qx_resources',
-        'speed_proxy_tags', 'SpeedProbe_new', 'SpeedProbe_measure', 'SpeedProbe_cancel')}
+CALIVENE = required_exports()
 
 
 def tool(name):
@@ -84,6 +89,14 @@ def check_archive(data, static):
         raise ValueError('HAP VPN extension differs from the staged Rust archive')
 
 
+def verify_identity(app):
+    version, _, code = project_version()
+    if (app.get('bundleName') != 'com.blueokanna.arcadiaplus' or app.get('versionName') != version
+            or type(app.get('versionCode')) is not int or app['versionCode'] != code):
+        raise ValueError(f'Expected com.blueokanna.arcadiaplus {version} with versionCode {code}, '
+                         f"got {app.get('bundleName')} {app.get('versionName')} with versionCode {app.get('versionCode')}")
+
+
 def verify(hap, staged, static=STATIC):
     with zipfile.ZipFile(hap) as archive, tempfile.TemporaryDirectory() as work:
         directory = Path(work)
@@ -91,6 +104,7 @@ def verify(hap, staged, static=STATIC):
         if len(set(names)) != len(names) or archive.testzip() is not None:
             raise ValueError('HAP contains duplicate entries or invalid checksums')
         manifest = json.loads(archive.read('module.json'))
+        verify_identity(manifest['app'])
         extensions = manifest['module'].get('extensionAbilities', [])
         if not any(e.get('name') == 'ArcadiaPlusVpnAbility' and e.get('type') == 'vpn'
                    and e.get('exported') is False for e in extensions):
@@ -101,11 +115,6 @@ def verify(hap, staged, static=STATIC):
                          b'Previous VPN cleanup failed', b'VPN worker stop failed',
                          b'measureSpeed', *SPEED_COMMANDS))
         assets = 'resources/rawfile/flutter_assets/'
-        with archive.open(assets + 'assets/profile-js.wasm') as guest:
-            if guest.read(8) != b'\x00asm\x01\x00\x00\x00':
-                raise ValueError('Missing or invalid WASM policy runtime')
-        if not archive.getinfo(assets + 'assets/QuickJS-LICENSE.txt').file_size:
-            raise ValueError('Empty QuickJS notice')
         if not archive.getinfo(assets + 'AssetManifest.bin').file_size:
             raise ValueError('Empty Flutter asset manifest')
         for name in ('libflutter.so', 'libapp.so', BRIDGE, 'libarcadia_core.so'):
@@ -118,7 +127,7 @@ def verify(hap, staged, static=STATIC):
                 require_markers(data, name, (SYSTEM_CA_DIRECTORY,))
                 path = directory / name
                 path.write_bytes(data)
-                check_exports(path, FRB if name == BRIDGE else VPN)
+                check_exports(path, CALIVENE if name == BRIDGE else VPN)
                 if name == BRIDGE and stripped_digest(path, directory) != stripped_digest(staged, directory):
                     raise ValueError('HAP bridge differs from the staged Rust engine')
                 if name == 'libarcadia_core.so':

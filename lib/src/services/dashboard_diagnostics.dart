@@ -37,8 +37,6 @@ final class DashboardDiagnostics extends ChangeNotifier {
     AppMemoryPolicy.underPressure.addListener(_onPressure);
   }
 
-  static const _serviceReserveBytes = 32 * 1000 * 1000;
-  static const _speedReserveBytes = 40 * 1000 * 1000;
   final IpProbeClientFactory? probeFactory;
   final CoreSpeedTest Function() coreFactory;
   final Future<List<String>> Function() proxyTags;
@@ -58,7 +56,6 @@ final class DashboardDiagnostics extends ChangeNotifier {
   int _busyControls = 0;
   bool _notificationPending = false;
   bool _disposed = false;
-  bool _serviceMemoryLimited = false;
   Dio? _serviceClient;
   NetworkSpeedTest? _speedTest;
   CoreSpeedTest? _core;
@@ -77,17 +74,23 @@ final class DashboardDiagnostics extends ChangeNotifier {
       !_disposed &&
       _visible &&
       _busyControls == 0 &&
-      AppLifecycle.instance.isActive &&
-      !AppMemoryPolicy.underPressure.value;
+      AppLifecycle.instance.isActive;
   bool get ready => _available && _route != null && !_choosing;
+  bool get canMeasureCurrent =>
+      ready && !checking && !AppMemoryPolicy.underPressure.value;
   bool get _canMeasure =>
-      _available && _coreAvailable && !checking && !measuring;
+      _available &&
+      _coreAvailable &&
+      !checking &&
+      !measuring &&
+      !AppMemoryPolicy.underPressure.value;
   bool get canMeasureDirect => _canMeasure && !_choosing;
   bool get canMeasureProxy => canMeasureDirect && _proxyRunning;
   bool get checking => _serviceClient != null;
   bool get measuring => _active != null;
   SpeedPath? get activePath => _active;
-  bool get serviceMemoryLimited => _serviceMemoryLimited;
+  bool get serviceMemoryLimited =>
+      checking && AppMemoryPolicy.underPressure.value;
   String? get speedServerChoice => _speedServerChoice;
   SpeedTestReading reading(SpeedPath path) =>
       _results[path] ?? const SpeedTestReading(SpeedTestPhase.idle);
@@ -143,8 +146,7 @@ final class DashboardDiagnostics extends ChangeNotifier {
   }
 
   void _onPressure() {
-    if (AppMemoryPolicy.underPressure.value) {
-      if (checking) _serviceMemoryLimited = true;
+    if (AppMemoryPolicy.underPressure.value && (measuring || _choosing)) {
       _stop(phase: SpeedTestPhase.memoryLimit);
     }
     _publish();
@@ -184,7 +186,6 @@ final class DashboardDiagnostics extends ChangeNotifier {
     _core = null;
     if (clear) {
       _observations.clear();
-      _serviceMemoryLimited = false;
       _results.clear();
     } else if (active != null) {
       _results[active] = SpeedTestReading(phase, tag: _results[active]?.tag);
@@ -221,17 +222,12 @@ final class DashboardDiagnostics extends ChangeNotifier {
   Future<void> _checkServices(List<DashboardService> services) async {
     final route = _route;
     if (route == null || !ready || checking || measuring) return;
-    if (!AppMemoryPolicy.checkHeadroom(reserveBytes: _serviceReserveBytes)) {
-      _serviceMemoryLimited = true;
-      _publish();
-      return;
-    }
+    AppMemoryPolicy.checkHeadroom();
     final revision = ProxySelectionEvents.revision;
     final port = route.listener?.port ?? 0;
     final client = _serviceClient =
         probeFactory?.call(route.proxy, port) ??
         createIpProbeClient(route.proxy, port, listener: route.listener);
-    _serviceMemoryLimited = false;
     _pending.addAll(services);
     _publish();
     var next = 0;
@@ -239,10 +235,11 @@ final class DashboardDiagnostics extends ChangeNotifier {
         identical(_serviceClient, client) && _sameRoute(route, revision);
     Future<void> worker() async {
       while (current() && next < services.length) {
-        if (!AppMemoryPolicy.hasHeadroom(reserveBytes: _serviceReserveBytes)) {
-          _serviceMemoryLimited = true;
-          _stop();
-          _publish();
+        // Drain the other workers on a trim. The last completion owns the
+        // remaining queue, so no probe is lost, repeated, or left suspended.
+        if (_serviceCancels.isNotEmpty &&
+            (AppMemoryPolicy.constrained.value ||
+                AppMemoryPolicy.underPressure.value)) {
           return;
         }
         final service = services[next++];
@@ -264,9 +261,7 @@ final class DashboardDiagnostics extends ChangeNotifier {
     }
 
     try {
-      final workers = AppMemoryPolicy.constrained.value
-          ? 1
-          : services.length.clamp(1, 3);
+      final workers = services.length.clamp(1, 3);
       await Future.wait(List.generate(workers, (_) => worker()));
     } finally {
       if (identical(_serviceClient, client)) {
@@ -282,13 +277,6 @@ final class DashboardDiagnostics extends ChangeNotifier {
     Future<String?> Function(List<String>) choose,
   ) async {
     if (!canMeasureProxy) return;
-    if (!AppMemoryPolicy.checkHeadroom(reserveBytes: _speedReserveBytes)) {
-      _results[SpeedPath.proxy] = const SpeedTestReading(
-        SpeedTestPhase.memoryLimit,
-      );
-      _publish();
-      return;
-    }
     final generation = ++_generation;
     final revision = ProxySelectionEvents.revision;
     _choosing = true;
@@ -330,11 +318,7 @@ final class DashboardDiagnostics extends ChangeNotifier {
     if (!canMeasureDirect || (path == SpeedPath.proxy && !canMeasureProxy)) {
       return;
     }
-    if (!AppMemoryPolicy.checkHeadroom(reserveBytes: _speedReserveBytes)) {
-      _results[path] = SpeedTestReading(SpeedTestPhase.memoryLimit, tag: tag);
-      _publish();
-      return;
-    }
+    AppMemoryPolicy.checkHeadroom();
     final revision = ProxySelectionEvents.revision;
     final generation = ++_generation;
     bool current() =>
@@ -374,23 +358,17 @@ final class DashboardDiagnostics extends ChangeNotifier {
 
   Future<void> measureSpeed(List<SpeedTestEndpoint> candidates) async {
     final route = _route;
-    if (route == null || !ready || checking || measuring) return;
+    if (route == null || !canMeasureCurrent || measuring) return;
     final revision = ProxySelectionEvents.revision;
-    if (!AppMemoryPolicy.checkHeadroom(reserveBytes: _speedReserveBytes)) {
-      _results[SpeedPath.current] = const SpeedTestReading(
-        SpeedTestPhase.memoryLimit,
-      );
-      _publish();
-      return;
-    }
+    AppMemoryPolicy.checkHeadroom();
     final test = _speedTest = NetworkSpeedTest(
+      parallelProbes: AppMemoryPolicy.constrained.value ? 1 : 3,
       createClient: () => createProbeHttpClient(
         route.proxy,
         route.listener?.port ?? 0,
         listener: route.listener,
       ),
-      hasHeadroom: () =>
-          AppMemoryPolicy.hasHeadroom(reserveBytes: _speedReserveBytes),
+      hasHeadroom: () => !AppMemoryPolicy.underPressure.value,
     );
     _generation++;
     _active = SpeedPath.current;

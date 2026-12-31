@@ -79,7 +79,10 @@ abstract final class SubscriptionContent {
         } else {
           final document =
               profileYamlValue(loadYaml(text)) as Map<String, dynamic>;
-          skipped = ConfigConverter.removeInvalidVless(document);
+          skipped = ConfigConverter.removeInvalidVless(
+            document,
+            allowLocalListeners: local,
+          );
           kept = (document['proxies'] as List).length;
           prepared = prepareForImport(
             jsonEncode(document),

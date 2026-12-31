@@ -61,12 +61,20 @@ class AdaptiveScaffold extends StatelessWidget {
       // Desktop/Tablet: Use side navigation
       return Scaffold(
         appBar: appBar,
-        body: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const AppNavigationBar(vertical: true),
-            Expanded(child: body),
-          ],
+        // Apply display cutouts before sizing the rail. Both destinations and
+        // page content keep their full layout width inside the safe bounds.
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const AppNavigationBar(vertical: true),
+              // Keep the nested Navigator's modal barriers from hiding the
+              // adjacent rail from screen readers on Flutter OHOS.
+              Expanded(child: Semantics(container: true, child: body)),
+            ],
+          ),
         ),
         floatingActionButton: floatingActionButton,
         floatingActionButtonLocation:

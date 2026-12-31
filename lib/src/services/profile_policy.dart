@@ -1,9 +1,7 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 
 import '../rust/api.dart' as native;
 import 'config_converter.dart';
@@ -17,34 +15,19 @@ typedef ProfilePreview = ({
   ({int nodes, int groups, int rules, int remote, bool dnsChanged}) summary,
 });
 
-/// Local, explicit transforms only. The app never evaluates JS on its own VM.
+/// Corduit validates and executes locally selected WebAssembly modules.
 abstract final class ProfilePolicy {
-  static String _jsRequest(Uint8List script, Map<String, dynamic> profile) {
-    if (script.isEmpty || script.length > 1 << 20) {
-      throw const FormatException('Expected a script of at most 1 MiB');
-    }
-    final random = Random.secure();
-    final epoch = DateTime.now().microsecondsSinceEpoch * 1000;
-    final snapshot = StringBuffer(epoch.toRadixString(16).padLeft(16, '0'));
-    for (var i = 0; i < 96; i++) {
-      snapshot.write(random.nextInt(256).toRadixString(16).padLeft(2, '0'));
-    }
-    return jsonEncode({
-      'args': [snapshot.toString(), utf8.decode(script), profile],
-    });
-  }
-
   static ({String text, bool inherit, bool isolated, Object? dns}) _request(
-    (String, String, Uint8List?) args,
+    (String, String) args,
   ) {
-    final (source, overrides, script) = args;
+    final (source, overrides) = args;
     final profile = ProfileRuleOverrides.document(source, overrides);
     // This flag belongs to the app. Corduit rejects private top-level keys.
     final inherit =
         profile.remove(RuleCatalog.inheritDefaultRoutingKey) == true;
     final isolated = profile.remove(ModuleResolvers.isolated) == true;
     return (
-      text: script == null ? jsonEncode(profile) : _jsRequest(script, profile),
+      text: jsonEncode(profile),
       inherit: inherit,
       isolated: isolated,
       dns: profile['dns'],
@@ -103,25 +86,21 @@ abstract final class ProfilePolicy {
   static Future<ProfilePreview> preview({
     required String source,
     required String overrides,
-    required ({Uint8List bytes, bool javascript}) policy,
+    required Uint8List policy,
     ProfileWorker? reviewedWorker,
   }) async {
     if (_busy) throw StateError('A transform is already running');
+    if (policy.length < 8 ||
+        policy.length > (reviewedWorker == null ? 4 : 16) << 20 ||
+        ByteData.sublistView(policy).getUint64(0) != 0x0061736d01000000) {
+      throw const FormatException('Invalid WASM module');
+    }
     _busy = true;
     try {
-      final request = await compute(_request, (
-        source,
-        overrides,
-        policy.javascript ? policy.bytes : null,
-      ));
-      var module = policy.bytes;
-      if (policy.javascript) {
-        final asset = await rootBundle.load('assets/profile-js.wasm');
-        module = Uint8List.sublistView(asset);
-      }
+      final request = await compute(_request, (source, overrides));
       final output = reviewedWorker != null
-          ? await reviewedWorker.run(module, request.text)
-          : await native.transformProfile(module: module, source: request.text);
+          ? await reviewedWorker.run(policy, request.text)
+          : await native.transformProfile(module: policy, source: request.text);
       return await compute(_inspect, (
         output,
         request.inherit,
@@ -147,8 +126,8 @@ abstract final class ProfilePolicy {
     }
     if (message.contains('execution failed')) {
       return zh
-          ? '脚本异常或执行超限。请检查 main(config) 和返回值。'
-          : 'Script execution failed or exceeded its budget. Check main(config) and the returned profile.';
+          ? '模块执行失败或超出预算，请检查 transform 导出和返回的配置。'
+          : 'WASM execution failed or exceeded its budget. Check the transform export and returned profile.';
     }
     return zh
         ? '请检查脚本编码、WASM 接口和配置格式。'

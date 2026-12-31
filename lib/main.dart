@@ -63,8 +63,6 @@ import 'package:arcadiaplus/src/screens/profiles_screen.dart';
 import 'package:arcadiaplus/src/screens/usage_notice_screen.dart';
 import 'package:go_router/go_router.dart';
 
-bool _errorDialogShown = false;
-
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() {
@@ -118,8 +116,6 @@ void _registerAndroidCommands() {
 void _showUi() {
   if (_uiMounted) return;
   _uiMounted = true;
-  AppMemoryPolicy.start();
-  AppRenderPolicy.start();
   runApp(const ArcadiaPlusBootstrap());
 }
 
@@ -140,7 +136,12 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
 
   @override
   void dispose() {
+    _uiMounted = false;
+    AppRenderPolicy.stop();
+    AppMemoryPolicy.stop();
     if (_accepted) {
+      CacheMaintenance.instance.stop();
+      AppLifecycle.instance.stop();
       _fonts.dispose();
       _navigation.dispose();
       _wallpaper?.dispose();
@@ -151,6 +152,8 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
   @override
   void initState() {
     super.initState();
+    AppMemoryPolicy.start(readCore: NativeCoreService.instance.readCoreHeap);
+    AppRenderPolicy.start();
     if (PlatformUtils.isDesktop) {
       unawaited(_guarded('desktop window', PlatformUtils.initDesktopWindow));
     }
@@ -192,18 +195,24 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
 
   Future<void> _initialize() async {
     await Future.wait<void>([
-      _fonts.ready,
-      _navigation.ready,
+      _restoreAppearance('fonts', _fonts.ready),
+      _restoreAppearance('navigation', _navigation.ready),
       _guarded('native core', () async {
         await NativeCoreService.instance.initialize();
       }),
       _guarded('storage', () async {
         await _storageReady;
+        if (!mounted) return;
         CacheMaintenance.instance.start();
         final settings = await StorageService.instance.getGeneralSettings();
-        AnimationUtils.setHapticEnabled(settings.hapticFeedbackEnabled);
+        if (mounted) {
+          AnimationUtils.setHapticEnabled(settings.hapticFeedbackEnabled);
+        }
       }),
-      _guarded('device info', DeviceInfoUtils.initialize),
+      _guarded(
+        'device info',
+        () => DeviceInfoUtils.initialize().timeout(const Duration(seconds: 3)),
+      ),
       _guarded('platform detection', () async {
         await PlatformUtils.checkHarmonyOS().timeout(
           const Duration(seconds: 3),
@@ -216,10 +225,12 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
     // Resolve the stored background and navigation geometry before the first
     // page is laid out. Image decoding stays asynchronous in the backdrop.
     final wallpaper = _wallpaper = WallpaperProvider();
-    await wallpaper.ready;
+    await _restoreAppearance('wallpaper', wallpaper.ready);
+    if (!mounted) return;
     if (PlatformUtils.isMobile) {
       await _guarded('orientation', () async {
-        await SystemChrome.setPreferredOrientations(const []);
+        await SystemChrome.setPreferredOrientations(const [])
+            .timeout(const Duration(seconds: 3));
       });
     }
 
@@ -228,6 +239,11 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
       setState(() => _ready = true);
     }
   }
+
+  // A slow font pack or wallpaper must not hold the service controls behind
+  // the splash screen. Each provider publishes its own update when it finishes.
+  Future<void> _restoreAppearance(String name, Future<void> ready) =>
+      _guarded(name, () => ready.timeout(const Duration(seconds: 3)));
 
   Future<void> _guarded(
     String component,
@@ -320,29 +336,23 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
       unawaited(_androidState.restoreAndroidRootCapture());
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _showErrorDialogIfNeeded();
+      if (mounted) unawaited(_showErrorDialogIfNeeded());
     });
   }
 
   Future<void> _showErrorDialogIfNeeded() async {
     final nativeCore = NativeCoreService.instance;
-    if (!nativeCore.isReady && !_errorDialogShown) {
-      _errorDialogShown = true;
+    while (mounted && !nativeCore.isReady) {
       final context = navigatorKey.currentContext;
-      if (context != null) {
-        await RustInitErrorDialog.show(
-          context,
-          errorDetails: nativeCore.lastError,
-        );
-        final success = await nativeCore.initialize();
-        if (success) {
-          if (mounted) {
-            setState(() {});
-          }
-        } else {
-          _errorDialogShown = false;
-          await _showErrorDialogIfNeeded();
-        }
+      if (context == null || !context.mounted) return;
+      await RustInitErrorDialog.show(
+        context,
+        errorDetails: nativeCore.lastError,
+      );
+      if (!mounted) return;
+      if (await nativeCore.initialize()) {
+        if (mounted) setState(() {});
+        return;
       }
     }
   }
@@ -496,20 +506,17 @@ final GoRouter _router = GoRouter(
           ),
         ),
         GoRoute(
-          path: '/logs',
-          pageBuilder: (context, state) => buildAppPage(
-            state,
-            const LogsScreen(),
-            transition: AppPageTransition.destination,
-          ),
-        ),
-        GoRoute(
           path: '/settings',
           pageBuilder: (context, state) => buildAppPage(
             state,
             const SettingsScreen(),
             transition: AppPageTransition.destination,
           ),
+        ),
+        GoRoute(
+          path: '/logs',
+          pageBuilder: (context, state) =>
+              buildAppPage(state, const LogsScreen()),
         ),
         GoRoute(
           path: '/network-settings',

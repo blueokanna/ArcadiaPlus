@@ -12,7 +12,8 @@ SPEC.loader.exec_module(engine)
 class DependencyChecks(unittest.TestCase):
     def setUp(self):
         self.expected = {
-            "corduit": "0.5.2",
+            "corduit": "0.5.3",
+            "calivene": "1.1.0",
             "recurse-x": "0.2.7",
             "courierust": "1.1.4",
             "nextjson": "0.1.6",
@@ -22,6 +23,7 @@ class DependencyChecks(unittest.TestCase):
         }
         self.manifest = {
             "dependencies": {
+                "calivene": self.expected["calivene"],
                 "corduit": {"version": self.expected["corduit"]},
                 "recurse-x": self.expected["recurse-x"],
                 "nextjson": self.expected["nextjson"],
@@ -51,7 +53,7 @@ class DependencyChecks(unittest.TestCase):
                             {"name": "jni", "pkg": "jni-0.22"},
                             {"name": "nextjson", "pkg": "nextjson"},
                             {"name": "tokio", "pkg": "tokio"},
-                            {"name": "flutter_rust_bridge", "pkg": "flutter_rust_bridge"},
+                            {"name": "calivene", "pkg": "calivene"},
                         ],
                     },
                     {
@@ -73,7 +75,7 @@ class DependencyChecks(unittest.TestCase):
                     {"id": "nextjson-derive", "deps": []},
                     {"id": "tokio", "deps": []},
                     {"id": "fastun", "deps": []},
-                    {"id": "flutter_rust_bridge", "deps": [{"name": "tokio", "pkg": "tokio"}]},
+                    {"id": "calivene", "deps": [{"name": "tokio", "pkg": "tokio"}]},
                 ],
             },
             "packages": [
@@ -172,9 +174,9 @@ class DependencyChecks(unittest.TestCase):
             engine.validate_graph(self.metadata, self.expected)
 
     def test_flutter_bridge_tokio_version_split_is_rejected(self):
-        frb = next(node for node in self.metadata['resolve']['nodes']
-                   if node['id'] == 'flutter_rust_bridge')
-        frb['deps'][0]['pkg'] = 'other-tokio'
+        calivene = next(node for node in self.metadata['resolve']['nodes']
+                   if node['id'] == 'calivene')
+        calivene['deps'][0]['pkg'] = 'other-tokio'
         with self.assertRaisesRegex(ValueError, 'share Tokio'):
             engine.validate_graph(self.metadata, self.expected)
 
@@ -200,6 +202,10 @@ class DependencyChecks(unittest.TestCase):
         manifest = engine.read_toml(rust / 'Cargo.toml')
         engine.validate_manifest(manifest)
         locked = engine.validate_lock(engine.read_toml(rust / 'Cargo.lock'))
+        self.assertEqual(locked['calivene'], self.expected['calivene'])
+        self.assertEqual(manifest['dependencies']['calivene']['version'], '=' + locked['calivene'])
+        pubspec = (rust.parent / 'pubspec.yaml').read_text(encoding='utf-8')
+        self.assertIn('  calivene: ' + locked['calivene'], pubspec.splitlines())
         self.assertEqual(manifest['dependencies']['corduit']['version'], '=' + locked['corduit'])
         self.assertEqual(locked['courierust'], self.expected['courierust'])
         self.assertEqual(set(locked), set(engine.PACKAGES))

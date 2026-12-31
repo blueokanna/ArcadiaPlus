@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/font_pack.dart';
 import '../services/local_import_file.dart';
 import '../theme/app_typography.dart';
+import '../utils/app_memory_policy.dart';
 
 enum AppFontMode { system, harmony, mixed, imported }
 
@@ -61,6 +62,9 @@ final class FontSettingsProvider extends ChangeNotifier {
       }
       final mode = AppFontMode.values.asNameMap()[data['mode']];
       if (_installed case final pack? when mode == AppFontMode.imported) {
+        // The OS may already be trimming while opening the first window.
+        // Keep the saved pack selectable without expanding it on this launch.
+        if (_disposed || AppMemoryPolicy.underPressure.value) return;
         await _loadInstalled(pack);
       }
       _mode = mode == AppFontMode.imported && _installed == null
@@ -139,15 +143,13 @@ final class FontSettingsProvider extends ChangeNotifier {
   Future<void> _loadInstalled(_InstalledPack pack) async {
     if (_loaded.containsKey(pack.id)) return;
     final file = await _packFile(pack.id);
-    if (await file.length() > FontPack.maxFaceBytes) {
-      throw const FormatException('Invalid saved font size');
-    }
-    await _load(await file.readAsBytes(), expectedId: pack.id);
+    if (_disposed) return;
+    await _load(file.path, expectedId: pack.id);
   }
 
-  Future<String> _load(Uint8List bytes, {String? expectedId}) async {
+  Future<String> _load(Object source, {String? expectedId}) async {
     final (id, pack) = await compute(_prepare, (
-      bytes: bytes,
+      source: source,
       expectedId: expectedId,
       loaded: _loaded.keys.toSet(),
       remaining: FontPack.maxExpandedBytes - _registeredBytes,
@@ -155,6 +157,7 @@ final class FontSettingsProvider extends ChangeNotifier {
     if (pack == null || _disposed) return id;
     final aliases = <String>[];
     for (final faces in pack.faces.values) {
+      if (_disposed) return id;
       final alias = 'ArcadiaImported-$id-${aliases.length}';
       final loader = FontLoader(alias);
       for (final face in faces) {
@@ -184,15 +187,32 @@ final class FontSettingsProvider extends ChangeNotifier {
   }
 
   static (String, FontPack?) _prepare(
-    ({Uint8List bytes, String? expectedId, Set<String> loaded, int remaining})
+    ({Object source, String? expectedId, Set<String> loaded, int remaining})
     input,
   ) {
-    final id = sha256.convert(input.bytes).toString();
+    // Restores pass only the path to this isolate. The encoded file is never
+    // materialized in the UI isolate or copied into an isolate message.
+    final Uint8List bytes;
+    if (input.source case final Uint8List data) {
+      bytes = data;
+    } else {
+      final file = File(input.source as String).openSync();
+      try {
+        final length = file.lengthSync();
+        if (length > FontPack.maxFaceBytes) {
+          throw const FormatException('Invalid saved font size');
+        }
+        bytes = file.readSync(length);
+      } finally {
+        file.closeSync();
+      }
+    }
+    final id = sha256.convert(bytes).toString();
     if (input.expectedId != null && id != input.expectedId) {
       throw const FormatException('Invalid saved font');
     }
     if (input.loaded.contains(id)) return (id, null);
-    return (id, FontPack.decode(input.bytes, remainingBytes: input.remaining));
+    return (id, FontPack.decode(bytes, remainingBytes: input.remaining));
   }
 
   static Future<File> _packFile(String id) async {

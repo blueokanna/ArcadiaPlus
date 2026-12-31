@@ -19,6 +19,37 @@ class _TrustedFixture extends HttpOverrides {
       super.createHttpClient(_trust);
 }
 
+// Route every request, including public lookup URLs, to the local TLS server.
+class _FixtureClient implements HttpClient {
+  _FixtureClient(this.server, this.hosts);
+  final HttpServer server;
+  final List<String> hosts;
+  final _client = HttpClient();
+
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri uri) {
+    hosts.add(uri.host);
+    return _client.openUrl(
+      method,
+      uri.replace(host: '127.0.0.1', port: server.port),
+    );
+  }
+
+  @override
+  void close({bool force = false}) => _client.close(force: force);
+  @override
+  set autoUncompress(bool value) => _client.autoUncompress = value;
+  @override
+  set connectionTimeout(Duration? value) => _client.connectionTimeout = value;
+  @override
+  set maxConnectionsPerHost(int? value) =>
+      _client.maxConnectionsPerHost = value;
+  @override
+  set userAgent(String? value) => _client.userAgent = value;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 Future<HttpServer> _listen(void Function(HttpRequest) serve) async {
   final context = SecurityContext()
     ..useCertificateChain(_cert)
@@ -114,6 +145,117 @@ void main() {
     }
   });
 
+  test(
+    'short downloads outrank latency and share the budget with retries',
+    () async {
+      final transfers = <(String, int)>[];
+      final calls = <String>[];
+      final payload = Uint8List(32 << 10);
+      var active = 0;
+      var peak = 0;
+      final server = await _listen((request) async {
+        final response = request.response;
+        final node = request.uri.pathSegments.first;
+        switch (request.uri.pathSegments.last) {
+          case 'empty.php':
+            calls.add(node);
+            active++;
+            if (active > peak) peak = active;
+            if (node == 'invalid') response.statusCode = 302;
+            await Future<void>.delayed(
+              Duration(
+                milliseconds: switch (node) {
+                  'fast' => 370,
+                  'next' => 170,
+                  _ => 5,
+                },
+              ),
+            );
+            active--;
+          case 'garbage.php':
+            final size = int.parse(request.uri.queryParameters['ckSize']!);
+            transfers.add((node, size));
+            if (node == 'fast' && size > 1) {
+              response.statusCode = 503;
+            } else {
+              response.headers.contentType = ContentType.binary;
+              response.contentLength = size << 20;
+              response.add(payload);
+              await response.flush();
+              if (size == 1 && node != 'fast') {
+                await Future<void>.delayed(
+                  Duration(milliseconds: node == 'next' ? 150 : 450),
+                );
+              }
+              await response.addStream(
+                Stream<List<int>>.fromIterable(
+                  Iterable.generate(
+                    response.contentLength ~/ payload.length - 1,
+                    (_) => payload,
+                  ),
+                ),
+              );
+            }
+          case 'getIP.php':
+            response.headers.contentType = ContentType.json;
+            response.write(
+              '{"processedString":"203.0.113.42","rawIspInfo":{"isp":"Fixture","country_name":"China"}}',
+            );
+        }
+        await response.close();
+      });
+      final nodes = [
+        for (final id in ['fast', 'next', 'slow', 'invalid'])
+          SpeedTestEndpoint.libreSpeed(
+            id,
+            id,
+            'https://127.0.0.1:${server.port}/$id/',
+            '',
+            supportsUpload: false,
+          ),
+      ];
+      final result = await _run(_test(), nodes);
+      expect(result.phase, SpeedTestPhase.complete);
+      expect(result.server?.id, 'next');
+      expect(calls, unorderedEquals(nodes.map((n) => n.id)));
+      expect(peak, inInclusiveRange(2, 3));
+      expect(transfers, [
+        ('slow', 1),
+        ('next', 1),
+        ('fast', 1),
+        ('fast', 9),
+        ('next', 9),
+      ]);
+      expect(result.downloadMbps, greaterThan(0));
+    },
+  );
+
+  test(
+    'cancel closes all active probes and leaves queued servers untouched',
+    () async {
+      final started = Completer<void>();
+      final release = Completer<void>();
+      var requests = 0;
+      final server = await _listen((request) async {
+        if (++requests == 3) started.complete();
+        await release.future;
+        await request.response.close();
+      });
+      addTearDown(release.complete);
+      final test = _test();
+      final run = _run(test, [
+        for (var i = 0; i < 6; i++) _node(server, '/$i/'),
+      ]);
+      await started.future.timeout(const Duration(seconds: 5));
+      test.cancel();
+      expect(
+        (await run.timeout(const Duration(seconds: 1))).phase,
+        SpeedTestPhase.cancelled,
+      );
+      expect(requests, 3);
+    },
+  );
+
   test('streams bounded HTTPS transfers via direct and CONNECT paths', () async {
     final requests = <(String, String)>[];
     final uploads = <int>[];
@@ -188,6 +330,107 @@ void main() {
       requestPorts.clear();
     }
   });
+
+  test(
+    'a mirror enriches only matching exits and keeps the lookup label',
+    () async {
+      var primary = <String, dynamic>{'ip': '203.0.113.7', 'city': 'Paris'};
+      var secondaryIp = '203.0.113.7';
+      final hosts = <String>[];
+      final server = await _listen((request) async {
+        final response = request.response;
+        if (request.uri.path == '/mirror') {
+          final end =
+              request.headers.value(HttpHeaders.rangeHeader) == 'bytes=0-0'
+              ? 0
+              : 8191;
+          response.statusCode = 206;
+          response.headers.contentType = ContentType.binary;
+          response.headers.set(
+            HttpHeaders.contentRangeHeader,
+            'bytes 0-$end/8192',
+          );
+          response.add(Uint8List(end + 1));
+        } else {
+          response.headers.contentType = ContentType.json;
+          response.write(
+            jsonEncode(
+              request.uri.path == '/geoip'
+                  ? primary
+                  : {
+                      'ip': secondaryIp,
+                      'isp': {'isp': 'Transit'},
+                      'location': {'city': 'Other city', 'country_code': 'FR'},
+                    },
+            ),
+          );
+        }
+        await response.close();
+      });
+      Future<SpeedTestReading> run() {
+        hosts.clear();
+        return _run(
+          NetworkSpeedTest(
+            createClient: () => _FixtureClient(server, hosts),
+            hasHeadroom: () => true,
+          ),
+          [
+            const SpeedTestEndpoint.mirror(
+              'mirror',
+              'Mirror',
+              'https://mirror.test/mirror',
+              'FR',
+            ),
+          ],
+        );
+      }
+
+      final enriched = await run();
+      expect(enriched.identity?.sameServer, isFalse);
+      expect(enriched.identity?.report.organization, 'Transit');
+      expect(enriched.identity?.report.location, 'Paris');
+      expect(enriched.identity?.report.source, 'api.ip.sb · api.ipquery.io');
+      expect(hosts, [
+        'mirror.test',
+        'mirror.test',
+        'api.ip.sb',
+        'api.ipquery.io',
+      ]);
+
+      secondaryIp = '203.0.113.8';
+      final separate = await run();
+      expect(separate.identity?.report.ip, '203.0.113.7');
+      expect(separate.identity?.report.organization, isNull);
+      expect(separate.identity?.report.source, 'api.ip.sb');
+
+      primary['organization'] = 'First ISP';
+      expect((await run()).identity?.report.organization, 'First ISP');
+      expect(hosts, isNot(contains('api.ipquery.io')));
+
+      primary = {'ip': '2001:db8::7', 'city': 'Paris'};
+      secondaryIp = '2001:0DB8:0000:0000:0000:0000:0000:0007';
+      final ipv6 = await run();
+      expect(ipv6.identity?.sameServer, isFalse);
+      expect(ipv6.identity?.report.ip, '2001:db8::7');
+      expect(ipv6.identity?.report.organization, 'Transit');
+      expect(ipv6.identity?.report.location, 'Paris');
+      expect(ipv6.identity?.report.source, 'api.ip.sb · api.ipquery.io');
+
+      for (final other in ['2001:db8::8', '203.0.113.7']) {
+        secondaryIp = other;
+        final different = await run();
+        expect(different.identity?.report.organization, isNull);
+        expect(different.identity?.report.source, 'api.ip.sb');
+      }
+
+      primary = {};
+      secondaryIp = 'invalid';
+      final missing = await run();
+      expect(missing.phase, SpeedTestPhase.complete);
+      expect(missing.downloadMbps, greaterThan(0));
+      expect(missing.identity, isNull);
+    },
+  );
 
   test(
     'reports unavailable on redirects, invalid ranges and rejected proxies',

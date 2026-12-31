@@ -4,12 +4,17 @@ import 'dart:io';
 
 import 'package:arcadiaplus/src/services/checkip.dart';
 import 'package:arcadiaplus/src/services/exit_ip_service.dart';
+import 'package:arcadiaplus/src/theme/app_theme.dart';
+import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
+import 'package:arcadiaplus/src/widgets/exit_globe.dart';
 import 'package:arcadiaplus/src/widgets/ip_assessment_card.dart';
 import 'package:dio/dio.dart';
 import 'package:arcadia_expressive/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+
+import 'support/test_fonts.dart';
 
 // Reduced Nuxt reference graph, including the separate identity consensus.
 String page(
@@ -101,6 +106,156 @@ class _Probe implements HttpClientAdapter {
 }
 
 void main() {
+  testWidgets('only the visible exit overlay pulses and pressure stops it', (
+    tester,
+  ) async {
+    final cache = ImageCache();
+    addTearDown(() => AppMemoryPolicy.configure(cache));
+    Future<void> mount({bool visible = true, bool reduce = false}) =>
+        tester.pumpWidget(
+          MaterialApp(
+            home: TickerMode(
+              enabled: visible,
+              child: MediaQuery(
+                data: MediaQueryData(disableAnimations: reduce),
+                child: const Center(
+                  child: SizedBox.square(
+                    dimension: 140,
+                    child: ExitGlobe(
+                      coordinates: (latitude: 20.0, longitude: 30.0),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+    await mount();
+    final paints = tester
+        .widgetList<CustomPaint>(
+          find.descendant(
+            of: find.byType(ExitGlobe),
+            matching: find.byType(CustomPaint),
+          ),
+        )
+        .toList();
+    expect(paints, hasLength(2));
+    var background = 0, foreground = 0;
+    void land() => background++;
+    void marker() => foreground++;
+    paints.first.painter!.addListener(land);
+    paints.last.painter!.addListener(marker);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(background, 0);
+    expect(foreground, 2);
+    AppMemoryPolicy.sample(cache, null, pressure: true);
+    await tester.pump(const Duration(seconds: 1));
+    expect(foreground, 2);
+    AppMemoryPolicy.configure(cache);
+    await mount(visible: false);
+    await tester.pump(const Duration(seconds: 1));
+    await mount(reduce: true);
+    await tester.pump(const Duration(seconds: 1));
+    expect(foreground, 2);
+    await mount();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(foreground, 3);
+    paints.first.painter!.removeListener(land);
+    paints.last.painter!.removeListener(marker);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
+  });
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadAppFonts);
+
+  for (final (width, scale) in [
+    (320.0, 1.0),
+    (335.0, 1.0),
+    (360.0, 1.0),
+    (360.0, 2.0),
+  ]) {
+    testWidgets('long IPv4 address on a $width dp phone at $scale', (
+      tester,
+    ) async {
+      const address = '198.181.222.123';
+      const ipv6 = '2001:0db8:1111:2222:3333:4444:5555:6666';
+      final controller = ExitIpController()
+        ..ipv6 = ExitIpReport(
+          ip: ipv6,
+          source: 'CheckIP',
+          checkedAt: DateTime.utc(2026, 12, 30),
+        )
+        ..ipv4 = ExitIpReport(
+          ip: address,
+          source: 'Fixture',
+          checkedAt: DateTime.utc(2026, 12, 30),
+        );
+      addTearDown(controller.dispose);
+      tester.view.physicalSize = Size(width, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: MaterialApp(
+            theme: AppTheme.createTheme(
+              AppTheme.defaultTheme,
+              Brightness.light,
+            ),
+            home: Scaffold(
+              body: MediaQuery(
+                data: MediaQueryData(
+                  size: Size(width, 780),
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: const SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: IpAssessmentCard(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final value = find.byWidgetPredicate(
+        (widget) =>
+            widget is Text && (widget.semanticsLabel ?? widget.data) == address,
+      );
+      expect(value, findsOneWidget);
+      expect(find.byType(ExitGlobe), findsOneWidget);
+      expect(tester.widget<Text>(value).maxLines, 1);
+      expect(tester.widget<Text>(find.text(ipv6)).softWrap, isFalse);
+      expect(
+        tester.getTopLeft(value).dy,
+        lessThan(tester.getTopLeft(find.text(ipv6)).dy),
+      );
+      final before = tester.getTopLeft(find.text(ipv6)).dx;
+      await tester.drag(
+        find.byKey(const ValueKey(ipv6)),
+        const Offset(-140, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text(ipv6)).dx, lessThan(before));
+      String? copied;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.tap(find.byTooltip('Copy IPv4'));
+      expect(copied, address);
+      await tester.tap(find.byTooltip('Copy IPv6'));
+      expect(copied, ipv6);
+      expect(tester.takeException(), isNull);
+    });
+  }
   const ip = '203.0.113.3';
   Future<CheckIpAssessment?> parse(String html, [String target = ip]) =>
       CheckIpAssessment.parse(
@@ -230,6 +385,11 @@ void main() {
   testWidgets(
     'IPv6 CheckIP wins over a late secondary result and IPv4 stays separate',
     (tester) async {
+      final cache = ImageCache();
+      addTearDown(() => AppMemoryPolicy.configure(cache));
+      AppMemoryPolicy.sample(cache, 275000000);
+      expect(AppMemoryPolicy.constrained.value, isTrue);
+      expect(AppMemoryPolicy.underPressure.value, isFalse);
       final adapter = _Probe();
       final controller = ExitIpController(
         clientFactory: (_, _) => Dio()..httpClientAdapter = adapter,
@@ -309,6 +469,32 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('OS pressure keeps address lookups and defers extra downloads', (
+    tester,
+  ) async {
+    final cache = ImageCache();
+    addTearDown(() => AppMemoryPolicy.configure(cache));
+    AppMemoryPolicy.sample(cache, null, pressure: true);
+    final adapter = _Probe();
+    final controller = ExitIpController(
+      clientFactory: (_, _) => Dio()..httpClientAdapter = adapter,
+    );
+    addTearDown(controller.dispose);
+    controller.configure(useProxy: false, port: 0, active: true);
+    adapter.lateV6.complete(
+      ResponseBody.fromString('{"ip":"2001:db8::2"}', 200),
+    );
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(controller.ipv4?.ip, '203.0.113.12');
+    expect(controller.ipv6?.ip, exitIpv6);
+    expect(controller.loading, isFalse);
+    expect(controller.report?.assessment, isNull);
+    expect(
+      adapter.requests.where((uri) => uri.host == 'checkip.com'),
+      hasLength(1),
+    );
+  });
 
   testWidgets('lookup deadline releases sockets and rejects late responses', (
     tester,

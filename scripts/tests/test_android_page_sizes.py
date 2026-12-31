@@ -1,18 +1,16 @@
-import importlib.util
 import io
 from pathlib import Path
 import re
 import struct
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
 
-spec = importlib.util.spec_from_file_location(
-    "page_sizes", Path(__file__).resolve().parents[1] / "check_android_page_sizes.py"
-)
-page_sizes = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(page_sizes)
+with patch.object(sys, 'path', [str(Path(__file__).resolve().parents[2]), *sys.path]):
+    from scripts import check_android_page_sizes as page_sizes
+    from scripts import calivene_bindings as bindings
 
 HARMONY_FONTS = (
     'assets/fonts/HarmonyOS_Sans_Regular.ttf',
@@ -102,8 +100,21 @@ class PageSizesTest(unittest.TestCase):
         self.assertEqual({page_sizes.JNI + "ArcadiaPlusVpnService_" + name for name in methods},
                          page_sizes.REQUIRED_EXPORTS["librust_lib_arcadiaplus.so"] - page_sizes.BRIDGE_EXPORTS)
 
+    def test_rejects_mismatched_calivene_bindings(self):
+        dart = "get codegenVersion => '1.1.0'; get rustContentHash => -1;"
+        rust = 'CALIVENE_CODEGEN_VERSION: &str = "1.1.0"; CALIVENE_CODEGEN_CONTENT_HASH: i32 = -1;'
+        io = '\n'.join(bindings.REQUIRED)
+        self.assertEqual(bindings.checked_exports(dart, io, rust + io), bindings.REQUIRED)
+        for invalid in (rust.replace('-1', '2') + io, rust.replace('1.1.0', '1.1.1') + io,
+                        rust + io + '\ncalivene_gen_arcadiaplus_extra', rust):
+            with self.assertRaises(ValueError):
+                bindings.checked_exports(dart, io, invalid)
+        with self.assertRaises(ValueError):
+            bindings.checked_exports(dart, '', rust)
+
     def test_rejects_missing_profile_or_speed_entry_points_even_with_complete_jni(self):
-        for symbol in (b'profile_scripts_available', b'transform_profile', b'generate_age_key', b'preview_qx_resources',
+        for symbol in (b'core_heap_bytes', b'cst_new_box_autoadd_bool', b'validate_binary_rules_file',
+                       b'profile_scripts_available', b'transform_profile', b'generate_age_key', b'preview_qx_resources',
                        b'speed_proxy_tags', b'SpeedProbe_new', b'SpeedProbe_measure', b'SpeedProbe_cancel'):
             with self.subTest(symbol=symbol), patch.object(page_sizes.subprocess, 'run') as nm:
                 nm.side_effect = lambda args, **kw: page_sizes.subprocess.CompletedProcess(

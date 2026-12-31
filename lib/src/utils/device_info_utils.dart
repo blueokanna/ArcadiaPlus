@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 
-/// 设备信息工具类 - 用于识别手机型号并优化 UI
 class DeviceInfoUtils {
   DeviceInfoUtils._();
 
@@ -13,7 +12,9 @@ class DeviceInfoUtils {
   static bool _initialized = false;
   static bool _isHarmonyOS = false;
 
-  /// 初始化设备信息
+  static String? get preferredAndroidAbi =>
+      _androidInfo?.supportedAbis.firstOrNull;
+
   static Future<void> initialize() async {
     if (_initialized) return;
 
@@ -24,7 +25,6 @@ class DeviceInfoUtils {
           'Device Info: brand=${_androidInfo?.brand}, model=${_androidInfo?.model}, device=${_androidInfo?.device}',
         );
 
-        // 检测是否为鸿蒙系统
         _isHarmonyOS = _checkHarmonyOS();
         if (_isHarmonyOS) {
           debugPrint('Detected HarmonyOS device');
@@ -38,17 +38,14 @@ class DeviceInfoUtils {
     }
   }
 
-  /// 检测是否为鸿蒙系统
   static bool _checkHarmonyOS() {
     if (_androidInfo == null) return false;
 
-    // 检查 display 字段是否包含 HarmonyOS 标识
     final display = _androidInfo!.display.toLowerCase();
     if (display.contains('harmonyos') || display.contains('hmos')) {
       return true;
     }
 
-    // 检查 fingerprint 是否包含鸿蒙标识
     final fingerprint = _androidInfo!.fingerprint.toLowerCase();
     if (fingerprint.contains('harmonyos') || fingerprint.contains('hmos')) {
       return true;
@@ -57,10 +54,8 @@ class DeviceInfoUtils {
     return false;
   }
 
-  /// 是否为鸿蒙系统
   static bool get isHarmonyOS => _isHarmonyOS;
 
-  /// 获取设备品牌（标准化大写）
   static String get brand {
     if (Platform.isAndroid && _androidInfo != null) {
       return _androidInfo!.brand.toUpperCase();
@@ -70,7 +65,6 @@ class DeviceInfoUtils {
     return 'UNKNOWN';
   }
 
-  /// 获取原始设备型号
   static String get rawModel {
     if (Platform.isAndroid && _androidInfo != null) {
       return _androidInfo!.model;
@@ -80,7 +74,6 @@ class DeviceInfoUtils {
     return 'Unknown';
   }
 
-  /// 获取设备代号（device）
   static String get deviceCode {
     if (Platform.isAndroid && _androidInfo != null) {
       return _androidInfo!.device;
@@ -88,7 +81,6 @@ class DeviceInfoUtils {
     return '';
   }
 
-  /// 获取产品名称
   static String get product {
     if (Platform.isAndroid && _androidInfo != null) {
       return _androidInfo!.product;
@@ -96,20 +88,16 @@ class DeviceInfoUtils {
     return '';
   }
 
-  /// 获取友好的设备型号名称
   static String get model {
     if (Platform.isAndroid && _androidInfo != null) {
       final rawModel = _androidInfo!.model;
       final brand = _androidInfo!.brand.toUpperCase();
       final device = _androidInfo!.device.toLowerCase();
-
-      // 尝试从型号映射表获取友好名称
       final friendlyName = _getDeviceFriendlyName(brand, rawModel, device);
       if (friendlyName != null) {
         return friendlyName;
       }
 
-      // 如果没有映射，返回原始型号
       return rawModel;
     } else if (Platform.isIOS && _iosInfo != null) {
       return _iosInfo!.model;
@@ -117,7 +105,6 @@ class DeviceInfoUtils {
     return 'Unknown';
   }
 
-  /// 获取设备完整名称
   static String get deviceName {
     if (Platform.isAndroid && _androidInfo != null) {
       return '${_androidInfo!.brand} $model';
@@ -127,7 +114,6 @@ class DeviceInfoUtils {
     return 'Unknown Device';
   }
 
-  /// 获取 Android SDK 版本
   static int get androidSdkVersion {
     if (Platform.isAndroid && _androidInfo != null) {
       return _androidInfo!.version.sdkInt;
@@ -135,7 +121,6 @@ class DeviceInfoUtils {
     return 0;
   }
 
-  /// 根据品牌、型号、设备代号获取友好名称
   static String? _getDeviceFriendlyName(
     String brand,
     String model,
@@ -144,53 +129,44 @@ class DeviceInfoUtils {
     final modelUpper = model.toUpperCase();
     final deviceLower = device.toLowerCase();
 
-    // OnePlus 设备映射
     if (brand == 'ONEPLUS') {
       return _onePlusModelMap[modelUpper] ??
           _onePlusDeviceMap[deviceLower] ??
           _matchOnePlusPattern(model, device);
     }
 
-    // 小米设备映射
     if (brand == 'XIAOMI' || brand == 'REDMI' || brand == 'POCO') {
       return _xiaomiModelMap[modelUpper] ??
           _xiaomiDeviceMap[deviceLower] ??
           _matchXiaomiPattern(model, device);
     }
 
-    // 华为设备映射
     if (brand == 'HUAWEI' || brand == 'HONOR') {
       return _huaweiModelMap[modelUpper] ??
           _huaweiDeviceMap[deviceLower] ??
           _matchHuaweiPattern(model, device);
     }
 
-    // 三星设备映射
     if (brand == 'SAMSUNG') {
       return _samsungModelMap[modelUpper] ?? _matchSamsungPattern(model);
     }
 
-    // Vivo 设备映射
     if (brand == 'VIVO' || brand == 'IQOO') {
       return _vivoModelMap[modelUpper] ?? _matchVivoPattern(model);
     }
 
-    // OPPO 设备映射
     if (brand == 'OPPO') {
       return _oppoModelMap[modelUpper] ?? _matchOppoPattern(model);
     }
 
-    // Realme 设备映射
     if (brand == 'REALME') {
       return _realmeModelMap[modelUpper] ?? _matchRealmePattern(model);
     }
 
-    // Nothing 设备映射
     if (brand == 'NOTHING') {
       return _nothingModelMap[modelUpper] ?? _matchNothingPattern(model);
     }
 
-    // Google Pixel 设备映射
     if (brand == 'GOOGLE') {
       return _pixelModelMap[modelUpper] ?? _matchPixelPattern(model);
     }
@@ -202,19 +178,19 @@ class DeviceInfoUtils {
   // OnePlus 型号映射
   // ============================================
   static const _onePlusModelMap = <String, String>{
-    // OnePlus 12 系列
+    // OnePlus 12
     'CPH2573': 'OnePlus 12',
     'CPH2575': 'OnePlus 12',
     'PHB110': 'OnePlus 12',
     // OnePlus 12R
     'CPH2609': 'OnePlus 12R',
-    // OnePlus 13 系列
+    // OnePlus 13
     'PJZ110': 'OnePlus 13',
     'CPH2653': 'OnePlus 13',
     'CPH2655': 'OnePlus 13',
     // OnePlus 13R
     'CPH2667': 'OnePlus 13R',
-    // OnePlus Ace 系列
+    // OnePlus Ace
     'PGP110': 'OnePlus Ace 3',
     'PHQ110': 'OnePlus Ace 3 Pro',
     'PJD110': 'OnePlus Ace 3V',
@@ -222,7 +198,7 @@ class DeviceInfoUtils {
     'PKM110': 'OnePlus Ace 5 Pro',
     'PLA110': 'OnePlus Ace 6',
     'PLB110': 'OnePlus Ace 6T',
-    // OnePlus Nord 系列
+    // OnePlus Nord
     'CPH2493': 'OnePlus Nord 3',
     'CPH2557': 'OnePlus Nord CE 3',
     'CPH2625': 'OnePlus Nord 4',
@@ -236,7 +212,6 @@ class DeviceInfoUtils {
 
   static String? _matchOnePlusPattern(String model, String device) {
     final modelUpper = model.toUpperCase();
-    // 匹配 PJZ110 这种格式 -> OnePlus 13
     if (modelUpper.startsWith('PJZ')) return 'OnePlus 13';
     if (modelUpper.startsWith('PHB')) return 'OnePlus 12';
     if (modelUpper.startsWith('PGP')) return 'OnePlus Ace 3';
@@ -255,23 +230,23 @@ class DeviceInfoUtils {
   // 小米型号映射
   // ============================================
   static const _xiaomiModelMap = <String, String>{
-    // Xiaomi 14 系列
+    // Xiaomi 14
     '23127PN0CC': 'Xiaomi 14',
     '23116PN5BC': 'Xiaomi 14 Pro',
     '24030PN60G': 'Xiaomi 14 Ultra',
-    // Xiaomi 15 系列
+    // Xiaomi 15
     '24129PN74C': 'Xiaomi 15',
     '2412DPN60C': 'Xiaomi 15 Pro',
     '2501CPN6DC': 'Xiaomi 15 Ultra',
-    // Xiaomi 13 系列
+    // Xiaomi 13
     '2211133C': 'Xiaomi 13',
     '2210132C': 'Xiaomi 13 Pro',
     '2304FPN6DC': 'Xiaomi 13 Ultra',
-    // Xiaomi 12 系列
+    // Xiaomi 12
     '2201123C': 'Xiaomi 12',
     '2201122C': 'Xiaomi 12 Pro',
     '2206123SC': 'Xiaomi 12S Ultra',
-    // Redmi 系列
+    // Redmi
     '23078RKD5C': 'Redmi K60',
     '23013RK75C': 'Redmi K60 Pro',
     '23078PND5G': 'Redmi K60 Ultra',
@@ -292,7 +267,7 @@ class DeviceInfoUtils {
 
   static String? _matchXiaomiPattern(String model, String device) {
     final modelUpper = model.toUpperCase();
-    // 匹配小米型号模式
+
     if (modelUpper.contains('2412') && modelUpper.contains('PN')) {
       return 'Xiaomi 15 Series';
     }

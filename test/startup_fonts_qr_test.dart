@@ -13,6 +13,7 @@ import 'package:arcadiaplus/src/services/profile_qr.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/theme/app_typography.dart';
+import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -165,6 +166,14 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(UsageNoticeScreen), findsOneWidget);
+    expect(AppMemoryPolicy.memory.value.residentBytes, greaterThan(0));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 6));
+    expect(AppMemoryPolicy.memory.value.residentBytes, isNull);
+    await tester.pumpWidget(const ArcadiaPlusBootstrap());
+    await tester.pumpAndSettle();
+    expect(AppMemoryPolicy.memory.value.residentBytes, greaterThan(0));
+    await tester.pumpWidget(const SizedBox.shrink());
     expect(find.byType(ArcadiaPlusApp), findsNothing);
   });
 
@@ -255,6 +264,27 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test(
+    'a trim during launch keeps the imported pack without loading it',
+    () async {
+      final cache = PaintingBinding.instance.imageCache;
+      AppMemoryPolicy.sample(cache, null, pressure: true);
+      addTearDown(() => AppMemoryPolicy.configure(cache));
+      final saved =
+          '{"mode":"imported","name":"Private.ttf","id":"${'a' * 64}"}';
+      SharedPreferences.setMockInitialValues({'appTypography': saved});
+      final fonts = FontSettingsProvider();
+      addTearDown(fonts.dispose);
+      await fonts.ready;
+      expect(fonts.mode, AppFontMode.system);
+      expect(fonts.installedName, 'Private.ttf');
+      expect(
+        (await SharedPreferences.getInstance()).getString('appTypography'),
+        saved,
+      );
+    },
+  );
 
   test('the interface restores the selected font mode after restart', () async {
     SharedPreferences.setMockInitialValues({});

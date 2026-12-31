@@ -213,6 +213,22 @@ proxy-groups:
               image.dispose();
             });
           }
+          if (width == 320 && scale == 2) {
+            engine.isReady = true;
+            final batch = provider.testAllLatencies();
+            await tester.pump();
+            engine.measures['Tokyo / Primary']!.complete(65);
+            engine.measures['Singapore / Backup']!.complete(24);
+            await batch;
+            await tester.pumpAndSettle();
+            expect(engine.calls, isEmpty);
+            final best = find.byKey(const ValueKey('lowest-latency'));
+            await tester.ensureVisible(best);
+            await tester.tap(best);
+            await tester.pumpAndSettle();
+            expect(engine.calls, ['Singapore / Backup']);
+            expect(tester.takeException(), isNull);
+          }
           await tester.pumpWidget(const SizedBox());
           provider.dispose();
           engine.dispose();

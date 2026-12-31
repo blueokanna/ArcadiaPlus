@@ -1,5 +1,226 @@
 # 分流与 Android 验证记录
 
+## 2026-12-31 移动导航与大规则集复测
+
+本轮使用 `dev` 上基于 `6aa9862` 的本地修改，版本 `1.1.5+3`，内核为 Corduit 0.5.3。安装包摘要、各阶段内存读数和测试条件见[复测数据](benchmarks/2026-12-31-navigation-and-rules.json)。下文的首批构建保留原始结果，不能与本轮合并计算峰值。
+
+### 五项导航
+
+底部导航、宽屏侧栏和设置预览共用「首页、代理、配置、请求、设置」五项顺序。「请求」沿用 `/connections` 路由，页面内可切换连接详情与 DNS 查询。日志从「设置 → 查看日志」进入，返回后仍停留在设置页。
+
+PLK110 首次复测时，五个按钮均可读取，选中状态却出现在按钮的无障碍节点之外。将选中状态移入 `TextButton` 后，使用独立包名的 ARM64 Release 测试包在私有显示上连续验证两轮。每轮从首页开始，通过 Android 无障碍接口依次打开代理、配置、请求和设置，再返回首页。六个状态均核对了五个按钮的名称、排列、触控范围、当前选中项和页面标题。测试结束后卸载临时包，原有安装包摘要和 VPN 网络编号保持不变。
+
+[导航交互测试](../test/adaptive_navigation_test.dart)在 320 dp 底栏和 1280 dp 侧栏上逐项核对简体中文标签、无障碍名称、选中状态、提示、点按目标和方向键顺序。320 dp 下，设置预览之前会在双倍字号时截断中文标签。缩小预览两侧的留白后，分别在 320、360、412 dp 下检查正常、1.5 倍和双倍字号，五项中文标签均完整显示。
+
+[导航外观测试](../test/navigation_appearance_test.dart)覆盖五项预览、拖动和双倍字号。最低着色强度下，用默认主题和三种自定义基色检查四种材质，在与主题亮度相反的纯色背景上采样。五个位置共 40 组，最低对比度约为 4.74∶1，出现在浅色 Aero Glass 的「代理」。结果限于 Flutter 测试渲染器和指定采样点。
+
+调整顺序并修复无障碍状态后，Windows x64 全量联调通过 1,309 项，无跳过。其中 43 项导航和移动控件测试另行复跑通过。Flutter 静态分析通过。新版 ARM64 安装包和独立测试包使用相同的 Dart 源码和 Rust 动态库，分别通过签名和 16 KiB 对齐检查。两份 APK 的摘要、真机结果和对比度数据见[复测数据](benchmarks/2026-12-31-navigation-and-rules.json)中的 `navigationFollowUp`。
+
+### 调整导航顺序前的 ARM64 真机首页
+
+通过 ADB 在 PLK110（API 37）上分别安装四个 ARM64 Release 测试包，均使用同一份 Rust 动态库。每版启动两次，在 1272 × 2772、560 dpi 的私有显示上加载 FlutterView 并滚动首页。八次均使用 Vulkan，内核初始化成功，内核和应用内存标签均可见。表中为应用进程各阶段 `VmHWM` 的最大值，1 MB 为 1,000,000 字节。
+
+| 构建 | 第一次（MB） | 第二次（MB） |
+| --- | ---: | ---: |
+| 改动前 | 273.85 | 269.71 |
+| 新导航与仪表盘，加入短下载采样前 | 275.44 | 261.94 |
+| 加入短下载采样，调整玻璃指示器前 | 269.66 | 270.58 |
+| 调整玻璃指示器后 | 269.70 | 261.47 |
+
+每版只有两次读数，样本不足以判断内存下降。测试使用独立包名和存储，私有显示由单独进程托管。安装后回读 APK 并核对摘要，结束后卸载测试包，设备上原有的应用和 VPN 均保留。本项只测首页启动和滚动，未发起测速或使用正式 Activity 启动 VPN。
+
+当时的导航设置预览只有三个位置，最低采样对比度约为 4.51∶1。下文的模拟器和 Windows 性能数据也采自调整顺序前的构建。
+
+### Android 15 低内存与服务检测
+
+使用只读 x86_64 模拟器、2 个虚拟 CPU 和测试签名的 Release 分包。内核启动参数为 `mem=1280M`。普通配置首轮读到的 `MemTotal` 为 1,245,416 KiB，约 1,216 MiB，Dalvik 堆增长上限为 192 MiB。该上限只约束托管堆，进程峰值还包括原生分配和共享映射。
+
+使用正式包名的 `MainActivity`，每轮清除隔离模拟器上的应用数据后冷启动。两种配置均在第一轮注入两级内存告警，第二轮不注入。四轮均使用 Impeller OpenGL ES，长按磁贴对应的设置操作复用原进程，VPN 在画中画和返回桌面期间持续转发，回到应用后正常停机。
+
+| 配置与负载 | 第一轮峰值（MB） | 第二轮峰值（MB） |
+| --- | ---: | ---: |
+| 从本地 URL 导入普通配置 | 190.39 | 187.04 |
+| 通过文件选择器导入配置，加载 150,001 条本地域名规则 | 192.65 | 189.02 |
+
+两轮大规则测试均核对了源文件摘要和缓存条目数，末条域名 `node-150000.dashboard.test` 命中指定出口。每轮 16 个并发 CONNECT 连接各自发送 256 字节，收到的回显与各自的请求一致。四轮在首次使用提示页均已达到该轮记录的最高 `VmHWM`，无法用峰值差推算规则占用。
+
+普通配置首轮在服务停止时通过 ADB 发送 `RUNNING_LOW`，随即启动常用组检测。[现场截图](images/android-15-service-checks-trim.png)显示逐项检测提示，稍后抓取的无障碍树未再读到该提示，因此原始记录保留 `observedSerialNotice: false`。8 项均返回结果，其中 6 项收到 HTTP 响应，ChatGPT 超时，YouTube 连接失败。并发数由[回归测试](../test/service_checks_card_test.dart)单独验证。内存告警期间无须等待带宽测试重新开放即可检测服务。
+
+该轮启用 VPN 前另发送 `RUNNING_CRITICAL`。显示画中画小窗时，仪表盘累计下载从 3.3 MB 增至 4.8 MB。返回系统桌面后，回环服务收到经 TUN 转发的 TCP 连接，通知栏下载读数从 4.3 kB 增至 23 kB。回到前台后仪表盘累计下载为 11.1 MB，随后正常断开。首页与通知栏分别统计代理和隧道流量。
+
+随后保留大规则配置，用[内存基准脚本](../scripts/benchmark_android_vpn.py)的 `--trim-memory` 选项再冷启动一次。首页、连接、后台、恢复和停机五个阶段的 RSS 分别为 171,812、125,484、124,040、123,164 和 128,712 KiB，进程峰值为 213.92 MB。返回桌面并停留 3 秒后，进程号和 VPN 网络编号均保持不变，恢复前台后再次核对通过。该轮未取得同时包含地址和唯一来源的出口读数。
+
+ADB 告警用于验证应用响应，无法复现所有厂商的后台清理策略。上述五轮均未出现启动失败或系统杀进程，仍需在出现问题的设备配置下验证长期存活。较早构建中因文件预览、系统拒绝追加告警、短信应用无响应弹窗或 ADB 读取失败而中断的轮次未计入结果。
+
+### 启动与资源回收
+
+| 检查路径 | 处理方式与验证范围 |
+| --- | --- |
+| [启动](../lib/main.dart)与[字体恢复](../lib/src/providers/font_settings_provider.dart) | 字体、导航、壁纸等非必需步骤分别限时等待 3 秒。超时后仍可完成加载。恢复已有字体时只向隔离区传递路径。首次导入仍需读取文件，已注册字体随引擎释放。 |
+| [Android 引擎](../android/app/src/main/kotlin/com/blueokanna/arcadiaplus/AndroidRuntime.kt) | Activity、磁贴和计划任务共用引擎。无 Activity 且任务数为零时注销网络回调、清理通道并销毁引擎。VPN 转发由原生服务负责。 |
+| [内存采样](../test/app_memory_policy_test.dart)与[壁纸解码](../lib/src/services/wallpaper_image.dart) | 计时器测试覆盖立即采样、3 秒同步更新、隐藏 30 秒暂停与恢复。壁纸按路径和解码尺寸复用图像，最后一个监听移除后清理闲置副本，解码结束释放缓冲区、描述符和编解码器。 |
+| [首页](../lib/src/screens/home_screen.dart)与[服务检测](../test/service_checks_card_test.dart) | 卡片按可见范围构建，预取距离为 96 dp。单项检测返回时只更新对应图标。页面退出时取消请求、监听和订阅。等待代理列表时通过弱引用访问页面，弹出选择器前检查挂载状态。 |
+| [请求](../lib/src/screens/connections_screen.dart)与[代理](../lib/src/screens/proxies_screen.dart) | 两页均按需构建列表行。连接页在不可见时停掉定时器，销毁时移除可见性监听。连接快照变更后仍需重建 ID 索引。代理页按节点订阅延迟变化，换组后旧探测结果失效。 |
+| [规则文件](../lib/src/services/rule_provider_service.dart)与[配置摘要](../lib/src/utils/applied_configuration.dart) | MRS 和 SRS 校验通过文件路径交给原生线程。域名、CIDR 和常规条件列表按行处理，复杂 YAML 仍使用完整解析器。配置摘要分块计算，减少临时 UTF-8 数组。 |
+| [文件导入](../lib/src/services/local_import_file.dart)与[平台通道](../lib/src/services/native_core_service.dart) | 有绝对路径和已知长度时，照片直接交给图像缓冲区读取。流式文件导入有累计大小上限，最终仍需合并字节块。HarmonyOS 文档通道会返回 `Uint8List`。Android 通常由原生端安装 GeoIP，缺少资源时回退到 Flutter 读取。 |
+| [WASM 转换](../lib/src/services/profile_policy.dart)与[原生接口](../rust/src/api.rs) | 常规转换向 Calivene 传入完整模块和配置字符串，默认模块上限 4 MiB。Rust 端限制同时只运行一个转换，编译后释放输入模块。另经确认的[桌面执行器](../lib/src/services/profile_worker.dart)通过匿名管道接收模块和 UTF-8 配置，两项各限 16 MiB。 |
+
+上述检查覆盖源码生命周期、定向回归和短时进程峰值。它们无法测出长期使用后的对象滞留量，也无法单独核算驱动或 GPU 纹理的驻留页。
+
+### Windows 图形与内存复测
+
+在 NVIDIA RTX A4000 Laptop GPU 上使用 Impeller OpenGL ES 和[隔离的 Release 诊断程序](../scripts/verify_memory_budget.dart)。初次[玻璃像素测试](../scripts/verify_glass.dart)中，指示器边界与远端色差分别为 26 和 21，均低于要求的 30。降低指示器的不透明度后，两项分别为 45 和 39。胶囊与指示器的边缘发生折射，中线位置不变。模拟 370 MB RSS 时两层滤镜均移除，回落至 210 MB 后恢复。另行模拟系统告警时，连续两次平稳采样后恢复。
+
+壁纸背景与预览共享同一解码帧。1,536、768 和 512 像素的正方形图片分别占用 9、2.25 和 1 MiB。移除最后一个监听后，三次测得的 Flutter 图像缓存均为 0 字节。
+
+| 负载 | 峰值工作集（MB） | 构建 P95（ms） | 栅格化 P95（ms） | 超预算帧 / 总帧数 |
+| --- | ---: | ---: | ---: | ---: |
+| 动态花瓣，首页与设置间切换 10 次 | 193.81 | 1.921 | 5.039 | 0 / 373 |
+| 图片壁纸，设置与子页面间切换 10 次 | 197.58 | 3.106 | 6.070 | 7 / 261 |
+| 首页、GeoIP、150,001 条规则和 16 个并发回环请求，全部命中 | 178.46 | — | — | — |
+
+窗口为 1,184 × 761 像素，刷新率为 60 Hz。构建或栅格化任一阶段超过 16.67 ms 计为超预算。每项负载单独启动一次，页面路径和负载各异，数据仅用于核对本轮行为。
+
+### 百万条域名的实际分流
+
+Windows x64 加载 Release 动态库，启用 `LARGE_RULESET_TEST=true` 运行[原生路由测试](../test/ordered_routes_test.dart)。测试生成 `host-0.example` 至 `host-999999.example`，将 21,888,899 字节的 YAML 文件编译为 53,658 字节的 SRS。两次单独运行的准备耗时分别为 3,287 和 2,765 ms，四轮全量联调分别为 3,110、3,911、3,768 和 3,529 ms。计时仅覆盖 `RuleProviderService.prepare`，随后独立校验条目数、热重载并向两个回环代理发出 CONNECT 请求。
+
+| 目标 | 端口 | 观察到的出口 |
+| --- | ---: | --- |
+| `host-0.example`、`host-500000.example`、`host-999999.example` | 443 | `first` |
+| `host-1000000.example`、`sub.host-999999.example` | 443 | `second` |
+| `host-999999.example` | 80 | `second` |
+
+六次请求验证了精确域名与端口的组合。规律性合成域名共享大量字符，压缩率和准备时间不能直接用于估算真实订阅。三份在线索引另解析出 1,870、822 和 829 项，抽取的三个规则文件分别解析出 12、2 和 43 条。
+
+[真实规则快照测试](../test/loyalsoldier_rules_test.dart)在同一份配置中离线加载 Loyalsoldier 的 `direct`、`proxy`、`reject`、`private`、`cncidr`、`lancidr`、`gfw` 和 `telegramcidr`。8 份 YAML 共 9,513,434 字节、368,312 条记录。各文件规范化前后的条目数相同，无跳过，声明顺序不变。转换后的整份配置通过 Corduit 校验。
+
+随后复用这 8 份缓存，为每份规则集分配独立的目标端口（8100 至 8107），避免多份列表收录同一域名时短路匹配。每份取一个子域名或 IPv4 地址和一个未收录的对照目标。[两个回环代理](../test/support/route_probe.dart)分别收到了 8 个命中请求和 8 个回退请求，逐一核对 CONNECT 目标与响应正文。最初使用 `10.0.0.0` 检查 `lancidr` 时请求超时。Corduit 在规则模式下默认直连私网 IP，因此改用该表内的文档保留地址 `192.0.2.7` 验证代理出口。抽样结果仅覆盖所选目标。
+
+### 测速与公网 DNS
+
+「当前路由」参考 [SpeedTaier](https://github.com/transflo/speedtaier) 的短下载选路方法。自动模式先检查 HTTPS 首响应，再逐一比较最多三个低延迟节点的下载速率。每个样本最多 1 MiB、限时 2 秒，所有阶段共用 29 秒时限。手选节点或只有一个有效节点时跳过比较。短样本无法保证持续吞吐量最高。
+
+[回环 HTTPS 测试](../test/network_speed_test.dart)让首响应最快的节点以最低速率传输。三个样本各下载 1 MiB，下载最快的节点在正式测试中返回 HTTP 503，下一节点成功传输剩余的 9 MiB。另一项公网测试选中清华镜像，首响应为 242 ms，下行为 90.25 Mbps。该镜像仅支持下载。公网样本来自单次请求序列，不能据此比较不同网络或时间段的性能。
+
+[原生代理组测试](../test/configured_proxy_engine_test.dart)在监听器未启动时通过两个本地 HTTP 代理测量同一目标，一个使用 IPv4，另一个通过主机映射使用 IPv6。整组探测后核对推荐项和原选择，再调用切换操作并从 Corduit 读回当前选择。测试期间代理服务保持停止。
+
+### 回归范围
+
+调整导航顺序前，Windows x64 的 Flutter 全量联调通过 1,308 项，无跳过。运行时加载 Release 动态库和独立 WASM 执行器，启用 sing-box 对照、在线规则索引、真实规则快照、百万条路由与全部界面语言。单独复跑原生代理组测试，8 项全部通过。Flutter 静态分析和全特性 Rust Clippy 检查通过。Python 脚本测试 140 项通过，1 项依赖 macOS 系统钥匙串而跳过。
+
+Android JVM 测试 41 项全部通过。Release Lint 未报告错误，保留 11 条警告，涉及 Kotlin 扩展、偏好写入、版本限定属性、分类器加载、备份设置和资源目录。ARM64 与 x86_64 测试包均通过 APK v2 验签、10 个原生库的 16 KiB 对齐检查、VPN JNI 与 118 个 Calivene 导出检查。
+
+Rust 常规测试通过 68 项，另行执行默认忽略的 5 项。MRS 快照和三项公网 DoH 测试通过。IPv6 DoT 用例连接 `[2400:3200::1]:853` 时超时。独立 TLS 客户端使用 `dns.alidns.com` 验证证书，访问该地址及 `[2400:3200:baba::1]:853` 均超时，访问 `223.5.5.5:853` 协商到 TLS 1.3。本次未验证 IPv6 DoT 的 A 与 AAAA 响应。
+
+## 2026-12-31 Corduit 0.5.3 与 Calivene 1.1.0
+
+本次使用 `1.1.5+3` 本地测试包。Windows 测试从压缩包对应的 Release 目录加载 Rust 动态库。Android 使用测试签名的分包和通用包。首批测量以 `7b19ae4` 为应用源码，动效修复后的复测使用 `b6ffe66`。各项测试的二进制摘要、进程峰值和分阶段读数见[应用实测](benchmarks/2026-12-31-corduit-0.5.3-application.json)。
+
+Flutter 完整联调使用打包的 Calivene 动态库、独立 WASM 执行器、回环测速对端和固定规则语料，同时启用全部语言和在线索引。两轮均覆盖 84 个测试文件，首轮 1,285 项通过，加入慢帧回归后 1,286 项通过，均无跳过。其中包括 9 项[订阅面板测试](../test/subscription_panels_test.dart)、15 项[下载测试](../test/profile_download_test.dart)和 19 项[导入测试](../test/profile_import_test.dart)。订阅测试使用合成参数和回环服务，未连接个人订阅。
+
+`6aa9862` 通过了 [10 项 CI 检查](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52973466823)及 [Rust 依赖审计](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52973537078)。[CodeQL](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52973466848) 完成五类分析，`dev` 上原有三条告警均标为已修复。[iOS 构建](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52973466823/job/164014974110)在 macOS 上通过 7 项签名身份测试，包括系统根证书与 SHA-256 指纹比对。此项使用无签名构建，未签发 IPA。
+
+### Windows 本地协议与路由恢复
+
+[路由测试](../test/ordered_routes_test.dart)将域名静态映射到回环源站，实际转发 HTTP 请求。源站回复前按目标端口读取活动连接，同时检查响应状态和正文。首个请求经过 Shadowsocks 2022，热重载后第二个请求经过 Snell v6，数字回环地址走直连。另一次[进程重启测试](../scripts/verify_memory_budget.dart)核对全局模式、监听端口与代理组选择，恢复后经原端口收到预期的回环响应。
+
+| 目标 | 观察到的入站和出站 | HTTP 响应 |
+| --- | --- | --- |
+| 域名 `/ss` | `front/ss-local`、`ss-in/DIRECT` | `200` · `via /ss` |
+| 热重载后的域名 `/snell` | `front/snell-local`、`snell-in/DIRECT` | `200` · `via /snell` |
+| 回环地址 `/local` | `front/DIRECT` | `200` · `via /local` |
+
+在 Windows x64 上加载打包的 Calivene 动态库，确认版本为 `Corduit v0.5.3`，WASM 可用，Wintun 架构检查通过。该检查未安装驱动或创建网卡。预热 16 个 `SpeedProbe` 后，连续六轮各创建 1,024 个对象，调用 `cancel()` 和 `dispose()`，逐个核对 `isDisposed`。每轮 Rust 存活分配量均从 96,307 字节升至 235,571 字节，释放后回到 96,307 字节。测试未发起测速传输，读数仅覆盖 Rust 分配器。
+
+### Android VPN 与首页
+
+[Android 构建验证](https://github.com/blueokanna/ArcadiaPlus/actions/runs/52973466823/job/164014974085)覆盖 ARMv7、ARM64、x86_64 分包及通用包。Debug 与 Release 共八个 APK 均通过签名、版本、ABI、16 KiB 对齐、JNI 和资源检查。下述 ADB 测试使用本地构建，实测摘要单独记录。
+
+首批测试在 Android 15 模拟器分别运行四次 Release 和四次 Debug。每个构建包含两次 URL 导入和两次系统文件选择器导入。文件组加载 150,001 条本地规则，16 路并发 CONNECT 回显均命中末条域名规则。每次均检查画中画、隐藏时的原生转发、回到前台和停止服务。Release 峰值最高 254,414,848 字节。Debug 峰值最高 661,065,728 字节，四次均在首次使用提示页超过 300,000,000 字节。
+
+`b6ffe66` 重复上述八次 VPN 测试，Release 峰值最高为 251,383,808 字节，Debug 最高为 657,424,384 字节。另用通用 Release 复测覆盖升级、连续六次导入失败后的恢复和磁贴冷启动，三个进程的峰值分别为 227,934,208、223,350,784 和 243,654,656 字节。下文保留各专项的首批读数供对照。
+
+[上一版正式包](benchmarks/2026-12-30-corduit-0.5.2-release.json)与本轮复测的本地规则文件摘要一致。两组均使用双核模拟器，每项运行两次。包型与采样时间不同，本轮还在使用提示页和磁贴返回首页时采样，不据此推断内存增减趋势。
+
+| Android 15 x86_64 | `1.1.5+2` 正式通用包（MB） | `b6ffe66` 本地 Release 分包（MB） |
+| --- | ---: | ---: |
+| 常规 VPN | 242.57 / 243.84 | 243.99 / 244.52 |
+| 本地规则与 VPN | 226.12 / 248.40 | 230.06 / 251.38 |
+
+四次完整 Debug 测试中，首轮本地规则测试的 `am start -W` 在 11.947 秒后超时。系统记录主 Activity 在启动 23.028 秒后显示。该轮从首次使用提示到停机均核对同一应用进程，峰值 444.43 MB。模拟器同期启动了另一测试包的规则更新服务，其进程的内存未计入读数。尚无法确定启动超时的原因。
+
+另有两次尝试未进入 VPN 流程，均未计入上述样本。首次 Release 自动化操作点击了系统文件选择器的预览按钮，改为精确匹配文件名后导入成功。首次 Debug 尝试没有通过冷启动状态检查，未保留系统返回值，原因未确定。
+
+单独运行的 Release 公网测试在服务停止和连接时均收到 bilibili 的 HTTP 200 响应。当前路由使用阿里云镜像下载，出口信息由独立查询提供。直连和指定 HTTP CONNECT 代理测速使用 Cloudflare 返回的出口信息。实测记录仅保留字段是否可用和测速机房。PLK110 真机另用独立包和私有显示验证 ARM64 首页，保留原 VPN 和应用数据。
+
+### Android 测速节点与动态背景
+
+在 1080 × 2280 像素的 Android 15 模拟器中启用手势导航。打开测速节点列表前，首页导航按钮的纵向范围为 2,016–2,170 像素。列表末行「自定义 LibreSpeed 服务器」覆盖 2,005–2,181 像素，打开列表后底栏从当前无障碍树中消失。点击末行进入高级设置。返回后重新打开列表，选择最后一个公共节点，首页显示 `Tsinghua Open Source Mirror`。该项未发起下载。
+
+壁纸测试在飞行模式下进行，比较预览区左上角坐标 `(65, 260)` 起的 950 × 540 像素。两次截图间隔约 2 秒。首批通用 Release 在启用动效时未检测到变化。将三项系统动画倍率都设为 1 后重复测试，切换形状和静置后预览仍未变化。
+
+[帧耗时回归测试](../test/app_render_policy_test.dart)连续提供两组各 32 帧的慢帧记录，每帧栅格化耗时 45 ms。初版在此状态下停止花瓣和出口脉冲，页面空闲时难以获得恢复所需的 96 帧记录。修复后将更新间隔调至 100 ms，800 ms 后花瓣转过完整周期的 2.5%。用例还检查了系统内存警告下的暂停、两次平稳采样后的恢复、正常帧率下的出口脉冲和组件销毁后的计时器清理。
+
+`b6ffe66` 的两次全新安装均通过菜单末行点击和节点选择。下表为每对预览截图中 RGB 值发生变化的像素数。系统倍率测试期间，应用内的动效开关保持开启。单独将 `animator_duration_scale` 设为 0 时，预览仍有变化。该版本 Flutter 的 Android 嵌入层监听 `transition_animation_scale`，表中最后两列使用这一设置。
+
+| 通用 Release | 开启动效 | 关闭动效 | 重新开启 | 过渡动画倍率设为 0 | 恢复为 1 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 系统默认 | 45,461 | 0 | 50,027 | 0 | 54,344 |
+| 启动前将三项倍率设为 1 | 14,846 | 0 | 50,106 | 0 | 56,208 |
+
+### Android 订阅导入与错误恢复
+
+在 Android 15 x86_64 模拟器中，通过通用 Release 包的「从 URL 导入」对话框提交七个安装链接。回环服务器逐次核对请求，七次均保留了 `+`、`%2B` 和两个同名参数的顺序。下表列出前六次响应。每次失败后，界面未显示地址、签名值或响应正文，配置列表和配置目录均为空。
+
+| 安装链接的协议 | 回环响应 | 界面提示 |
+| --- | --- | --- |
+| `clash`、`clash-meta`、`clash-verge` | 分别为 HTTP 401、403、410 | 访问被拒，显示对应状态码 |
+| `mihomo` | HTTP 429 | 请求频率受限 |
+| `sing-box` | HTTP 503 | 订阅服务器返回 503 |
+| `clash` | HTTP 200，正文为 HTML 登录页 | 链接返回网页 |
+
+第七次使用 `sing-box://import-remote-profile` 导入有效的 Clash YAML。选中配置后启动 VPN，经 `ViaRule` 回环节点读取 16,384 字节并停机。配置 ID 和文件摘要保持不变，进程峰值为 226,639,872 字节。此项验证安装链接解析与错误恢复，未使用个人订阅。
+
+### Android 覆盖升级与架构对照
+
+Android 15 x86_64 模拟器安装本地测试签名的通用 Release 包，仅在 `1.1.5+2` 通过 URL 导入并选中回环配置。停机后执行保留数据的覆盖安装，版本码从 `101050002` 升至 `101050003`。应用 UID、当前配置 ID 和 YAML 摘要均一致。两版均启动 VPN，经规则指定的 HTTP CONNECT 节点接收 16,384 字节并停机。停机时读取的 `VmHWM` 分别为 221,868,032 和 226,525,184 字节。
+
+首批架构对照仅检查安装包回读摘要、启动、内核初始化与首页。架构按模拟系统内核和 Android 包管理器选择的 ABI 判定。转译过程的共享驻留页计入 `VmHWM`。
+
+| 模拟系统 | 安装包与执行方式 | Release 峰值（MB） | Debug 峰值（MB） |
+| --- | --- | ---: | ---: |
+| Android 7.0 ARMv7 | ARMv7 分包，整系统模拟 | 87.98 | 首页确认前已达 339.02 |
+| Android 11 x86_64 | 通用包，原生 x86_64 | 222.10 | 547.23 |
+| Android 11 x86_64 | ARMv7 分包，系统转译 | 280.15 | `SIGSEGV`，无首页样本 |
+| Android 15 x86_64 | 通用包，原生 x86_64 | 224.00 | 577.63 |
+| Android 15 x86_64 | ARM64 分包，系统转译 | 407.63 | 1,090.69 |
+
+Android 7.0 的系统镜像使用单核 ARMv7 和 360 × 720 显示，未启用应用转译。首次安装 Debug 前窗口服务阻塞，系统看门狗重启了 `system_server`。第二次安装和回读摘要通过。`am start -W` 等待超时后，系统记录主 Activity 在启动 184.119 秒后显示。使用提示可见，Dart VM 服务和内核首次初始化成功的日志来自同一进程。360 秒内未能确认首页，结束采样前 `VmHWM` 已达 339,017,728 字节。
+
+第三次延长观察时，安装回读通过。Android 先报告系统进程无响应，随后显示首次使用提示。模拟器记录 Windows 内存分配错误 `1455`，读取日志超时。本轮未取得首页、内核启动或应用进程峰值数据。
+
+Android 11 的 ARMv7 Debug 崩溃栈含 `libndk_translation.so`。Android 15 另用同版本通用 Release 包覆盖 ARM64 分包，系统自动改选 x86_64，应用 UID 和私有标记文件均保留。两个进程的首页峰值分别为 416,628,736 和 235,102,208 字节。
+
+动效修复后，分别冷启动 Android 7.0 ARMv7 模拟系统并安装对应分包。两次通过 ADB 回读的 APK 均与本地文件的 SHA-256 一致。下表分别列出 `am start -W` 的返回值、内核初始化日志和首页无障碍树的核验结果。Debug 等待超时，系统随后记录主 Activity 在启动 58.357 秒后显示。
+
+| `b6ffe66` 分包 | 启动等待 | 内核初始化 | 首页 | 使用提示页 VmHWM（字节） | 启动至首页峰值（字节） |
+| --- | --- | --- | --- | ---: | ---: |
+| Release | ok | 成功 | 可见 | 78,979,072 | 89,038,848 |
+| Debug | timeout | 成功 | 可见 | 318,877,696 | 357,380,096 |
+
+首页另行读取的 `smaps` 快照中，Debug 的匿名映射比 Release 多 154.27 MB，未归类映射多 104.21 MB。两个构建的 Dalvik 映射均为 11.00 MB。每个 Debug 包中 `kernel_blob.bin` 和 `isolate_snapshot_data` 的解压尺寸分别为 127.84 和 11.59 MB。文件尺寸不能直接换算为驻留内存，映射分类也无法区分各类原生分配。
+
+### 快捷设置磁贴
+
+检查 `b6ffe66` 的六个 APK，均包含入口图标的圆角兼容资源、自适应图标的单色图层及前景与磁贴的日夜资源。编译后的清单将 `QS_TILE_PREFERENCES` 指向 `.MainActivity`。启动器的最终图标轮廓由系统决定。
+
+在 Android 11 和 15 模拟器的系统快捷设置中定位磁贴，分别以浅色和深色界面长按 1,050 毫秒。四次均由系统发出 `QS_TILE_PREFERENCES`，恢复的前台页面均为 `.MainActivity`，未观察到应用详情设置页。两台模拟器在切换主题后均复用原进程。该项覆盖系统长按手势，厂商定制系统仍需分别验证。
+
+Android 15 首轮长按前，系统界面两次显示 `Unavailable`，此时无应用提供的状态描述，磁贴仅允许长按。在同一系统镜像和通用 Release 包的新实例中，系统绑定磁贴服务后显示 `Disconnected`。首次轻触打开使用提示。确认后及切换到深色主题后，磁贴均可轻触。首轮未记录绑定过程，无法确定显示不可用的原因。
+
+另一次测试通过编码的 `clash://install-config` 链接导入回环配置，确认请求中的 `+`、`%2B` 和重复参数与输入一致。首次授权、连接、断开后结束应用进程，再轻触磁贴连接。打开页面前进程峰值为 173,846,528 字节。随后四次长按回到首页并切回后台，前三次依次向前台服务进程发送 `RUNNING_MODERATE`、`RUNNING_LOW` 和 `RUNNING_CRITICAL`，最后一次在后台等待 12 秒。每次前后台切换均核对进程和 VPN 网络标识并读取 16,384 字节回环数据。最后轻触磁贴断开，配置保持不变。全程峰值为 242,855,936 字节。该项模拟内存回收通知，未模拟系统杀死活动 VPN 进程。
+
 ## 2026-12-30 Corduit 0.5.2 本地联调
 
 本节记录使用相邻工作区的 Corduit 0.5.2、Courierust 1.1.4 和 Fastun 0.2.0 的联调构建。`1.1.5+2` 的默认构建已锁定 crates.io 发行包，可单独检出 ArcadiaPlus。
@@ -348,6 +569,12 @@ python scripts/benchmark_android_vpn.py --serial $serial --apk build/app/outputs
 
 [复测脚本](../scripts/benchmark_android_vpn.py)核对模拟器类型和已安装 APK 的 SHA-256，保留应用数据，每轮强制停止应用并确认冷启动。在停机首页和连接状态下，等到地址与唯一来源同时出现或达到 28 秒观察期限后读取同一进程的 `VmRSS` 和 `VmHWM`。`stopped_source` 和 `vpn_source` 记录对应阶段的服务名称，观察超时记为 `null`。断开后两秒再次采样。`VmHWM` 是进程从启动到该采样点的累计峰值。结果不记录 IP、位置或配置内容。
 
+内存告警复测可在同一准备条件下单独运行。保留默认启动器，关闭其他浮窗。脚本读取 `/proc/meminfo` 中的 `MemTotal` 和 Dalvik 堆增长上限，在启动后与启用 VPN 前分别发送 `RUNNING_LOW` 和 `RUNNING_CRITICAL`。返回桌面后，VPN 仍为前台服务，Android 可能拒绝后台级别或较弱的告警。脚本在桌面停留 3 秒后采样，返回应用时再次核对进程号与 VPN 网络编号。两次采样均计入进程峰值。此命令验证系统告警与恢复，后台实际流量需另用回环探针检查。
+
+```powershell
+python scripts/benchmark_android_vpn.py --serial $serial --apk build/app/outputs/flutter-apk/app-x86_64-release.apk --rounds 1 --trim-memory --output .build/android-validation/vpn-trim.json
+```
+
 可单独追加 `--dns-wire` 复核停机阶段。该选项从启动前计数至停机首页采样后，随后移除规则，再启动 VPN。若停机首页未同时显示地址和来源，脚本报错，避免将没有发起探测时的零计数判为通过。连接状态使用上文独立 UID 探针验证。一次 ADB 服务连接超时发生在独立探针开始前，没有取得 DNS 响应，确认测试链和 VPN 已清理后重新执行。
 
 复现[六轮联网样本](benchmarks/2026-12-20-android-vpn.json)时，先结束编译任务。令 A 为 0.4.7，B 为 0.4.8，按 A/B、B/A、A/B 顺序逐次执行 `adb -s $serial install --no-incremental -r $apk`。每次将上面的 `--apk` 改为当前文件，使用 `--rounds 1` 和独立输出路径。每轮都保留应用数据，关闭报文计数，使用同一份小型分域配置。启动时间包括 Android 创建 Activity 的过程，VPN 在另一步单独启动。
@@ -477,7 +704,7 @@ cargo test --manifest-path rust/Cargo.toml --all-features --locked
 
 ```powershell
 $dir = (Resolve-Path 'build/windows/x64/runner/Release').Path
-$env:FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR = $dir
+$env:CALIVENE_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR = $dir
 $dll = (Join-Path $dir 'rust_lib_arcadiaplus.dll').Replace('\', '/')
 flutter test --concurrency=2 --dart-define="RULESET_NATIVE_LIBRARY=$dll" --dart-define="RULESET_FIXTURE_DIR=$env:RULESET_FIXTURE_DIR" --dart-define="METACUBEX_FIXTURE_DIR=$env:METACUBEX_FIXTURE_DIR"
 cargo test --manifest-path rust/Cargo.toml --locked --test routing_domains -- --ignored

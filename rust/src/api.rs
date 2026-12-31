@@ -9,8 +9,6 @@
 //! The function set, names and argument order mirror `corduit::api`
 //! exactly — this file is a flattening, not a redesign.
 
-use flutter_rust_bridge::frb;
-
 use corduit as engine;
 
 use crate::recursive_dns;
@@ -50,7 +48,6 @@ where
 /// Return the local key pair as UTF-8 bytes so that Dart can erase its buffer.
 /// A fixed method and fixed arguments keep this bridge independent of the
 /// registry version and exclude arbitrary calls to the trusted dispatcher.
-#[frb]
 pub async fn generate_age_key(algorithm: String) -> std::result::Result<Vec<u8>, String> {
     run(move || {
         let args = match algorithm.as_str() {
@@ -77,7 +74,6 @@ pub async fn generate_age_key(algorithm: String) -> std::result::Result<Vec<u8>,
 
 /// Preview Quantumult X metadata locally. Only the text input is exposed so
 /// an untrusted install link cannot initiate a download or open a local file.
-#[frb]
 pub async fn preview_qx_resources(source: String) -> std::result::Result<String, String> {
     run(move || {
         if !engine::rpc::CORDUIT_METHODS.contains(&"profile_catalog") {
@@ -109,7 +105,7 @@ pub async fn preview_qx_resources(source: String) -> std::result::Result<String,
     .await
 }
 
-/// `flutter_rust_bridge` entry point: installs tracing and panic capture once.
+/// `calivene` entry point: installs tracing and panic capture once.
 ///
 /// The subscriber is installed here rather than through `corduit::api::init_app`
 /// because corduit's installer runs once per process and cannot change the
@@ -117,12 +113,12 @@ pub async fn preview_qx_resources(source: String) -> std::result::Result<String,
 /// left alone: backtrace capture uses the environment the app started with, and
 /// mutating it after worker threads exist is a data race dressed as
 /// configuration.
-#[frb(init)]
+#[cfg_attr(calivene_expand, allow(reason = "calivene: init"))]
 pub fn init_app() {
     recurse_x::observation::configure(256);
     let _ = crate::logging::init(crate::logging::LogFilter::UpTo(tracing::Level::INFO));
     static PANIC_CAPTURE: std::sync::Once = std::sync::Once::new();
-    PANIC_CAPTURE.call_once(flutter_rust_bridge::PanicBacktrace::setup);
+    PANIC_CAPTURE.call_once(calivene::PanicBacktrace::setup);
 }
 
 /// Install the Geo database the engine's `GEOIP` and `GEOSITE` rules match
@@ -139,7 +135,6 @@ pub fn init_app() {
 /// Any of the three shapes is accepted; the content decides which of the
 /// engine's two halves it feeds. The file is validated by installing it, so one
 /// the engine cannot read is an error now instead of a log line during start-up.
-#[frb]
 pub async fn set_geoip_database_path(path: String) -> std::result::Result<(), String> {
     run(move || {
         let database = std::path::Path::new(&path);
@@ -161,21 +156,18 @@ pub async fn set_geoip_database_path(path: String) -> std::result::Result<(), St
 }
 
 /// Check a downloaded Clash MRS before replacing the last usable provider.
-#[frb]
 pub async fn validate_mrs(bytes: Vec<u8>, behavior: String) -> Result<u32, String> {
     run(move || crate::binary_rules::count_mrs(&bytes, &behavior)).await
 }
 
 /// Validate an intact sing-box binary provider before cache publication.
 /// Classical counts top-level rules. Typed sets count encoded keys or ranges.
-#[frb]
 pub async fn validate_srs(bytes: Vec<u8>, behavior: String) -> Result<u32, String> {
     run(move || crate::binary_rules::count_srs(&bytes, &behavior)).await
 }
 
 /// Read the bounded staging file on the native worker, avoiding a Dart payload
 /// and a second copy in the FFI request.
-#[frb]
 pub async fn validate_binary_rules_file(
     path: String,
     behavior: String,
@@ -184,15 +176,20 @@ pub async fn validate_binary_rules_file(
     run(move || crate::binary_rules::from_file(std::path::Path::new(&path), &behavior, srs)).await
 }
 
+/// Live Rust allocations in this process, excluding native stacks and mappings.
+#[cfg_attr(calivene_expand, allow(reason = "calivene: sync"))]
+pub fn core_heap_bytes() -> u64 {
+    crate::memory::allocated_bytes()
+}
+
 /// The linked Corduit release includes bounded WebAssembly transforms.
-#[frb(sync)]
+#[cfg_attr(calivene_expand, allow(reason = "calivene: sync"))]
 pub fn profile_scripts_available() -> bool {
     true
 }
 
 /// Run a separately selected local policy. Return validated JSON without
 /// changing the current profile, listener state or selector registry.
-#[frb]
 pub async fn transform_profile(
     module: Vec<u8>,
     source: String,
@@ -213,13 +210,11 @@ pub async fn transform_profile(
 }
 
 /// Validate a config without starting anything.
-#[frb]
 pub async fn test_config(config_json: String) -> std::result::Result<bool, String> {
     run(move || crate::engine_profile::test(config_json)).await
 }
 
 /// Build the engine from a JSON config. Does not start listeners.
-#[frb]
 pub async fn initialize_corduit(config_json: String) -> std::result::Result<(), String> {
     run(move || {
         #[cfg(any(target_os = "android", test))]
@@ -235,19 +230,16 @@ pub async fn initialize_corduit(config_json: String) -> std::result::Result<(), 
 }
 
 /// Start listeners, outbounds and the DNS server.
-#[frb]
 pub async fn start_corduit() -> std::result::Result<(), String> {
     run(crate::engine_profile::start).await
 }
 
 /// Stop the engine and release every listener it owns.
-#[frb]
 pub async fn stop_corduit() -> std::result::Result<(), String> {
     run(|| crate::engine_profile::change(engine::api::stop_corduit)).await
 }
 
 /// Replace the running config.
-#[frb]
 pub async fn reload_corduit(config_json: String) -> std::result::Result<(), String> {
     run(move || {
         #[cfg(any(target_os = "android", test))]
@@ -265,7 +257,6 @@ pub async fn reload_corduit(config_json: String) -> std::result::Result<(), Stri
 }
 
 /// Engine status snapshot.
-#[frb]
 pub async fn get_corduit_status() -> std::result::Result<ProxyStatus, String> {
     run(|| engine::api::get_corduit_status().map(ProxyStatus::from)).await
 }
@@ -275,44 +266,37 @@ pub async fn get_corduit_status() -> std::result::Result<ProxyStatus, String> {
 /// Start the engine straight from a config document.
 ///
 /// Corduit accepts native and Clash-shaped JSON or YAML here.
-#[frb]
 pub async fn start_proxy_from_yaml(yaml_config: String) -> std::result::Result<(), String> {
     run(move || crate::engine_profile::change(|| engine::api::start_proxy_from_yaml(yaml_config)))
         .await
 }
 
 /// Start the engine from a Corduit profile file.
-#[frb]
 pub async fn start_proxy_from_file(config_path: String) -> std::result::Result<(), String> {
     run(move || crate::engine_profile::change(|| engine::api::start_proxy_from_file(config_path)))
         .await
 }
 
-#[frb]
 pub async fn stop_proxy() -> std::result::Result<(), String> {
     stop_corduit().await
 }
 
-#[frb]
 pub async fn is_proxy_running() -> std::result::Result<bool, String> {
-    run(|| engine::api::is_proxy_running()).await
+    run(engine::api::is_proxy_running).await
 }
 
 /// Replace the running config from a native or Clash-shaped profile.
-#[frb]
 pub async fn reload_config_from_yaml(yaml_config: String) -> std::result::Result<(), String> {
     run(move || crate::engine_profile::change(|| engine::api::reload_config_from_yaml(yaml_config)))
         .await
 }
 
 /// Replace the running config from a Corduit profile file.
-#[frb]
 pub async fn reload_config_from_file(config_path: String) -> std::result::Result<(), String> {
     run(move || crate::engine_profile::change(|| engine::api::reload_config_from_file(config_path)))
         .await
 }
 
-#[frb]
 pub async fn set_proxy_mode(mode: i32) -> std::result::Result<(), String> {
     run(move || {
         mode_operation(|| engine::api::set_proxy_mode(mode))?;
@@ -323,24 +307,20 @@ pub async fn set_proxy_mode(mode: i32) -> std::result::Result<(), String> {
     .await
 }
 
-#[frb]
 pub async fn get_proxy_mode() -> std::result::Result<i32, String> {
-    run(|| engine::api::get_proxy_mode()).await
+    run(engine::api::get_proxy_mode).await
 }
 
 // ============== Proxies & groups ==============
 
-#[frb]
 pub async fn get_proxies() -> std::result::Result<Vec<ProxyInfoDto>, String> {
-    run(|| engine::api::get_proxies().map(|proxies| convert_vec(proxies))).await
+    run(|| engine::api::get_proxies().map(convert_vec)).await
 }
 
-#[frb]
 pub async fn get_proxy_groups() -> std::result::Result<Vec<ProxyGroupDto>, String> {
-    run(|| engine::api::get_proxy_groups().map(|groups| convert_vec(groups))).await
+    run(|| engine::api::get_proxy_groups().map(convert_vec)).await
 }
 
-#[frb]
 pub async fn select_proxy(group_tag: String, proxy_tag: String) -> std::result::Result<(), String> {
     run(move || {
         engine::api::select_proxy(group_tag, proxy_tag)?;
@@ -351,7 +331,6 @@ pub async fn select_proxy(group_tag: String, proxy_tag: String) -> std::result::
     .await
 }
 
-#[frb]
 pub async fn select_proxy_in_group(
     group_name: String,
     proxy_name: String,
@@ -367,7 +346,6 @@ pub async fn select_proxy_in_group(
     .await
 }
 
-#[frb]
 pub async fn get_selected_proxy_in_group(
     group_name: String,
 ) -> std::result::Result<Option<String>, String> {
@@ -376,20 +354,19 @@ pub async fn get_selected_proxy_in_group(
 
 // ============== Latency probes ==============
 
-#[frb]
 pub async fn speed_proxy_tags() -> Result<Vec<String>, String> {
     run(engine::api::speed_proxy_tags).await
 }
 
 /// A per-run token lets Home stop a transfer without cancelling a later test.
-#[frb(opaque)]
+#[cfg_attr(calivene_expand, allow(reason = "calivene: opaque"))]
 #[derive(Default)]
 pub struct SpeedProbe {
     cancel: engine::common::CancellationToken,
 }
 
 impl SpeedProbe {
-    #[frb(sync)]
+    #[cfg_attr(calivene_expand, allow(reason = "calivene: sync"))]
     pub fn new() -> Self {
         Self::default()
     }
@@ -400,14 +377,13 @@ impl SpeedProbe {
         run(move || engine::api::measure_speed(tag.as_deref(), &cancel).map(Into::into)).await
     }
 
-    #[frb(sync)]
+    #[cfg_attr(calivene_expand, allow(reason = "calivene: sync"))]
     pub fn cancel(&self) {
         self.cancel.cancel();
     }
 }
 
 /// Round-trip to `test_url` through the named outbound; returns millis.
-#[frb]
 pub async fn test_proxy_latency_dto(
     tag: String,
     test_url: String,
@@ -416,7 +392,6 @@ pub async fn test_proxy_latency_dto(
     run(move || engine::api::test_proxy_latency_dto(tag, test_url, timeout_ms)).await
 }
 
-#[frb]
 pub async fn test_all_proxies_latency(
     test_url: String,
     timeout_ms: u64,
@@ -424,7 +399,6 @@ pub async fn test_all_proxies_latency(
     run(move || engine::api::test_all_proxies_latency(test_url, timeout_ms).map(convert_vec)).await
 }
 
-#[frb]
 pub async fn test_proxy_latency(
     server: String,
     port: u16,
@@ -436,7 +410,6 @@ pub async fn test_proxy_latency(
     .await
 }
 
-#[frb]
 pub async fn test_outbound_latency(
     outbound_name: String,
     timeout_ms: u32,
@@ -447,7 +420,6 @@ pub async fn test_outbound_latency(
     .await
 }
 
-#[frb]
 pub async fn test_tcp_connectivity(
     server: String,
     port: u16,
@@ -459,7 +431,6 @@ pub async fn test_tcp_connectivity(
     .await
 }
 
-#[frb]
 pub async fn test_shadowsocks_latency(
     server: String,
     port: u16,
@@ -474,7 +445,6 @@ pub async fn test_shadowsocks_latency(
     .await
 }
 
-#[frb]
 pub async fn test_proxies_latency(
     proxies: Vec<(String, u16)>,
     timeout_ms: u32,
@@ -484,12 +454,10 @@ pub async fn test_proxies_latency(
 
 // ============== Traffic & connections ==============
 
-#[frb]
 pub async fn get_traffic_stats() -> std::result::Result<TrafficStats, String> {
     run(|| engine::api::get_traffic_stats().map(TrafficStats::from)).await
 }
 
-#[frb]
 pub async fn get_traffic_stats_dto() -> std::result::Result<TrafficStatsDto, String> {
     run(|| {
         engine::api::get_traffic_stats_dto().map(|value| {
@@ -504,55 +472,45 @@ pub async fn get_traffic_stats_dto() -> std::result::Result<TrafficStatsDto, Str
 /// Active connections as the UI's connection list.
 ///
 /// Convert the same active tracker rows used by the dashboard counters.
-#[frb]
 pub async fn get_connections() -> std::result::Result<Vec<ConnectionInfo>, String> {
     run(|| engine::api::get_active_connections().map(convert_vec)).await
 }
 
-#[frb]
 pub async fn get_connections_dto() -> std::result::Result<Vec<ConnectionDto>, String> {
     run(|| engine::api::get_connections_dto().map(convert_vec)).await
 }
 
-#[frb]
 pub async fn get_active_connections() -> std::result::Result<Vec<ActiveConnection>, String> {
     run(|| engine::api::get_active_connections().map(convert_vec)).await
 }
 
-#[frb]
 pub async fn close_connection(connection_id: String) -> std::result::Result<(), String> {
     run(move || engine::api::close_connection_by_id(connection_id)).await
 }
 
-#[frb]
 pub async fn close_connection_by_id(id: String) -> std::result::Result<(), String> {
     run(move || engine::api::close_connection_by_id(id)).await
 }
 
-#[frb]
 pub async fn close_active_connection(connection_id: String) -> std::result::Result<bool, String> {
     run(move || engine::api::close_active_connection(connection_id)).await
 }
 
-#[frb]
 pub async fn close_all_connections() -> std::result::Result<(), String> {
-    run(|| engine::api::close_all_connections()).await
+    run(engine::api::close_all_connections).await
 }
 
-#[frb]
 pub async fn close_all_connections_dto() -> std::result::Result<(), String> {
-    run(|| engine::api::close_all_connections_dto()).await
+    run(engine::api::close_all_connections_dto).await
 }
 
 /// Counters as `(total_count, total_upload, total_download, active_count)`.
-#[frb]
 pub async fn get_connection_stats() -> std::result::Result<(u64, u64, u64, u64), String> {
-    run(|| engine::api::get_connection_stats()).await
+    run(engine::api::get_connection_stats).await
 }
 
 // ============== Rules & DNS ==============
 
-#[frb]
 pub async fn get_rules() -> std::result::Result<Vec<RuleDto>, String> {
     run(|| engine::api::get_rules().map(convert_vec)).await
 }
@@ -565,7 +523,6 @@ pub async fn get_rules() -> std::result::Result<Vec<RuleDto>, String> {
 /// from rows it is not showing, so it asks for windows instead and the
 /// bridge keeps the snapshot — see `rule_index` for the details of when it is
 /// re-read.
-#[frb]
 pub async fn get_rules_window(
     offset: u32,
     limit: u32,
@@ -580,7 +537,6 @@ pub async fn get_rules_window(
 /// boundary. `limit` bounds the returned list; `matched` still reports how
 /// many rules matched in total, so the screen can say when it is showing a
 /// subset.
-#[frb]
 pub async fn search_rules(
     needle: String,
     limit: u32,
@@ -588,7 +544,6 @@ pub async fn search_rules(
     run(move || crate::rule_index::search(&needle, limit)).await
 }
 
-#[frb]
 pub async fn get_dns_config() -> std::result::Result<DnsConfigDto, String> {
     run(|| engine::api::get_dns_config().map(DnsConfigDto::from)).await
 }
@@ -607,7 +562,6 @@ pub async fn get_dns_config() -> std::result::Result<DnsConfigDto, String> {
 ///
 /// Calling this while an instance is already running returns the existing
 /// address instead of rebinding.
-#[frb]
 pub async fn start_recursive_dns(
     listen: String,
     cache_path: Option<String>,
@@ -622,7 +576,6 @@ pub async fn start_recursive_dns(
 }
 
 /// Stop the recursive resolver front-end.
-#[frb]
 pub async fn stop_recursive_dns() -> std::result::Result<(), String> {
     run(|| {
         recursive_dns::stop()?;
@@ -633,19 +586,16 @@ pub async fn stop_recursive_dns() -> std::result::Result<(), String> {
     .await
 }
 
-#[frb]
 pub async fn get_recursive_dns_status() -> std::result::Result<RecursiveDnsStatus, String> {
     run(|| Ok::<RecursiveDnsStatus, String>(recursive_dns::status())).await
 }
 
 /// Bounded completed resolver calls, independent of the engine log level.
-#[frb]
 pub async fn get_dns_query_events() -> std::result::Result<DnsQuerySnapshot, String> {
     run(|| Ok::<_, String>(DnsQuerySnapshot::from(recurse_x::observation::snapshot()))).await
 }
 
 /// Clear in-memory query history without touching DNS caches or active traffic.
-#[frb]
 pub async fn clear_dns_query_events() -> std::result::Result<(), String> {
     run(|| {
         recurse_x::observation::configure(256);
@@ -656,35 +606,29 @@ pub async fn clear_dns_query_events() -> std::result::Result<(), String> {
 
 // ============== Logs & diagnostics ==============
 
-#[frb]
 pub async fn get_logs(lines: Option<u32>) -> std::result::Result<Vec<String>, String> {
     run(move || engine::api::get_logs(lines)).await
 }
 
-#[frb]
 pub async fn clear_logs() -> std::result::Result<(), String> {
-    run(|| engine::api::clear_logs()).await
+    run(engine::api::clear_logs).await
 }
 
-#[frb]
 pub async fn set_log_level(level: String) -> std::result::Result<(), String> {
     let parsed = crate::logging::parse_level(&level)?;
     run(move || crate::logging::set_level(parsed)).await
 }
 
-#[frb]
 pub async fn get_system_info() -> std::result::Result<SystemInfo, String> {
     run(|| engine::api::get_system_info().map(SystemInfo::from)).await
 }
 
-#[frb]
 pub async fn get_version() -> String {
     run(|| Ok::<String, String>(engine::api::get_version()))
         .await
         .unwrap_or_default()
 }
 
-#[frb]
 pub async fn get_build_info() -> String {
     run(|| Ok::<String, String>(engine::api::get_build_info()))
         .await
@@ -700,17 +644,14 @@ pub async fn get_build_info() -> String {
 /// [`get_rpc_server_status`] reports only *that* one is required, never which
 /// — so the server that comes up is one nobody, this app included, can
 /// authenticate to. Pass a token you can actually show.
-#[frb]
 pub async fn start_rpc_server(port: u16, token: Option<String>) -> std::result::Result<(), String> {
     run(move || engine::api::start_rpc_server(port, token)).await
 }
 
-#[frb]
 pub async fn stop_rpc_server() -> std::result::Result<(), String> {
-    run(|| engine::api::stop_rpc_server()).await
+    run(engine::api::stop_rpc_server).await
 }
 
-#[frb]
 pub async fn get_rpc_server_status() -> std::result::Result<RpcServerStatus, String> {
     run(|| engine::api::get_rpc_server_status().map(RpcServerStatus::from)).await
 }
@@ -721,7 +662,6 @@ pub async fn get_rpc_server_status() -> std::result::Result<RpcServerStatus, Str
 /// `general.secret`, so this is for the case where the address changed after
 /// the engine came up: a config reload does not rebind the controller, and
 /// this is the only way to move it without stopping the proxy.
-#[frb]
 pub async fn start_external_controller(
     external_controller: String,
     secret: Option<String>,
@@ -733,17 +673,14 @@ pub async fn start_external_controller(
 ///
 /// A config without `general.external-controller` is not an error here: the
 /// engine reports success and leaves the controller off.
-#[frb]
 pub async fn start_external_controller_from_config() -> std::result::Result<(), String> {
-    run(|| engine::api::start_external_controller_from_config()).await
+    run(engine::api::start_external_controller_from_config).await
 }
 
-#[frb]
 pub async fn stop_external_controller() -> std::result::Result<(), String> {
-    run(|| engine::api::stop_external_controller()).await
+    run(engine::api::stop_external_controller).await
 }
 
-#[frb]
 pub async fn get_external_controller_status()
 -> std::result::Result<ExternalControllerStatus, String> {
     run(|| engine::api::get_external_controller_status().map(ExternalControllerStatus::from)).await
@@ -754,14 +691,12 @@ pub async fn get_external_controller_status()
 /// Read from the running instance rather than from the config the app holds,
 /// which is the whole point: a mode switched through the dashboard API is
 /// invisible to anything but this call.
-#[frb]
 pub async fn get_general_snapshot() -> std::result::Result<GeneralSnapshot, String> {
     run(|| engine::api::get_general_snapshot().map(GeneralSnapshot::from)).await
 }
 
 // ============== TUN ==============
 
-#[frb]
 pub async fn start_tun_mode(
     tun_name: String,
     tun_address: String,
@@ -770,17 +705,14 @@ pub async fn start_tun_mode(
     run(move || engine::api::start_tun_mode(tun_name, tun_address, tun_netmask)).await
 }
 
-#[frb]
 pub async fn stop_tun_mode() -> std::result::Result<(), String> {
     run(engine::api::stop_tun_mode).await
 }
 
-#[frb]
 pub async fn enable_tun_mode() -> std::result::Result<TunStatus, String> {
     run(|| mode_operation(engine::api::enable_tun_mode).map(TunStatus::from)).await
 }
 
-#[frb]
 pub async fn enable_tun_mode_with_mode(mode: String) -> std::result::Result<TunStatus, String> {
     run(move || {
         mode_operation(|| engine::api::enable_tun_mode_with_mode(mode)).map(TunStatus::from)
@@ -788,17 +720,14 @@ pub async fn enable_tun_mode_with_mode(mode: String) -> std::result::Result<TunS
     .await
 }
 
-#[frb]
 pub async fn disable_tun_mode() -> std::result::Result<TunStatus, String> {
     run(|| engine::api::disable_tun_mode().map(TunStatus::from)).await
 }
 
-#[frb]
 pub async fn get_tun_status() -> std::result::Result<TunStatus, String> {
     run(|| engine::api::get_tun_status().map(TunStatus::from)).await
 }
 
-#[frb]
 pub async fn set_vpn_fd(fd: i32) {
     let _ = run(move || {
         engine::api::set_vpn_fd(fd);
@@ -807,7 +736,6 @@ pub async fn set_vpn_fd(fd: i32) {
     .await;
 }
 
-#[frb]
 pub async fn clear_vpn_fd() {
     let _ = run(|| {
         engine::api::clear_vpn_fd();
@@ -816,7 +744,6 @@ pub async fn clear_vpn_fd() {
     .await;
 }
 
-#[frb]
 pub async fn set_protect_socket_callback_enabled(enabled: bool) {
     let _ = run(move || {
         engine::api::set_protect_socket_callback_enabled(enabled);
@@ -825,26 +752,12 @@ pub async fn set_protect_socket_callback_enabled(enabled: bool) {
     .await;
 }
 
-#[frb]
 pub async fn is_wintun_available() -> bool {
     run(|| Ok::<bool, String>(engine::api::is_wintun_available()))
         .await
         .unwrap_or(false)
 }
 
-#[frb]
-pub async fn get_wintun_dll_path() -> Option<String> {
-    run(|| Ok::<Option<String>, String>(engine::api::get_wintun_dll_path()))
-        .await
-        .unwrap_or(None)
-}
-
-#[frb]
-pub async fn ensure_wintun_dll() -> std::result::Result<String, String> {
-    run(|| engine::api::ensure_wintun_dll()).await
-}
-
-#[frb]
 pub async fn list_uwp_loopback() -> std::result::Result<Vec<UwpLoopbackEntry>, String> {
     run(|| {
         engine::api::list_uwp_loopback()
@@ -853,19 +766,16 @@ pub async fn list_uwp_loopback() -> std::result::Result<Vec<UwpLoopbackEntry>, S
     .await
 }
 
-#[frb]
 pub async fn set_uwp_loopback(family: String, exempt: bool) -> std::result::Result<(), String> {
     run(move || engine::api::set_uwp_loopback(&family, exempt)).await
 }
 
 // ============== Platform proxy mode ==============
 
-#[frb]
 pub async fn set_windows_proxy_mode(mode: String) -> std::result::Result<bool, String> {
     run(move || mode_operation(|| engine::api::set_windows_proxy_mode(mode))).await
 }
 
-#[frb]
 pub async fn get_windows_proxy_mode_str() -> String {
     run(|| Ok::<String, String>(engine::api::get_windows_proxy_mode_str()))
         .await
@@ -874,7 +784,6 @@ pub async fn get_windows_proxy_mode_str() -> String {
 
 /// Windows TUN counters as `(packets_received, packets_sent, bytes_received,
 /// bytes_sent, tcp_connections, udp_sessions)`.
-#[frb]
 pub async fn get_windows_tun_stats() -> std::result::Result<(u64, u64, u64, u64, u64, u64), String>
 {
     run(|| {
@@ -894,7 +803,6 @@ pub async fn get_windows_tun_stats() -> std::result::Result<(u64, u64, u64, u64,
     .await
 }
 
-#[frb]
 pub async fn set_android_vpn_fd(fd: i32) {
     let _ = run(move || {
         engine::api::set_android_vpn_fd(fd);
@@ -903,14 +811,12 @@ pub async fn set_android_vpn_fd(fd: i32) {
     .await;
 }
 
-#[frb]
 pub async fn get_android_vpn_fd() -> i32 {
     run(|| Ok::<i32, String>(engine::api::get_android_vpn_fd()))
         .await
         .unwrap_or(-1)
 }
 
-#[frb]
 pub async fn clear_android_vpn_fd() {
     let _ = run(|| {
         engine::api::clear_android_vpn_fd();
@@ -919,7 +825,6 @@ pub async fn clear_android_vpn_fd() {
     .await;
 }
 
-#[frb]
 pub async fn set_android_proxy_mode(mode: String) {
     let _ = run(move || {
         engine::api::set_android_proxy_mode(mode);
@@ -930,19 +835,16 @@ pub async fn set_android_proxy_mode(mode: String) {
     .await;
 }
 
-#[frb]
 pub async fn get_android_proxy_mode() -> String {
     run(|| Ok::<String, String>(engine::api::get_android_proxy_mode()))
         .await
         .unwrap_or_default()
 }
 
-#[frb]
 pub async fn start_android_vpn() -> std::result::Result<bool, String> {
-    run(|| engine::api::start_android_vpn()).await
+    run(engine::api::start_android_vpn).await
 }
 
-#[frb]
 pub async fn stop_android_vpn() -> std::result::Result<bool, String> {
-    run(|| engine::api::stop_android_vpn()).await
+    run(engine::api::stop_android_vpn).await
 }

@@ -8,6 +8,7 @@ from zipfile import ZipFile
 
 with patch.object(sys, 'path', [str(Path(__file__).resolve().parents[2]), *sys.path]):
     from scripts import verify_android_apks as apks
+    from scripts.mobile_version import project_version, version_info
 
 
 class AndroidApksTest(unittest.TestCase):
@@ -27,7 +28,7 @@ class AndroidApksTest(unittest.TestCase):
                 apks.signing_certificate(report)
 
     def test_rejects_abi_version_offsets_and_swapped_modes(self):
-        version, revision, code = apks.version_info('version: 1.1.5+2\n')
+        version, revision, code = version_info('version: 1.1.5+2\n')
         self.assertEqual((version, revision, code), ('1.1.5', 2, 101050002))
         package = "package: name='com.blueokanna.arcadiaplus' versionCode='101050002' versionName='1.1.5'\n"
         apks.verify_identity(package, 'release', version, code)
@@ -50,9 +51,26 @@ class AndroidApksTest(unittest.TestCase):
                 apks.verify_flutter(archive, {'arm64-v8a', 'armeabi-v7a'}, 'release')
 
     @patch.object(apks, 'build_tools', return_value=Path('tools'))
+    def test_stable_signer_is_required_only_for_release(self, _tools):
+        stable, development = 'af' * 32, '23' * 32
+        modes = ('debug', 'release')
+        with patch.object(apks, 'verify_apk', side_effect=[development] * 4 + [stable] * 4):
+            apks.verify_set(modes, 'nm', release_certificate=stable.upper())
+        for signer, invalid_mode in ((development, 'release'), (stable, 'debug')):
+            with patch.object(apks, 'verify_apk', return_value=signer), tempfile.TemporaryDirectory() as temp:
+                version, revision, _ = project_version()
+                dest = Path(temp) / 'dist'
+                with self.assertRaisesRegex(ValueError, f'certificate for {invalid_mode}'):
+                    apks.verify_set(modes, 'nm', f'v{version}+{revision}', dest, stable)
+                self.assertFalse(dest.exists())
+        for selected, digest in ((('debug',), stable), (modes, ''), (modes, 'x' * 64)):
+            with self.assertRaisesRegex(ValueError, 'SHA-256'):
+                apks.verify_set(selected, 'nm', release_certificate=digest)
+
+    @patch.object(apks, 'build_tools', return_value=Path('tools'))
     def test_only_verified_sets_are_staged(self, _tools):
         with tempfile.TemporaryDirectory() as directory, patch.object(apks, 'OUTPUT', Path(directory)):
-            version, revision, _ = apks.version_info((apks.ROOT / 'pubspec.yaml').read_text('utf8'))
+            version, revision, _ = project_version()
             tag = f'v{version}+{revision}'
             dest = Path(directory) / 'dist'
             modes = ('debug', 'release')

@@ -99,22 +99,31 @@ class GlassSurface extends StatelessWidget {
         final solid = effect == NavigationEffect.solid;
         final filter = _filter(effect, limited: limited);
         final base = indicator
-            ? colors.secondaryContainer
-            : colors.surfaceContainerLow;
+            ? Color.alphaBlend(
+                colors.primary.withValues(alpha: highContrast ? 0 : .075),
+                dark ? Colors.black : Colors.white,
+              )
+            : colors.surfaceContainer;
         final tint = appearance.tint;
+        // The indicator already sits above a tinted capsule. Leave enough of
+        // that backdrop visible for the rim refraction to survive both layers.
         final opacity = indicator
-            ? .41 + .45 * tint
+            ? .73 + .23 * tint
             : dark
             ? .78 + .19 * tint
-            : .63 + .28 * tint;
-        final rim = solid
-            ? (highContrast ? colors.onSurface : colors.outlineVariant)
-            : Colors.white.withValues(alpha: dark ? .36 : .86);
+            : .76 + .20 * tint;
+        final rim = highContrast
+            ? colors.onSurface
+            : indicator
+            ? colors.primary.withValues(alpha: .10)
+            : dark
+            ? Colors.white.withValues(alpha: .17)
+            : colors.onSurface.withValues(alpha: .13);
         Widget pane = DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: borderRadius,
             color: solid ? base : base.withValues(alpha: opacity),
-            border: Border.all(color: rim, width: indicator ? 1.1 : .9),
+            border: Border.all(color: rim, width: highContrast ? 1.5 : .8),
           ),
           child: switch (effect) {
             NavigationEffect.liquidGlass => _LiquidFinish(indicator: indicator),
@@ -182,8 +191,8 @@ class _LiquidFinish extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withValues(alpha: dark ? .085 : .38),
-            colors.primary.withValues(alpha: indicator ? .10 : .025),
+            Colors.white.withValues(alpha: dark ? .065 : .38),
+            colors.primary.withValues(alpha: indicator ? .02 : .025),
             Colors.transparent,
             Colors.white.withValues(alpha: dark ? .06 : .26),
           ],
@@ -212,7 +221,7 @@ class _AeroFinish extends StatelessWidget {
           colors: [
             light,
             hue.withValues(alpha: .12),
-            hue.withValues(alpha: dark ? .14 : (indicator ? .34 : .22)),
+            hue.withValues(alpha: dark ? .11 : (indicator ? .20 : .18)),
             hue.withValues(alpha: .06),
             light,
           ],

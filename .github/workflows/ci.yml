@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - dev
   pull_request:
   workflow_dispatch:
     inputs:
@@ -33,6 +34,9 @@ jobs:
 
       - name: Check the changelog for the current build
         run: python3 scripts/check_release_notes.py
+
+      - name: Verify dashboard preview dimensions and SHA-256 digests
+        run: python3 scripts/update_readme_image_manifest.py --check
 
       - uses: actions/setup-node@v5
         with:
@@ -247,6 +251,10 @@ jobs:
           flutter pub get --enforce-lockfile
           flutter build ${{ matrix.build-args }} --no-pub
 
+      - name: Check iOS identity selection against the macOS keychain
+        if: matrix.platform == 'ios'
+        run: python3 -m unittest discover -s scripts/tests -p 'test_ios_release_signing.py'
+
       - name: Verify the iOS profile runtime
         if: matrix.platform == 'ios'
         run: python3 scripts/check_profile_assets.py build/ios/iphoneos/Runner.app
@@ -408,11 +416,12 @@ jobs:
       - name: Build the release HAP
         shell: bash
         run: |
-          set -o pipefail
+          set -euo pipefail
+          code="$(python3 scripts/mobile_version.py)"
           # Kept where the failure report below can still read it: the step's
           # own log dies with the step, and the very first failure can be
           # inside the Flutter tool, long before hvigor writes anything.
-          flutter build hap --release --no-codesign 2>&1 | tee "$RUNNER_TEMP/hap-build.log"
+          flutter build hap --release --no-codesign --build-number="$code" 2>&1 | tee "$RUNNER_TEMP/hap-build.log"
 
       - name: Report why the HAP build failed
         if: failure()

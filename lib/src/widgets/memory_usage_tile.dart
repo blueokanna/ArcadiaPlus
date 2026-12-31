@@ -17,80 +17,96 @@ class MemoryUsageTile extends StatelessWidget {
     final l10n = AppLocalizations.of(context) ?? AppLocalizations(locale);
     final theme = Theme.of(context);
     final c = theme.colorScheme;
-    final number = NumberFormat(
-      '0.#',
-      locale.toLanguageTag().replaceAll('-', '_'),
-    );
-    String mb(int bytes) => '${number.format(bytes / 1000000)} MB';
+    final number = NumberFormat('0.#', locale.toString());
     const limit = AppMemoryPolicy.processBudgetBytes;
+
+    Widget gauge(String title, IconData icon, int? bytes, Color color) {
+      final value = bytes == null
+          ? '—'
+          : '${number.format(bytes / 1000000)} MB';
+      return Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 5,
+          children: [
+            Row(
+              spacing: 5,
+              children: [
+                Icon(icon, size: 17, color: color),
+                Flexible(child: Text(title, style: theme.textTheme.labelLarge)),
+              ],
+            ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: DashboardStyle.number(
+                  theme.textTheme.titleMedium,
+                  c.onSurface,
+                ),
+                semanticsLabel: bytes == null
+                    ? l10n.memorySampleUnavailable
+                    : value,
+              ),
+            ),
+            if (bytes == null)
+              // Reserve the track during startup so the controls below the
+              // card stay in place when the first native sample arrives.
+              Container(
+                height: 7,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              )
+            else
+              LinearProgressIndicator(
+                value: (bytes / limit).clamp(0, 1),
+                minHeight: 7,
+                color: color,
+                backgroundColor: color.withValues(alpha: .15),
+                borderRadius: BorderRadius.circular(8),
+                trackGap: 4,
+                stopIndicatorColor: color,
+                stopIndicatorRadius: 2,
+                semanticsLabel: '$title · $value / 300 MB',
+              ),
+          ],
+        ),
+      );
+    }
+
     return ValueListenableBuilder<ProcessMemory>(
       valueListenable: samples ?? AppMemoryPolicy.memory,
       builder: (context, memory, _) {
-        final (residentBytes: rss, peakBytes: peak) = memory;
-        final overBudget = peak != null && peak >= limit;
-        final nearBudget = rss != null && rss >= limit * .9;
-        final bg = overBudget ? c.errorContainer : c.surfaceContainerLow;
-        final fg = overBudget ? c.onErrorContainer : c.onSurface;
-        final subdued = overBudget ? c.onErrorContainer : c.onSurfaceVariant;
+        final (:residentBytes, :coreBytes) = memory;
+        // An allocation counter may exceed resident pages. Never manufacture
+        // a negative reading or count all RSS as app memory during startup.
+        final app =
+            residentBytes != null &&
+                coreBytes != null &&
+                residentBytes >= coreBytes
+            ? residentBytes - coreBytes
+            : null;
         return DecoratedBox(
           key: const ValueKey('process-memory'),
-          decoration: BoxDecoration(color: bg, borderRadius: AppShapes.large),
+          decoration: BoxDecoration(
+            color: c.surfaceContainerLow,
+            borderRadius: AppShapes.large,
+          ),
           child: Padding(
             padding: DashboardStyle.tilePadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 5,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              spacing: 16,
               children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  runSpacing: 3,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 6,
-                      children: [
-                        Icon(Icons.memory_rounded, size: 17, color: subdued),
-                        Flexible(
-                          child: Text(
-                            l10n.processRss,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: subdued,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      rss == null ? '—' : mb(rss),
-                      style: DashboardStyle.number(
-                        theme.textTheme.labelLarge,
-                        fg,
-                      ),
-                      semanticsLabel: rss == null
-                          ? l10n.memorySampleUnavailable
-                          : null,
-                    ),
-                  ],
+                gauge(
+                  l10n.coreMemory,
+                  Icons.memory_rounded,
+                  coreBytes,
+                  c.primary,
                 ),
-                if (rss != null)
-                  ExcludeSemantics(
-                    child: LinearProgressIndicator(
-                      value: (rss / limit).clamp(0, 1),
-                      color: overBudget || nearBudget ? c.error : c.primary,
-                      backgroundColor: overBudget
-                          ? c.error.withValues(alpha: .18)
-                          : c.outlineVariant,
-                      minHeight: 4,
-                      borderRadius: AppShapes.small,
-                    ),
-                  ),
-                if (peak != null)
-                  Text(
-                    '${l10n.processPeak} ${mb(peak)} / ${mb(limit)}',
-                    style: theme.textTheme.bodySmall?.copyWith(color: subdued),
-                  ),
+                gauge(l10n.appMemory, Icons.widgets_rounded, app, c.tertiary),
               ],
             ),
           ),

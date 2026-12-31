@@ -24,6 +24,8 @@ import zipfile
 from verify_android_device import dns_wire_counters, installed_apk_path, require_wire_emulator, run, verify_apk, vpn_network
 
 PACKAGE = "com.blueokanna.arcadiaplus"
+PROCESS_BUDGET_BYTES = 300_000_000
+MEMORY_STAGES = ("dashboard_kib", "connected_kib", "disconnected_kib")
 SOURCES = {"CheckIP", "IPQuery", "ipify", "IP.SB"}
 LABELS = {
     "stopped": {"Stopped", "已停止"},
@@ -55,6 +57,13 @@ def controls(xml):
         if node.get("package") != PACKAGE:
             continue
         text = node.get("content-desc") or node.get("text") or ""
+        # Flutter can merge the engine title, status, hint and live readings.
+        # Never use a fragment of a merged label as a tappable control.
+        lines = text.splitlines()
+        if len(lines) > 1 and lines[0] in {"Corduit engine", "Corduit 内核", "Corduit 核心"}:
+            for key in ("stopped", "running"):
+                if lines[1] in LABELS[key]:
+                    result[key] = None
         if address_label(text):
             result["address"] = None
         if text in SOURCES:
@@ -80,6 +89,14 @@ def memory_kib(status):
     if len(pairs) != 2 or not fields.get("VmHWM", 0) >= fields.get("VmRSS", 0) > 0:
         raise RuntimeError("Invalid RSS or high-water mark in process status")
     return fields
+
+
+def peak_rss_bytes(sample):
+    # A later /proc sample can be lower than the value seen while connected.
+    stages = MEMORY_STAGES
+    if "hidden_kib" in sample or "resumed_kib" in sample:
+        stages += ("hidden_kib", "resumed_kib")
+    return max(sample[stage]["VmHWM"] for stage in stages) * 1024
 
 
 LIBRARIES = ('librust_lib_arcadiaplus.so', 'libflutter.so', 'libapp.so')
@@ -205,7 +222,31 @@ class Dashboard:
             if "-P OUTPUT " not in rules or any(tag in rules for tag in ("ARCPLUS_", "AP_DNS_", "AP_COUNT_")):
                 raise RuntimeError("Stop Root capture and remove leftover DNS counters before benchmarking")
 
-    def measure(self, wire, *, smaps_apk=None):
+    def check_hidden_vpn(self, pid, network):
+        self.shell("input", "keyevent", "KEYCODE_HOME")
+        deadline = time.monotonic() + 10
+        while True:
+            focus = self.shell("dumpsys", "window")
+            window = re.search(r"mCurrentFocus=Window\{([^}\n]+)\}", focus)
+            if window and PACKAGE not in window[1]:
+                break
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Dashboard did not lose focus")
+            time.sleep(.25)
+        # A VpnService remains a foreground process after Home. Android rejects
+        # background trims here and can also reject a weaker running trim.
+        time.sleep(3)
+        hidden = self.sample(pid)
+        if self.network(True) != network:
+            raise RuntimeError("VPN changed while the dashboard was hidden")
+        self.shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+        self.wait("running")
+        resumed = self.sample(pid)
+        if self.network(True) != network:
+            raise RuntimeError("VPN changed on return to the dashboard")
+        return {"hidden_kib": hidden, "resumed_kib": resumed}
+
+    def measure(self, wire, *, smaps_apk=None, trim_memory=False):
         self.network(False)
         self.require_no_root_capture()
         self.shell("am", "force-stop", PACKAGE)
@@ -216,6 +257,8 @@ class Dashboard:
             if not total or "Status: ok" not in launch or "LaunchState: COLD" not in launch:
                 raise RuntimeError("Expected a successful cold launch")
             pid = self.shell("pidof", PACKAGE)
+            if trim_memory:
+                self.shell("am", "send-trim-memory", PACKAGE, "RUNNING_LOW")
             self.wait("stopped")
             source = self.wait("source", required=wire)
             result = {
@@ -234,6 +277,8 @@ class Dashboard:
                     raise RuntimeError(f"Plaintext DNS on the stopped dashboard: {totals}")
                 result["stopped_dns_wire"] = totals
         try:
+            if trim_memory:
+                self.shell("am", "send-trim-memory", PACKAGE, "RUNNING_CRITICAL")
             self.wait("start", tap=True)
             self.wait("running")
             network = self.network(True)
@@ -245,6 +290,8 @@ class Dashboard:
             if self.network(True) != network:
                 raise RuntimeError("VPN reconnected during measurement")
             result["vpn_network"] = network
+            if trim_memory:
+                result.update(self.check_hidden_vpn(pid, network))
             self.wait("stop", tap=True)
             self.wait("stopped")
             self.network(False)
@@ -256,6 +303,8 @@ class Dashboard:
             raise
         time.sleep(2)
         result["disconnected_kib"] = self.sample(pid)
+        result["peak_rss_bytes"] = peak_rss_bytes(result)
+        result["within_budget"] = result["peak_rss_bytes"] <= PROCESS_BUDGET_BYTES
         if smaps_apk is not None:
             result['disconnected_smaps'] = self.mappings(pid, smaps_apk)
         self.network(False)
@@ -271,20 +320,31 @@ def main():
     extra = parser.add_mutually_exclusive_group()
     extra.add_argument("--dns-wire", action="store_true", help="Also check TCP/UDP 53 traffic and selected names during cold launch")
     extra.add_argument("--smaps", action="store_true", help="Read memory mappings in a separate profiling run")
+    extra.add_argument("--trim-memory", action="store_true", help="Send memory warnings at launch and before VPN start, then verify the same process and VPN on resume")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     dashboard = Dashboard(args.serial)
     report = {"package": PACKAGE, "apk_sha256": dashboard.check_apk(args.apk),
-              "utc": datetime.now(timezone.utc).isoformat(), "samples": []}
+              "utc": datetime.now(timezone.utc).isoformat(), "budget_bytes": PROCESS_BUDGET_BYTES, "samples": []}
+    if args.trim_memory:
+        mem = re.search(r"^MemTotal:\s+(\d+) kB$", dashboard.shell("cat", "/proc/meminfo"), re.M)
+        if not mem or not int(mem[1]):
+            raise RuntimeError("Cannot read the guest memory size")
+        report.update(guest_memory_kib=int(mem[1]), heap_growth_limit=dashboard.shell("getprop", "dalvik.vm.heapgrowthlimit"),
+                      trim_levels=["RUNNING_LOW", "RUNNING_CRITICAL"])
     samples = report["samples"]
     for _ in range(args.rounds):
-        samples.append(dashboard.measure(args.dns_wire, smaps_apk=args.apk if args.smaps else None))
+        samples.append(dashboard.measure(args.dns_wire, smaps_apk=args.apk if args.smaps else None,
+                                         trim_memory=args.trim_memory))
     if dashboard.check_apk(args.apk) != report["apk_sha256"]:
         raise RuntimeError("The installed APK changed during measurement")
+    report["max_peak_rss_bytes"] = max(row["peak_rss_bytes"] for row in samples)
+    report["runs_over_budget"] = sum(not row["within_budget"] for row in samples)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print("Median cold launch (ms)", statistics.median(row["total_time_ms"] for row in samples))
-    for stage in ("dashboard_kib", "connected_kib", "disconnected_kib"):
+    print("Maximum process peak (bytes)", report["max_peak_rss_bytes"], "runs over budget", report["runs_over_budget"])
+    for stage in MEMORY_STAGES:
         print(stage, {key: round(statistics.median(row[stage][key] for row in samples) / 1024, 1)
                       for key in ("VmRSS", "VmHWM")}, "MiB")
 

@@ -1091,6 +1091,16 @@ rules: ["MATCH,ike"]
       key-fixture
       -----END PRIVATE KEY-----''');
       ConfigConverter.validateSubscription(portable);
+      ConfigConverter.validateSubscription(yaml, allowLocalListeners: true);
+      expect(
+        () => ConfigConverter.validateSubscription(
+          yaml.replaceFirst('rules:', '''  - {name: extra, type: trojan, server: test.example, port: 443, password: test, skip-cert-verify: true}
+rules:'''),
+          allowLocalListeners: true,
+        ),
+        throwsFormatException,
+      );
+      expect(() => convert(yaml), throwsFormatException);
       final remote = (convert(portable)['outbounds'] as List).firstWhere(
         (item) => item['tag'] == 'ike',
       );
@@ -1098,8 +1108,13 @@ rules: ["MATCH,ike"]
         optionsOf(remote['options'])['client-key'],
         contains('\nkey-fixture\n'),
       );
-      final outbounds = convert(yaml)['outbounds'] as List;
-      final ike = outbounds.firstWhere((item) => item['tag'] == 'ike');
+      final local = ConfigConverter.convertClashYaml(
+        yaml,
+        allowLocalListeners: true,
+      );
+      final ike = (local['outbounds'] as List).firstWhere(
+        (item) => item['tag'] == 'ike',
+      );
       expect(optionsOf(ike['options'])['client-key'], '/configured/client.key');
       expect(
         optionsOf(ike['options'])['client-cert'],

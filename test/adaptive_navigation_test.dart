@@ -1,11 +1,201 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:arcadia_expressive/material.dart';
+import 'package:arcadiaplus/src/l10n/app_localizations.dart';
+import 'package:arcadiaplus/src/providers/navigation_preferences.dart';
+import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/utils/page_transitions.dart';
+import 'package:arcadiaplus/src/widgets/adaptive_scaffold.dart';
+import 'package:arcadiaplus/src/widgets/navigation_bar.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:arcadiaplus/src/widgets/adaptive_scaffold.dart';
+
+import 'support/test_fonts.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadAppFonts);
+  const items = {
+    '/': '首页',
+    '/proxies': '代理',
+    '/profiles': '配置',
+    '/connections': '请求',
+    '/settings': '设置',
+  };
+  const delegates = [
+    AppLocalizations.delegate,
+    GlobalMaterialLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+  ];
+
+  testWidgets('Chinese preview fits all five labels at 320 dp with 2x text', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        locale: const Locale('zh', 'CN'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: delegates,
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: const Scaffold(
+            body: Padding(
+              padding: EdgeInsets.all(16),
+              child: NavigationPreview(appearance: NavigationAppearance()),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final label in items.values) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      final text = tester.renderObject<RenderParagraph>(find.text(label));
+      expect(text.didExceedMaxLines, isFalse, reason: label);
+    }
+  });
+
+  testWidgets('Chinese bar and rail follow the same five routes in order', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.reset);
+    final router = GoRouter(
+      routes: [
+        ShellRoute(
+          builder: (_, _, child) => AdaptiveScaffold(body: child),
+          routes: [
+            for (final path in items.keys)
+              GoRoute(path: path, builder: (_, _) => Text('page:$path')),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      MaterialApp.router(
+        theme: ThemeData(platform: TargetPlatform.android),
+        locale: const Locale('zh', 'CN'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: delegates,
+        routerConfig: router,
+      ),
+    );
+    for (final vertical in [false, true]) {
+      if (vertical) tester.view.physicalSize = const Size(1280, 800);
+      await tester.pumpAndSettle();
+      expect(find.byType(TextButton), findsNWidgets(5));
+      expect(find.byKey(const ValueKey('nav-/logs')), findsNothing);
+      final destinations = tester.semantics
+          .simulatedAccessibilityTraversal()
+          .where((node) => items.containsValue(node.label));
+      expect(
+        destinations.map((node) => node.label),
+        orderedEquals(items.values),
+      );
+      var edge = 0.0;
+      for (final item in items.entries) {
+        final button = find.byKey(ValueKey('nav-${item.key}'));
+        final bounds = tester.getRect(button);
+        expect(
+          vertical ? bounds.top : bounds.left,
+          greaterThanOrEqualTo(edge - .01),
+        );
+        expect(bounds.shortestSide, greaterThanOrEqualTo(48));
+        edge = vertical ? bounds.bottom : bounds.right;
+        final tooltip = find.ancestor(
+          of: button,
+          matching: find.byType(Tooltip),
+        );
+        expect(tester.widget<Tooltip>(tooltip).message, item.value);
+        final semantics = tester.getSemantics(button).getSemanticsData();
+        expect(semantics.label, item.value);
+        expect(semantics.hasAction(SemanticsAction.tap), isTrue);
+        await tester.tap(find.text(item.value));
+        await tester.pumpAndSettle();
+        expect(find.text('page:${item.key}'), findsOneWidget);
+        expect(find.byKey(ValueKey('glyph-${item.key}-true')), findsOneWidget);
+        for (final path in items.keys) {
+          final node = tester.getSemantics(find.byKey(ValueKey('nav-$path')));
+          expect(
+            node.getSemanticsData().flagsCollection.isSelected.toBoolOrNull(),
+            path == item.key,
+            reason: 'Selection for $path after opening ${item.key}',
+          );
+        }
+      }
+      final next = vertical
+          ? LogicalKeyboardKey.arrowDown
+          : LogicalKeyboardKey.arrowRight;
+      for (final path in items.keys) {
+        final active = find.byKey(
+          ValueKey('glyph-${router.state.uri.path}-true'),
+        );
+        Focus.of(tester.element(active)).requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(next);
+        await tester.pumpAndSettle();
+        expect(find.text('page:$path'), findsOneWidget);
+      }
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final direction in TextDirection.values) {
+    testWidgets('landscape cutouts leave the full rail width in $direction', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(852, 393);
+      const cutouts = FakeViewPadding(left: 44, right: 44);
+      tester.view.viewPadding = cutouts;
+      tester.view.padding = cutouts;
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const page = ValueKey('safe-page');
+      final router = GoRouter(
+        routes: [
+          ShellRoute(
+            builder: (_, _, child) => Directionality(
+              textDirection: direction,
+              child: AdaptiveScaffold(body: child),
+            ),
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (_, _) =>
+                    const SafeArea(child: SizedBox.expand(key: page)),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final home = tester.getRect(find.byKey(const ValueKey('nav-/')));
+      final content = tester.getRect(find.byKey(page));
+      expect(home.width, greaterThanOrEqualTo(48));
+      expect(home.center.dx, direction == TextDirection.ltr ? 88 : 764);
+      expect(content.left, direction == TextDirection.ltr ? 132 : 44);
+      expect(content.width, 852 - 44 * 2 - 88);
+    });
+  }
+
   testWidgets(
     'releasing over Settings from a secondary page navigates like a tap',
     (tester) async {
@@ -131,7 +321,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        Focus.of(tester.element(find.byIcon(Icons.space_dashboard_rounded)))
+        Focus.of(tester.element(find.byKey(const ValueKey('glyph-/-true'))))
             .requestFocus();
         await tester.pump();
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
@@ -241,14 +431,14 @@ void main() {
       await reverse.moveTo(proxies);
       await tester.pump();
       expect(tester.getCenter(lens).dx, closeTo(proxies.dx, .1));
-      expect(find.byIcon(Icons.public_rounded), findsOneWidget);
+      expect(find.byKey(const ValueKey('glyph-/proxies-true')), findsOneWidget);
       expect(find.text('page:/'), findsOneWidget);
       await reverse.cancel();
       await tester.pumpAndSettle();
       expect(tester.getCenter(lens).dx, closeTo(home.dx, .1));
       expect(tester.element(lens), same(original));
       expect(tester.renderObject(lens), same(originalRenderObject));
-      expect(find.byIcon(Icons.space_dashboard_rounded), findsOneWidget);
+      expect(find.byKey(const ValueKey('glyph-/-true')), findsOneWidget);
       final gesture = await tester.startGesture(home);
       await gesture.moveTo(Offset(halfway, home.dy));
       await tester.pump();
@@ -260,7 +450,7 @@ void main() {
       expect(find.text('page:/'), findsOneWidget);
       await gesture.moveTo(proxies - Offset(sign * 10, 0));
       await tester.pump();
-      expect(find.byIcon(Icons.public_rounded), findsOneWidget);
+      expect(find.byKey(const ValueKey('glyph-/proxies-true')), findsOneWidget);
       await gesture.up();
       await tester.pumpAndSettle();
       expect(
@@ -268,7 +458,7 @@ void main() {
         closeTo(proxies.dx, 0.1),
       );
       expect(find.text('page:/proxies'), findsOneWidget);
-      expect(find.byIcon(Icons.public_rounded), findsOneWidget);
+      expect(find.byKey(const ValueKey('glyph-/proxies-true')), findsOneWidget);
       expect(tester.element(lens), same(original));
       expect(tester.renderObject(lens), same(originalRenderObject));
       expect(tester.takeException(), isNull);
@@ -319,10 +509,8 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(
-          find.text('Logs'),
-          platform == TargetPlatform.android ? findsNothing : findsOneWidget,
-        );
+        expect(find.text('Logs'), findsNothing);
+        expect(find.text('Requests'), findsOneWidget);
         final settings = find.text('Settings');
         await tester.ensureVisible(settings);
         await tester.tap(settings);
@@ -333,10 +521,18 @@ void main() {
         tester.view.physicalSize = Size(size.height, size.width);
         await tester.pumpAndSettle();
         expect(find.text('page:/settings'), findsOneWidget);
+        expect(find.text('Logs'), findsNothing);
+        expect(find.text('Requests'), findsOneWidget);
+        router.push('/logs');
+        await tester.pumpAndSettle();
+        expect(find.text('page:/logs'), findsOneWidget);
         expect(
-          find.text('Logs'),
-          platform == TargetPlatform.android ? findsNothing : findsOneWidget,
+          find.byKey(const ValueKey('glyph-/settings-true')),
+          findsOneWidget,
         );
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(find.text('page:/settings'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       });

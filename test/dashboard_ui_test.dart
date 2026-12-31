@@ -128,14 +128,42 @@ void main() {
     ),
   );
 
-  for (final (size, platform) in [
-    (const Size(390, 844), TargetPlatform.android),
-    (const Size(800, 1280), TargetPlatform.android),
-    (const Size(1280, 800), TargetPlatform.android),
-    (const Size(1440, 960), TargetPlatform.windows),
+  // The rail widens at 1000 dp. Exercise both sides of the column threshold
+  // with each rail width, including a window that needs room for larger type.
+  const allLocales = bool.fromEnvironment('DASHBOARD_ALL_LOCALES');
+  final locales = allLocales
+      ? AppLocalizations.supportedLocales
+      : const [Locale('zh', 'CN')];
+  final variants = [
+    for (final locale in locales)
+      for (final brightness in Brightness.values) (locale, brightness),
+  ];
+  const landscape = Size(852, 393);
+  for (final (size, platform, scale, paired) in [
+    (const Size(320, 680), TargetPlatform.android, 2.0, false),
+    (const Size(390, 844), TargetPlatform.android, 1.0, false),
+    (const Size(599, 842), TargetPlatform.android, 1.0, false),
+    (const Size(600, 842), TargetPlatform.android, 1.0, false),
+    (const Size(800, 1280), TargetPlatform.android, 1.0, false),
+    (landscape, TargetPlatform.iOS, 1.3, false),
+    (const Size(875, 1256), TargetPlatform.android, 1.0, false),
+    (const Size(876, 1256), TargetPlatform.android, 1.0, true),
+    (const Size(963, 1256), TargetPlatform.android, 1.0, true),
+    (const Size(964, 1256), TargetPlatform.android, 1.0, true),
+    (const Size(1024, 1792), TargetPlatform.android, 1.0, true),
+    (const Size(1032, 1376), TargetPlatform.iOS, 1.0, true),
+    (const Size(1000, 900), TargetPlatform.windows, 1.0, false),
+    (const Size(1099, 980), TargetPlatform.windows, 1.0, false),
+    (const Size(1100, 980), TargetPlatform.windows, 1.0, true),
+    (const Size(1280, 800), TargetPlatform.android, 1.0, true),
+    (const Size(1440, 960), TargetPlatform.windows, 1.0, true),
+    (const Size(1537, 1040), TargetPlatform.windows, 1.5, false),
+    (const Size(1538, 1040), TargetPlatform.windows, 1.5, true),
+    (const Size(1600, 1040), TargetPlatform.windows, 1.6, false),
   ]) {
-    for (final brightness in Brightness.values) {
-      testWidgets('expressive shell $size $brightness', (tester) async {
+    for (final (locale, brightness) in variants) {
+      final name = 'expressive shell $size $brightness $locale';
+      testWidgets(name, (tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = size;
         debugDefaultTargetPlatformOverride = platform;
@@ -188,7 +216,7 @@ void main() {
                 AppTheme.defaultTheme,
                 brightness,
               ).copyWith(platform: platform),
-              locale: const Locale('zh', 'CN'),
+              locale: locale,
               supportedLocales: AppLocalizations.supportedLocales,
               localizationsDelegates: const [
                 AppLocalizations.delegate,
@@ -196,8 +224,16 @@ void main() {
                 GlobalWidgetsLocalizations.delegate,
                 GlobalCupertinoLocalizations.delegate,
               ],
-              builder: (context, child) =>
-                  RepaintBoundary(key: boundary, child: child!),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(scale),
+                  highContrast: scale > 1,
+                  padding: size == landscape
+                      ? const EdgeInsets.only(left: 44, right: 16, bottom: 12)
+                      : EdgeInsets.zero,
+                ),
+                child: RepaintBoundary(key: boundary, child: child!),
+              ),
             ),
           ),
         );
@@ -205,9 +241,27 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(
           find.byKey(const ValueKey('floating-navigation')),
-          size.width < 600 ? findsOneWidget : findsNothing,
+          size.width < 600 ||
+                  (platform != TargetPlatform.windows &&
+                      size.height > size.width)
+              ? findsOneWidget
+              : findsNothing,
         );
-        if (capture) {
+        final home = tester.getRect(find.byType(HomeScreen));
+        if (size == landscape) {
+          expect(home.left, 44 + 88);
+          expect(home.right, size.width - 16);
+        }
+        final status = tester.getRect(find.byType(StatusCard));
+        if (paired) {
+          final traffic = tester.getRect(find.byType(TrafficSummaryCard));
+          expect(status.right, lessThan(home.center.dx));
+          expect(traffic.left, greaterThan(home.center.dx));
+          expect(traffic.right, lessThanOrEqualTo(home.right));
+        } else {
+          expect(status.center.dx, closeTo(home.center.dx, 1));
+        }
+        if (capture && locale == const Locale('zh', 'CN')) {
           await tester.runAsync(() async {
             final image =
                 await (boundary.currentContext!.findRenderObject()!
@@ -224,7 +278,31 @@ void main() {
             image.dispose();
           });
         }
-        await tester.tap(find.byKey(const ValueKey('service-toggle')));
+        final speed = find.byType(NetworkSpeedCard);
+        if (size == const Size(1440, 960)) {
+          expect(tester.getTopLeft(speed).dy, lessThan(size.height));
+        }
+        final scroll = find
+            .descendant(
+              of: find.byKey(const PageStorageKey('home-scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(speed, 180, scrollable: scroll);
+        await tester.pumpAndSettle();
+        final card = tester.getRect(speed);
+        expect(card.left, greaterThanOrEqualTo(home.left));
+        expect(card.right, lessThanOrEqualTo(home.right));
+        expect(card.left > home.center.dx, paired);
+        final position = tester.state<ScrollableState>(scroll).position;
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(tester.getBottomRight(speed).dy, lessThanOrEqualTo(home.bottom));
+        position.jumpTo(0);
+        await tester.pumpAndSettle();
+        final toggle = find.byKey(const ValueKey('service-toggle'));
+        await tester.ensureVisible(toggle);
+        await tester.tap(toggle);
         await tester.pumpAndSettle();
         expect(
           router.routerDelegate.currentConfiguration.uri.path,

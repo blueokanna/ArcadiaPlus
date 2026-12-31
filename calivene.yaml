@@ -1,0 +1,5 @@
+rust_input: crate::api
+rust_root: rust
+dart_output: lib/src/rust
+full_dep: true
+add_mod_to_lib: false

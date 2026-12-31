@@ -31,6 +31,7 @@ class _LogsScreenState extends State<LogsScreen> {
   bool _busy = false;
   int _epoch = 0;
   bool _autoRefresh = true;
+  bool _pageVisible = false;
   Timer? _refreshTimer;
   final ScrollController _scrollController = ScrollController();
   String _filterLevel = 'all';
@@ -47,8 +48,15 @@ class _LogsScreenState extends State<LogsScreen> {
   @override
   void initState() {
     super.initState();
-    _loadLogs();
     AppLifecycle.instance.active.addListener(_syncAutoRefresh);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _pageVisible =
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
     _syncAutoRefresh();
   }
 
@@ -60,18 +68,13 @@ class _LogsScreenState extends State<LogsScreen> {
     super.dispose();
   }
 
-  /// The log poll runs only while the log view can actually be seen and the
-  /// user has left auto-refresh on.
-  ///
-  /// It used to be a flat two-second timer, alive for as long as the screen
-  /// existed: two thousand lines pulled across the bridge every tick, and a
-  /// rebuild and re-filter of all of them, to redraw text that had not moved.
-  /// Most of that work disappeared the moment it was made conditional.
   void _syncAutoRefresh() {
-    if (_autoRefresh && AppLifecycle.instance.isActive) {
-      _refreshTimer ??= Timer.periodic(_refreshInterval, (_) {
+    if (_pageVisible && _autoRefresh && AppLifecycle.instance.isActive) {
+      if (_refreshTimer != null) return;
+      _refreshTimer = Timer.periodic(_refreshInterval, (_) {
         if (mounted) _loadLogs(scrollToBottom: false);
       });
+      unawaited(_loadLogs(scrollToBottom: _isLoading));
     } else {
       _refreshTimer?.cancel();
       _refreshTimer = null;
@@ -109,10 +112,7 @@ class _LogsScreenState extends State<LogsScreen> {
     try {
       final logs = await widget.source.read();
       if (!mounted || epoch != _epoch) return;
-      setState(() {
-        if (!listEquals(logs, _logs)) _replaceLogs(logs);
-        _isLoading = false;
-      });
+      if (!listEquals(logs, _logs)) setState(() => _replaceLogs(logs));
       if (manual) {
         _feedback(
           Localizations.localeOf(context).languageCode == 'zh'
@@ -142,10 +142,12 @@ class _LogsScreenState extends State<LogsScreen> {
     } finally {
       _reading = false;
       if (mounted && epoch == _epoch) {
-        setState(() {
-          _isLoading = false;
-          _busy = false;
-        });
+        if (_isLoading || _busy) {
+          setState(() {
+            _isLoading = false;
+            _busy = false;
+          });
+        }
         if (_manualRefreshPending) {
           _manualRefreshPending = false;
           unawaited(_loadLogs(manual: true));

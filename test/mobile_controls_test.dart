@@ -312,6 +312,38 @@ void main() {
     },
   );
 
+  testWidgets('covered logs stop polling and unchanged reads preserve rows', (
+    tester,
+  ) async {
+    final source = MemoryLogs();
+    final key = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: key,
+        home: LogsScreen(source: source),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final row = find.text('[INFO] first');
+    final initial = tester.widget(row);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(source.reads, 2);
+    expect(tester.widget(row), same(initial));
+    key.currentState!.push<void>(
+      MaterialPageRoute(builder: (_) => const Scaffold()),
+    );
+    await tester.pumpAndSettle();
+    source.lines.add('[INFO] on return');
+    await tester.pump(const Duration(seconds: 9));
+    expect(source.reads, 2);
+    key.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(source.reads, 3);
+    expect(find.text('[INFO] on return'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('empty initial log source finishes loading', (tester) async {
     await tester.pumpWidget(
       MaterialApp(home: LogsScreen(source: MemoryLogs()..lines = [])),

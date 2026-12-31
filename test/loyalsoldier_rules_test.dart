@@ -7,11 +7,12 @@ import 'package:arcadiaplus/src/rust/api.dart' as core;
 
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:arcadiaplus/src/rust/frb_generated.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show ExternalLibrary;
+import 'package:arcadiaplus/src/rust/calivene_generated.dart';
+import 'package:calivene/calivene_for_generated.dart' show ExternalLibrary;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+import 'support/route_probe.dart';
 
 void main() {
   const root = String.fromEnvironment('RULESET_FIXTURE_DIR');
@@ -255,12 +256,12 @@ void main() {
     }
   }, skip: meta.isEmpty || library.isEmpty);
   test(
-    'official domain and CIDR snapshots load without dropping entries',
+    'official domain and CIDR snapshots load together without dropping entries',
     () async {
       final cache = await Directory.systemTemp.createTemp('rules-reference-');
       final service = RuleProviderService(storageRoot: () async => cache);
       try {
-        for (final name in [
+        const names = [
           'direct',
           'proxy',
           'reject',
@@ -269,20 +270,124 @@ void main() {
           'lancidr',
           'gfw',
           'telegramcidr',
-        ]) {
-          final source = File('$root/$name.txt').absolute.path
-              .replaceAll('\\', '/');
-          final report = await service.prepare(name, '''
-rule-providers:
-  reference:
-    type: file
-    behavior: ${name.endsWith('cidr') ? 'ipcidr' : 'domain'}
-    path: '$source'
-''');
-          final state = report.states.single;
+        ];
+        final providers = {
+          for (final name in names)
+            name: {
+              'type': 'file',
+              'behavior': name.endsWith('cidr') ? 'ipcidr' : 'domain',
+              'path': File('$root/$name.txt').absolute.path,
+            },
+        };
+        final profile = jsonEncode({
+          'rule-providers': providers,
+          'rules': [
+            for (final name in names) 'RULE-SET,$name,DIRECT',
+            'MATCH,REJECT',
+          ],
+        });
+        final report = await service.prepare(
+          'snapshots',
+          profile,
+          allowLocalFiles: true,
+          allowNetwork: false,
+        );
+        expect(report.states.map((state) => state.name), names);
+        expect(report.paths.keys, names);
+        final samples = <String, String>{};
+        for (final state in report.states) {
+          final name = state.name;
           expect(state.ready, true, reason: '$name: ${state.error}');
           expect(state.skipped, 0, reason: name);
-          expect(state.entries, greaterThan(0), reason: name);
+          // These snapshots use one YAML sequence item per line. Count the
+          // source independently of both the fast reader and its YAML fallback.
+          var rows = 0;
+          final cidr = name.endsWith('cidr');
+          final pattern = cidr
+              ? RegExp(r'''^- ['"]?([1-9][0-9.]+)/\d+['"]?$''')
+              : RegExp(r'''^- ['"]?\+\.([a-z0-9.-]+\.[a-z]+)['"]?$''');
+          final lines = File('$root/$name.txt')
+              .openRead()
+              .transform(utf8.decoder)
+              .transform(const LineSplitter());
+          await for (final line in lines) {
+            final text = line.trim();
+            if (!text.startsWith('- ')) continue;
+            rows++;
+            if (samples.containsKey(name)) continue;
+            final value = pattern.firstMatch(text)?[1];
+            if (value == null) continue;
+            // Corduit routes private literals directly even when a proxy rule
+            // matches. Use the documentation subnet in the LAN snapshot.
+            if (name == 'lancidr') {
+              if (text.contains('192.0.2.0/24')) samples[name] = '192.0.2.7';
+            } else {
+              samples[name] = cidr ? value : 'probe.$value';
+            }
+          }
+          expect(rows, greaterThan(0), reason: name);
+          expect(state.entries, rows, reason: name);
+        }
+        if (library.isNotEmpty) {
+          await RustLib.init(
+            externalLibrary: ExternalLibrary.open(File(library).absolute.path),
+          );
+          addTearDown(RustLib.dispose);
+          final wire = ConfigConverter.convertClashYamlToJson(
+            profile,
+            ruleProviderPaths: report.paths,
+            requireCompleteRules: true,
+          );
+          expect(await core.testConfig(configJson: wire), isTrue);
+          expect(samples.keys, names);
+          final probe = await RouteProbe.bind();
+          // A domain may occur in several snapshots. Give each provider its
+          // own destination port so an earlier match cannot mask a broken set.
+          final routed = ConfigConverter.convertClashYamlToJson(
+            jsonEncode({
+              'mixed-port': probe.port,
+              'bind-address': '127.0.0.1',
+              'dns': {'enable': false},
+              'proxies': [
+                for (final (tag, port) in [
+                  ('first', probe.firstPort),
+                  ('second', probe.secondPort),
+                ])
+                  {
+                    'name': tag,
+                    'type': 'http',
+                    'server': '127.0.0.1',
+                    'port': port,
+                  },
+              ],
+              'rule-providers': providers,
+              'rules': [
+                for (final (i, name) in names.indexed)
+                  'AND,((DST-PORT,${8100 + i}),(RULE-SET,$name,no-resolve)),first',
+                'MATCH,second',
+              ],
+            }),
+            ruleProviderPaths: report.paths,
+            requireCompleteRules: true,
+          );
+          await core.initializeCorduit(configJson: routed);
+          try {
+            await core.startCorduit();
+            for (final (i, name) in names.indexed) {
+              final port = 8100 + i;
+              final miss = name.endsWith('cidr')
+                  ? '1.1.1.1'
+                  : 'absent.arcadia-test';
+              expect(
+                await probe.via(samples[name]!, port),
+                'first',
+                reason: name,
+              );
+              expect(await probe.via(miss, port), 'second', reason: name);
+            }
+          } finally {
+            await core.stopCorduit();
+          }
         }
       } finally {
         service.dispose();

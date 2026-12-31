@@ -78,7 +78,15 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(server);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Intercon · Voronezh'));
+      final sheet = find.byKey(const ValueKey('speed-server-choices'));
+      expect(sheet, findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Intercon · Voronezh'),
+        100,
+        scrollable: find
+            .descendant(of: sheet, matching: find.byType(Scrollable))
+            .first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Intercon · Voronezh'));
       await tester.pumpAndSettle();

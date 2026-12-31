@@ -83,7 +83,7 @@ void main() {
         final settings = find.byKey(const ValueKey('nav-preview-settings'));
         final start = tester.getCenter(proxies);
         final end = tester.getCenter(settings);
-        final target = Offset.lerp(start, end, .65)!;
+        final target = Offset.lerp(start, end, .9)!;
         final originalSize = tester.getSize(settings);
         double widthScale() => tester
             .renderObject<RenderBox>(indicator)
@@ -232,6 +232,8 @@ void main() {
     (tester) async {
       final key = GlobalKey();
       final ratios = <String, double>{};
+      const labels = ['Home', 'Proxies', 'Profiles', 'Requests', 'Settings'];
+      final cellWidth = (320 - 12) / labels.length;
       for (final brightness in Brightness.values) {
         final dark = brightness == Brightness.dark;
         for (final seed in [
@@ -272,9 +274,9 @@ void main() {
                               padding: const EdgeInsets.all(6),
                               appearance: appearance,
                               child: Align(
-                                alignment: Alignment.center,
+                                alignment: const Alignment(-.5, 0),
                                 child: SizedBox(
-                                  width: 100,
+                                  width: cellWidth,
                                   height: 68,
                                   child: LiquidIndicator(
                                     appearance: appearance,
@@ -304,11 +306,8 @@ void main() {
                 image.dispose();
               }
             });
-            for (final (name, centre) in [
-              ('Home', 57),
-              ('Proxies', 160),
-              ('Settings', 263),
-            ]) {
+            for (final (index, name) in labels.indexed) {
+              final centre = (6 + (index + .5) * cellWidth).round();
               final color = tester.widget<Text>(find.text(name)).style!.color!;
               final ink = color.computeLuminance() + .05;
               for (final y in [22, 35, 52, 58]) {
@@ -459,9 +458,32 @@ void main() {
       final text = AppearanceStrings.of(
         tester.element(find.byType(NavigationPreview)),
       );
+      var previous = 0.0;
+      for (final name in [
+        'home',
+        'proxies',
+        'profiles',
+        'connections',
+        'settings',
+      ]) {
+        final button = find.byKey(ValueKey('nav-preview-$name'));
+        final bounds = tester.getRect(button);
+        expect(bounds.left, greaterThanOrEqualTo(previous - .01));
+        expect(bounds.shortestSide, greaterThanOrEqualTo(48));
+        previous = bounds.right;
+      }
+      await tester.tap(find.byKey(const ValueKey('nav-preview-connections')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('glyph-preview-connections-true')),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const ValueKey('nav-preview-home')));
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.space_dashboard_rounded), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('glyph-preview-home-true')),
+        findsOneWidget,
+      );
       for (final effect in [
         NavigationEffect.aeroGlass,
         NavigationEffect.solid,

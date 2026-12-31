@@ -221,12 +221,16 @@ class ConfigConverter {
 
   /// For an explicitly reviewed first import only. Run the normal group and
   /// relay checks with the rejected leaves absent, before editing the copy.
-  static int removeInvalidVless(Map<String, dynamic> document) {
+  static int removeInvalidVless(
+    Map<String, dynamic> document, {
+    bool allowLocalListeners = false,
+  }) {
     final rejected = <String>{};
     final (outbounds, declared) = _extractOutbounds(
       document,
       strict: true,
       portable: true,
+      allowLocalIkeFiles: allowLocalListeners,
       variants: SubscriptionTransports(),
       rejectedVless: rejected,
     );
@@ -313,6 +317,9 @@ class ConfigConverter {
     // Imports can be offline. Check references against declared providers here,
     // then require their actual files when preparing a replacement or starting.
     final config = RuleCatalog.expand(document);
+    if (!allowLocalListeners) {
+      RuleCatalog.requirePortableSources(config['rule-providers']);
+    }
     final listenerGeneral = ProfileListeners.declared(config)
         ? _extractGeneralConfig(config)
         : null;
@@ -331,6 +338,7 @@ class ConfigConverter {
       config,
       strict: true,
       portable: true,
+      allowLocalIkeFiles: allowLocalListeners,
       variants: variants,
     );
     if (onTransportCheck != null && variants.isNotEmpty) {
@@ -439,8 +447,37 @@ class ConfigConverter {
 
   static void _checkSubscriptionIdentity(
     String type,
-    Map<String, dynamic> options,
-  ) {
+    Map<String, dynamic> options, {
+    required bool allowLocalIkeFiles,
+  }) {
+    // YAML and JSON must enforce the same TLS policy as share links. A
+    // Shadowsocks plugin can negotiate its own, independent TLS connection.
+    void requireVerification(Map fields) {
+      for (final field in const [
+        'skip-cert-verify',
+        'insecure',
+        'tls-insecure',
+      ]) {
+        if (!fields.containsKey(field)) continue;
+        final value = fields[field];
+        if (value == false ||
+            value is String &&
+                const {
+                  'false',
+                  '0',
+                  'off',
+                  'no',
+                }.contains(value.trim().toLowerCase())) {
+          continue;
+        }
+        throw const FormatException('Subscriptions require verified TLS');
+      }
+    }
+
+    requireVerification(options);
+    if (options['plugin-opts'] case final Map plugin) {
+      requireVerification(plugin);
+    }
     if (!const {
       'ikev2',
       'sstp',
@@ -462,6 +499,8 @@ class ConfigConverter {
         'Subscription cannot select local tailnet state or services',
       );
     }
+    // The document picker grants access to configured IKEv2 key paths.
+    if (type == 'ikev2' && allowLocalIkeFiles) return;
     for (final field in _certificateFields) {
       if (!options.containsKey(field)) continue;
       if (type == 'tailscale' &&
@@ -756,6 +795,7 @@ class ConfigConverter {
     final (outbounds, availableOutbounds) = _extractOutbounds(
       clash,
       strict: requireCompleteRules,
+      portable: !allowLocalListeners,
       onWarning: onWarning,
     );
     // The FFI accepts options as a JSON string. Keep them typed until this boundary.
@@ -1848,6 +1888,7 @@ class ConfigConverter {
     Map<String, dynamic> clash, {
     bool strict = false,
     bool portable = false,
+    bool allowLocalIkeFiles = false,
     bool checkRematchTables = true,
     SubscriptionTransports? variants,
     Set<String>? rejectedVless,
@@ -1889,7 +1930,11 @@ class ConfigConverter {
         // Check the original document before filtering unsupported nodes.
         // Stored subscriptions can be reloaded by a newer engine.
         if (portable) {
-          _checkSubscriptionIdentity(mappedType ?? proxyType, proxyMap);
+          _checkSubscriptionIdentity(
+            mappedType ?? proxyType,
+            proxyMap,
+            allowLocalIkeFiles: allowLocalIkeFiles,
+          );
         }
 
         if (mappedType == null) {

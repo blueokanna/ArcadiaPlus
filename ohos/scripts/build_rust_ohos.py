@@ -108,7 +108,7 @@ def build(args):
     if header[:7] != b'\x7fELF\x02\x01\x01' or header[16:20] != b'\x03\0\xb7\0':
         raise ValueError(f'Expected an AArch64 ELF library at {shared}')
     entry = args.stage_root / 'ohos/entry'
-    stage(archive, entry / 'src/main/cpp/thirdparty/arm64-v8a' / archive.name)
+    stage(archive, entry / 'src/main/cpp/rust/arm64-v8a' / archive.name)
     stage(shared, entry / 'libs/arm64-v8a' / shared.name)
 
 

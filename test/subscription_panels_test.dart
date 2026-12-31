@@ -2,13 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:arcadiaplus/src/rust/api.dart' as core;
-import 'package:arcadiaplus/src/rust/frb_generated.dart';
+import 'package:arcadiaplus/src/rust/calivene_generated.dart';
 import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/profile_qr.dart';
 import 'package:arcadiaplus/src/services/subscription_content.dart';
 import 'package:arcadiaplus/src/services/subscription_transports.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show ExternalLibrary;
+import 'package:calivene/calivene_for_generated.dart' show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
 
 const _id = '186d9288-78d7-48a7-9415-49aca63c5cc6';

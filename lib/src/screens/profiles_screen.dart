@@ -12,6 +12,7 @@ import '../services/profile_document.dart';
 import '../services/subscription_content.dart';
 import '../services/subscription_transports.dart';
 import '../services/profile_qr.dart';
+import '../services/profile_download.dart';
 import 'profile_qr_screen.dart';
 import '../services/profile_policy.dart';
 import '../services/profile_worker.dart';
@@ -441,7 +442,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     if (!context.mounted || method == null) return;
     switch (method) {
       case ProfileImportMethod.url:
-        _showUrlInputDialog(context);
+        await _showUrlInputDialog(context);
       case ProfileImportMethod.custom:
         final provider = context.read<ProfilesProvider>();
         final entry = await AdaptiveDialog.show<LocalNodeInput>(
@@ -471,14 +472,14 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   Future<(String, String)?> _vpnLogin(List<String> servers) async =>
       mounted ? requestOpenVpnLogin(context, servers) : null;
 
-  void _showUrlInputDialog(BuildContext context) {
+  Future<void> _showUrlInputDialog(BuildContext context) async {
     final l10n = AppLocalizations.of(context);
-    final urlController = TextEditingController();
-    final nameController = TextEditingController();
-    // Get provider reference at the beginning, before showing dialog
+    final zh = _zh;
     final provider = context.read<ProfilesProvider>();
+    var url = '';
+    var name = '';
 
-    AdaptiveDialog.show(
+    final accepted = await AdaptiveDialog.show<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
@@ -488,7 +489,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
-                controller: nameController,
+                onChanged: (value) => name = value.trim(),
                 decoration: InputDecoration(
                   labelText: l10n?.profileName ?? 'Profile Name',
                   hintText:
@@ -499,13 +500,11 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
               ),
               const SizedBox(height: 16),
               TextField(
-                controller: urlController,
+                onChanged: (value) => url = value.trim(),
                 autocorrect: false,
                 enableSuggestions: false,
                 decoration: InputDecoration(
-                  labelText: _zh
-                      ? '订阅地址或节点链接'
-                      : 'Subscription URL or node link',
+                  labelText: zh ? '订阅地址或节点链接' : 'Subscription URL or node link',
                   hintText: 'https://…   ss://…   vmess://…',
                   prefixIcon: const Icon(Icons.link),
                   border: const OutlineInputBorder(),
@@ -520,25 +519,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
               child: Text(l10n?.cancel ?? 'Cancel'),
             ),
             FilledButton(
-              onPressed: () async {
-                if (urlController.text.isNotEmpty) {
-                  final name = nameController.text.isEmpty
-                      ? 'Profile ${provider.profiles.length + 1}'
-                      : nameController.text;
-                  final url = urlController.text;
-
-                  Navigator.pop(dialogContext);
-
-                  final success = await provider.addProfileFromUrl(
-                    name,
-                    url,
-                    review: _reviewPartial,
-                    login: _vpnLogin,
-                  );
-                  if (!mounted) return;
-
-                  _importResult(provider, success);
-                }
+              onPressed: () {
+                if (url.isNotEmpty) Navigator.pop(dialogContext, true);
               },
               child: Text(l10n?.import_ ?? 'Import'),
             ),
@@ -546,6 +528,14 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         );
       },
     );
+    if (accepted != true || !mounted) return;
+    final success = await provider.addProfileFromUrl(
+      name.isEmpty ? 'Profile ${provider.profiles.length + 1}' : name,
+      url,
+      review: _reviewPartial,
+      login: _vpnLogin,
+    );
+    if (mounted) _importResult(provider, success);
   }
 
   Future<void> _scanProfile() async {
@@ -666,9 +656,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         title: Text(_zh ? '用 WASM 生成副本' : 'Create copy with WASM'),
         scrollable: true,
         content: Text(
-          _zh
-              ? '选择可信的本地 .wasm（最多 4 MiB）或 .js（最多 1 MiB）。脚本在 WASM 中读取完整配置，包括凭据和自定义规则。JS 需提供 main(config) 并返回配置。保存前可检查副本。'
-              : 'Choose a reviewed .wasm (up to 4 MiB) or .js (up to 1 MiB). Scripts run inside WASM with the full profile, including credentials and custom rules. JS must return a profile from main(config). Review the result before saving.',
+          _zh ? '选择可信的本地 .wasm 模块（默认上限 4 MiB）。模块可读取完整配置，包括凭据和自定义规则。请在保存前检查副本。' : 'Select a trusted local .wasm module (4 MiB by default). It can read the entire profile, including credentials and custom rules. Review the copy before saving.',
         ),
         actions: [
           TextButton(
@@ -851,6 +839,16 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         '请检查订阅地址或重定向链接',
         'Check the subscription URL and redirects',
       ),
+      ImportIssue.network
+          when status == 401 || status == 403 || status == 410 =>
+        (
+          '订阅服务器拒绝访问（HTTP $status），请确认链接和订阅有效期。',
+          'Access denied (HTTP $status). Check your subscription link and expiry date.',
+        ),
+      ImportIssue.network when status == 429 => (
+        '订阅请求过于频繁，请稍后再试。',
+        'The subscription server is rate limiting requests. Try again later.',
+      ),
       ImportIssue.network when status != null => (
         '订阅服务器返回 HTTP $status，请检查订阅是否有效',
         'Subscription server returned HTTP $status',
@@ -975,8 +973,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         final timestamp = DateTime.now().millisecondsSinceEpoch;
         final name = 'Clipboard_$timestamp';
 
-        final success =
-            RegExp(r'^https?://', caseSensitive: false).hasMatch(clipboardText)
+        final success = ProfileDownload.isSubscription(clipboardText)
             ? await provider.addProfileFromUrl(
                 name,
                 clipboardText,
@@ -1384,7 +1381,11 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(zh ? '配置保存失败' : 'Could not save the profile.'),
+            content: Text(
+              widget.provider.importIssue == ImportIssue.address
+                  ? (zh ? '请检查订阅地址' : 'Check the subscription URL.')
+                  : (zh ? '配置保存失败' : 'Could not save the profile.'),
+            ),
           ),
         );
       }

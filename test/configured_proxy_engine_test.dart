@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:arcadiaplus/src/providers/proxies_provider.dart';
 import 'package:arcadiaplus/src/rust/api.dart' as core;
-import 'package:arcadiaplus/src/rust/frb_generated.dart';
+import 'package:arcadiaplus/src/rust/calivene_generated.dart';
 import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/proxy_engine_service.dart';
 import 'package:arcadiaplus/src/services/proxy_selection_service.dart';
@@ -269,11 +269,34 @@ rules: ['MATCH,DIRECT']
         );
       }
       expect(methods, ['CONNECT ${peer.port}', 'CONNECT ${pinned.port}']);
+      methods.clear();
+      const group = 'local-group';
+      await provider.syncSelectionsToRust();
+      expect(await configured.selected(group), 'local-node');
+      await provider.testAllLatencies();
+      expect(
+        methods,
+        unorderedEquals(['CONNECT ${peer.port}', 'CONNECT ${pinned.port}']),
+      );
+      final local = provider.getLatency('local-node')!.latencyMs!;
+      final pinnedMs = provider.getLatency('pinned-node')!.latencyMs!;
+      final best = provider.lowestLatency!;
+      expect(best.proxyName, local <= pinnedMs ? 'local-node' : 'pinned-node');
+      // Timings can tie on loopback. Confirm the recommendation leaves the
+      // selector untouched, then exercise a real switch from the other member.
+      expect(await configured.selected(group), 'local-node');
+      if (best.proxyName == 'local-node') {
+        await provider.selectProxyInGroup(group, 'pinned-node');
+        expect(await configured.selected(group), 'pinned-node');
+      }
+      await provider.selectProxyInGroup(group, best.proxyName);
+      expect(await configured.selected(group), best.proxyName);
+      expect(provider.error, isNull);
       expect(await core.isProxyRunning(), isFalse);
       expect((await core.getDnsConfig()).enhancedMode, 'normal');
     },
     skip:
-        Platform.environment['FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR'] ==
+        Platform.environment['CALIVENE_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR'] ==
             null
         ? 'Point the native loader at a built ArcadiaPlus bridge'
         : false,

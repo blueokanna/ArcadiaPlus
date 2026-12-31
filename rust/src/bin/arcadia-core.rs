@@ -15,13 +15,13 @@ const USAGE: &str = "Usage: arcadia-core --config <profile>
        arcadia-core --check <profile>
        arcadia-core --rules-copy <rules> <profile>
        arcadia-core --module-copy <module> <profile>
-       arcadia-core --transform <module.wasm|policy.js> <profile>
-       arcadia-core --transform-trusted <reviewed.wasm|policy.js> <profile>
-       arcadia-core --transform-unbounded <reviewed.wasm|policy.js> <profile>
+       arcadia-core --transform <module.wasm> <profile>
+       arcadia-core --transform-trusted <reviewed.wasm> <profile>
+       arcadia-core --transform-unbounded <reviewed.wasm> <profile>
        arcadia-core --version
 Copy commands require Corduit 0.5.0 and emit a private JSON report with the merged profile.
 They do not fetch resources, run scripts or enable HTTPS inspection.
-JavaScript uses the embedded QuickJS WASM guest and requires a JSON profile.
+Profile transforms accept WebAssembly modules with memory, alloc and transform exports.
 Unbounded execution has no fuel or memory budget. Run only reviewed code in a disposable process.";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -198,35 +198,6 @@ fn copy_profile(input: &Path, profile: &Path, module: bool) -> Result<(), Box<dy
     Ok(())
 }
 
-fn javascript_request(path: &Path, profile: &str) -> Result<String, Box<dyn Error>> {
-    use std::fmt::Write as _;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    let source = String::from_utf8(read_input(path, 1 << 20)?)?;
-    let source = source.trim_start_matches('\u{feff}');
-    let profile = profile.trim_start_matches('\u{feff}').trim();
-
-    if source.trim().is_empty()
-        || !profile.starts_with('{')
-        || !nextjson::from_str::<nextjson::Value>(profile).is_ok_and(|v| v.is_object())
-    {
-        return Err("Expected main(config) and a JSON profile object".into());
-    }
-    let now = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos())?;
-    let mut entropy = [0; 96];
-    getrandom::fill(&mut entropy).map_err(|_| "Could not obtain system entropy")?;
-    let mut seed = format!("{now:016x}");
-    for byte in entropy {
-        write!(&mut seed, "{byte:02x}")?;
-    }
-    let code = nextjson::to_string(source).map_err(|_| "Invalid script")?;
-    let request = format!(r#"{{"args":["{seed}",{code},{profile}]}}"#);
-    if request.len() > PROFILE_BYTES as usize {
-        return Err("The combined script and profile exceed 16 MiB".into());
-    }
-    Ok(request)
-}
-
 fn transform(module: &Path, profile: &Path, policy: Policy) -> Result<(), Box<dyn Error>> {
     let module_limit = match policy {
         Policy::Standard => MODULE_BYTES,
@@ -234,21 +205,7 @@ fn transform(module: &Path, profile: &Path, policy: Policy) -> Result<(), Box<dy
         Policy::Unbounded => (isize::MAX as u64).min(u32::MAX.into()),
     };
     let source = String::from_utf8(read_input(profile, PROFILE_BYTES)?)?;
-    let (bytes, source) = if module
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("js"))
-    {
-        let guest = include_bytes!("../../../assets/profile-js.wasm");
-        (
-            std::borrow::Cow::Borrowed(guest.as_slice()),
-            javascript_request(module, &source)?,
-        )
-    } else {
-        (
-            std::borrow::Cow::Owned(read_input(module, module_limit)?),
-            source,
-        )
-    };
+    let bytes = read_input(module, module_limit)?;
     let mut output = BufWriter::new(io::stdout().lock());
     if policy != Policy::Standard {
         let script = TrustedProfileScript::compile(&bytes)?;

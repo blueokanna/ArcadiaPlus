@@ -34,6 +34,13 @@ internal object AndroidRuntime {
     private var ready = false
     private var jobs = 0
     private val queued = mutableListOf<() -> Unit>()
+    private val startupTimeout = Runnable {
+        if (!ready && queued.isNotEmpty()) {
+            Log.w("ArcadiaRuntime", "Dart did not acknowledge startup")
+            // Dequeue failures on the main thread, just like the ready event.
+            drainQueue()
+        }
+    }
     private var connectivity: ConnectivityManager? = null
     private val routes = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = changed()
@@ -54,8 +61,8 @@ internal object AndroidRuntime {
         }
 
     fun attach(host: MainActivity): FlutterEngine {
-        activity = host
         val result = obtain(host, background = false)
+        activity = host
         if (connectivity == null) {
             try {
                 val service = host.applicationContext.getSystemService(ConnectivityManager::class.java)
@@ -65,9 +72,15 @@ internal object AndroidRuntime {
                 Log.w("ArcadiaRuntime", "Default network events unavailable", error)
             }
         }
-        if (ready) scope.launch {
-            rootClose?.join()
-            if (activity === host) commands?.invokeMethod("showUi", null)
+        if (ready) {
+            val current = commands
+            val owner = java.lang.ref.WeakReference(host)
+            scope.launch {
+                rootClose?.join()
+                if (activity != null && activity === owner.get() && commands === current) {
+                    current?.invokeMethod("showUi", null)
+                }
+            }
         }
         return result
     }
@@ -76,11 +89,11 @@ internal object AndroidRuntime {
         if (activity !== host) return
         activity = null
         if (!host.isChangingConfigurations) {
+            val context = host.applicationContext
             val previous = rootClose
             rootClose = scope.launch {
                 previous?.join()
                 withContext(Dispatchers.IO) {
-                    val context = host.applicationContext
                     val session = RootBackend.session(context)
                     synchronized(session) {
                         if (session.hasResources()) {
@@ -100,6 +113,13 @@ internal object AndroidRuntime {
         releaseIfIdle()
     }
 
+    private fun drainQueue() {
+        main.removeCallbacks(startupTimeout)
+        val pending = queued.toList()
+        queued.clear()
+        pending.forEach { it() }
+    }
+
     fun run(context: Context, command: String, finished: (Boolean) -> Unit) {
         jobs++
         var done = false
@@ -111,14 +131,27 @@ internal object AndroidRuntime {
         }
         try {
             obtain(context, background = true)
-            val dispatch = {
-                commands!!.invokeMethod(command, null, object : MethodChannel.Result {
-                    override fun success(result: Any?) = complete(result == true)
-                    override fun error(code: String, message: String?, details: Any?) = complete(false)
-                    override fun notImplemented() = complete(false)
-                })
+            fun dispatch() {
+                val channel = commands
+                if (!ready || channel == null) return complete(false)
+                try {
+                    channel.invokeMethod(command, null, object : MethodChannel.Result {
+                        override fun success(result: Any?) = complete(result == true)
+                        override fun error(code: String, message: String?, details: Any?) = complete(false)
+                        override fun notImplemented() = complete(false)
+                    })
+                } catch (error: RuntimeException) {
+                    Log.e("ArcadiaRuntime", "Cannot dispatch $command", error)
+                    complete(false)
+                }
             }
-            if (ready) dispatch() else queued.add(dispatch)
+            if (ready) {
+                dispatch()
+            } else {
+                // Only bound startup. An active rule download has its own deadlines.
+                if (queued.isEmpty()) main.postDelayed(startupTimeout, 30_000L)
+                queued.add(::dispatch)
+            }
         } catch (error: RuntimeException) {
             Log.e("ArcadiaRuntime", "Cannot start $command", error)
             complete(false)
@@ -161,7 +194,7 @@ internal object AndroidRuntime {
                     "ready" -> {
                         ready = true
                         result.success(activity != null)
-                        queued.toList().also { queued.clear() }.forEach { it() }
+                        drainQueue()
                     }
                     "acknowledgeUsage" -> {
                         if (usageAcknowledged(app)) {
@@ -176,7 +209,13 @@ internal object AndroidRuntime {
         val entry = if (background) DartEntrypoint(
             FlutterInjector.instance().flutterLoader().findAppBundlePath(), "androidServiceMain"
         ) else DartEntrypoint.createDefault()
-        next.dartExecutor.executeDartEntrypoint(entry)
+        try {
+            next.dartExecutor.executeDartEntrypoint(entry)
+        } catch (error: RuntimeException) {
+            // Never return a failed engine to a later Activity or tile command.
+            destroyEngine()
+            throw error
+        }
         return next
     }
 
@@ -195,17 +234,27 @@ internal object AndroidRuntime {
         // FlutterActivity must detach its view and plugins before engine destruction.
         main.post {
             if (activity == null && jobs == 0) {
-                connectivity?.unregisterNetworkCallback(routes)
+                try {
+                    connectivity?.unregisterNetworkCallback(routes)
+                } catch (error: RuntimeException) {
+                    Log.w("ArcadiaRuntime", "Default network callback already unavailable", error)
+                }
                 connectivity = null
-                platform?.setMethodCallHandler(null)
-                commands?.setMethodCallHandler(null)
-                platform = null
-                commands = null
-                ready = false
-                engine?.destroy()
-                engine = null
+                destroyEngine()
             }
         }
+    }
+
+    private fun destroyEngine() {
+        main.removeCallbacks(startupTimeout)
+        platform?.setMethodCallHandler(null)
+        commands?.setMethodCallHandler(null)
+        platform = null
+        commands = null
+        ready = false
+        val previous = engine
+        engine = null
+        previous?.destroy()
     }
 
     fun publishVpnState() {

@@ -2,13 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:arcadiaplus/src/rust/api.dart' as core;
-import 'package:arcadiaplus/src/rust/frb_generated.dart';
+import 'package:arcadiaplus/src/rust/calivene_generated.dart';
 import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/custom_node.dart';
 import 'package:arcadiaplus/src/services/openvpn_import.dart';
 import 'package:arcadiaplus/src/services/subscription_content.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show ExternalLibrary;
+import 'package:calivene/calivene_for_generated.dart' show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
 
 const _base = '''client

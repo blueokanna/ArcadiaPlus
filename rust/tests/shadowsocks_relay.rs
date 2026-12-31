@@ -51,8 +51,13 @@ fn nonce(counter: u64) -> [u8; 12] {
 fn receive_upload(socket: &mut TcpStream, method: &str) -> Vec<u8> {
     socket.set_read_timeout(Some(TIMEOUT)).unwrap();
     socket.set_write_timeout(Some(TIMEOUT)).unwrap();
-    let mut salt = vec![0; key_len(method)];
-    socket.read_exact(&mut salt).unwrap();
+    let salt_len = key_len(method);
+    let mut salt = Vec::with_capacity(salt_len);
+    Read::by_ref(socket)
+        .take(salt_len as u64)
+        .read_to_end(&mut salt)
+        .unwrap();
+    assert_eq!(salt.len(), salt_len, "truncated client salt");
     let cipher = cipher(method, &salt);
     let mut received = Vec::new();
     let mut counter = 0;
@@ -77,7 +82,8 @@ fn receive_upload(socket: &mut TcpStream, method: &str) -> Vec<u8> {
 }
 
 fn response(method: &str, data: &[u8]) -> Vec<u8> {
-    let mut wire = vec![42; key_len(method)];
+    let salt = corduit::engine::random::bytes::<32>();
+    let mut wire = salt[..key_len(method)].to_vec();
     let cipher = cipher(method, &wire);
     for (index, chunk) in data.chunks(0x3fff).enumerate() {
         let counter = index as u64 * 2;

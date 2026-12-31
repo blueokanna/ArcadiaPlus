@@ -20,8 +20,7 @@ Page<void> buildAppPage(
 }) {
   final path = state.uri.path;
   final destination = AppDestination.forPath(path);
-  // Imperative pushes have distinct page keys. In particular Logs can also
-  // be opened from Settings and must then keep its own platform back gesture.
+  // Imperative pushes have distinct page keys and keep their back gesture.
   if (transition == AppPageTransition.destination &&
       destination != null &&
       state.pageKey == ValueKey<String>(state.matchedLocation)) {

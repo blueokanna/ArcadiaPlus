@@ -7,12 +7,16 @@ import 'package:flutter/widgets.dart';
 /// Optional decoration yields to sustained frame pressure. Input, scroll
 /// physics, route commits and traffic polling keep their own cadence.
 abstract final class AppRenderPolicy {
+  // Keep producing occasional frame timings even when the rest of the page
+  // is idle. Stopping every animation can leave the meter unable to recover.
+  static const limitedInterval = Duration(milliseconds: 100);
+
   static final _observer = _RenderObserver();
   static final _limited = ValueNotifier(false);
   static ValueListenable<bool> get limited => _limited;
   static bool _listening = false;
   static bool _started = false;
-  static final _meter = FrameLoadMeter();
+  static FrameLoadMeter _meter = FrameLoadMeter();
 
   static void start() {
     if (_started) return;
@@ -20,6 +24,15 @@ abstract final class AppRenderPolicy {
     final binding = WidgetsBinding.instance;
     binding.addObserver(_observer);
     _updateVisibility(binding.lifecycleState);
+  }
+
+  static void stop() {
+    if (!_started) return;
+    WidgetsBinding.instance.removeObserver(_observer);
+    _updateVisibility(AppLifecycleState.detached);
+    _started = false;
+    _meter = FrameLoadMeter();
+    _limited.value = false;
   }
 
   static void _updateVisibility(AppLifecycleState? state) {

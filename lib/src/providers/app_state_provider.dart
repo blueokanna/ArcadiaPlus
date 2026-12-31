@@ -215,7 +215,10 @@ rules: ["MATCH,DIRECT"]
   @override
   void dispose() {
     _disposed = true;
-    PlatformProxyService.instance.onVpnStatusChanged = null;
+    final platform = PlatformProxyService.instance;
+    if (platform.onVpnStatusChanged == _onVpnStatusChanged) {
+      platform.onVpnStatusChanged = null;
+    }
     AppLifecycle.instance.active.removeListener(_onLifecycleChanged);
     AppLifecycle.instance.visible.removeListener(_onVisibilityChanged);
     _statusTimer?.cancel();
@@ -615,6 +618,7 @@ rules: ["MATCH,DIRECT"]
             : await RuleProviderService.instance.prepare(
                 profileId,
                 configContent,
+                allowLocalFiles: localListeners,
                 force: forceRuleSets,
                 preferCache: preferCachedRules,
                 onWarning: warnings.add,
@@ -676,6 +680,7 @@ rules: ["MATCH,DIRECT"]
         report = await RuleProviderService.instance.prepare(
           profile.id,
           source,
+          allowLocalFiles: profile.localListeners,
           force: true,
           budget: null,
           onWarning: warnings.add,
@@ -1828,7 +1833,8 @@ rules: ["MATCH,DIRECT"]
 
   /// Re-read the connection list and the lifetime counters that head it.
   Future<void> refreshConnections() async {
-    if (!_isServiceRunning ||
+    if (_disposed ||
+        !_isServiceRunning ||
         _isLoading ||
         _isRefreshingRuleSets ||
         _isRefreshingConnections) {
@@ -1863,7 +1869,7 @@ rules: ["MATCH,DIRECT"]
       final connections = await getActiveConnections();
       if (_disposed || revision != _connectionSnapshotRevision) return;
       if (!listEquals(connections, _activeConnections)) {
-        _activeConnections = List.unmodifiable(connections);
+        _activeConnections = UnmodifiableListView(connections);
         changed = true;
       }
 

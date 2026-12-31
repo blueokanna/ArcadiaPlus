@@ -3,11 +3,13 @@ import 'dart:io';
 
 import 'package:arcadiaplus/src/providers/profiles_provider.dart';
 import 'package:arcadiaplus/src/services/profile_download.dart';
+import 'package:arcadiaplus/src/services/profile_qr.dart';
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:yaml/yaml.dart';
@@ -52,9 +54,142 @@ class _ProfilePreferences extends InMemorySharedPreferencesStore {
   }
 }
 
+Future<HttpServer> _subscriptionServer() async {
+  final dir = await Directory.systemTemp.createTemp('arcadia-import-');
+  addTearDown(() => dir.delete(recursive: true));
+  const paths = MethodChannel('plugins.flutter.io/path_provider');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(paths, (_) async => dir.path);
+  addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+  SharedPreferences.setMockInitialValues({});
+  await StorageService.instance.init();
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(() => server.close(force: true));
+  return server;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final uri = Uri.parse('https://example.invalid/subscription');
+  test(
+    'disposing the provider aborts a stalled subscription before it can commit',
+    () async {
+      final server = await _subscriptionServer();
+      final first = server.first;
+      final provider = ProfilesProvider();
+      final operation = HttpOverrides.runWithHttpOverrides(
+        () => provider.addProfileFromUrl(
+          'cancelled',
+          'http://127.0.0.1:${server.port}/subscription',
+        ),
+        _LoopbackHttpOverrides(),
+      );
+      await first.timeout(const Duration(seconds: 5));
+      provider.dispose();
+      expect(await operation.timeout(const Duration(seconds: 5)), isFalse);
+      expect(provider.importIssue, ImportIssue.cancelled);
+      expect(await StorageService.instance.getProfiles(), isEmpty);
+    },
+  );
+  test(
+    'subscription wrappers preserve signed queries across URL and QR imports',
+    () {
+      const inner = 'https://example.invalid/sub?sig=a+b%2Fc%3D&id=2&id=3';
+      for (final action in [
+        'clash://install-config',
+        'clash-meta://install-config',
+        'clash-verge://install-config',
+        'mihomo://install-config',
+        'sing-box://import-remote-profile',
+      ]) {
+        final text = '$action?name=Test&url=${Uri.encodeComponent(inner)}';
+        expect(ProfileDownload.subscriptionAddress(text).toString(), inner);
+        expect(ProfileQrPayload.parse(text)?.subscription.toString(), inner);
+      }
+      expect(
+        ProfileDownload.subscriptionAddress(
+          'clash://install-config?url=https://example.invalid/sub?sig=a+b%2Fc',
+        ).query,
+        'sig=a+b%2Fc',
+      );
+      for (final bad in [
+        'url=file%3A%2F%2F%2Fprivate',
+        'url=https://a.invalid&url=https://b.invalid',
+        'url=https%3A%2F%2Fuser%40example.invalid',
+        'url=https%3A%2F%2Fa.invalid%0Aprivate',
+        'url=https://a.invalid&token=private',
+        'url=%ffprivate',
+      ]) {
+        final text = 'clash://install-config?$bad';
+        expect(
+          () => ProfileDownload.subscriptionAddress(text),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.toString(),
+              'redaction',
+              isNot(contains('private')),
+            ),
+          ),
+        );
+        expect(ProfileQrPayload.parse(text), isNull);
+      }
+    },
+  );
+  test(
+    'HTTP errors retain the status and discard subscription secrets',
+    () async {
+      final server = await _subscriptionServer();
+      final requests = <String>[];
+      server.listen((request) async {
+        requests.add(request.uri.query);
+        request.response
+          ..statusCode = int.parse(request.uri.pathSegments.single)
+          ..write('private server diagnostic');
+        await request.response.close();
+      });
+      final provider = ProfilesProvider();
+      addTearDown(provider.dispose);
+      const query = 'sig=private+A%2BB&group=1&group=2';
+      const statuses = [401, 403, 410, 429, 503];
+      for (final code in statuses) {
+        final url = 'http://127.0.0.1:${server.port}/$code?$query';
+        final link =
+            'clash-verge://install-config?url=${Uri.encodeComponent(url)}';
+        final added = await HttpOverrides.runWithHttpOverrides(
+          () => provider.addProfileFromUrl('Test', link),
+          _LoopbackHttpOverrides(),
+        );
+        expect(added, isFalse);
+        expect(provider.importIssue, ImportIssue.network);
+        expect(provider.importStatus, code);
+        expect(provider.error, isNot(contains('private')));
+        expect(provider.isLoading, isFalse);
+      }
+      expect(requests, List.filled(statuses.length, query));
+      expect(provider.profiles, isEmpty);
+      expect(await StorageService.instance.getProfiles(), isEmpty);
+    },
+  );
+  test(
+    'redirect loops stop before a second request and never send fragments',
+    () async {
+      var calls = 0;
+      final client = MockClient((request) async {
+        expect(request.url.hasFragment, isFalse);
+        calls++;
+        return http.Response('', 302, headers: {'location': '#other'});
+      });
+      await expectLater(
+        ProfileDownload.get(
+          uri.replace(fragment: 'name'),
+          clientFactory: () => client,
+        ),
+        throwsFormatException,
+      );
+      expect(calls, 1);
+    },
+  );
 
   test(
     'runtime readers wait for the YAML and overrides to commit together',
@@ -227,6 +362,28 @@ void main() {
     expect(await storage.getProfileConfig('invalid'), old);
     expect(await storage.getProfileConfig('cycle'), old);
     expect(await storage.getProfileConfig('native'), old);
+    const candidate = 'https://example.invalid/panel?q=a+b%2Fc&v=2';
+    expect(
+      await provider.editProfile(
+        id: 'enabled',
+        source: 'clash://install-config?url=${Uri.encodeComponent(candidate)}',
+      ),
+      isTrue,
+    );
+    expect(
+      await provider.editProfile(
+        id: 'enabled',
+        source: 'https://user:secret@example.invalid',
+      ),
+      isFalse,
+    );
+    expect(provider.importIssue, ImportIssue.address);
+    expect(provider.error, isNot(contains('secret')));
+    final saved = (await storage.getProfiles()).firstWhere(
+      (p) => p.id == 'enabled',
+    );
+    expect(saved.source, candidate);
+    expect(await storage.getProfileConfig('enabled'), updated);
   });
   test(
     'a failed profile write restores YAML, quota and offline rules together',
@@ -248,24 +405,30 @@ void main() {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
 
-      String profile(File source) =>
+      String profile(String source) =>
           '''
 rule-providers:
   names:
-    type: file
+    type: http
     behavior: domain
-    path: '${source.path.replaceAll('\\', '/')}'
+    url: https://rules.example/$source
 rules: ['RULE-SET,names,REJECT', 'MATCH,DIRECT']
 ''';
-      final original = await File('${directory.path}/old.list')
-          .writeAsString('old.test');
-      final replacement = await File('${directory.path}/new.list')
-          .writeAsString('new.test');
-      final old = profile(original);
-      final updated = profile(replacement);
+      final payloads = {'/old': 'old.test', '/new': 'new.test'};
+      final service = RuleProviderService(
+        storageRoot: () async => directory,
+        client: MockClient((request) async {
+          final body = payloads[request.url.path];
+          return http.Response(body ?? '', body == null ? 404 : 200);
+        }),
+      );
+      addTearDown(service.dispose);
+      final old = profile('old');
+      final updated = profile('new');
+      var response = updated;
       server.listen((request) async {
         request.response.headers.set('subscription-userinfo', 'download=42');
-        request.response.write(updated);
+        request.response.write(response);
         await request.response.close();
       });
       const id = 'commit';
@@ -279,13 +442,13 @@ rules: ['RULE-SET,names,REJECT', 'MATCH,DIRECT']
         ),
       );
       await storage.saveProfileConfig(id, old);
-      final service = RuleProviderService.instance;
       final previous = await service.prepare(id, old);
       expect(previous.paths, contains('names'));
-      await original.delete();
+      payloads.remove('/old');
       var validations = 0;
       var rejectCandidate = true;
       final provider = ProfilesProvider(
+        ruleProviders: service,
         validateConfig: (_) async {
           validations++;
           if (rejectCandidate) throw StateError('private-subscription');
@@ -298,6 +461,15 @@ rules: ['RULE-SET,names,REJECT', 'MATCH,DIRECT']
         () => provider.updateProfile(id),
         _LoopbackHttpOverrides(),
       );
+      response = updated.replaceFirst(
+        'type: http',
+        'type: file\n    path: private.list',
+      );
+      expect(await update(), isFalse);
+      expect(validations, 0);
+      expect(await storage.getProfileConfig(id), old);
+      expect((await storage.getProfiles()).single.usedTraffic, 10);
+      response = updated;
       expect(await update(), isFalse);
       expect(provider.importIssue, ImportIssue.engine);
       expect(provider.error, isNot(contains('private-subscription')));
@@ -339,13 +511,13 @@ rules: ['RULE-SET,names,REJECT', 'MATCH,DIRECT']
       // The next subscription response is byte-identical, but its external
       // provider changed. A rejection must preserve the last accepted file.
       final beforeRefresh = validations;
-      await replacement.writeAsString('unexpected.test');
+      payloads['/new'] = 'unexpected.test';
       rejectCandidate = true;
       expect(await update(), isFalse);
       expect(provider.importIssue, ImportIssue.engine);
       expect(validations, beforeRefresh + 1);
       expect(provider.error, isNot(contains('private-subscription')));
-      await replacement.delete();
+      payloads.remove('/new');
       final saved = await service.prepare(id, updated, allowNetwork: false);
       expect(await File(saved.paths['names']!).readAsLines(), [
         'full:new.test',

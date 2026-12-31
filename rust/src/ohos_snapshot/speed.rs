@@ -1,9 +1,10 @@
 //! Keep the probe in the VPN process so both dial paths use its protected
 //! sockets. A request can be cancelled before its NAPI worker starts.
-use super::PAGE_BYTES;
+use crate::portable::pages::{PAGE_BYTES, Pages};
 use corduit::common::CancellationToken;
+use core::time::Duration;
 use parking_lot::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 struct Probe {
     tag: Option<String>,
@@ -104,60 +105,37 @@ pub(super) fn run(argument: &str) -> Option<String> {
     (result.len() <= PAGE_BYTES && !cancel.is_cancelled()).then_some(result)
 }
 
-// A single-use cursor keeps provider updates from splicing two snapshots.
-struct Tags {
-    sequence: u64,
-    pending: Vec<String>,
-}
-static TAGS: Mutex<Tags> = Mutex::new(Tags {
-    sequence: 0,
-    pending: Vec::new(),
-});
+static TAGS: Mutex<Pages<String>> = Mutex::new(Pages::new(r#"{"tags":["#));
 
-impl Tags {
-    fn page(&mut self, cursor: &str, load: impl FnOnce() -> Option<Vec<String>>) -> Option<String> {
-        if cursor.is_empty() {
-            self.pending = load()?;
-            self.pending.reverse();
-        } else if self.pending.is_empty() || cursor.parse::<u64>().ok()? != self.sequence {
-            return None;
-        }
-        let mut output = String::from("{\"tags\":[");
-        let mut first = true;
-        while let Some(tag) = self.pending.last() {
-            let encoded = nextjson::to_string(tag).ok()?;
-            if output.len() + encoded.len() + 40 > PAGE_BYTES {
-                if first {
-                    self.pending = Vec::new();
-                    return None;
-                }
-                break;
+fn tag_page(
+    pages: &mut Pages<String>,
+    cursor: &str,
+    load: impl FnOnce() -> Option<Vec<String>>,
+) -> Option<String> {
+    pages.read(
+        cursor,
+        || {
+            let mut tags = load()?;
+            tags.reverse();
+            Some(tags)
+        },
+        |tag| {
+            if tag.len() >= PAGE_BYTES {
+                return None;
             }
-            if !first {
-                output.push(',');
-            }
-            first = false;
-            output.push_str(&encoded);
-            self.pending.pop();
-        }
-        if self.pending.is_empty() {
-            self.pending = Vec::new();
-            output.push_str("]}");
-        } else {
-            self.sequence = self.sequence.wrapping_add(1);
-            output.push_str(&format!("],\"next\":\"{}\"}}", self.sequence));
-        }
-        Some(output)
-    }
+            nextjson::to_string(tag).ok()
+        },
+    )
 }
 
 pub(super) fn tags(cursor: &str) -> Option<String> {
-    TAGS.lock()
-        .page(cursor, || corduit::api::speed_proxy_tags().ok())
+    tag_page(&mut TAGS.lock(), cursor, || {
+        corduit::api::speed_proxy_tags().ok()
+    })
 }
 
 pub(super) fn discard_tags() -> Option<String> {
-    TAGS.lock().pending = Vec::new();
+    TAGS.lock().discard();
     Some(String::new())
 }
 
@@ -185,13 +163,12 @@ mod tests {
     #[test]
     fn speed_tag_pages_preserve_order_and_reject_stale_cursors() {
         let tags: Vec<_> = (0..4000).map(|i| format!("链路 {i} \"A\"")).collect();
-        let mut pages = Tags {
-            sequence: 0,
-            pending: Vec::new(),
-        };
-        let mut page = pages.page("", || Some(tags.clone())).unwrap();
+        let mut pages = Pages::new(r#"{"tags":["#);
+        let mut page = tag_page(&mut pages, "", || Some(tags.clone())).unwrap();
         let mut decoded = Vec::new();
+        let mut count = 0;
         loop {
+            count += 1;
             assert!(page.len() <= PAGE_BYTES);
             let value: nextjson::Value = nextjson::from_str(&page).unwrap();
             decoded.extend(
@@ -206,11 +183,11 @@ mod tests {
             let Some(next) = value.get("next").and_then(nextjson::Value::as_str) else {
                 break;
             };
-            page = pages.page(next, || panic!()).unwrap();
-            assert!(pages.page(next, || panic!()).is_none());
+            page = tag_page(&mut pages, next, || panic!()).unwrap();
+            assert!(tag_page(&mut pages, next, || panic!()).is_none());
         }
-        assert!(pages.sequence > 1);
+        assert!(count > 2);
         assert_eq!(decoded, tags);
-        assert_eq!(pages.pending.capacity(), 0);
+        assert!(tag_page(&mut pages, "", || Some(vec!["a".repeat(PAGE_BYTES)])).is_none());
     }
 }

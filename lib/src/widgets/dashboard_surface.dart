@@ -67,29 +67,15 @@ class DashboardHeading extends StatelessWidget {
       child: Row(
         spacing: DashboardStyle.gap,
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: c.primaryContainer,
-              borderRadius: const BorderRadiusDirectional.only(
-                topStart: Radius.circular(16),
-                bottomEnd: Radius.circular(16),
-                topEnd: Radius.circular(9),
-                bottomStart: Radius.circular(9),
-              ),
-            ),
-            child: SizedBox.square(
-              dimension: 36,
-              child: Icon(icon, size: 21, color: c.onPrimaryContainer),
-            ),
-          ),
+          Icon(icon, size: 22, color: c.primary),
           Expanded(
             child: Semantics(
               header: true,
               child: Text(
                 title,
                 style: theme.textTheme.titleMedium?.copyWith(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),

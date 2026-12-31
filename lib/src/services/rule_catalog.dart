@@ -6,6 +6,20 @@ abstract final class RuleCatalog {
   static final _category = RegExp(r'^[a-z0-9][a-z0-9_@!.-]*$');
   static const maxDepth = 8;
 
+  /// Only a document explicitly picked from disk has local file authority.
+  /// A Clash HTTP provider's optional `path` is a cache hint, never a source.
+  static void requirePortableSources(Object? section) {
+    if (section is! Map) return;
+    for (final provider in section.values) {
+      if (provider is Map &&
+          provider['type']?.toString().toLowerCase() == 'file') {
+        throw const FormatException(
+          'File rule providers require a local profile',
+        );
+      }
+    }
+  }
+
   /// Compile a terminal action to the same representation used by provider
   /// discovery, group validation, previews and the engine bridge.
   static String routingLine(Object? value) {

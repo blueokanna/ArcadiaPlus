@@ -56,7 +56,8 @@ class IpAssessmentCard extends StatelessWidget {
           else
             _ExitReportContent(
               report: report,
-              alternate: identical(report, exit.ipv4) ? exit.ipv6 : exit.ipv4,
+              ipv4: exit.ipv4,
+              ipv6: exit.ipv6,
               l10n: l10n,
             ),
         ],
@@ -68,11 +69,12 @@ class IpAssessmentCard extends StatelessWidget {
 class _ExitReportContent extends StatelessWidget {
   const _ExitReportContent({
     required this.report,
-    required this.alternate,
+    required this.ipv4,
+    required this.ipv6,
     required this.l10n,
   });
   final ExitIpReport report;
-  final ExitIpReport? alternate;
+  final ExitIpReport? ipv4, ipv6;
   final AppLocalizations l10n;
 
   @override
@@ -88,7 +90,6 @@ class _ExitReportContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 6,
       children: [
-        _ExitAddress(ip: report.ip, prominent: true, copy: l10n.copy),
         if (caption.isNotEmpty)
           Row(
             spacing: 5,
@@ -135,28 +136,41 @@ class _ExitReportContent extends StatelessWidget {
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            final diameter = (constraints.maxWidth * .29).clamp(88.0, 144.0);
+            final diameter = (constraints.maxWidth * .36).clamp(88.0, 164.0);
+            final globe = SizedBox.square(
+              dimension: diameter,
+              child: ExitGlobe(
+                coordinates: report.coordinates,
+                interactive: true,
+              ),
+            );
             if (constraints.maxWidth - diameter <
-                MediaQuery.textScalerOf(context).scale(186)) {
-              return identity;
+                MediaQuery.textScalerOf(context).scale(138)) {
+              return Column(spacing: 8, children: [globe, identity]);
             }
             return Row(
               spacing: DashboardStyle.contentGap,
               children: [
                 Expanded(child: identity),
-                SizedBox.square(
-                  dimension: diameter,
-                  child: ExitGlobe(
-                    coordinates: report.coordinates,
-                    interactive: true,
-                  ),
-                ),
+                globe,
               ],
             );
           },
         ),
-        if (alternate case final address?)
-          _ExitAddress(ip: address.ip, prominent: false, copy: l10n.copy),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.surfaceContainerLow,
+            borderRadius: AppShapes.large,
+          ),
+          child: Column(
+            children: [
+              if (ipv4 case final v4?) _ExitAddress(ip: v4.ip, copy: l10n.copy),
+              if (ipv4 != null && ipv6 != null)
+                const Divider(height: 1, indent: 12, endIndent: 12),
+              if (ipv6 case final v6?) _ExitAddress(ip: v6.ip, copy: l10n.copy),
+            ],
+          ),
+        ),
         if (facts.isNotEmpty)
           DecoratedBox(
             decoration: BoxDecoration(
@@ -229,13 +243,8 @@ class _ExitReportContent extends StatelessWidget {
 }
 
 class _ExitAddress extends StatelessWidget {
-  const _ExitAddress({
-    required this.ip,
-    required this.prominent,
-    required this.copy,
-  });
+  const _ExitAddress({required this.ip, required this.copy});
   final String ip, copy;
-  final bool prominent;
 
   @override
   Widget build(BuildContext context) {
@@ -243,53 +252,50 @@ class _ExitAddress extends StatelessWidget {
     final c = theme.colorScheme;
     final ipv6 = ip.contains(':');
     final family = ipv6 ? 'IPv6' : 'IPv4';
-    final row = Row(
-      mainAxisSize: prominent ? MainAxisSize.min : MainAxisSize.max,
-      spacing: 4,
-      children: [
-        Flexible(
-          fit: prominent ? FlexFit.loose : FlexFit.tight,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                family,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: c.onSurfaceVariant,
-                ),
-              ),
-              Text(
-                ip,
-                textDirection: TextDirection.ltr,
-                style: DashboardStyle.number(
-                  prominent && !ipv6
-                      ? theme.textTheme.titleLarge
-                      : theme.textTheme.bodyMedium,
-                  c.onSurface,
-                ),
-              ),
-            ],
-          ),
-        ),
-        IconButton(
-          tooltip: '$copy $family',
-          onPressed: () => Clipboard.setData(ClipboardData(text: ip)),
-          icon: const Icon(Icons.content_copy_rounded, size: 17),
-        ),
-      ],
-    );
-    return prominent
-        ? row
-        : DecoratedBox(
+    final style = DashboardStyle.number(theme.textTheme.bodyLarge, c.onSurface);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 10, end: 2),
+      child: Row(
+        spacing: 8,
+        children: [
+          DecoratedBox(
             decoration: BoxDecoration(
-              color: c.surfaceContainerLow,
-              borderRadius: AppShapes.large,
+              color: ipv6 ? c.tertiaryContainer : c.primaryContainer,
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Padding(
-              padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
-              child: row,
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+              child: Text(
+                family,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: ipv6 ? c.onTertiaryContainer : c.onPrimaryContainer,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
-          );
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              key: ValueKey(ip),
+              scrollDirection: Axis.horizontal,
+              primary: false,
+              child: Text(
+                ip,
+                textDirection: TextDirection.ltr,
+                maxLines: 1,
+                softWrap: false,
+                style: style,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: '$copy $family',
+            onPressed: () => Clipboard.setData(ClipboardData(text: ip)),
+            icon: const Icon(Icons.content_copy_rounded, size: 17),
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -240,6 +240,10 @@ Win32Window::MessageHandler(HWND hwnd,
       }
       return 0;
 
+    case WM_SETTINGCHANGE:
+    case WM_THEMECHANGED:
+      UpdateTheme(hwnd);
+      break;
     case WM_DWMCOLORIZATIONCOLORCHANGED:
       UpdateTheme(hwnd);
       return 0;
@@ -309,6 +313,16 @@ void Win32Window::UpdateTheme(HWND const window) {
 
   if (result == ERROR_SUCCESS) {
     BOOL enable_dark_mode = light_mode == 0;
+    const int icon_id = enable_dark_mode ? IDI_APP_ICON_DARK : IDI_APP_ICON;
+    // Shared resources belong to the module for the process lifetime.
+    for (const int slot : {ICON_SMALL, ICON_BIG}) {
+      const int size = GetSystemMetrics(slot == ICON_SMALL ? SM_CXSMICON : SM_CXICON);
+      HANDLE icon = LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(icon_id),
+                               IMAGE_ICON, size, size, LR_SHARED);
+      if (icon != nullptr) {
+        SendMessageW(window, WM_SETICON, slot, reinterpret_cast<LPARAM>(icon));
+      }
+    }
     DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
                           &enable_dark_mode, sizeof(enable_dark_mode));
   }

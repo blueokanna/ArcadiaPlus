@@ -246,6 +246,30 @@ void main() {
     },
   );
 
+  testWidgets('a successful transfer can report an unavailable exit', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: NetworkSpeedCard(diagnostics: diagnostics),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('IP lookup unavailable'), findsNothing);
+    final run = diagnostics.measureDirect();
+    probes.single.result.complete(
+      const SpeedTestReading(SpeedTestPhase.complete, downloadMbps: 57.5),
+    );
+    await run;
+    await tester.pumpAndSettle();
+    expect(find.text('IP lookup unavailable'), findsOneWidget);
+    expect(find.textContaining('57.5'), findsOneWidget);
+    expect(find.textContaining('No test server completed'), findsNothing);
+  });
+
   testWidgets(
     'late completions, changed routes and failures cannot overwrite a new run',
     (tester) async {

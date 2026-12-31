@@ -1,8 +1,8 @@
 # Interface previews · 界面预览
 
-`test/readme_showcase_test.dart` 使用应用首页组件和内置字体渲染 24 张预览。减少动态效果使花瓣固定在初始形状。离线夹具提供停止状态、零流量和文档保留地址 `203.0.113.42`、`2001:db8::42` 的合成报告。服务状态、网络测速和内存读数均处于未采样状态。桌面首屏以三行两列展示六个模块。手机和平板竖屏保留单栏阅读顺序，平板预览可见内联双栈出口和三种测速入口。
+`test/readme_showcase_test.dart` 使用应用首页组件和内置字体渲染 24 张预览。减少动态效果使花瓣固定在初始形状。离线夹具提供停止状态、零流量和文档保留地址 `203.0.113.42`、`2001:db8::42` 的合成报告。服务状态、网络测速和内存读数均处于未采样状态。手机使用单栏，桌面和 1024 dp 宽的竖屏平板以三行两列展示六个模块。平板底部保留胶囊导航，首页可见双栈出口和三种测速入口。
 
-`test/readme_showcase_test.dart` renders 24 previews with production widgets and bundled fonts. Reduced motion holds the petals at their initial shape. The offline fixture supplies a stopped service, zero traffic and synthetic reports for the documentation addresses `203.0.113.42` and `2001:db8::42`. Service, throughput and memory readings appear in their initial states. The desktop viewport shows six cards in three rows of two. Phone and portrait tablet previews use a single column. The tablet shows both exit addresses and all three speed test controls.
+`test/readme_showcase_test.dart` renders 24 previews with production widgets and bundled fonts. Reduced motion holds the petals at their initial shape. The offline fixture supplies a stopped service, zero traffic and synthetic reports for the documentation addresses `203.0.113.42` and `2001:db8::42`. Service, throughput and memory readings appear in their initial states. Phones use a single column. Desktops and the 1024 dp portrait tablet show six cards in three rows of two. The tablet keeps the bottom navigation capsule and shows both exit addresses and all three speed test controls.
 
 ## Scope / 范围
 
@@ -20,6 +20,10 @@ HarmonyOS NEXT 需要其专用 SDK 与设备采图，Android 平板预览不能�
 
 ## Gallery / 图集
 
+底栏、侧栏和设置中的导航预览均按「首页、代理、配置、请求、设置」排列。下方 12 月 29 日的 Android 实测截图保留当时的标签和预览布局。
+
+The bottom bar, sidebar and navigation preview use Home, Proxies, Profiles, Requests and Settings in that order. The Android captures from December 29 below retain the labels and preview layout of that build.
+
 | Target / 目标 | Viewport | 中文 · 亮色 / 暗色 | English · Light / Dark |
 | --- | --- | --- | --- |
 | Android | 412 × 915 | [亮色](android-zh-light.png) · [暗色](android-zh-dark.png) | [Light](android-en-light.png) · [Dark](android-en-dark.png) |
@@ -28,6 +32,10 @@ HarmonyOS NEXT 需要其专用 SDK 与设备采图，Android 平板预览不能�
 | macOS | 1440 × 960 | [亮色](macos-zh-light.png) · [暗色](macos-zh-dark.png) | [Light](macos-en-light.png) · [Dark](macos-en-dark.png) |
 | Linux | 1440 × 960 | [亮色](linux-zh-light.png) · [暗色](linux-zh-dark.png) | [Light](linux-en-light.png) · [Dark](linux-en-dark.png) |
 | Tablet / 平板（Android target） | 1024 × 1792 | [亮色](tablet-zh-light.png) · [暗色](tablet-zh-dark.png) | [Light](tablet-en-light.png) · [Dark](tablet-en-dark.png) |
+
+另见 [Android 15 低内存检测截图](android-15-service-checks-trim.png)。在 x86_64 模拟器上用 ADB 发送 `RUNNING_LOW` 后启动检测，界面提示正在逐项检测。截图保留了当时的内存读数，未计入上述 24 张布局预览。
+
+The [Android 15 memory warning capture](android-15-service-checks-trim.png) shows the live memory readings and sequential service checks on an x86_64 emulator after an ADB `RUNNING_LOW` warning. This capture is separate from the 24 layout previews.
 
 ## Regenerate dashboard previews / 重新生成首页预览
 
@@ -52,9 +60,9 @@ The test fails on widget exceptions and checks the responsive navigation breakpo
 
 测试会检查组件异常与响应式导航断点。提交前还需检查 PNG 的字体、裁切和图像质量。只有显式启用采图参数才会写入图片，普通 `flutter test` 不会重写文档资源。
 
-[manifest.json](manifest.json) records image dimensions, SHA-256 checksums, the base Git revision and a fingerprint of the rendering sources. The fingerprint includes uncommitted changes to the application, shader and capture code.
+[manifest.json](manifest.json) records dimensions, SHA-256 checksums, the base Git revision and a fingerprint of the rendering inputs at capture time. Text inputs use LF line endings for the fingerprint. Run `python scripts/update_readme_image_manifest.py --check` to verify the PNGs without changing the manifest.
 
-[manifest.json](manifest.json) 记录图片尺寸、SHA-256、基础 Git 提交与渲染源码指纹。指纹涵盖应用、着色器和采图代码中尚未提交的修改。
+[manifest.json](manifest.json) 记录图片尺寸、SHA-256、基础 Git 提交和采图时的渲染输入指纹。文本输入统一按 LF 换行计算指纹。执行 `python scripts/update_readme_image_manifest.py --check` 可只读核对全部预览图。
 
 ## Settings / 设置
 

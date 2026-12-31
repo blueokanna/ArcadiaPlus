@@ -1,13 +1,32 @@
 # Changelog
 
+## 1.1.5+3
+
+- Migrate the Dart and Rust bindings to Calivene 1.1.0 and pin Corduit 0.5.3. Windows TUN uses Corduit's built-in Wintun backend.
+- Accept local WebAssembly modules for profile transforms. Keep the bounded runtime and the separately reviewed desktop worker. Remove the JavaScript runtime and its assets.
+- Handle encoded subscription install links in the URL field, clipboard and QR scanner. Detect redirect loops and report server access restrictions without disclosing credentials.
+- Show the Rust heap and estimated app memory outside that heap side by side every three seconds while visible. Reduce cache sizes and probe concurrency under load. Keep service startup available when estimated headroom is low.
+- Finish active service checks after a memory warning and run the remaining checks one at a time. Stop bandwidth tests while the warning is active.
+- Compare short downloads from up to three low-latency speed test servers and retry failed transfers within the original data limit. Offer the lowest measured latency in manual proxy groups after a batch test.
+- Stream common YAML domain, CIDR and classical rule lists. Validate logical conditions, port ranges and process paths, and keep provider order across concurrent downloads.
+- Use Home, Proxies, Profiles, Requests and Settings in the bottom bar, sidebar and navigation preview. Open runtime logs from Settings.
+- Keep all five sidebar destinations accessible to screen readers on HarmonyOS when switching to a wide layout.
+- Limit startup waits for optional appearance settings and load saved font packs off the UI isolate.
+- Pause polling on hidden diagnostics pages. Build DNS history, conversion warnings and rule sets as they enter the viewport. Preserve unchanged log rows and update rule counters without copying the loaded table.
+- Separate IPv4 and IPv6, animate exit traffic from measured rates and open the speed server list above navigation. Use compact bottom navigation on portrait tablets and platform-specific light and dark icons.
+- Keep the wallpaper and exit marker moving at 10 Hz during sustained frame overruns. Pause both when the window is hidden, the system requests reduced motion or memory pressure is active.
+- Open the app from the Android Quick Settings tile on long press where supported by System UI.
+
 ## 1.1.5+2
 
 - Pin Corduit 0.5.2 from crates.io with Courierust 1.1.4 and Fastun 0.2.0. Local source integration remains opt-in.
-- Arrange Home in paired rows on wide windows and stack cards on narrow screens or with large text. Increase text sizes and heading weights, and keep live traffic totals and both exit addresses inline.
+- Arrange Home in paired rows on wide windows and stack cards on narrow screens or with large text. Increase text sizes and heading weights, keep live traffic totals and both exit addresses inline, and keep landscape navigation clear of display cutouts.
 - Check 32 HTTPS services individually, by group or in one batch. Stop probes on route changes, loss of focus or memory pressure.
 - Test direct and proxy connections independently on Home. Choose a TCP outbound and compare exit IP, ISP, city and Cloudflare measurement site. Custom servers remain under Current route.
 - Keep LAN discovery on the physical network during Android VPN capture and preserve IPv6 proxy address mappings from profiles.
-- Provide ARMv7, ARM64 and universal Android APKs for debug and release. The updater prefers the matching release APK and accepts older universal releases.
+- Provide ARMv7, ARM64 and universal Android APKs for debug and release. Official releases check the signing certificate against the previous version. The updater prefers the matching release APK and accepts older universal releases.
+- Include the full version in the HarmonyOS bundle code and check it in the finished HAP so upgrades remain possible when the build counter resets.
+- Known issue on Windows. Local SOCKS5 tests with blocking sockets showed higher tail latency when opening new connections than with Corduit 0.5.1. Reused connections had similar small-message latency.
 
 ## 1.1.5+1
 

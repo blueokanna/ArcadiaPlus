@@ -3,12 +3,13 @@ import 'dart:io' show Platform, Directory, File, FileSystemException;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:arcadiaplus/src/rust/api.dart' show setGeoipDatabasePath;
-import 'package:arcadiaplus/src/rust/frb_generated.dart';
+import 'package:arcadiaplus/src/rust/api.dart'
+    show coreHeapBytes, setGeoipDatabasePath;
+import 'package:arcadiaplus/src/rust/calivene_generated.dart';
 
 enum NativeCoreStatus { idle, initializing, ready, failed }
 
-/// Owns native library diagnostics and flutter_rust_bridge initialization.
+/// Owns native library diagnostics and calivene initialization.
 class NativeCoreService extends ChangeNotifier {
   NativeCoreService._();
 
@@ -19,7 +20,6 @@ class NativeCoreService extends ChangeNotifier {
   );
 
   static const String _geoIpAsset = 'assets/Country.mmdb';
-  static const String _wintunAsset = 'assets/wintun/wintun.dll';
 
   NativeCoreStatus _status = NativeCoreStatus.idle;
   String? _lastError;
@@ -30,6 +30,7 @@ class NativeCoreService extends ChangeNotifier {
 
   NativeCoreStatus get status => _status;
   bool get isReady => _status == NativeCoreStatus.ready;
+  int? readCoreHeap() => isReady ? coreHeapBytes().toInt() : null;
   bool get isInitializing => _status == NativeCoreStatus.initializing;
   String? get lastError => _lastError;
   String? get geoIpError => _geoIpError;
@@ -70,7 +71,6 @@ class NativeCoreService extends ChangeNotifier {
       try {
         await RustLib.init();
         _lastError = null;
-        await _installWintunLibrary();
         _setStatus(NativeCoreStatus.ready);
         debugPrint('Native core initialized on attempt $attempt.');
         return true;
@@ -101,9 +101,9 @@ class NativeCoreService extends ChangeNotifier {
     }
 
     try {
-      final result = await _androidChannel.invokeMapMethod<String, dynamic>(
-        'getNativeLibraryInfo',
-      );
+      final result = await _androidChannel
+          .invokeMapMethod<String, dynamic>('getNativeLibraryInfo')
+          .timeout(const Duration(seconds: 3));
       if (result == null || result['loaded'] == true) {
         return null;
       }
@@ -209,80 +209,6 @@ class NativeCoreService extends ChangeNotifier {
     } on FileSystemException {
       return null;
     }
-  }
-
-  /// Places the bundled Wintun driver where the engine loads it from.
-  ///
-  /// TUN mode on Windows needs `wintun.dll`, which is not part of Windows.
-  /// The engine loads the driver — and downloads it when it is missing —
-  /// **only from beside the executable** (0.2.5 dropped the per-user and
-  /// working-directory search: the TUN path runs elevated, so a DLL in a
-  /// directory the same user can write would be loaded with the
-  /// administrator token). Staging therefore has exactly one destination; a
-  /// read-only install directory is a fact to report, not a reason to write
-  /// a copy the engine would never open.
-  Future<void> _installWintunLibrary() async {
-    if (!Platform.isWindows) return;
-    try {
-      final data = await rootBundle.load(_wintunAsset);
-      final bytes = data.buffer.asUint8List(
-        data.offsetInBytes,
-        data.lengthInBytes,
-      );
-      if (bytes.isEmpty) {
-        throw const FormatException('bundled wintun.dll is empty');
-      }
-
-      final executableDirectory = File(Platform.resolvedExecutable).parent;
-      final beside = File(
-        '${executableDirectory.path}${Platform.pathSeparator}wintun.dll',
-      );
-      if (await _writeIfChanged(beside, bytes)) {
-        debugPrint('wintun.dll staged at ${beside.path}');
-        return;
-      }
-      debugPrint(
-        'wintun.dll could not be staged beside the executable '
-        '(${executableDirectory.path} is not writable); TUN then asks the '
-        'engine to download it, which needs the same directory to be '
-        'writable.',
-      );
-    } catch (error) {
-      debugPrint(
-        'wintun.dll staging failed; the engine may download it instead: $error',
-      );
-    }
-  }
-
-  /// Writes [bytes] only when the target is absent or different.
-  ///
-  /// The comparison is content-based rather than length-based so a driver
-  /// upgrade that happens to keep its size still lands, and an unchanged
-  /// binary is not rewritten on every start (which anti-virus suites read as
-  /// suspicious behaviour). Returns whether the target now holds [bytes].
-  Future<bool> _writeIfChanged(File target, Uint8List bytes) async {
-    try {
-      if (target.existsSync()) {
-        final existing = await target.readAsBytes();
-        if (existing.length == bytes.length && _bytesEqual(existing, bytes)) {
-          return true;
-        }
-      }
-      final temporary = File('${target.path}.tmp');
-      await temporary.writeAsBytes(bytes, flush: true);
-      await temporary.rename(target.path);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  static bool _bytesEqual(List<int> left, List<int> right) {
-    if (left.length != right.length) return false;
-    for (var index = 0; index < left.length; index++) {
-      if (left[index] != right[index]) return false;
-    }
-    return true;
   }
 
   static int _fingerprint(Uint8List bytes) {

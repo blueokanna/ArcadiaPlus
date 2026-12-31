@@ -411,32 +411,34 @@ void main() {
     AppMemoryPolicy.stop();
   });
 
-  testWidgets(
-    'RSS is sampled immediately and published every ten seconds while visible',
-    (tester) async {
-      final binding = tester.binding;
+  testWidgets('RSS and the core heap share a three second foreground timer', (
+    tester,
+  ) async {
+    final binding = tester.binding;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    var reads = 0;
+    AppMemoryPolicy.start(readCore: () => ++reads);
+    try {
+      final first = AppMemoryPolicy.memory.value;
+      expect(first.residentBytes, greaterThan(0));
+      expect(first.coreBytes, 1);
+      await tester.pump(const Duration(seconds: 2));
+      expect(AppMemoryPolicy.memory.value, same(first));
+      await tester.pump(const Duration(seconds: 1));
+      final second = AppMemoryPolicy.memory.value;
+      expect(second.coreBytes, 2);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump(const Duration(seconds: 30));
+      expect(AppMemoryPolicy.memory.value, same(second));
       binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      AppMemoryPolicy.start();
-      try {
-        final first = AppMemoryPolicy.memory.value;
-        expect(first.residentBytes, greaterThan(0));
-        await tester.pump(const Duration(seconds: 9));
-        expect(AppMemoryPolicy.memory.value, same(first));
-        await tester.pump(const Duration(seconds: 1));
-        final second = AppMemoryPolicy.memory.value;
-        expect(second.peakBytes, greaterThanOrEqualTo(first.peakBytes!));
-        binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-        await tester.pump(const Duration(seconds: 30));
-        expect(AppMemoryPolicy.memory.value, same(second));
-        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-        expect(AppMemoryPolicy.memory.value.residentBytes, greaterThan(0));
-      } finally {
-        AppMemoryPolicy.stop();
-        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-        AppMemoryPolicy.configure(PaintingBinding.instance.imageCache);
-      }
-    },
-  );
+      expect(AppMemoryPolicy.memory.value.coreBytes, 3);
+      expect(AppMemoryPolicy.memory.value.residentBytes, greaterThan(0));
+    } finally {
+      AppMemoryPolicy.stop();
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      AppMemoryPolicy.configure(PaintingBinding.instance.imageCache);
+    }
+  });
 
   testWidgets(
     'a tall wallpaper decodes inside both bounds without stretching',

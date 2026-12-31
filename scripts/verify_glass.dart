@@ -129,10 +129,10 @@ Future<Map<String, Object>> verifyGlass() async {
   final first = await redMinusBlue();
   final cache = PaintingBinding.instance.imageCache;
   final scrolling = [first];
-  // A large simulated RSS should trim the cache without swapping a single
-  // filter during the scroll. Render every intermediate step on the GPU.
+  // Scroll in the reduced cache tier, then test the solid fallback separately.
+  const scrollRss = 230000000;
   for (var step = 1; step <= 20; step++) {
-    AppMemoryPolicy.sample(cache, 370000000);
+    AppMemoryPolicy.sample(cache, scrollRss);
     scroll.jumpTo(step * 8.0);
     scrolling.add(await redMinusBlue());
     if (!(refraction?.attached ?? false) ||
@@ -194,29 +194,53 @@ Future<Map<String, Object>> verifyGlass() async {
 
   final displacedPixels = supported ? await displacement(refraction!) : null;
   final capsulePixels = supported ? await displacement(barFilter!) : null;
-  AppMemoryPolicy.sample(cache, null, pressure: true);
-  await binding.endOfFrame;
-  if (refraction!.attached || (barFilter?.attached ?? false)) {
-    throw StateError('An OS warning did not release the glass filters');
-  }
-  AppMemoryPolicy.sample(cache, 370000000);
-  AppMemoryPolicy.sample(cache, 370000000);
-  scroll.jumpTo(0);
-  deadline.reset();
-  do {
+  Future<void> expectSolid(String stage) async {
+    await binding.endOfFrame;
+    if (refraction!.attached || (barFilter?.attached ?? false)) {
+      throw StateError('Glass filters still attached during $stage');
+    }
     blur = lens = false;
     barFilter = null;
-    await binding.endOfFrame;
     boundary.currentContext!.visitChildElements((node) => inspect(node, false));
-    if (blur && lens && (!supported || barFilter != null)) break;
-    if (deadline.elapsed > const Duration(seconds: 5)) {
-      throw StateError('Glass not restored after OS pressure');
+    if (blur || lens || barFilter != null) {
+      throw StateError('Unexpected backdrop filter during $stage');
     }
-  } while (true);
-  final recovered = await redMinusBlue();
-  if ((recovered - first).abs() > 2) {
-    throw StateError('Glass changed after recovery ($first, $recovered)');
   }
+
+  Future<int> expectRecovery(String stage) async {
+    scroll.jumpTo(0);
+    deadline.reset();
+    do {
+      blur = lens = false;
+      barFilter = null;
+      await binding.endOfFrame;
+      boundary.currentContext!.visitChildElements(
+        (node) => inspect(node, false),
+      );
+      if (blur && lens && (!supported || barFilter != null)) break;
+      if (deadline.elapsed > const Duration(seconds: 5)) {
+        throw StateError('Glass not restored after $stage');
+      }
+    } while (true);
+    final recovered = await redMinusBlue();
+    if ((recovered - first).abs() > 2) {
+      throw StateError('Glass changed after $stage ($first, $recovered)');
+    }
+    return recovered;
+  }
+
+  AppMemoryPolicy.sample(cache, 370000000);
+  await expectSolid('critical RSS');
+  AppMemoryPolicy.sample(cache, scrollRss);
+  await expectSolid('RSS hysteresis');
+  AppMemoryPolicy.sample(cache, 210000000);
+  final afterRss = await expectRecovery('critical RSS');
+  AppMemoryPolicy.sample(cache, null, pressure: true);
+  await expectSolid('OS pressure');
+  AppMemoryPolicy.sample(cache, 210000000);
+  await expectSolid('first quiet sample');
+  AppMemoryPolicy.sample(cache, 210000000);
+  final recovered = await expectRecovery('OS pressure');
   AppMemoryPolicy.sample(cache, 100000000);
   final finishes = await _verifyFinishes(indicator: false);
   scroll.dispose();
@@ -228,7 +252,9 @@ Future<Map<String, Object>> verifyGlass() async {
     'lens': lens,
     'shaderSupported': supported,
     'redMinusBlue': [first, second],
-    'scrollAtSimulatedRssBytes': 370000000,
+    'scrollAtSimulatedRssBytes': scrollRss,
+    'solidAtSimulatedRssBytes': 370000000,
+    'afterRssRedMinusBlue': afterRss,
     'scrollRedMinusBlue': scrolling,
     'recoveredRedMinusBlue': recovered,
     'finishes': finishes,
@@ -334,6 +360,7 @@ Future<Map<String, Object>> _verifyFinishes({required bool indicator}) async {
 
   final sharp = await sample(NavigationEffect.gaussian, 0);
   final gaussian = await sample(NavigationEffect.gaussian, 16);
+  final aeroSharp = await sample(NavigationEffect.aeroGlass, 0);
   final aero = await sample(NavigationEffect.aeroGlass, 16);
   final solid = await sample(NavigationEffect.solid, 16);
   // Compare the location of a sharp edge with the shader disabled/enabled.
@@ -422,15 +449,20 @@ Future<Map<String, Object>> _verifyFinishes({required bool indicator}) async {
       throw StateError('Unexpected colour boundary rows $baseline, $refracted');
     }
   }
+  // The diagonal Aero highlights tint the two field samples differently.
+  // Compare each edge against the same finish with its blur disabled. The
+  // distant field must survive while the centre edge softens.
   if (sharp[0] < 30 ||
       gaussian[0] >= sharp[0] * .6 ||
       gaussian[1] < 30 ||
-      aero[0] >= aero[1] * .6 ||
-      aero[1] < 30 ||
+      aeroSharp[0] < 30 ||
+      aero[0] >= aeroSharp[0] * .6 ||
+      aeroSharp[1] < 16 ||
+      (aero[1] - aeroSharp[1]).abs() > 3 ||
       (aero[2] - gaussian[2]).abs() + (aero[3] - gaussian[3]).abs() < 4 ||
       solid[1] > 1) {
     throw StateError(
-      'Unexpected glass samples $sharp, $gaussian, $aero, $solid',
+      'Unexpected glass samples $sharp, $gaussian, $aeroSharp, $aero, $solid',
     );
   }
   return {
@@ -444,6 +476,7 @@ Future<Map<String, Object>> _verifyFinishes({required bool indicator}) async {
     ],
     'gaussianSigma0': sharp,
     'gaussianSigma16': gaussian,
+    'aeroSigma0': aeroSharp,
     'aeroSigma16': aero,
     'liquidSigma0': liquidSharp,
     'liquidSigma16': liquidBlurred,

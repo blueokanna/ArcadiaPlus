@@ -9,9 +9,8 @@ import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/widgets/protocol_directory.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show ExternalLibrary;
-import 'package:arcadiaplus/src/rust/frb_generated.dart';
+import 'package:calivene/calivene_for_generated.dart' show ExternalLibrary;
+import 'package:arcadiaplus/src/rust/calivene_generated.dart';
 import 'package:arcadiaplus/src/rust/api.dart' as core;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:arcadiaplus/src/screens/age_key_screen.dart';

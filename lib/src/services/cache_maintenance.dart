@@ -22,6 +22,12 @@ class CacheMaintenance {
     _onForeground();
   }
 
+  void stop() {
+    if (!_started) return;
+    AppLifecycle.instance.active.removeListener(_onForeground);
+    _started = false;
+  }
+
   void _onForeground() {
     if (AppLifecycle.instance.isActive) unawaited(_run());
   }

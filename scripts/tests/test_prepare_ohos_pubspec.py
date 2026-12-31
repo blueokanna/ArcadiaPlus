@@ -29,10 +29,6 @@ class PrepareOhosTests(unittest.TestCase):
         import re
         for name, constraint in module.OHOS_PACKAGES.items():
             before = re.sub(rf"(?m)^  {name}: .*", f"  {name}: {constraint}", before)
-        for asset in ("wintun.dll", "LICENSE.txt"):
-            declaration = f"    - path: assets/wintun/{asset}\n      platforms: [windows]\n"
-            self.assertIn(declaration, before)
-            before = before.replace(declaration, "")
         self.assertNotIn("assets/wintun/", after)
         self.assertEqual(
             before.replace("packages/arcadia_expressive", "ohos/compat/arcadia_expressive"),

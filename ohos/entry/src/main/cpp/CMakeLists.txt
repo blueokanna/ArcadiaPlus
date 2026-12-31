@@ -8,7 +8,7 @@ set(CMAKE_CXX_STANDARD 17)
 # links the *static* library, because the engine must live in the extension
 # process itself (it owns the tun fd and the tunnel exemption).
 set(RUST_STATIC_LIB
-    ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/${OHOS_ARCH}/librust_lib_arcadiaplus.a)
+    ${CMAKE_CURRENT_SOURCE_DIR}/rust/${OHOS_ARCH}/librust_lib_arcadiaplus.a)
 
 if(NOT EXISTS ${RUST_STATIC_LIB})
     message(FATAL_ERROR
