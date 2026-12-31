@@ -21,7 +21,10 @@ required-features = ["standalone"]
 standalone = ["tokio/macros", "tokio/signal"]
 
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(calivene_expand)', 'cfg(arcadia_no_std)'] }
+unexpected_cfgs = { level = "warn", check-cfg = [
+    'cfg(calivene_expand)',
+    'cfg(arcadia_no_std)',
+] }
 
 [dependencies]
 corduit = { version = "=0.5.3", default-features = false, features = [
@@ -43,7 +46,15 @@ corduit = { version = "=0.5.3", default-features = false, features = [
     "tls-mitm",
 ] }
 
-calivene = { version = "=1.1.0", default-features = false, features = ["runtime", "anyhow", "dart-opaque", "log", "portable-atomic", "rust-async", "thread-pool"] }
+calivene = { version = "=1.1.0", default-features = false, features = [
+    "runtime",
+    "anyhow",
+    "dart-opaque",
+    "log",
+    "portable-atomic",
+    "rust-async",
+    "thread-pool",
+] }
 nextjson = { version = "0.1.6", default-features = false, features = [
     "derive",
 ] }

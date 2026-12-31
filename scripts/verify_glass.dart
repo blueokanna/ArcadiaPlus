@@ -360,6 +360,7 @@ Future<Map<String, Object>> _verifyFinishes({required bool indicator}) async {
 
   final sharp = await sample(NavigationEffect.gaussian, 0);
   final gaussian = await sample(NavigationEffect.gaussian, 16);
+  final aeroSharp = await sample(NavigationEffect.aeroGlass, 0);
   final aero = await sample(NavigationEffect.aeroGlass, 16);
   final solid = await sample(NavigationEffect.solid, 16);
   // Compare the location of a sharp edge with the shader disabled/enabled.
@@ -448,15 +449,20 @@ Future<Map<String, Object>> _verifyFinishes({required bool indicator}) async {
       throw StateError('Unexpected colour boundary rows $baseline, $refracted');
     }
   }
+  // The diagonal Aero highlights tint the two field samples differently.
+  // Compare each edge against the same finish with its blur disabled. The
+  // distant field must survive while the centre edge softens.
   if (sharp[0] < 30 ||
       gaussian[0] >= sharp[0] * .6 ||
       gaussian[1] < 30 ||
-      aero[0] >= aero[1] * .6 ||
-      aero[1] < 30 ||
+      aeroSharp[0] < 30 ||
+      aero[0] >= aeroSharp[0] * .6 ||
+      aeroSharp[1] < 16 ||
+      (aero[1] - aeroSharp[1]).abs() > 3 ||
       (aero[2] - gaussian[2]).abs() + (aero[3] - gaussian[3]).abs() < 4 ||
       solid[1] > 1) {
     throw StateError(
-      'Unexpected glass samples $sharp, $gaussian, $aero, $solid',
+      'Unexpected glass samples $sharp, $gaussian, $aeroSharp, $aero, $solid',
     );
   }
   return {
@@ -470,6 +476,7 @@ Future<Map<String, Object>> _verifyFinishes({required bool indicator}) async {
     ],
     'gaussianSigma0': sharp,
     'gaussianSigma16': gaussian,
+    'aeroSigma0': aeroSharp,
     'aeroSigma16': aero,
     'liquidSigma0': liquidSharp,
     'liquidSigma16': liquidBlurred,
