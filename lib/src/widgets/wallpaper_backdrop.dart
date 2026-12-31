@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -189,7 +190,9 @@ class _PetalClock extends StatefulWidget {
 
 class _PetalClockState extends State<_PetalClock>
     with SingleTickerProviderStateMixin {
+  static const _period = Duration(seconds: 32);
   AnimationController? _motion;
+  Timer? _slowClock;
 
   @override
   void initState() {
@@ -218,19 +221,30 @@ class _PetalClockState extends State<_PetalClock>
   }
 
   void _sync() {
+    _slowClock?.cancel();
+    _slowClock = null;
     if (!widget.enabled ||
         !AppMotion.enabled(context) ||
         MediaQuery.highContrastOf(context) ||
         AppMemoryPolicy.underPressure.value ||
-        widget.deferMotion ||
-        AppRenderPolicy.limited.value) {
+        widget.deferMotion) {
       _motion?.stop();
       return;
     }
     final motion = _motion ??= AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 32),
+      duration: _period,
     );
+    if (AppRenderPolicy.limited.value) {
+      motion.stop();
+      final start = motion.value;
+      const interval = AppRenderPolicy.limitedInterval;
+      _slowClock = Timer.periodic(interval, (timer) {
+        final elapsed = timer.tick * interval.inMilliseconds;
+        motion.value = (start + elapsed / _period.inMilliseconds) % 1;
+      });
+      return;
+    }
     if (!motion.isAnimating) motion.repeat();
   }
 
@@ -238,6 +252,7 @@ class _PetalClockState extends State<_PetalClock>
   void dispose() {
     AppMemoryPolicy.underPressure.removeListener(_pressureChanged);
     AppRenderPolicy.limited.removeListener(_pressureChanged);
+    _slowClock?.cancel();
     _motion?.dispose();
     super.dispose();
   }

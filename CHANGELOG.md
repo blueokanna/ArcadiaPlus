@@ -8,6 +8,7 @@
 - Show the Rust heap and estimated app memory outside that heap side by side every three seconds while visible. Reduce cache sizes and probe concurrency under load. Keep service startup available when estimated headroom is low.
 - Pause polling on hidden diagnostics pages. Build DNS history, conversion warnings and rule sets as they enter the viewport. Preserve unchanged log rows and update rule counters without copying the loaded table.
 - Separate IPv4 and IPv6, animate exit traffic from measured rates and open the speed server list above navigation. Use compact bottom navigation on portrait tablets and platform-specific light and dark icons.
+- Keep the wallpaper and exit marker moving at 10 Hz during sustained frame overruns. Pause both when the window is hidden, the system requests reduced motion or memory pressure is active.
 - Open the app from the Android Quick Settings tile on long press where supported by System UI.
 
 ## 1.1.5+2

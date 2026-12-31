@@ -7,6 +7,10 @@ import 'package:flutter/widgets.dart';
 /// Optional decoration yields to sustained frame pressure. Input, scroll
 /// physics, route commits and traffic polling keep their own cadence.
 abstract final class AppRenderPolicy {
+  // Keep producing occasional frame timings even when the rest of the page
+  // is idle. Stopping every animation can leave the meter unable to recover.
+  static const limitedInterval = Duration(milliseconds: 100);
+
   static final _observer = _RenderObserver();
   static final _limited = ValueNotifier(false);
   static ValueListenable<bool> get limited => _limited;

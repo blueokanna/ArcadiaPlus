@@ -36,6 +36,7 @@ class _ExitGlobeState extends State<ExitGlobe> {
   ValueNotifier<double>? _rotation;
   final _phase = ValueNotifier(0.0);
   Timer? _clock;
+  Duration? _interval;
   bool _animate = false;
 
   @override
@@ -54,16 +55,22 @@ class _ExitGlobeState extends State<ExitGlobe> {
   }
 
   void _syncClock() {
-    if (!_animate ||
-        widget.coordinates == null ||
-        AppMemoryPolicy.underPressure.value ||
-        AppRenderPolicy.limited.value) {
-      _clock?.cancel();
-      _clock = null;
-      return;
-    }
+    final interval =
+        !_animate ||
+            widget.coordinates == null ||
+            AppMemoryPolicy.underPressure.value
+        ? null
+        : AppRenderPolicy.limited.value
+        ? AppRenderPolicy.limitedInterval
+        : const Duration(milliseconds: 50);
+    if (interval == _interval) return;
+    _interval = interval;
+    _clock?.cancel();
+    _clock = null;
+    if (interval == null) return;
     // Bound work on high-refresh panels. Skip cached offscreen slivers.
-    _clock ??= Timer.periodic(const Duration(milliseconds: 50), (clock) {
+    final start = _phase.value;
+    _clock = Timer.periodic(interval, (clock) {
       final box = context.findRenderObject();
       if (box is! RenderBox || !box.attached || !box.hasSize) return;
       final view = View.of(context);
@@ -72,7 +79,7 @@ class _ExitGlobeState extends State<ExitGlobe> {
       )) {
         return;
       }
-      _phase.value = (clock.tick % 48) / 48;
+      _phase.value = (start + clock.tick * interval.inMilliseconds / 2400) % 1;
     });
   }
 
