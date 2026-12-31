@@ -13,15 +13,16 @@ import struct
 import subprocess
 import zipfile
 
+if __package__:
+    from .calivene_bindings import required_exports
+else:
+    from calivene_bindings import required_exports
+
 PAGE = 16384
 PT_LOAD = 1
 PT_GNU_RELRO = 0x6474E552
 JNI = "Java_com_blueokanna_arcadiaplus_"
-BRIDGE_EXPORTS = {
-    "calivene_gen_arcadiaplus_wire__crate__api__" + method
-    for method in ("core_heap_bytes", "profile_scripts_available", "transform_profile", "generate_age_key", "preview_qx_resources",
-                   "speed_proxy_tags", "SpeedProbe_new", "SpeedProbe_measure", "SpeedProbe_cancel")
-}
+BRIDGE_EXPORTS = required_exports()
 # ELF class and e_machine from the Android NDK ELF ABI definitions.
 ABI_HEADERS = {"arm64-v8a": (2, 183), "armeabi-v7a": (1, 40), "x86_64": (2, 62)}
 REQUIRED_EXPORTS = {
@@ -171,7 +172,7 @@ def check_bridge(archive, llvm_nm, classifier_dir=None):
                 raise ValueError(f"{name} lacks native exports: {', '.join(sorted(missing))}")
             if library == "libarcadia_bpf.so" and symbols != required:
                 raise ValueError(f"Unexpected exports in privileged classifier {name}")
-        print(f"PASS {abi}: classifier, VPN service JNI, profile and speed test exports verified")
+        print(f"PASS {abi}: classifier, VPN service JNI and {len(BRIDGE_EXPORTS)} Calivene exports verified")
 
 
 def check_apk(path, llvm_nm=None, classifier_dir=None, *, expected_abis=None):

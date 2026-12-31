@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 
 /// [active] follows input focus. [visible] includes unfocused windows that
@@ -39,24 +37,12 @@ class AppLifecycle with WidgetsBindingObserver {
   static bool _isVisible(AppLifecycleState? state) =>
       _isActive(state) || state == AppLifecycleState.inactive;
 
-  /// Resolves as soon as the app is on screen again, or immediately when it
-  /// already is. Lets a paused worker restart without polling.
-  ///
-  /// The listener is removed on every path, so a caller that is disposed while
-  /// waiting cannot leak it.
-  static Future<void> whenActive() {
-    final instance = AppLifecycle.instance;
-    if (instance.isActive) return Future<void>.value();
-
-    final completer = Completer<void>();
-    void listener() {
-      if (!instance.isActive) return;
-      instance.active.removeListener(listener);
-      if (!completer.isCompleted) completer.complete();
-    }
-
-    instance.active.addListener(listener);
-    return completer.future;
+  void stop() {
+    if (!_observing) return;
+    WidgetsBinding.instance.removeObserver(this);
+    _observing = false;
+    active.value = false;
+    visible.value = false;
   }
 }
 

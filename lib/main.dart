@@ -63,8 +63,6 @@ import 'package:arcadiaplus/src/screens/profiles_screen.dart';
 import 'package:arcadiaplus/src/screens/usage_notice_screen.dart';
 import 'package:go_router/go_router.dart';
 
-bool _errorDialogShown = false;
-
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() {
@@ -118,8 +116,6 @@ void _registerAndroidCommands() {
 void _showUi() {
   if (_uiMounted) return;
   _uiMounted = true;
-  AppMemoryPolicy.start(readCore: NativeCoreService.instance.readCoreHeap);
-  AppRenderPolicy.start();
   runApp(const ArcadiaPlusBootstrap());
 }
 
@@ -140,7 +136,12 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
 
   @override
   void dispose() {
+    _uiMounted = false;
+    AppRenderPolicy.stop();
+    AppMemoryPolicy.stop();
     if (_accepted) {
+      CacheMaintenance.instance.stop();
+      AppLifecycle.instance.stop();
       _fonts.dispose();
       _navigation.dispose();
       _wallpaper?.dispose();
@@ -151,6 +152,8 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
   @override
   void initState() {
     super.initState();
+    AppMemoryPolicy.start(readCore: NativeCoreService.instance.readCoreHeap);
+    AppRenderPolicy.start();
     if (PlatformUtils.isDesktop) {
       unawaited(_guarded('desktop window', PlatformUtils.initDesktopWindow));
     }
@@ -199,9 +202,12 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
       }),
       _guarded('storage', () async {
         await _storageReady;
+        if (!mounted) return;
         CacheMaintenance.instance.start();
         final settings = await StorageService.instance.getGeneralSettings();
-        AnimationUtils.setHapticEnabled(settings.hapticFeedbackEnabled);
+        if (mounted) {
+          AnimationUtils.setHapticEnabled(settings.hapticFeedbackEnabled);
+        }
       }),
       _guarded('device info', DeviceInfoUtils.initialize),
       _guarded('platform detection', () async {
@@ -217,6 +223,7 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
     // page is laid out. Image decoding stays asynchronous in the backdrop.
     final wallpaper = _wallpaper = WallpaperProvider();
     await wallpaper.ready;
+    if (!mounted) return;
     if (PlatformUtils.isMobile) {
       await _guarded('orientation', () async {
         await SystemChrome.setPreferredOrientations(const []);
@@ -320,29 +327,23 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
       unawaited(_androidState.restoreAndroidRootCapture());
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _showErrorDialogIfNeeded();
+      if (mounted) unawaited(_showErrorDialogIfNeeded());
     });
   }
 
   Future<void> _showErrorDialogIfNeeded() async {
     final nativeCore = NativeCoreService.instance;
-    if (!nativeCore.isReady && !_errorDialogShown) {
-      _errorDialogShown = true;
+    while (mounted && !nativeCore.isReady) {
       final context = navigatorKey.currentContext;
-      if (context != null) {
-        await RustInitErrorDialog.show(
-          context,
-          errorDetails: nativeCore.lastError,
-        );
-        final success = await nativeCore.initialize();
-        if (success) {
-          if (mounted) {
-            setState(() {});
-          }
-        } else {
-          _errorDialogShown = false;
-          await _showErrorDialogIfNeeded();
-        }
+      if (context == null || !context.mounted) return;
+      await RustInitErrorDialog.show(
+        context,
+        errorDetails: nativeCore.lastError,
+      );
+      if (!mounted) return;
+      if (await nativeCore.initialize()) {
+        if (mounted) setState(() {});
+        return;
       }
     }
   }

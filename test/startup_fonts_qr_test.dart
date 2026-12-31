@@ -13,6 +13,7 @@ import 'package:arcadiaplus/src/services/profile_qr.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/theme/app_typography.dart';
+import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -165,6 +166,14 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(UsageNoticeScreen), findsOneWidget);
+    expect(AppMemoryPolicy.memory.value.residentBytes, greaterThan(0));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 6));
+    expect(AppMemoryPolicy.memory.value.residentBytes, isNull);
+    await tester.pumpWidget(const ArcadiaPlusBootstrap());
+    await tester.pumpAndSettle();
+    expect(AppMemoryPolicy.memory.value.residentBytes, greaterThan(0));
+    await tester.pumpWidget(const SizedBox.shrink());
     expect(find.byType(ArcadiaPlusApp), findsNothing);
   });
 

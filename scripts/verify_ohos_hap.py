@@ -12,8 +12,10 @@ import tempfile
 import zipfile
 
 if __package__:
+    from .calivene_bindings import required_exports
     from .mobile_version import project_version
 else:
+    from calivene_bindings import required_exports
     from mobile_version import project_version
 
 
@@ -28,9 +30,7 @@ VPN = {'arcadia_ohos_start', 'arcadia_ohos_stop', 'arcadia_ohos_set_protect_call
        'arcadia_ohos_set_proxy_mode', 'arcadia_ohos_archive_id',
        'arcadia_ohos_running', 'arcadia_ohos_query', 'arcadia_ohos_selector', 'arcadia_network_changed',
        'arcadia_ohos_network_changed'}
-CALIVENE = {'calivene_gen_arcadiaplus_wire__crate__api__' + name for name in
-       ('core_heap_bytes', 'profile_scripts_available', 'transform_profile', 'generate_age_key', 'preview_qx_resources',
-        'speed_proxy_tags', 'SpeedProbe_new', 'SpeedProbe_measure', 'SpeedProbe_cancel')}
+CALIVENE = required_exports()
 
 
 def tool(name):
