@@ -4320,6 +4320,470 @@
       "separateRouteSuitePassed": 6,
       "scope": "The Flutter OHOS SDK ran 25 test files on Windows. The six routing tests passed separately with the packaged Windows DLL, including the skipped native test. The unsigned ARM64 HAP passed the archive and symbol checks. No HarmonyOS device was connected."
     },
+    "controlledMotion": {
+      "versionCode": 101050003,
+      "apkSha256": "d9fb8d8045bf09676f8e8652bf3b5814eeeb8a441f58f10c183b9cc1f6289241",
+      "installedBytesVerified": true,
+      "primaryCpuAbi": "x86_64",
+      "homePeakRssBytes": 221257728,
+      "initialSettings": {
+        "animator_duration_scale": "null",
+        "transition_animation_scale": "1.0",
+        "window_animation_scale": "1.0",
+        "low_power": "0"
+      },
+      "settings": {
+        "animator_duration_scale": "1.0",
+        "transition_animation_scale": "1.0",
+        "window_animation_scale": "1.0",
+        "low_power": "0"
+      },
+      "firstPreview": 50339,
+      "scope": "Android 15 isolated x86_64 emulator, local universal Release, 1080 by 2280 px, airplane mode, gesture navigation. Background comparison uses a 950 by 540 pixel crop at x=65, y=260 on the wallpaper settings screen. Each pair of screenshots was taken about two seconds apart. No speed test, profile or VPN. After enabling motion in the app, Android transition animation scale was set to 0 and then 1 on the isolated emulator. The static pair uses the four-leaf clover. The final row opened advanced configuration and the last public server was selected on a second opening.",
+      "serverPicker": {
+        "underlyingNavItemBoundsPx": [
+          44,
+          2016,
+          242,
+          2170
+        ],
+        "lastRowBoundsPx": [
+          33,
+          2005,
+          1047,
+          2181
+        ],
+        "bottomNavigationInModalSemantics": false,
+        "lastRowOpenedSettings": true,
+        "selectedLastPublicServer": "Tsinghua Open Source Mirror"
+      },
+      "pickerPeakRssBytes": 221257728,
+      "backgroundChangedPixels": {
+        "animated": 14846,
+        "static": 0,
+        "resumed": 50106
+      },
+      "disabledSettings": {
+        "animator_duration_scale": "1.0",
+        "transition_animation_scale": "0.0",
+        "window_animation_scale": "1.0",
+        "low_power": "0"
+      },
+      "systemDisabled": 0,
+      "resumedSettings": {
+        "animator_duration_scale": "1.0",
+        "transition_animation_scale": "1.0",
+        "window_animation_scale": "1.0",
+        "low_power": "0"
+      },
+      "systemEnabled": 56208,
+      "peakRssBytes": 221257728,
+      "withinBudget": true,
+      "renderer": "OpenGLES"
+    },
+    "normalMotion": {
+      "versionCode": 101050003,
+      "apkSha256": "d9fb8d8045bf09676f8e8652bf3b5814eeeb8a441f58f10c183b9cc1f6289241",
+      "installedBytesVerified": true,
+      "primaryCpuAbi": "x86_64",
+      "homePeakRssBytes": 229154816,
+      "initialSettings": {
+        "animator_duration_scale": "null",
+        "transition_animation_scale": "1.0",
+        "window_animation_scale": "1.0",
+        "low_power": "0"
+      },
+      "settings": {
+        "animator_duration_scale": "null",
+        "transition_animation_scale": "1.0",
+        "window_animation_scale": "1.0",
+        "low_power": "0"
+      },
+      "scope": "Android 15 isolated x86_64 emulator, local universal Release, 1080 by 2280 px, airplane mode, gesture navigation. Background comparison uses a 950 by 540 pixel crop at x=65, y=260 on the wallpaper settings screen. Each pair of screenshots was taken about two seconds apart. No speed test, profile or VPN. After enabling motion in the app, Android transition animation scale was set to 0 and then 1 on the isolated emulator. The static pair uses the four-leaf clover. The final row opened advanced configuration and the last public server was selected on a second opening.",
+      "serverPicker": {
+        "underlyingNavItemBoundsPx": [
+          44,
+          2016,
+          242,
+          2170
+        ],
+        "lastRowBoundsPx": [
+          33,
+          2005,
+          1047,
+          2181
+        ],
+        "bottomNavigationInModalSemantics": false,
+        "lastRowOpenedSettings": true,
+        "selectedLastPublicServer": "Tsinghua Open Source Mirror"
+      },
+      "pickerPeakRssBytes": 229154816,
+      "backgroundChangedPixels": {
+        "animated": 45461,
+        "static": 0,
+        "resumed": 50027
+      },
+      "disabledSettings": {
+        "animator_duration_scale": "null",
+        "transition_animation_scale": "0.0",
+        "window_animation_scale": "1.0",
+        "low_power": "0"
+      },
+      "systemDisabled": 0,
+      "resumedSettings": {
+        "animator_duration_scale": "null",
+        "transition_animation_scale": "1.0",
+        "window_animation_scale": "1.0",
+        "low_power": "0"
+      },
+      "systemEnabled": 54344,
+      "peakRssBytes": 229154816,
+      "withinBudget": true,
+      "renderer": "OpenGLES"
+    },
+    "localImport": {
+      "providerYamlSha256": "d9f314ba80abe8a6dcfc831956659b208e5f8e72c2c4cb3c5b203e1827ea5653",
+      "scope": "The first automation attempt matched a preview control containing the filename in its accessibility label. Android remained in DocumentsUI and the run ended before file selection. This attempt is excluded from VPN samples. The rerun selects the exact title, confirms the return to ArcadiaPlus and uses the same 150,001-entry provider as the earlier build."
+    },
+    "previousReleaseVpn": {
+      "scope": "Published universal Release APK running on Android 15 x86_64. The comparison uses two historical cold launches per workload. The local x86_64 retest added usage notice and Quick Settings samples. The package type, dates and number of sampling stages differ.",
+      "version": "v1.1.5+2",
+      "revision": "f92dc9c4c6329f6285ad40e1f0e6b76c15e349cf",
+      "apkSha256": "952de9a83e210b4f727568a64540d51240dbcb997d5d8a78c1d7ced35db53fff",
+      "source": "2026-12-30-corduit-0.5.2-release.json",
+      "guest": {
+        "memTotalKiB": 2532416,
+        "onlineCpus": "0-1"
+      },
+      "standardVpnPeakBytes": [
+        242565120,
+        243838976
+      ],
+      "localRulesPeakBytes": [
+        226119680,
+        248397824
+      ]
+    },
+    "durationScaleOnly": {
+      "scope": "Separate run with transition animation scale at 1. Changing only animator_duration_scale to zero did not pause the Flutter preview. The Flutter Android embedding for this build observes transition_animation_scale for the disableAnimations flag.",
+      "apkSha256": "d9fb8d8045bf09676f8e8652bf3b5814eeeb8a441f58f10c183b9cc1f6289241",
+      "changedPixels": 46864,
+      "peakRssBytes": 225783808
+    },
+    "releaseVpn": {
+      "apkSha256": "22c744345c360b120c22bb68969ebc68f2f7004095cdb2794c53c804e573978f",
+      "scope": "Android 15 x86_64 split APK, same two local file and two URL cases. Local runs covered 150,001 rules with 16 concurrent loopback requests matching the final domain. Every run connected, entered picture-in-picture, forwarded in the background and stopped. Stage peaks are VmHWM in bytes.",
+      "runs": [
+        {
+          "scenario": "localRules",
+          "round": 1,
+          "stagePeakBytes": {
+            "notice": 227495936,
+            "tilePreferences": 230064128,
+            "dashboard": 230064128,
+            "beforeStart": 230064128,
+            "vpnConnected": 230064128,
+            "completedParallelEchoes": 230064128,
+            "pictureInPictureTraffic": 230064128,
+            "foregroundResume": 230064128,
+            "afterStop": 230064128
+          },
+          "peakRssBytes": 230064128,
+          "withinBudget": true,
+          "memoryTile": [
+            "Core heap",
+            "0.1 MB",
+            "App memory ≈",
+            "217.8 MB"
+          ],
+          "vpnActiveWhileHidden": true,
+          "tileReusedProcess": true,
+          "trafficWhilePinned": [
+            "Total: 2.5 MB",
+            "Total: 4.3 MB"
+          ],
+          "nativeDownloadWhileHidden": [
+            "4.8 kB",
+            "22 kB"
+          ],
+          "startTotalTimeMs": 2681
+        },
+        {
+          "scenario": "localRules",
+          "round": 2,
+          "stagePeakBytes": {
+            "notice": 203026432,
+            "tilePreferences": 225726464,
+            "dashboard": 225726464,
+            "beforeStart": 225726464,
+            "vpnConnected": 247648256,
+            "completedParallelEchoes": 247648256,
+            "pictureInPictureTraffic": 251383808,
+            "foregroundResume": 251383808,
+            "afterStop": 251383808
+          },
+          "peakRssBytes": 251383808,
+          "withinBudget": true,
+          "memoryTile": [
+            "Core heap",
+            "0.1 MB",
+            "App memory ≈",
+            "213.9 MB"
+          ],
+          "vpnActiveWhileHidden": true,
+          "tileReusedProcess": true,
+          "trafficWhilePinned": [
+            "Total: 2.4 MB",
+            "Total: 3.6 MB"
+          ],
+          "nativeDownloadWhileHidden": [
+            "6.4 kB",
+            "6.5 kB"
+          ],
+          "startTotalTimeMs": 1858
+        },
+        {
+          "scenario": "urlImport",
+          "round": 1,
+          "stagePeakBytes": {
+            "notice": 202534912,
+            "tilePreferences": 225206272,
+            "memoryRefresh": 225206272,
+            "dashboard": 225206272,
+            "beforeStart": 232402944,
+            "vpnConnected": 238809088,
+            "pictureInPictureTraffic": 243990528,
+            "foregroundResume": 243990528,
+            "afterStop": 243990528
+          },
+          "peakRssBytes": 243990528,
+          "withinBudget": true,
+          "memoryTile": [
+            "Core heap",
+            "0.1 MB",
+            "App memory ≈",
+            "213 MB"
+          ],
+          "vpnActiveWhileHidden": true,
+          "tileReusedProcess": true,
+          "trafficWhilePinned": [
+            "Total: 2.0 MB",
+            "Total: 3.1 MB"
+          ],
+          "nativeDownloadWhileHidden": [
+            "8.3 kB",
+            "27 kB"
+          ],
+          "memoryRefresh": [
+            "Core heap",
+            "0.1 MB",
+            "App memory ≈",
+            "214 MB"
+          ],
+          "startTotalTimeMs": 2422
+        },
+        {
+          "scenario": "urlImport",
+          "round": 2,
+          "stagePeakBytes": {
+            "notice": 198299648,
+            "tilePreferences": 227487744,
+            "dashboard": 227487744,
+            "beforeStart": 236142592,
+            "vpnConnected": 239419392,
+            "pictureInPictureTraffic": 244518912,
+            "foregroundResume": 244518912,
+            "afterStop": 244518912
+          },
+          "peakRssBytes": 244518912,
+          "withinBudget": true,
+          "memoryTile": [
+            "Core heap",
+            "0.1 MB",
+            "App memory ≈",
+            "216.1 MB"
+          ],
+          "vpnActiveWhileHidden": true,
+          "tileReusedProcess": true,
+          "trafficWhilePinned": [
+            "Total: 2.3 MB",
+            "Total: 3.8 MB"
+          ],
+          "nativeDownloadWhileHidden": [
+            "6.0 kB",
+            "57 kB"
+          ],
+          "startTotalTimeMs": 1031
+        }
+      ],
+      "vpnMaxPeakBytes": 251383808,
+      "guest": {
+        "memTotalKiB": 2532420,
+        "onlineCpus": "0-1"
+      }
+    },
+    "debugVpn": {
+      "apkSha256": "6c1e0a1f7b01fd7142abd66fa3464f8a6210332a23ddd44d0378591573cf07f8",
+      "scope": "Android 15 x86_64 split APK, same two local file and two URL cases. Local runs covered 150,001 rules with 16 concurrent loopback requests matching the final domain. Every run connected, entered picture-in-picture, forwarded in the background and stopped. Stage peaks are VmHWM in bytes.",
+      "runs": [
+        {
+          "scenario": "localRules",
+          "round": 1,
+          "stagePeakBytes": {
+            "notice": 444428288,
+            "tilePreferences": 444428288,
+            "dashboard": 444428288,
+            "beforeStart": 444428288,
+            "vpnConnected": 444428288,
+            "completedParallelEchoes": 444428288,
+            "pictureInPictureTraffic": 444428288,
+            "foregroundResume": 444428288,
+            "afterStop": 444428288
+          },
+          "peakRssBytes": 444428288,
+          "withinBudget": false,
+          "memoryTile": [
+            "Core heap",
+            "0.1 MB",
+            "App memory ≈",
+            "327.1 MB"
+          ],
+          "vpnActiveWhileHidden": true,
+          "tileReusedProcess": true,
+          "trafficWhilePinned": [
+            "Total: 1.4 MB",
+            "Total: 2.6 MB"
+          ],
+          "nativeDownloadWhileHidden": [
+            "2.7 kB",
+            "4.1 kB"
+          ],
+          "launchObservation": {
+            "amWaitTimeMs": 11947,
+            "activityDisplayTimeMs": 23028,
+            "scope": "The launch wait expired before ActivityTaskManager recorded MainActivity on screen. The test confirmed rendered UI and checked the same application PID at each measurement through shutdown. Android also launched the rule update job of a separate test installation in the emulator. Its process is outside the measured RSS. No cause for the timeout is established."
+          },
+          "amStartWaitStatus": "timeout",
+          "startTotalTimeMs": null
+        },
+        {
+          "scenario": "localRules",
+          "round": 2,
+          "stagePeakBytes": {
+            "notice": 497942528,
+            "tilePreferences": 598425600,
+            "dashboard": 598425600,
+            "beforeStart": 598425600,
+            "vpnConnected": 632807424,
+            "completedParallelEchoes": 632807424,
+            "pictureInPictureTraffic": 636043264,
+            "foregroundResume": 636043264,
+            "afterStop": 642183168
+          },
+          "peakRssBytes": 642183168,
+          "withinBudget": false,
+          "memoryTile": [
+            "Core heap",
+            "0.1 MB",
+            "App memory ≈",
+            "567.7 MB"
+          ],
+          "vpnActiveWhileHidden": true,
+          "tileReusedProcess": true,
+          "trafficWhilePinned": [
+            "Total: 2.6 MB",
+            "Total: 3.7 MB"
+          ],
+          "nativeDownloadWhileHidden": [
+            "0.98 kB",
+            "35 kB"
+          ],
+          "amStartWaitStatus": "ok",
+          "startTotalTimeMs": 6190
+        },
+        {
+          "scenario": "urlImport",
+          "round": 1,
+          "stagePeakBytes": {
+            "notice": 483610624,
+            "tilePreferences": 578269184,
+            "memoryRefresh": 578269184,
+            "dashboard": 578269184,
+            "beforeStart": 613498880,
+            "vpnConnected": 632029184,
+            "pictureInPictureTraffic": 636547072,
+            "foregroundResume": 647950336,
+            "afterStop": 657424384
+          },
+          "peakRssBytes": 657424384,
+          "withinBudget": false,
+          "memoryTile": [
+            "Core heap",
+            "0.1 MB",
+            "App memory ≈",
+            "562.6 MB"
+          ],
+          "vpnActiveWhileHidden": true,
+          "tileReusedProcess": true,
+          "trafficWhilePinned": [
+            "Total: 1.6 MB",
+            "Total: 2.8 MB"
+          ],
+          "nativeDownloadWhileHidden": [
+            "596 B",
+            "18 kB"
+          ],
+          "memoryRefresh": [
+            "Core heap",
+            "0.1 MB",
+            "App memory ≈",
+            "560.5 MB"
+          ],
+          "amStartWaitStatus": "ok",
+          "startTotalTimeMs": 6506
+        },
+        {
+          "scenario": "urlImport",
+          "round": 2,
+          "stagePeakBytes": {
+            "notice": 483037184,
+            "tilePreferences": 586874880,
+            "dashboard": 586874880,
+            "beforeStart": 598396928,
+            "vpnConnected": 648253440,
+            "pictureInPictureTraffic": 648253440,
+            "foregroundResume": 656543744,
+            "afterStop": 656543744
+          },
+          "peakRssBytes": 656543744,
+          "withinBudget": false,
+          "memoryTile": [
+            "Core heap",
+            "0.1 MB",
+            "App memory ≈",
+            "560.1 MB"
+          ],
+          "vpnActiveWhileHidden": true,
+          "tileReusedProcess": true,
+          "trafficWhilePinned": [
+            "Total: 2.2 MB",
+            "Total: 3.4 MB"
+          ],
+          "nativeDownloadWhileHidden": [
+            "676 B",
+            "18 kB"
+          ],
+          "amStartWaitStatus": "ok",
+          "startTotalTimeMs": 4734
+        }
+      ],
+      "vpnMaxPeakBytes": 657424384,
+      "guest": {
+        "memTotalKiB": 2532420,
+        "onlineCpus": "0-1"
+      },
+      "excludedAttempt": "An earlier Debug boot failed the check for an OK, cold launch from am start -W. The harness did not retain the Android response or any process memory samples. The cause of this failure is unknown."
+    },
     "isolatedDevice": {
       "isolatedApkSha256": "3ab447cac17cc76f3dec8571a6ba4a82041673fd88df2d747491f525ef435276",
       "nativeSha256": "5a7d0a30c14fbd757c81b1b0b4d9d904eaf479b35d900a5ffc16e2a352bfd8ba",
@@ -5089,6 +5553,504 @@
           }
         ]
       }
+    },
+    "inPlaceUpgrade": {
+      "scope": "Local test-signed universal Release APKs on one isolated API 35 x86_64 emulator. A loopback URL was imported and selected only on the old build. Both sessions started and stopped the VPN, then the installed app was stopped. The HTTP CONNECT peer streamed a fixed payload over the ViaRule path. No official signing keys or personal subscription were used.",
+      "previous": {
+        "versionCode": 101050002,
+        "apkSha256": "7ad8b9d1e855a4fc69701cf9d315ef3d5e825b1d79f3fa187771090807b8b320",
+        "installedBytesVerified": true,
+        "primaryCpuAbi": "x86_64",
+        "vpnConnected": true,
+        "viaRuleResponseBytes": 16384,
+        "vpnStopped": true,
+        "peakRssBytes": 228106240,
+        "withinBudget": true
+      },
+      "updated": {
+        "versionCode": 101050003,
+        "apkSha256": "d9fb8d8045bf09676f8e8652bf3b5814eeeb8a441f58f10c183b9cc1f6289241",
+        "installedBytesVerified": true,
+        "primaryCpuAbi": "x86_64",
+        "vpnConnected": true,
+        "viaRuleResponseBytes": 16384,
+        "vpnStopped": true,
+        "peakRssBytes": 227934208,
+        "withinBudget": true
+      },
+      "uidRetained": true,
+      "activeProfileIdRetained": true,
+      "profileContentUnchanged": true,
+      "profileReimported": false
+    },
+    "subscriptionImport": {
+      "scope": "Android 15 x86_64 emulator. URL dialog, synthetic HTTP responses, no personal subscription. Each request preserved literal and escaped plus signs and repeated query parameters. The HTML response returned HTTP 200. The final successful request fetched a synthetic YAML profile and forwarded traffic through the local peer.",
+      "failures": [
+        {
+          "scheme": "clash",
+          "httpStatus": 401,
+          "expectedMessagePresent": true,
+          "privatePartsAbsentFromMessage": true,
+          "profilesEmpty": true
+        },
+        {
+          "scheme": "clash-meta",
+          "httpStatus": 403,
+          "expectedMessagePresent": true,
+          "privatePartsAbsentFromMessage": true,
+          "profilesEmpty": true
+        },
+        {
+          "scheme": "clash-verge",
+          "httpStatus": 410,
+          "expectedMessagePresent": true,
+          "privatePartsAbsentFromMessage": true,
+          "profilesEmpty": true
+        },
+        {
+          "scheme": "mihomo",
+          "httpStatus": 429,
+          "expectedMessagePresent": true,
+          "privatePartsAbsentFromMessage": true,
+          "profilesEmpty": true
+        },
+        {
+          "scheme": "sing-box",
+          "httpStatus": 503,
+          "expectedMessagePresent": true,
+          "privatePartsAbsentFromMessage": true,
+          "profilesEmpty": true
+        },
+        {
+          "scheme": "clash",
+          "httpStatus": 200,
+          "expectedMessagePresent": true,
+          "privatePartsAbsentFromMessage": true,
+          "profilesEmpty": true
+        }
+      ],
+      "recoveredWithSingBoxLink": {
+        "versionCode": 101050003,
+        "apkSha256": "d9fb8d8045bf09676f8e8652bf3b5814eeeb8a441f58f10c183b9cc1f6289241",
+        "installedBytesVerified": true,
+        "primaryCpuAbi": "x86_64",
+        "vpnConnected": true,
+        "viaRuleResponseBytes": 16384,
+        "vpnStopped": true,
+        "peakRssBytes": 223350784,
+        "withinBudget": true
+      },
+      "queriesMatched": 7
+    },
+    "quickSettingsVpn": {
+      "scope": "Android 15, local test-signed x86_64 universal Release APK. A URL field import used an encoded Clash install link targeting a synthetic loopback profile. The local HTTP CONNECT listener delivered 16,384 bytes per check. The app had VPN consent before tile activation. The emulator enabled the Android setting to destroy activities after leaving the foreground.",
+      "initialForeground": {
+        "versionCode": 101050003,
+        "apkSha256": "d9fb8d8045bf09676f8e8652bf3b5814eeeb8a441f58f10c183b9cc1f6289241",
+        "installedBytesVerified": true,
+        "primaryCpuAbi": "x86_64",
+        "vpnConnected": true,
+        "viaRuleResponseBytes": 16384,
+        "vpnStopped": true,
+        "peakRssBytes": 249622528,
+        "withinBudget": true
+      },
+      "coldProcessBeforeTile": true,
+      "installLinkQueryMatched": true,
+      "connectedFromTile": true,
+      "headless": {
+        "VmHWM": 173862912,
+        "VmRSS": 155598848,
+        "RssAnon": 37646336,
+        "RssFile": 116903936,
+        "RssShmem": 1048576
+      },
+      "cycles": [
+        {
+          "foreground": {
+            "VmHWM": 230592512,
+            "VmRSS": 230592512,
+            "RssAnon": 90488832,
+            "RssFile": 138661888,
+            "RssShmem": 1441792
+          },
+          "activityNotResumed": true,
+          "requestedTrimLevel": "RUNNING_MODERATE",
+          "activitiesAfterTrim": 1,
+          "background": {
+            "VmHWM": 239632384,
+            "VmRSS": 238616576,
+            "RssAnon": 97857536,
+            "RssFile": 139317248,
+            "RssShmem": 1441792
+          },
+          "sameVpnAndProcess": true,
+          "backgroundForwarding": true
+        },
+        {
+          "foreground": {
+            "VmHWM": 243458048,
+            "VmRSS": 240066560,
+            "RssAnon": 99176448,
+            "RssFile": 139448320,
+            "RssShmem": 1441792
+          },
+          "activityNotResumed": true,
+          "requestedTrimLevel": "RUNNING_LOW",
+          "activitiesAfterTrim": 1,
+          "background": {
+            "VmHWM": 243458048,
+            "VmRSS": 239349760,
+            "RssAnon": 98459648,
+            "RssFile": 139448320,
+            "RssShmem": 1441792
+          },
+          "sameVpnAndProcess": true,
+          "backgroundForwarding": true
+        },
+        {
+          "foreground": {
+            "VmHWM": 243511296,
+            "VmRSS": 239513600,
+            "RssAnon": 98492416,
+            "RssFile": 139579392,
+            "RssShmem": 1441792
+          },
+          "activityNotResumed": true,
+          "requestedTrimLevel": "RUNNING_CRITICAL",
+          "activitiesAfterTrim": 1,
+          "background": {
+            "VmHWM": 243511296,
+            "VmRSS": 238874624,
+            "RssAnon": 97853440,
+            "RssFile": 139579392,
+            "RssShmem": 1441792
+          },
+          "sameVpnAndProcess": true,
+          "backgroundForwarding": true
+        },
+        {
+          "foreground": {
+            "VmHWM": 243654656,
+            "VmRSS": 239906816,
+            "RssAnon": 98885632,
+            "RssFile": 139579392,
+            "RssShmem": 1441792
+          },
+          "activityNotResumed": true,
+          "requestedTrimLevel": null,
+          "activitiesAfterTrim": 1,
+          "background": {
+            "VmHWM": 243654656,
+            "VmRSS": 239575040,
+            "RssAnon": 98422784,
+            "RssFile": 139710464,
+            "RssShmem": 1441792
+          },
+          "sameVpnAndProcess": true,
+          "backgroundForwarding": true
+        }
+      ],
+      "stoppedFromTile": true,
+      "profileUnchanged": true,
+      "afterStop": {
+        "VmHWM": 243654656,
+        "VmRSS": 234504192,
+        "RssAnon": 93089792,
+        "RssFile": 139972608,
+        "RssShmem": 1441792
+      },
+      "peakRssBytes": 243654656,
+      "withinBudget": true
+    },
+    "armv7System": {
+      "scope": "Separate boots of Android 7.0 API 24 on an emulated ARMv7 system. Each installed split was read back through ADB. Peaks use the largest recorded VmHWM through the dashboard in bytes. If the dashboard was not observed, earlier values are lower bounds only. No VPN session.",
+      "release": {
+        "api": 24,
+        "guestAbis": [
+          "armeabi-v7a",
+          "armeabi"
+        ],
+        "nativeBridge": "0",
+        "scope": "Unmodified split packages on an emulated armeabi-v7a system. Installation and dashboard checks only.",
+        "packages": [
+          {
+            "name": "ArcadiaPlus-v1.1.5+3-android-armeabi-v7a-release.apk",
+            "sha256": "467038133decb77748ffe47989cdc77171ce38be6b614d3c607e6b0f1b0cf56d",
+            "abi": "armeabi-v7a",
+            "mode": "release",
+            "stagedBytesVerified": true,
+            "packageManagerSucceeded": true,
+            "installedBytesVerified": true,
+            "installed": true,
+            "primaryCpuAbi": "armeabi-v7a",
+            "versionCode": 101050003,
+            "started": true,
+            "amStartWaitStatus": "ok",
+            "noticePeakBytes": 78979072,
+            "earlyDashboardPeakBytes": 89038848,
+            "dashboardLoaded": true,
+            "nativeCoreInitialized": true,
+            "notificationPromptEncountered": false,
+            "dashboardMemory": {
+              "bytes": {
+                "VmHWM": 89038848,
+                "VmRSS": 85454848
+              },
+              "smapsRssByMappingBytes": {
+                "ashmem": 5697536,
+                "dalvik": 11001856,
+                "system": 29372416,
+                "anonymous": 19726336,
+                "other": 282624,
+                "appFile": 20291584,
+                "device": 49152
+              }
+            },
+            "translationLoaded": false,
+            "usageNoticeSeen": true,
+            "activityDisplayTimeMs": 6496,
+            "peakRssBytes": 89038848,
+            "withinBudget": true,
+            "dashboardPngSha256": "a4a1f79797102e3c1a7d99aef9574495cecd492993ff2bec7ba61572b72eef2a",
+            "splitMemoryVisible": true
+          }
+        ],
+        "systemBuild": "NYC",
+        "display": {
+          "widthPx": 360,
+          "heightPx": 720,
+          "densityDpi": 160
+        },
+        "guestKernelAbi": "armv7l",
+        "guestCpuOnline": "0"
+      },
+      "debug": {
+        "api": 24,
+        "guestAbis": [
+          "armeabi-v7a",
+          "armeabi"
+        ],
+        "nativeBridge": "0",
+        "scope": "Unmodified split packages on an emulated armeabi-v7a system. Installation and dashboard checks only.",
+        "packages": [
+          {
+            "name": "ArcadiaPlus-v1.1.5+3-android-armeabi-v7a-debug.apk",
+            "sha256": "d8b4d6a0157538cab366c7e44d5dba35f4a8b5c7ec7aef1eb152eeca26b41e04",
+            "abi": "armeabi-v7a",
+            "mode": "debug",
+            "stagedBytesVerified": true,
+            "packageManagerSucceeded": true,
+            "installedBytesVerified": true,
+            "installed": true,
+            "primaryCpuAbi": "armeabi-v7a",
+            "versionCode": 101050003,
+            "started": true,
+            "amStartWaitStatus": "timeout",
+            "noticePeakBytes": 318877696,
+            "earlyDashboardPeakBytes": 357380096,
+            "dashboardLoaded": true,
+            "nativeCoreInitialized": true,
+            "notificationPromptEncountered": false,
+            "dashboardMemory": {
+              "bytes": {
+                "VmHWM": 357380096,
+                "VmRSS": 348147712
+              },
+              "smapsRssByMappingBytes": {
+                "ashmem": 6529024,
+                "anonymous": 173993984,
+                "dalvik": 11001856,
+                "system": 29417472,
+                "other": 104497152,
+                "appFile": 24322048,
+                "device": 49152
+              }
+            },
+            "translationLoaded": false,
+            "usageNoticeSeen": true,
+            "activityDisplayTimeMs": 58357,
+            "peakRssBytes": 357380096,
+            "withinBudget": false,
+            "dashboardPngSha256": "2da4d38396dd02e1debe58c07fe40023d81fcc541df6ecdbc8406d2e575691fd",
+            "splitMemoryVisible": true,
+            "uiObservation": {
+              "delayAfterLaunchWaitSeconds": 115,
+              "noticeObservedSecondsFromCheckStart": 121.7,
+              "homeObservedSecondsFromCheckStart": 281.6,
+              "scope": "The UI observation clock started after the 115-second delay. Observations include ADB, scrolling, user notice acknowledgment and polling intervals. They do not measure startup latency."
+            }
+          }
+        ],
+        "systemBuild": "NYC",
+        "display": {
+          "widthPx": 360,
+          "heightPx": 720,
+          "densityDpi": 160
+        },
+        "guestKernelAbi": "armv7l",
+        "guestCpuOnline": "0"
+      }
+    },
+    "platformIcons": {
+      "scope": "Compiled resources in the six Android APKs, Windows runner and unsigned HarmonyOS archive. Android manifest and resources include the launcher fallback, roundIcon, adaptive monochrome layer, day and night artwork and the Quick Settings preferences action on MainActivity. The iOS, macOS and Linux entries are source-asset checks. OS launchers control the final shape and theme.",
+      "androidApks": 6,
+      "windowsEmbeddedSizesPx": {
+        "app_icon.ico": [
+          16,
+          24,
+          32,
+          48,
+          64,
+          128,
+          256
+        ],
+        "app_icon_dark.ico": [
+          16,
+          24,
+          32,
+          48,
+          64,
+          128,
+          256
+        ]
+      },
+      "ohosDayAndNightSizesPx": {
+        "app_icon.png": [
+          512,
+          512
+        ],
+        "icon.png": [
+          512,
+          512
+        ],
+        "startIcon.png": [
+          1024,
+          1024
+        ]
+      },
+      "iosOpaque1024Px": 2,
+      "macosAssetEntries": {
+        "AppIcon.appiconset": 10,
+        "AppIconDark.imageset": 2
+      },
+      "linuxImages": 2
+    },
+    "androidPayloads": {
+      "scope": "Compared the full set of Flutter assets and ABI-specific native libraries in each split APK with the local universal package from the same build mode. APK signatures, manifests and resources are outside this content comparison. Uncompressed sizes of Debug assets are file sizes, not process memory measurements.",
+      "release": {
+        "universalSha256": "d9fb8d8045bf09676f8e8652bf3b5814eeeb8a441f58f10c183b9cc1f6289241",
+        "splits": {
+          "armeabi-v7a": {
+            "equalEntries": 349,
+            "splitSha256": "467038133decb77748ffe47989cdc77171ce38be6b614d3c607e6b0f1b0cf56d"
+          },
+          "arm64-v8a": {
+            "equalEntries": 349,
+            "splitSha256": "6115853478fc193ce74d37c79a077d85f9f1bf1640d3f549cc9f10c607d562ca"
+          },
+          "x86_64": {
+            "equalEntries": 349,
+            "splitSha256": "22c744345c360b120c22bb68969ebc68f2f7004095cdb2794c53c804e573978f"
+          }
+        },
+        "debugAssets": {}
+      },
+      "debug": {
+        "universalSha256": "46cfc8f0a096a254af0cbd14881c361db71fa62914261513355c4adcc1f3732e",
+        "splits": {
+          "armeabi-v7a": {
+            "equalEntries": 351,
+            "splitSha256": "d8b4d6a0157538cab366c7e44d5dba35f4a8b5c7ec7aef1eb152eeca26b41e04"
+          },
+          "arm64-v8a": {
+            "equalEntries": 352,
+            "splitSha256": "d3147e41660d0799b344ea87708001b5df4e0a26943f46e9ed28c9dab89459fb"
+          },
+          "x86_64": {
+            "equalEntries": 351,
+            "splitSha256": "6c1e0a1f7b01fd7142abd66fa3464f8a6210332a23ddd44d0378591573cf07f8"
+          }
+        },
+        "debugAssets": {
+          "kernel_blob.bin": {
+            "compressedBytes": 41892914,
+            "uncompressedBytes": 127835416,
+            "sha256": "f5d9966daed4b5602d2f8023adfa4ff10f6b45a97742759c9f6a9df5a4a68034"
+          },
+          "isolate_snapshot_data": {
+            "compressedBytes": 4349034,
+            "uncompressedBytes": 11587909,
+            "sha256": "fc3b8016e0b86a91346db4f54f01cda009cfe0e9e495509d64cba0ee3847c7a6"
+          }
+        }
+      }
+    },
+    "codeql": {
+      "ref": "dev",
+      "sha": "6aa986258661e03945e115247e402a1089bb5995",
+      "categories": [
+        "/language:actions",
+        "/language:cpp",
+        "/language:javascript-typescript",
+        "/language:python",
+        "/language:rust"
+      ],
+      "open": [],
+      "fixed": [
+        1,
+        2,
+        3
+      ]
+    },
+    "iosIdentityChecks": {
+      "commit": "6aa986258661e03945e115247e402a1089bb5995",
+      "workflowRun": 52973466823,
+      "job": 164014974110,
+      "passed": 7,
+      "skipped": 0,
+      "scope": "The GitHub macOS runner ran the iOS identity tests, including a comparison of fingerprints with certificates from the system root keychain. This does not test signing an IPA for a registered device."
+    },
+    "androidCi": {
+      "workflowRun": 52973466823,
+      "job": 164014974085,
+      "commit": "6aa986258661e03945e115247e402a1089bb5995",
+      "apks": [
+        "app-arm64-v8a-debug.apk",
+        "app-armeabi-v7a-debug.apk",
+        "app-x86_64-debug.apk",
+        "app-debug.apk",
+        "app-arm64-v8a-release.apk",
+        "app-armeabi-v7a-release.apk",
+        "app-x86_64-release.apk",
+        "app-release.apk"
+      ],
+      "versionCode": 101050003,
+      "scope": "Separate Android builds verified in GitHub Actions. All eight APKs passed signature, version, ABI, page alignment, JNI and asset checks. The emulator and isolated physical-device samples in this report used the local packages."
+    },
+    "githubActions": {
+      "commit": "6aa986258661e03945e115247e402a1089bb5995",
+      "branch": "dev",
+      "runs": [
+        {
+          "name": "Continuous Integration",
+          "id": 52973466823,
+          "event": "push",
+          "passed": 10
+        },
+        {
+          "name": "CodeQL",
+          "id": 52973466848,
+          "event": "push",
+          "passed": 5
+        },
+        {
+          "name": "Rust dependency security",
+          "id": 52973537078,
+          "event": "workflow_dispatch",
+          "passed": 1
+        }
+      ]
     }
   }
 }

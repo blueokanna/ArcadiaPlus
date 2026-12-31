@@ -570,27 +570,27 @@ Windows and Linux open the packaged GeoIP database in place. On Android 7.0 (API
 
 Local builds measured on 2026-12-31 use peak working set on Windows and the highest recorded `VmHWM` across stages on Android. One MB is 1,000,000 bytes. **Some processes exceeded the 300 MB target.**
 
-| Android environment | Workload | Two process peaks (MB) |
-| --- | --- | ---: |
-| PLK110 · ARM64 Release · Vulkan | Isolated package, private display, dashboard launch and scroll | 277.00 / 264.19 |
-| Android 15 emulator · x86_64 Release | URL import, VPN, picture-in-picture, background forwarding and shutdown | 244.06 / 246.76 |
-| Same emulator · x86_64 Release | Local file import, 150,001 rules and 16 concurrent loopback echoes with the same VPN sequence | 227.93 / 254.41 |
-| Same emulator · x86_64 Debug | URL import with the same VPN sequence | 658.62 / 661.07 |
-| Same emulator · x86_64 Debug | Local file import, 150,001 rules and 16 concurrent loopback echoes with the same VPN sequence | 507.65 / 621.60 |
+| Android environment | Workload | `7b19ae4` (MB) | `b6ffe66` (MB) |
+| --- | --- | ---: | ---: |
+| PLK110 · ARM64 Release · Vulkan | Isolated package, private display, dashboard launch and scroll | 277.00 / 264.19 | 275.18 / 268.43 |
+| Android 15 emulator · x86_64 Release | URL import, VPN, picture-in-picture, background forwarding and shutdown | 244.06 / 246.76 | 243.99 / 244.52 |
+| Same emulator · x86_64 Release | Local file import, 150,001 rules and 16 concurrent loopback echoes with the same VPN sequence | 227.93 / 254.41 | 230.06 / 251.38 |
+| Same emulator · x86_64 Debug | URL import with the same VPN sequence | 658.62 / 661.07 | 657.42 / 656.54 |
+| Same emulator · x86_64 Debug | Local file import, 150,001 rules and 16 concurrent loopback echoes with the same VPN sequence | 507.65 / 621.60 | 444.43 / 642.18 |
 
-All four Debug runs had already reached 484.22–498.74 MB at the first-use notice. These emulator runs used locally signed x86_64 APKs.
+Each pair shows two runs. `b6ffe66` includes the [animation fix](docs/routing-and-android-validation.md#android-测速节点与动态背景). At the first-use notice, Debug had already peaked at 484.22–498.74 MB before the fix and 444.43–497.94 MB after it. The emulator used locally signed x86_64 APKs.
 
-Long-pressing the Quick Settings tile opened ArcadiaPlus in light and dark mode on Android 11 and 15 emulators. Android 15 initially marked the tile unavailable. In a separate test with VPN consent, tapping the tile started the VPN from a cold process. Four trips to Home and back kept the same process and tunnel. Another tap disconnected the VPN. Peak memory was 242.86 MB. [Tile and memory trim tests](docs/routing-and-android-validation.md#快捷设置磁贴)
+Long-pressing the Quick Settings tile opened ArcadiaPlus in light and dark mode on Android 11 and 15 emulators. Android 15 initially marked the tile unavailable. In a separate test with VPN consent, tapping the tile started the VPN from a cold process. Four trips to Home and back kept the same process and tunnel. Another tap disconnected the VPN. The initial and repeat runs peaked at 242.86 and 243.65 MB respectively. [Tile and memory trim tests](docs/routing-and-android-validation.md#快捷设置磁贴)
 
 An Android 15 upgrade from `1.1.5+2` used universal Release APKs signed with the same local test certificate. The app UID, active profile ID and profile file digest stayed unchanged. Both versions forwarded loopback traffic and stopped the VPN successfully. [Upgrade and ABI checks](docs/routing-and-android-validation.md#android-覆盖升级与架构对照)
 
-On the Android 15 emulator, translated ARM64 Release peaked at 407.63 MB on Home. The native x86_64 libraries in the universal APK peaked at 224.00 MB. Translated ARMv7 Debug crashed with `SIGSEGV` on Android 11. Under full ARMv7 system emulation on Android 7.0, Release peaked at 87.98 MB on Home and Debug reached 339.02 MB before Home could be verified. These startup checks ran with the VPN off.
+In the first batch, translated ARM64 Release on the Android 15 emulator peaked at 407.63 MB on Home. The native x86_64 libraries in the universal APK peaked at 224.00 MB. Translated ARMv7 Debug crashed with `SIGSEGV` on Android 11. Under full ARMv7 system emulation on Android 7.0, Release peaked at 87.98 MB on Home and Debug reached 339.02 MB before Home could be verified. On separate Android 7.0 ARMv7 boots, both `b6ffe66` builds reached Home. Startup peaks were 89.04 MB for Release and 357.38 MB for Debug. These startup checks ran with the VPN off.
 
 The PLK110 test package shared the ARM64 Release APK’s Rust library and used a different Dart AOT and test host. It had separate storage and was removed afterward. The device retained its installed applications and active VPN. The test left VPN control with the existing client and used no personal subscription.
 
 In a separate Release run on the emulator, the Aliyun current-route test displayed an exit IP, ISP and location before and after connecting. Cloudflare Hong Kong measured 55.8 Mbps down and 12.4 Mbps up over the direct path, and 177.4 Mbps down and 24.0 Mbps up through the selected loopback HTTP CONNECT proxy. These single samples verify routing and display behavior. Comparing network performance requires repeated measurements.
 
-Windows x64 used isolated Release diagnostic builds. Both versions shared the runner and Flutter engine, each loading its own Dart AOT and Rust DLL. Each workload alternated between versions for six runs per version. The table shows medians of process peaks and per-run raster P95 values.
+Windows x64 used isolated Release diagnostics with a shared runner and Flutter engine. Each version loaded its own Dart AOT and Rust DLL. The initial comparison used `7b19ae4` for `1.1.5+3`. Each workload alternated between versions for six runs per version. The table shows medians of process peaks and per-run raster P95 values.
 
 | Workload | 1.1.5+2 peak (MB) | 1.1.5+3 peak (MB) | Raster P95 (ms), previous → current |
 | --- | ---: | ---: | ---: |
@@ -598,7 +598,9 @@ Windows x64 used isolated Release diagnostic builds. Both versions shared the ru
 | Animated petals, 10 page transitions | 190.29 | 194.19 | 6.94 → 6.99 |
 | Image wallpaper, 10 page transitions | 195.95 | 191.96 | 7.50 → 8.42 |
 
-With an image wallpaper, median peak memory fell by about 4 MB. Frames exceeding the 60 Hz budget during build or rasterization increased from 45/1,634 to 61/1,548. The host ran other tasks during testing. The wallpaper and preview shared a decoded frame, and all three test sizes left zero cached bytes after release.
+We also ran three alternating pairs per workload with `7b19ae4` and `b6ffe66`. Median peaks for `b6ffe66` were 179.38 MB for rules, 195.72 MB for petals and 196.21 MB for wallpaper.
+
+In the initial comparison, median peak memory with an image wallpaper fell by about 4 MB. Frames exceeding the 60 Hz budget during build or rasterization increased from 45/1,634 to 61/1,548. The host ran other tasks during testing. The wallpaper and preview shared a decoded frame, and all three test sizes left zero cached bytes after release.
 
 Windows probed 32 public services. Direct connections received 15 HTTP responses. A local Corduit listener with `MATCH,DIRECT` received 12. Counts include error responses. Aliyun downloads completed on both paths. Intercon in Russia completed only on the direct path. Prague completed on neither. A separate Calivene integration test returned download, upload, exit IP, ISP and city for both direct and selected proxy paths.
 
