@@ -248,6 +248,10 @@ jobs:
           flutter pub get --enforce-lockfile
           flutter build ${{ matrix.build-args }} --no-pub
 
+      - name: Check iOS identity selection against the macOS keychain
+        if: matrix.platform == 'ios'
+        run: python3 -m unittest discover -s scripts/tests -p 'test_ios_release_signing.py'
+
       - name: Verify the iOS profile runtime
         if: matrix.platform == 'ios'
         run: python3 scripts/check_profile_assets.py build/ios/iphoneos/Runner.app

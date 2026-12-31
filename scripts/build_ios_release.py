@@ -104,6 +104,8 @@ def signed_build(env, signing, version, build, build_args):
         run(env, 'security', 'list-keychains', '-d', 'user', '-s', keychain, *previous)
         (work / 'identities.txt').write_bytes(run(env, 'security', 'find-identity', '-v', '-p',
                                                  'codesigning', keychain, capture=True))
+        (work / 'certificates.txt').write_bytes(run(env, 'security', 'find-certificate', '-a', '-Z',
+                                                   keychain, capture=True))
         (work / 'profile.plist').write_bytes(run(env, 'security', 'cms', '-D', '-i', mobileprovision,
                                                 capture=True))
         uuid = prepare(work, config)

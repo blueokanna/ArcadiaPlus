@@ -17,8 +17,36 @@ def plist(path):
 
 
 def certificate_fingerprint(certificate):
-    # Apple's signing identity selector uses the SHA-1 certificate fingerprint.
-    return hashlib.sha1(certificate, usedforsecurity=False).hexdigest().upper()
+    return hashlib.sha256(certificate).hexdigest().upper()
+
+
+def keychain_fingerprints(listing):
+    # `security find-certificate -a -Z` prints both hashes for each certificate.
+    # Xcode still uses the 40-character value as an identity selector.
+    result = {}
+    for digest, selector in re.findall(
+        r'^SHA-256 hash: ([0-9A-F]{64})\nSHA-1 hash: ([0-9A-F]{40})$', listing, re.MULTILINE
+    ):
+        if result.setdefault(selector, digest) != digest:
+            raise ValueError("Ambiguous distribution identity in the signing keychain")
+    return result
+
+
+def distribution_identity(work, profile):
+    fingerprints = keychain_fingerprints((work / "certificates.txt").read_text(encoding="utf-8"))
+    certificates = {
+        certificate_fingerprint(certificate)
+        for certificate in profile.get("DeveloperCertificates", [])
+    }
+    available = re.findall(
+        r'^\s*\d+\) ([A-F\d]{40}) "(?:Apple Distribution|iPhone Distribution):',
+        (work / "identities.txt").read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    matches = [identity for identity in available if fingerprints.get(identity) in certificates]
+    if len(matches) != 1:
+        raise ValueError("Use exactly one valid distribution identity listed in the profile")
+    return matches[0], fingerprints[matches[0]]
 
 
 def profile_identity(profile):
@@ -55,19 +83,7 @@ def profile_identity(profile):
 def prepare(work, signing_config):
     profile = plist(work / "profile.plist")
     team, uuid, _ = profile_identity(profile)
-    certificates = {
-        certificate_fingerprint(certificate)
-        for certificate in profile.get("DeveloperCertificates", [])
-    }
-    available = re.findall(
-        r'^\s*\d+\) ([A-F\d]{40}) "(?:Apple Distribution|iPhone Distribution):',
-        (work / "identities.txt").read_text(encoding="utf-8"),
-        re.MULTILINE,
-    )
-    matches = [identity for identity in available if identity in certificates]
-    if len(matches) != 1:
-        raise ValueError("Use exactly one valid distribution identity listed in the profile")
-    identity = matches[0]
+    identity, _ = distribution_identity(work, profile)
     (work / "ExportOptions.plist").write_bytes(plistlib.dumps({
         "destination": "export",
         "method": "release-testing",
@@ -95,10 +111,12 @@ def verify(work, app, version, build_number):
     ):
         raise ValueError("The IPA does not embed the selected Ad Hoc profile")
     certificate = (work / "signer0").read_bytes()
+    identity, digest = distribution_identity(work, profile)
     if (
-        certificate not in embedded.get("DeveloperCertificates", [])
-        or certificate_fingerprint(certificate)
-        != plist(work / "ExportOptions.plist")["signingCertificate"]
+        certificate not in profile.get("DeveloperCertificates", [])
+        or certificate not in embedded.get("DeveloperCertificates", [])
+        or certificate_fingerprint(certificate) != digest
+        or identity != plist(work / "ExportOptions.plist")["signingCertificate"]
     ):
         raise ValueError("The IPA is not signed with the selected distribution certificate")
     entitlements = plist(work / "entitlements.plist")

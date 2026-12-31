@@ -6,6 +6,8 @@ from itertools import product
 import os
 from pathlib import Path
 import plistlib
+import re
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -13,7 +15,9 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_ios_release import install_profile
-from ios_release_signing import BUNDLE_ID, prepare, profile_identity, verify, verify_build
+from ios_release_signing import (
+    BUNDLE_ID, distribution_identity, keychain_fingerprints, prepare, profile_identity, verify, verify_build,
+)
 
 
 class IosReleaseSigningTest(unittest.TestCase):
@@ -52,13 +56,16 @@ class IosReleaseSigningTest(unittest.TestCase):
             work = Path(directory)
             profile = self.profile()
             (work / "profile.plist").write_bytes(plistlib.dumps(profile))
-            fingerprint = hashlib.sha1(b"certificate-fixture", usedforsecurity=False).hexdigest().upper()
-            (work / "identities.txt").write_text(f'  1) {fingerprint} "Apple Distribution: Test"\n')
+            selector = 'B' * 40
+            digest = hashlib.sha256(profile["DeveloperCertificates"][0]).hexdigest().upper()
+            (work / "certificates.txt").write_text(f'SHA-256 hash: {digest}\nSHA-1 hash: {selector}\n')
+            (work / "identities.txt").write_text(f'  1) {selector} "Apple Distribution: Test"\n')
             self.assertEqual(prepare(work, work / "Signing.xcconfig"), profile["UUID"])
             options = plistlib.loads((work / "ExportOptions.plist").read_bytes())
             self.assertEqual(options["method"], "release-testing")
             self.assertEqual(options["provisioningProfiles"], {BUNDLE_ID: profile["UUID"]})
-            self.assertEqual(options["signingCertificate"], fingerprint)
+            self.assertEqual(options["signingCertificate"], selector)
+            self.assertIn(f'= {selector}\n', (work / "Signing.xcconfig").read_text())
             (work / "signer0").write_bytes(profile["DeveloperCertificates"][0])
             (work / "embedded.plist").write_bytes(plistlib.dumps(profile))
             (work / "entitlements.plist").write_bytes(plistlib.dumps(profile["Entitlements"]))
@@ -70,6 +77,10 @@ class IosReleaseSigningTest(unittest.TestCase):
             }))
             with contextlib.redirect_stdout(io.StringIO()):
                 verify(work, work, "1.2.3", "4")
+            (work / "ExportOptions.plist").write_bytes(plistlib.dumps({**options, "signingCertificate": 'A' * 40}))
+            with self.assertRaisesRegex(ValueError, "selected distribution certificate"):
+                verify(work, work, "1.2.3", "4")
+            (work / "ExportOptions.plist").write_bytes(plistlib.dumps(options))
             with self.assertRaisesRegex(ValueError, "wrong release identity"):
                 verify(work, work, "1.2.3", "5")
             embedded = {**profile, "ProvisionedDevices": ["unexpected-device"]}
@@ -90,6 +101,33 @@ class IosReleaseSigningTest(unittest.TestCase):
             (work / "identities.txt").write_text('  1) ' + 'A' * 40 + ' "Apple Distribution: Other"\n')
             with self.assertRaisesRegex(ValueError, "distribution identity"):
                 prepare(work, work / "Invalid.xcconfig")
+
+    def test_identity_must_match_a_unique_keychain_certificate_and_profile_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            profile = self.profile()
+            digest = hashlib.sha256(profile["DeveloperCertificates"][0]).hexdigest().upper()
+            selector = 'B' * 40
+            (work / 'identities.txt').write_text(f'  1) {selector} "iPhone Distribution: Test"\n')
+            valid = f'SHA-256 hash: {digest}\nSHA-1 hash: {selector}\n'
+            other = f'SHA-256 hash: {"F" * 64}\nSHA-1 hash: {selector}\n'
+            for listing in ('', other, valid + other, valid.replace('\nSHA-1', '\nkeychain:\nSHA-1')):
+                (work / 'certificates.txt').write_text(listing)
+                with self.subTest(listing=listing), self.assertRaisesRegex(ValueError, 'distribution identity'):
+                    distribution_identity(work, profile)
+            (work / 'certificates.txt').write_text(other.replace(selector, 'A' * 40) + valid)
+            self.assertEqual(distribution_identity(work, profile), (selector, digest))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS system keychain required')
+    def test_macos_security_reports_paired_hashes_for_system_certificates(self):
+        roots = '/System/Library/Keychains/SystemRootCertificates.keychain'
+        command = ['security', 'find-certificate', '-a']
+        listing = subprocess.check_output([*command, '-Z', roots], text=True, timeout=30)
+        pem = subprocess.check_output([*command, '-p', roots], text=True, timeout=30)
+        certificates = re.findall(r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----', pem, re.S)
+        self.assertTrue(certificates)
+        digests = {hashlib.sha256(ssl.PEM_cert_to_DER_cert(item)).hexdigest().upper() for item in certificates}
+        self.assertEqual(set(keychain_fingerprints(listing).values()), digests)
 
     def test_rejects_development_app_store_and_expired_profiles(self):
         profile = self.profile()
