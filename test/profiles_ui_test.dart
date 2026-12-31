@@ -41,7 +41,7 @@ class _Profiles extends ChangeNotifier implements ProfilesProvider {
   @override
   ImportIssue? importIssue;
   @override
-  int? get importStatus => null;
+  int? importStatus;
   @override
   int? get importNodeNumber => importIssue == ImportIssue.vless ? 2 : null;
   @override
@@ -266,13 +266,21 @@ void main() {
     });
   }
 
-  for (final (issue, message) in [
-    (ImportIssue.webPage, '链接返回了网页'),
-    (ImportIssue.vless, '第 2 个节点的 VLESS 参数无效'),
-    (ImportIssue.encryptedDns, '严格 DNS 无法解析订阅服务器'),
+  for (final (issue, status, message) in [
+    (ImportIssue.webPage, null, '链接返回了网页'),
+    (ImportIssue.vless, null, '第 2 个节点的 VLESS 参数无效'),
+    (ImportIssue.encryptedDns, null, '严格 DNS 无法解析订阅服务器'),
+    for (final code in [401, 403, 410])
+      (ImportIssue.network, code, '拒绝访问（HTTP $code），请确认链接和订阅有效期'),
+    (ImportIssue.network, 429, '订阅请求过于频繁，请稍后再试'),
+    (ImportIssue.network, 503, '订阅服务器返回 HTTP 503'),
   ]) {
-    testWidgets('URL import displays $issue without the URL', (tester) async {
-      final profiles = _Profiles()..importIssue = issue;
+    testWidgets('URL import reports ${status ?? issue} privately', (
+      tester,
+    ) async {
+      final profiles = _Profiles()
+        ..importIssue = issue
+        ..importStatus = status;
       addTearDown(profiles.dispose);
       await tester.pumpWidget(_app(profiles));
       await tester.pumpAndSettle();

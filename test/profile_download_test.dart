@@ -54,25 +54,28 @@ class _ProfilePreferences extends InMemorySharedPreferencesStore {
   }
 }
 
+Future<HttpServer> _subscriptionServer() async {
+  final dir = await Directory.systemTemp.createTemp('arcadia-import-');
+  addTearDown(() => dir.delete(recursive: true));
+  const paths = MethodChannel('plugins.flutter.io/path_provider');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(paths, (_) async => dir.path);
+  addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+  SharedPreferences.setMockInitialValues({});
+  await StorageService.instance.init();
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(() => server.close(force: true));
+  return server;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final uri = Uri.parse('https://example.invalid/subscription');
   test(
     'disposing the provider aborts a stalled subscription before it can commit',
     () async {
-      final dir = await Directory.systemTemp.createTemp(
-        'arcadia-cancel-import-',
-      );
-      addTearDown(() => dir.delete(recursive: true));
-      const paths = MethodChannel('plugins.flutter.io/path_provider');
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(paths, (_) async => dir.path);
-      addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
-      SharedPreferences.setMockInitialValues({});
-      await StorageService.instance.init();
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(() => server.close(force: true));
+      final server = await _subscriptionServer();
       final first = server.first;
       final provider = ProfilesProvider();
       final operation = HttpOverrides.runWithHttpOverrides(
@@ -96,6 +99,7 @@ void main() {
       for (final action in [
         'clash://install-config',
         'clash-meta://install-config',
+        'clash-verge://install-config',
         'mihomo://install-config',
         'sing-box://import-remote-profile',
       ]) {
@@ -130,6 +134,41 @@ void main() {
         );
         expect(ProfileQrPayload.parse(text), isNull);
       }
+    },
+  );
+  test(
+    'HTTP errors retain the status and discard subscription secrets',
+    () async {
+      final server = await _subscriptionServer();
+      final requests = <String>[];
+      server.listen((request) async {
+        requests.add(request.uri.query);
+        request.response
+          ..statusCode = int.parse(request.uri.pathSegments.single)
+          ..write('private server diagnostic');
+        await request.response.close();
+      });
+      final provider = ProfilesProvider();
+      addTearDown(provider.dispose);
+      const query = 'sig=private+A%2BB&group=1&group=2';
+      const statuses = [401, 403, 410, 429, 503];
+      for (final code in statuses) {
+        final url = 'http://127.0.0.1:${server.port}/$code?$query';
+        final link =
+            'clash-verge://install-config?url=${Uri.encodeComponent(url)}';
+        final added = await HttpOverrides.runWithHttpOverrides(
+          () => provider.addProfileFromUrl('Test', link),
+          _LoopbackHttpOverrides(),
+        );
+        expect(added, isFalse);
+        expect(provider.importIssue, ImportIssue.network);
+        expect(provider.importStatus, code);
+        expect(provider.error, isNot(contains('private')));
+        expect(provider.isLoading, isFalse);
+      }
+      expect(requests, List.filled(statuses.length, query));
+      expect(provider.profiles, isEmpty);
+      expect(await StorageService.instance.getProfiles(), isEmpty);
     },
   );
   test(
