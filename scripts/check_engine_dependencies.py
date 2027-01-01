@@ -30,7 +30,15 @@ def validate_manifest(manifest):
             raise ValueError(f'{name} must use a crates.io version dependency')
 
 
+def check_runtimes(packages):
+    for package in packages:
+        name = package['name'].lower().replace('_', '-')
+        if re.search(r'(^|-)(rustls|(?:lib|r)?quick-?js)(-|$)', name):
+            raise ValueError(f'{name}: use Courierust for TLS and WebAssembly for profile transforms')
+
+
 def validate_lock(lock):
+    check_runtimes(lock.get('package', ()))
     expected = {}
     for name in PACKAGES:
         entries = [entry for entry in lock.get('package', []) if entry['name'] == name]
@@ -49,6 +57,7 @@ def validate_graph(metadata, expected, *, sibling=None):
     if not resolve or not resolve.get('root'):
         raise ValueError('Cargo metadata must include the resolved bridge graph')
     nodes = {node['id']: node for node in resolve['nodes']}
+    check_runtimes(package for package in metadata['packages'] if package['id'] in nodes)
     identities = {}
     for name, version in expected.items():
         packages = [package for package in metadata['packages']

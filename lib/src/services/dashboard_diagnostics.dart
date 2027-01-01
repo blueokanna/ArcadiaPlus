@@ -34,6 +34,7 @@ final class DashboardDiagnostics extends ChangeNotifier {
   }) {
     _routes = ProxySelectionEvents.changes.listen((_) => _invalidate());
     AppLifecycle.instance.active.addListener(_onFocus);
+    AppLifecycle.instance.visible.addListener(_onVisibility);
     AppMemoryPolicy.underPressure.addListener(_onPressure);
   }
 
@@ -141,7 +142,14 @@ final class DashboardDiagnostics extends ChangeNotifier {
   }
 
   void _onFocus() {
-    if (!AppLifecycle.instance.isActive) _stop();
+    // Android can take input focus for a system dialog while the dashboard
+    // stays visible. Keep an existing header check, but stop bulk transfers.
+    if (!AppLifecycle.instance.isActive && !checking) _stop();
+    _publish();
+  }
+
+  void _onVisibility() {
+    if (!AppLifecycle.instance.isVisible && checking) _stop();
     _publish();
   }
 
@@ -232,7 +240,11 @@ final class DashboardDiagnostics extends ChangeNotifier {
     _publish();
     var next = 0;
     bool current() =>
-        identical(_serviceClient, client) && _sameRoute(route, revision);
+        identical(_serviceClient, client) &&
+        AppLifecycle.instance.isVisible &&
+        _visible &&
+        _route == route &&
+        ProxySelectionEvents.revision == revision;
     Future<void> worker() async {
       while (current() && next < services.length) {
         // Drain the other workers on a trim. The last completion owns the
@@ -399,6 +411,7 @@ final class DashboardDiagnostics extends ChangeNotifier {
     _disposed = true;
     unawaited(_routes.cancel());
     AppLifecycle.instance.active.removeListener(_onFocus);
+    AppLifecycle.instance.visible.removeListener(_onVisibility);
     AppMemoryPolicy.underPressure.removeListener(_onPressure);
     _stop(clear: true);
     _speedProgress.dispose();

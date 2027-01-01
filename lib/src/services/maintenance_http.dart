@@ -16,6 +16,11 @@ abstract final class MaintenanceHttp {
   static http.Client client() =>
       Platform.isAndroid ? IOClient(_androidClient()) : http.Client();
 
+  static http.Client directClient() => IOClient(
+    (Platform.isAndroid ? _androidClient() : HttpClient())
+      ..findProxy = (_) => 'DIRECT',
+  );
+
   static Dio dio() {
     final client = Dio();
     if (Platform.isAndroid) {

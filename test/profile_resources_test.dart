@@ -183,6 +183,24 @@ void main() {
       [rule, 'IP-CIDR,192.0.2.1/32,REJECT'],
     );
   });
+  test('rule syntax errors expose coordinates without the provider URL', () {
+    const malformed =
+        'rule-providers:\n  test: {url: "https://private.example/';
+    expect(
+      () => RuleDocument.parse(malformed),
+      throwsA(
+        isA<FormatException>()
+            .having((e) => e.source, 'source', isNull)
+            .having((e) => e.message, 'message', contains('line 2, column'))
+            .having(
+              (e) => e.toString(),
+              'error',
+              isNot(contains('private.example')),
+            ),
+      ),
+    );
+  });
+
   test('reject invalid imports atomically', () {
     for (final body in [
       'rules: []',

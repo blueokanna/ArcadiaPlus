@@ -3,6 +3,8 @@ import 'package:arcadiaplus/src/providers/layout_preferences.dart';
 import 'package:arcadiaplus/src/providers/profiles_provider.dart';
 import 'package:arcadiaplus/src/screens/profiles_screen.dart';
 import 'package:arcadiaplus/src/services/profile_qr.dart';
+import 'package:arcadiaplus/src/services/custom_node.dart';
+import 'package:arcadiaplus/src/widgets/manual_nodes_sheet.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:arcadiaplus/src/services/subscription_transports.dart';
 import 'package:arcadiaplus/src/theme/app_theme.dart';
@@ -34,6 +36,18 @@ class _Profiles extends ChangeNotifier implements ProfilesProvider {
   );
   @override
   String get activeProfileId => '0';
+  List<String>? order;
+  bool rejectNextOrder = false;
+  @override
+  Future<bool> saveProfileOrder(List<String> ids) async {
+    if (rejectNextOrder) {
+      rejectNextOrder = false;
+      return false;
+    }
+    order = ids;
+    return true;
+  }
+
   @override
   bool get isLoading => false;
   @override
@@ -43,11 +57,18 @@ class _Profiles extends ChangeNotifier implements ProfilesProvider {
   @override
   int? importStatus;
   @override
+  int unverifiedNodes = 0;
+  @override
+  String? error;
+  @override
+  Future<bool> updateProfile(String id, {RequestVpnLogin? login}) async => true;
+  @override
   int? get importNodeNumber => importIssue == ImportIssue.vless ? 2 : null;
   @override
   VlessIssue? get importVlessIssue => VlessIssue.shortId;
   final urlImports = <String>[];
   final manualImports = <(String, String)>[];
+  bool rejectNextManual = false;
   @override
   Future<bool> addProfileFromFile(
     String name,
@@ -59,6 +80,12 @@ class _Profiles extends ChangeNotifier implements ProfilesProvider {
   }) async {
     expect(filePath, 'manual');
     expect(localListeners, isFalse);
+    if (rejectNextManual) {
+      rejectNextManual = false;
+      importIssue = ImportIssue.storage;
+      return false;
+    }
+    importIssue = null;
     manualImports.add((name, content));
     return true;
   }
@@ -81,7 +108,7 @@ class _Profiles extends ChangeNotifier implements ProfilesProvider {
       ));
       return accepted!;
     }
-    return false;
+    return unverifiedNodes > 0;
   }
 
   @override
@@ -112,9 +139,147 @@ Widget _app(_Profiles profiles, {double scale = 1}) => MultiProvider(
   ),
 );
 
+Future<void> _dragFirstRowToEnd(WidgetTester tester) async {
+  final handles = find.byType(ReorderableDragStartListener);
+  final first = tester.getCenter(handles.first);
+  final last = tester.getCenter(handles.last);
+  final rowHeight = tester.getCenter(handles.at(1)).dy - first.dy;
+  await tester.timedDragFrom(
+    first,
+    Offset(0, last.dy - first.dy + rowHeight * 1.5),
+    const Duration(milliseconds: 300),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUpAll(loadAppFonts);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets(
+    'manual drafts prefill the protocol form and cancel without saving',
+    (tester) async {
+      ManualNode make(String name) => ManualNodes.read(
+        CustomNode.compose(
+          NodeKind.socks5,
+          {
+            'name': name,
+            'server': 'edge.example',
+            'port': '1080',
+            'username': 'user',
+            'password': 'fixture',
+          },
+          tls: false,
+          network: 'tcp',
+          vision: false,
+          fingerprint: '',
+        ),
+      ).single;
+      final nodes = [make('One'), make('Two')];
+      var saves = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showModalBottomSheet<bool>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (_) => ManualNodesSheet(
+                    nodes: nodes,
+                    save: (_) async {
+                      saves++;
+                      return true;
+                    },
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('One'));
+      await tester.pumpAndSettle();
+      TextField field(String key) =>
+          tester.widget<TextField>(find.byKey(ValueKey('custom-$key')));
+      expect(field('server').controller!.text, 'edge.example');
+      expect(field('password').obscureText, isTrue);
+      expect(find.byKey(const ValueKey('custom-raw')), findsNothing);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await _dragFirstRowToEnd(tester);
+      expect(
+        tester.getTopLeft(find.text('Two')).dy,
+        lessThan(tester.getTopLeft(find.text('One')).dy),
+      );
+      await tester.tap(find.byTooltip('Node actions').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Move down'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('One')).dy,
+        lessThan(tester.getTopLeft(find.text('Two')).dy),
+      );
+      await tester.tap(find.byTooltip('Node actions').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Two'), findsNothing);
+      await tester.tap(find.byTooltip('Node actions'));
+      await tester.pumpAndSettle();
+      final deleteItem = find.ancestor(
+        of: find.text('Delete'),
+        matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
+      );
+      expect(tester.widget<PopupMenuItem>(deleteItem).enabled, isFalse);
+      await tester.tapAt(const Offset(8, 8));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      expect(nodes.length, 2);
+      expect(saves, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('reordering profiles uses a cancellable draft and stable IDs', (
+    tester,
+  ) async {
+    final provider = _Profiles();
+    addTearDown(provider.dispose);
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_app(provider));
+    await tester.pumpAndSettle();
+    for (final save in [false, true]) {
+      await tester.tap(find.byKey(const ValueKey('profile-order')));
+      await tester.pumpAndSettle();
+      if (save) {
+        await _dragFirstRowToEnd(tester);
+      } else {
+        await tester.tap(find.byTooltip('下移').first);
+      }
+      await tester.pumpAndSettle();
+      expect(provider.profiles.first.id, '0');
+      expect(provider.order, isNull);
+      if (save) {
+        provider.rejectNextOrder = true;
+        await tester.tap(find.byKey(const ValueKey('save-profile-order')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('顺序未保存'), findsOneWidget);
+        expect(provider.order, isNull);
+        await tester.tap(find.byKey(const ValueKey('save-profile-order')));
+      } else {
+        await tester.tap(find.byIcon(Icons.close_rounded).last);
+      }
+      await tester.pumpAndSettle();
+    }
+    expect(provider.order, ['1', '2', '0']);
+    expect(provider.activeProfileId, '0');
+  });
 
   testWidgets(
     'custom nodes are local and the compact form supports paste and manual entry',
@@ -142,16 +307,60 @@ void main() {
         await tester.pump();
       }
 
+      Future<void> selectMode(String label, double delta) async {
+        final mode = find.byKey(const ValueKey('custom-mode'));
+        await tester.ensureVisible(mode);
+        await tester.tap(mode);
+        await tester.pumpAndSettle();
+        // The dropdown builds a window around the current selection. A row
+        // outside that window needs scrolling before it has an element.
+        final menu = find.byType(ListView).last;
+        final option = find.descendant(of: menu, matching: find.text(label));
+        await tester.scrollUntilVisible(
+          option,
+          delta,
+          scrollable: find
+              .descendant(of: menu, matching: find.byType(Scrollable))
+              .first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+      }
+
       await open();
       await enter('name', 'Office');
-      await tester.tap(find.byKey(const ValueKey('custom-mode')));
-      await tester.pumpAndSettle();
-      final socks = find.text('SOCKS5').last;
-      await tester.ensureVisible(socks);
-      await tester.tap(socks);
-      await tester.pumpAndSettle();
+      await selectMode('SOCKS5', 120);
       await enter('server', 'edge.example');
       await enter('port', '1080');
+      await selectMode('分享链接 / YAML / JSON / .ovpn', -120);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('custom-raw')))
+            .controller!
+            .text,
+        contains('edge.example'),
+      );
+      await selectMode('SOCKS5', 120);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('custom-port')))
+            .controller!
+            .text,
+        '1080',
+      );
+      provider.rejectNextManual = true;
+      await tester.tap(find.byType(FilledButton).last);
+      await tester.pumpAndSettle();
+      expect(find.byType(CustomNodeEditor), findsOneWidget);
+      expect(provider.manualImports, isEmpty);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('custom-port')))
+            .controller!
+            .text,
+        '1080',
+      );
       await tester.tap(find.byType(FilledButton).last);
       await tester.pumpAndSettle();
       expect(provider.manualImports.single.$1, 'Office');
@@ -266,7 +475,27 @@ void main() {
     });
   }
 
+  testWidgets('refresh reports both TLS risk and stale rule sets', (
+    tester,
+  ) async {
+    final profiles = _Profiles()
+      ..unverifiedNodes = 2
+      ..error = 'Some rule sets could not be updated.';
+    addTearDown(profiles.dispose);
+    await tester.pumpWidget(_app(profiles));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.more_vert).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.refresh).first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('部分规则集未能刷新'), findsOneWidget);
+    expect(find.textContaining('原配置中有 2 个节点跳过 TLS 证书校验'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final (issue, status, message) in [
+    (null, null, '原配置中有 2 个节点跳过 TLS 证书校验，无法验证服务器身份'),
+    (ImportIssue.nodeTls, null, '节点或插件的 TLS 校验选项不受支持'),
     (ImportIssue.webPage, null, '链接返回了网页'),
     (ImportIssue.vless, null, '第 2 个节点的 VLESS 参数无效'),
     (ImportIssue.encryptedDns, null, '严格 DNS 无法解析订阅服务器'),
@@ -275,29 +504,31 @@ void main() {
     (ImportIssue.network, 429, '订阅请求过于频繁，请稍后再试'),
     (ImportIssue.network, 503, '订阅服务器返回 HTTP 503'),
   ]) {
-    testWidgets('URL import reports ${status ?? issue} privately', (
-      tester,
-    ) async {
-      final profiles = _Profiles()
-        ..importIssue = issue
-        ..importStatus = status;
-      addTearDown(profiles.dispose);
-      await tester.pumpWidget(_app(profiles));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.add).first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('从 URL 导入'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byType(TextField).last,
-        'https://example.invalid/sub?token=private',
-      );
-      await tester.tap(find.widgetWithText(FilledButton, '导入'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining(message), findsOneWidget);
-      expect(find.textContaining('token=private'), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
+    testWidgets(
+      'URL import reports ${status ?? issue ?? 'TLS risk'} privately',
+      (tester) async {
+        final profiles = _Profiles()
+          ..unverifiedNodes = issue == null ? 2 : 0
+          ..importIssue = issue
+          ..importStatus = status;
+        addTearDown(profiles.dispose);
+        await tester.pumpWidget(_app(profiles));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.add).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('从 URL 导入'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byType(TextField).last,
+          'https://example.invalid/sub?token=private',
+        );
+        await tester.tap(find.widgetWithText(FilledButton, '导入'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining(message), findsOneWidget);
+        expect(find.textContaining('token=private'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
   for (final size in [
     const Size(320, 800),

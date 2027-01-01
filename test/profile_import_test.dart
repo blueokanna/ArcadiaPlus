@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,6 +11,7 @@ import 'package:arcadiaplus/src/services/profile_webdav.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
 import 'package:arcadiaplus/src/services/subscription_content.dart';
 import 'package:arcadiaplus/src/services/subscription_transports.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -20,6 +22,47 @@ class _Direct extends HttpOverrides {
   @override
   String findProxyFromEnvironment(Uri url, Map<String, String>? environment) =>
       'DIRECT';
+}
+
+final class _PickedFile extends PlatformFile {
+  _PickedFile(this.name, this.chunks, {this.size});
+
+  @override
+  final String name;
+  final Stream<Uint8List> chunks;
+  final int? size;
+
+  @override
+  Uri get uri => Uri.parse('content://documents/$name');
+  @override
+  int? lengthSync() => size;
+  @override
+  Stream<Uint8List> readAsByteStream() => chunks;
+  @override
+  Future<int?> length() => throw StateError('Unexpected extra file read');
+  @override
+  Future<Uint8List> readAsBytes() => throw StateError('Unexpected full read');
+  @override
+  Never get xFile => throw StateError('Unexpected XFile access');
+}
+
+class _Picker extends FilePickerPlatform {
+  PlatformFile? file;
+
+  @override
+  Future<PlatformFile?> pickFile({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    int compressionQuality = 0,
+    AndroidOptions androidOptions = const AndroidOptions(),
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async => file;
 }
 
 void main() {
@@ -36,6 +79,43 @@ void main() {
       'vless://186d9288-78d7-48a7-9415-49aca63c5cc6@[2001:db8::7]:443?'
       'type=raw&security=reality&encryption=none&flow=xtls-rprx-vision'
       '&sni=cover.example&fp=chrome&pbk=$key&sid=0012&spx=%2F&allowInsecure=0';
+
+  test('folded Base64 crosses alphabet, escape and UTF-8 boundaries', () {
+    for (final extra in ['', 'a', 'ab']) {
+      final source = '${'a' * 24575}雪🚀${'模拟' * 9000}$extra';
+      final encoded = base64Url.encode(utf8.encode(source));
+      final escape = encoded.codeUnitAt(32767).toRadixString(16);
+      final folded =
+          '${encoded.substring(0, 32767)}%\r\n$escape'
+          '${encoded.substring(32768).replaceAll('=', '%3D')}';
+      for (final body in [folded, encoded, encoded.replaceAll('=', '')]) {
+        expect(SubscriptionContent.unpack(body), source);
+      }
+    }
+    for (final text in [
+      'AQ=',
+      'A',
+      'AQ==Z',
+      'AQ%253D%253D',
+      '%',
+      '%2',
+      '%GG',
+      '/w==',
+    ]) {
+      for (final padding in ['', 'YWFh' * 8192]) {
+        expect(
+          () => SubscriptionContent.unpack('$padding$text'),
+          throwsA(
+            isA<SubscriptionEncoding>().having(
+              (e) => e.source,
+              'source',
+              isNull,
+            ),
+          ),
+        );
+      }
+    }
+  });
 
   test('REALITY Vision survives link lists, aliases and private preflight', () {
     final encoded = base64Url
@@ -66,7 +146,7 @@ void main() {
       '$reality&shortId=11',
       '$reality&pbk=$key',
       '$reality&pqv=required',
-      reality.replaceFirst('allowInsecure=0', 'allowInsecure=1'),
+      reality.replaceFirst('allowInsecure=0', 'allowInsecure=1&insecure=0'),
       reality.replaceFirst('0012', '012'),
       reality.replaceFirst('raw', 'ws'),
       reality.replaceFirst('reality', 'tls'),
@@ -210,11 +290,11 @@ rules: ['MATCH,出口']
     }
   });
 
-  test('subscriptions cannot disable server verification, including plugins', () {
+  test('ambiguous TLS aliases and plugin overrides fail closed', () {
     const base = 'name: node, server: edge.example, port: 443';
     for (final options in [
-      'type: trojan, password: secret, skip-cert-verify: true',
-      'type: hysteria2, password: secret, skip-cert-verify: true',
+      'type: trojan, password: secret, skip-cert-verify: "true"',
+      'type: hysteria2, password: secret, skip-cert-verify: 1',
       'type: shadowtls, insecure: "yes"',
       'type: shadowtls, tls-insecure: true',
       'type: ss, plugin: v2ray-plugin, plugin-opts: {tls: true, skip-cert-verify: "1"}',
@@ -343,6 +423,59 @@ rules: ['MATCH,allowed']
     },
   );
 
+  test(
+    'WebDAV imports preserve node TLS settings without allowing re-upload',
+    () async {
+      const source = '''# retained on import
+proxies: [{name: edge, type: hy2, server: edge.example, port: 443, password: pass, skip-cert-verify: true}]
+rules: ['MATCH,edge']
+''';
+      var requests = 0;
+      final dav = ProfileWebDav(
+        'https://dav.example/profile.yaml',
+        clientFactory: () => MockClient((request) async {
+          requests++;
+          expect(request.method, 'GET');
+          return http.Response(source, 200, headers: {'etag': '"rev"'});
+        }),
+      );
+      final document = await dav.fetch();
+      expect(document, source);
+      expect(SubscriptionContent.prepareForImport(document).unverifiedNodes, 1);
+      await expectLater(
+        dav.store(document, replace: true),
+        throwsA(isA<UnverifiedSubscriptionTls>()),
+      );
+      expect(dav.canReplace, isFalse);
+      expect(requests, 1);
+    },
+  );
+
+  test('WebDAV streams exact UTF-8 bytes at surrogate boundaries', () async {
+    final source = '#${'字' * 16382}🌍${'x' * 87000}\r\n$yaml';
+    final expected = utf8.encode(source);
+    var blocks = 0;
+    final client = ProfileWebDav(
+      'https://dav.example/stream.yaml',
+      clientFactory: () => MockClient.streaming((request, stream) async {
+        expect(request.method, 'PUT');
+        expect(request.headers['if-none-match'], '*');
+        expect(request.contentLength, expected.length);
+        var offset = 0;
+        await for (final block in stream) {
+          expect(block.length, inInclusiveRange(1, 48 << 10));
+          expect(block, expected.getRange(offset, offset + block.length));
+          offset += block.length;
+          blocks++;
+        }
+        expect(offset, expected.length);
+        return http.StreamedResponse(const Stream.empty(), 201);
+      }),
+    );
+    await client.store(source);
+    expect(blocks, greaterThan(2));
+  });
+
   test('WebDAV reads only HTTPS files and guards every write', () async {
     const url = 'https://dav.example/dav/profile.yaml';
     for (final address in [
@@ -386,6 +519,15 @@ rules: ['MATCH,allowed']
         }
       }),
     );
+    const unverified = '''
+proxies: [{name: edge, type: hy2, server: edge.example, port: 443, password: pass, skip-cert-verify: true}]
+rules: ['MATCH,edge']
+''';
+    await expectLater(
+      client.store(unverified),
+      throwsA(isA<UnverifiedSubscriptionTls>()),
+    );
+    expect(requests, 0);
     await client.store(yaml);
     expect(await client.fetch(), yaml);
     expect(client.canReplace, isTrue);
@@ -437,6 +579,90 @@ rules: ['MATCH,allowed']
       () => messenger.setMockMethodCallHandler(ProfileDocument.channel, null),
     );
     expect(await ProfileDocument.pickModule(harmony: true), bytes);
+  });
+
+  group('streamed local files', () {
+    final picker = _Picker();
+    setUp(() {
+      final previous = FilePickerPlatform.instance;
+      addTearDown(() => FilePickerPlatform.instance = previous);
+      FilePickerPlatform.instance = picker..file = null;
+    });
+
+    test('unknown size, split UTF-8, cancellation and empty files', () async {
+      expect(await ProfileDocument.pickRules(harmony: false), isNull);
+      picker.file = _PickedFile(
+        'profile.yaml',
+        Stream.fromIterable([
+          Uint8List.fromList([0xe9]),
+          Uint8List.fromList([0x9b, 0xaa]),
+        ]),
+      );
+      final file = await ProfileDocument.pick(harmony: false);
+      expect(file?.content, '雪');
+      expect(file?.name, 'profile');
+      expect(file?.source, 'file');
+      const jsonc = '// comment\r\n{"outbounds":[{"type":"direct"}]}';
+      picker.file = _PickedFile(
+        'Office.JSONC',
+        Stream.value(utf8.encode(jsonc)),
+      );
+      final commented = await ProfileDocument.pick(harmony: false);
+      expect(commented?.name, 'Office');
+      expect(commented?.content, jsonc);
+      picker.file = _PickedFile('empty.conf', const Stream.empty());
+      await expectLater(
+        ProfileDocument.pick(harmony: false),
+        throwsFormatException,
+      );
+    });
+
+    test(
+      'rule limits reject a large grant and cancel underreported data',
+      () async {
+        const max = 2 << 20;
+        final tooLarge = throwsA(
+          isA<PlatformException>().having((e) => e.code, 'code', 'limit'),
+        );
+        picker.file = _PickedFile(
+          'rules.txt',
+          const Stream.empty(),
+          size: max + 1,
+        );
+        await expectLater(ProfileDocument.pickRules(harmony: false), tooLarge);
+        var cancelled = false;
+        final body = StreamController<Uint8List>(
+          onCancel: () => cancelled = true,
+        );
+        picker.file = _PickedFile('rules.txt', body.stream, size: 1);
+        body.add(Uint8List(max));
+        body.add(Uint8List.fromList([0xff]));
+        await expectLater(ProfileDocument.pickRules(harmony: false), tooLarge);
+        expect(cancelled, isTrue);
+        await body.close();
+      },
+    );
+
+    test(
+      'WASM bytes survive chunk boundaries without UTF-8 conversion',
+      () async {
+        picker.file = _PickedFile(
+          'module.wasm',
+          Stream.fromIterable([
+            Uint8List.fromList([0, 97, 115, 109]),
+            Uint8List.fromList([255, 0]),
+          ]),
+        );
+        expect(await ProfileDocument.pickModule(harmony: false), [
+          0,
+          97,
+          115,
+          109,
+          255,
+          0,
+        ]);
+      },
+    );
   });
 
   test(
@@ -765,6 +991,27 @@ rules: ['MATCH,allowed']
         'JP',
         'SG',
       ]);
+
+      const quic = '''
+proxies: [{name: Quic, type: hysteria2, server: quic.example, port: 443, password: hidden, skip-cert-verify: true}]
+rules: ['MATCH,Quic']
+''';
+      body = quic;
+      expect(await provider.addProfileFromUrl('quic', '$root/sub'), isTrue);
+      expect(provider.unverifiedNodes, 1);
+      final quicId = provider.profiles.last.id;
+      expect(await storage.getProfileConfig(quicId), quic);
+      body = quic.replaceFirst('quic.example', 'new.example');
+      expect(await provider.updateProfile(quicId), isTrue);
+      expect(provider.unverifiedNodes, 1);
+      final safe = await storage.getProfileConfig(quicId);
+      expect(safe, body);
+      body = quic.replaceFirst('skip-cert-verify: true', 'insecure: true');
+      expect(await provider.updateProfile(quicId), isFalse);
+      expect(provider.importIssue, ImportIssue.nodeTls);
+      expect(provider.unverifiedNodes, 0);
+      expect(provider.error, isNot(contains('hidden')));
+      expect(await storage.getProfileConfig(quicId), safe);
     }, _Direct());
   });
 }

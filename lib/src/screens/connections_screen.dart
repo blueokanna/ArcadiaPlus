@@ -3,6 +3,7 @@ import 'package:arcadiaplus/src/widgets/app_bottom_sheet.dart';
 import '../widgets/page_insets.dart';
 import '../widgets/fluid_page.dart';
 import '../widgets/dns_activity_panel.dart';
+import '../widgets/diagnostic_pager.dart';
 
 import 'package:arcadiaplus/src/theme/app_typography.dart';
 import 'package:arcadiaplus/src/widgets/connection_destination.dart';
@@ -76,6 +77,7 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
         if (mounted && timer.isActive) _appState?.refreshConnections();
       });
     } else {
+      if (_listTimer != null) _appState?.discardConnectionSnapshot();
       _listTimer?.cancel();
       _listTimer = null;
     }
@@ -233,61 +235,75 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
     final padding = ResponsiveUtils.getResponsivePadding(context);
     final spacing = ResponsiveUtils.getSpacing(context);
 
-    return RefreshIndicator(
-      onRefresh: _refresh,
-      child: CustomScrollView(
-        physics: PlatformUtils.getScrollPhysics(context),
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                padding.left,
-                spacing,
-                padding.right,
-                spacing * 2,
-              ),
-              child: Selector<AppStateProvider, (int, BigInt, BigInt)>(
-                selector: (_, state) => (
-                  state.activeConnections.length,
-                  state.totalUploadBytes,
-                  state.totalDownloadBytes,
-                ),
-                builder: (context, _, _) =>
-                    _buildStatsHeader(context, appState),
-              ),
-            ),
-          ),
-          SliverPadding(
-            padding: EdgeInsets.symmetric(horizontal: padding.left),
-            sliver: SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  final connection = connections[index];
-                  return StaggeredListItem(
-                    key: ValueKey(connection.id),
-                    index: index,
-                    delay: const Duration(milliseconds: 30),
-                    duration: AnimationUtils.durationMedium2,
-                    child: Padding(
-                      padding: EdgeInsets.only(bottom: spacing * 1.5),
-                      child: _buildConnectionCard(
-                        context,
-                        connection,
-                        appState,
-                      ),
+    return Column(
+      children: [
+        DiagnosticPager(
+          offset: appState.connectionOffset,
+          total: appState.connectionTotal,
+          onChange: appState.showConnectionPage,
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _refresh,
+            child: CustomScrollView(
+              key: ValueKey(appState.connectionOffset),
+              physics: PlatformUtils.getScrollPhysics(context),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      padding.left,
+                      spacing,
+                      padding.right,
+                      spacing * 2,
                     ),
-                  );
-                },
-                childCount: connections.length,
-                findChildIndexCallback: (key) => indices[key],
-              ),
+                    child: Selector<AppStateProvider, (int, BigInt, BigInt)>(
+                      selector: (_, state) => (
+                        state.connectionTotal,
+                        state.totalUploadBytes,
+                        state.totalDownloadBytes,
+                      ),
+                      builder: (context, _, _) =>
+                          _buildStatsHeader(context, appState),
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: padding.left),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final connection = connections[index];
+                        return StaggeredListItem(
+                          key: ValueKey(connection.id),
+                          index: index,
+                          delay: const Duration(milliseconds: 30),
+                          duration: AnimationUtils.durationMedium2,
+                          child: Padding(
+                            padding: EdgeInsets.only(bottom: spacing * 1.5),
+                            child: _buildConnectionCard(
+                              context,
+                              connection,
+                              appState,
+                            ),
+                          ),
+                        );
+                      },
+                      childCount: connections.length,
+                      findChildIndexCallback: (key) => indices[key],
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: spacing * 2 + PageInsets.bottomOf(context),
+                  ),
+                ),
+              ],
             ),
           ),
-          SliverToBoxAdapter(
-            child: SizedBox(height: spacing * 2 + PageInsets.bottomOf(context)),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -318,7 +334,7 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
               context,
               icon: Icons.link_rounded,
               label: l10n?.activeConnections ?? 'Active connections',
-              value: appState.activeConnections.length.toString(),
+              value: appState.connectionTotal.toString(),
               color: colorScheme.primary,
             ),
           ),

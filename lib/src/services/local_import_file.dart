@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 
+import '../utils/bounded_bytes.dart';
 import '../utils/platform_utils.dart';
 
 abstract final class LocalImportFile {
@@ -40,11 +41,34 @@ abstract final class LocalImportFile {
       buffer.dispose();
       throw PlatformException(code: 'limit');
     }
-    final bytes = await _collect(file.readAsByteStream(), maxBytes);
+    final bytes = await _collect(_stream(file, maxBytes));
     return ImmutableBuffer.fromUint8List(bytes);
   }
 
   static Future<({String name, Uint8List bytes, String source})?> pick({
+    required FileType type,
+    required String harmonyMethod,
+    List<String>? extensions,
+    bool? harmony,
+    int Function(String name)? limitFor,
+  }) async {
+    final file = await open(
+      type: type,
+      harmonyMethod: harmonyMethod,
+      extensions: extensions,
+      harmony: harmony,
+      limitFor: limitFor,
+    );
+    if (file == null) return null;
+    return (
+      name: file.name,
+      bytes: await _collect(file.stream),
+      source: file.source,
+    );
+  }
+
+  static Future<({String name, Stream<List<int>> stream, String source})?>
+  open({
     required FileType type,
     required String harmonyMethod,
     List<String>? extensions,
@@ -58,7 +82,11 @@ abstract final class LocalImportFile {
         if (bytes.length > (limitFor?.call(name) ?? maxBytes)) {
           throw PlatformException(code: 'limit');
         }
-        return (name: name, bytes: bytes, source: 'file');
+        return (
+          name: name,
+          stream: Stream<List<int>>.value(bytes),
+          source: 'file',
+        );
       }
       throw const FormatException('Invalid document response');
     }
@@ -69,23 +97,27 @@ abstract final class LocalImportFile {
     );
     if (file == null) return null;
     final limit = limitFor?.call(file.name) ?? maxBytes;
-    final length = await file.length();
+    final length = file.lengthSync();
     if (length != null && length > limit) {
       throw PlatformException(code: 'limit');
     }
     return (
       name: file.name,
-      bytes: await _collect(file.readAsByteStream(), limit),
+      stream: _stream(file, limit),
       source: file.path ?? 'file',
     );
   }
 
-  static Future<Uint8List> _collect(Stream<List<int>> stream, int limit) async {
+  static Stream<List<int>> _stream(PlatformFile file, int limit) =>
+      boundedBytes(
+        file.readAsByteStream(),
+        limit,
+        overflow: PlatformException(code: 'limit'),
+      );
+
+  static Future<Uint8List> _collect(Stream<List<int>> stream) async {
     final data = BytesBuilder(copy: false);
     await for (final chunk in stream) {
-      if (chunk.length > limit - data.length) {
-        throw PlatformException(code: 'limit');
-      }
       data.add(chunk);
     }
     return data.takeBytes();

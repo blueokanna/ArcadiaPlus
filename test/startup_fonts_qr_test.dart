@@ -15,6 +15,7 @@ import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/theme/app_typography.dart';
 import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
 import 'package:archive/archive.dart';
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
@@ -318,6 +319,32 @@ void main() {
     expect(
       theme.appBarTheme.titleTextStyle?.fontFamilyFallback?.first,
       'HarmonyOS Sans TC',
+    );
+  });
+
+  test('Android photo scans keep cancellation, no code and distinct codes separate', () async {
+    const channel = MethodChannel('com.arcadiaplus/appearance');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    Object? response;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'pickProfileQr');
+      expect(call.arguments, isNull);
+      if (response case PlatformException error) throw error;
+      return response;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    expect(await ProfileQrPhoto.pickAndroid(), isNull);
+    response = <String>[];
+    expect(await ProfileQrPhoto.pickAndroid(), isEmpty);
+    const first = 'https://a.invalid/sub?one=2&one=3';
+    const second = 'https://b.invalid/sub';
+    response = [first, first, second, '', 'a' * 8193];
+    expect(await ProfileQrPhoto.pickAndroid(), {first, second});
+    response = PlatformException(code: 'limit');
+    await expectLater(
+      ProfileQrPhoto.pickAndroid(),
+      throwsA(isA<PlatformException>()),
     );
   });
 

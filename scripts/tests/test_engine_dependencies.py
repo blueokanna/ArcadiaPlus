@@ -104,6 +104,19 @@ class DependencyChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "one locked package"):
             engine.validate_lock(self.lock)
 
+    def test_additional_tls_and_script_runtimes_are_rejected(self):
+        for name in ("rustls", "rustls-webpki", "tokio-rustls", "rustls-pki-types",
+                     "quick-js", "libquickjs-sys", "rquickjs-sys"):
+            with self.subTest(name=name):
+                package = {"id": name, "name": name}
+                with self.assertRaisesRegex(ValueError, "Courierust"):
+                    engine.validate_lock({"package": [*self.lock["package"], package]})
+                graph = copy.deepcopy(self.metadata)
+                graph["resolve"]["nodes"].append({"id": name, "deps": []})
+                graph["packages"].append(package)
+                with self.assertRaisesRegex(ValueError, "WebAssembly"):
+                    engine.validate_graph(graph, self.expected)
+
     def test_missing_checksum_is_rejected(self):
         self.lock["package"][0].pop("checksum")
         with self.assertRaisesRegex(ValueError, "checksummed"):

@@ -3,7 +3,6 @@ use super::alloc::{string::String, vec::Vec};
 use core::fmt::Write;
 
 pub const PAGE_BYTES: usize = 24 * 1024;
-// Include a possible comma, a 20-digit u64 cursor and the closing delimiters.
 const TRAILER_BYTES: usize = 1 + r#"],"next":"18446744073709551615"}"#.len();
 
 pub struct Pages<T> {
@@ -33,8 +32,7 @@ impl<T> Pages<T> {
         load: impl FnOnce() -> Option<Vec<T>>,
         encode: impl Fn(&T) -> Option<String>,
     ) -> Option<String> {
-        let mut pending = if cursor.is_empty() {
-            // A replacement must release the previous snapshot even if loading fails.
+        let pending = if cursor.is_empty() {
             self.discard();
             load()?
         } else {
@@ -43,12 +41,30 @@ impl<T> Pages<T> {
             }
             core::mem::take(&mut self.pending)
         };
-        // Keep the rows local until the entire page succeeds. A partial encoding
-        // failure invalidates the consumed cursor and drops all remaining rows.
-        let mut output = String::from(self.prefix);
+        self.encode_page(self.prefix, pending, encode)
+    }
+
+    /// Attach window metadata once. Continuations use the ordinary prefix.
+    pub fn read_with_prefix(
+        &mut self,
+        prefix: &str,
+        load: impl FnOnce() -> Option<Vec<T>>,
+        encode: impl Fn(&T) -> Option<String>,
+    ) -> Option<String> {
+        self.discard();
+        self.encode_page(prefix, load()?, encode)
+    }
+
+    fn encode_page(
+        &mut self,
+        prefix: &str,
+        mut pending: Vec<T>,
+        encode: impl Fn(&T) -> Option<String>,
+    ) -> Option<String> {
+        let mut output = String::from(prefix);
         while let Some(row) = pending.last() {
             let encoded = encode(row)?;
-            let first = output.len() == self.prefix.len();
+            let first = output.len() == prefix.len();
             if output.len() + encoded.len() + TRAILER_BYTES > PAGE_BYTES {
                 if first {
                     return None;

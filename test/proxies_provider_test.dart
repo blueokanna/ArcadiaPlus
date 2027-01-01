@@ -29,6 +29,59 @@ void main() {
     engine.dispose();
   });
   test(
+    'a returning page and in-flight measurements keep the shared engine alive',
+    () async {
+      final activity = <bool>[];
+      final page = ProxiesProvider(engine: engine, onViewActivity: activity.add)
+        ..loadFromYaml(config())
+        ..retainView()
+        ..retainView()
+        ..releaseView()
+        ..releaseView()
+        ..retainView();
+      addTearDown(page.dispose);
+      await flush();
+      expect(activity, [true]);
+      engine.isReady = true;
+      final name = page.proxies.first.name;
+      final test = page.testLatency(name);
+      await flush();
+      expect(engine.measures, contains(name));
+      page.releaseView();
+      await flush();
+      expect(page.config, isNull);
+      expect(activity, [true]);
+      engine.measures[name]!.complete(14);
+      await test;
+      expect(activity, [true, false]);
+      expect(page.latencyResults, isEmpty);
+    },
+  );
+  test('hidden groups stay routable and visible dialers probe only the public route', () async {
+    provider.loadFromYaml('''
+proxies:
+  - {name: entry, type: socks5, server: first.example, port: 1080}
+  - {name: exit, type: http, server: last.example, port: 8080, dialer-proxy: entry}
+proxy-groups:
+  - {name: internal, type: select, proxies: [entry], hidden: true}
+  - {name: visible, type: select, proxies: [exit], timeout: 0}
+rules: ['MATCH,internal']
+''');
+    expect(provider.proxyGroups.map((g) => g.name), ['visible', 'GLOBAL']);
+    expect(provider.selectedGroupName, 'visible');
+    expect(provider.supportsProbe('internal'), isTrue);
+    provider.selectGroup('internal');
+    expect(provider.selectedGroupName, 'visible');
+    await flush();
+    engine.isReady = true;
+    final work = provider.testAllLatencies();
+    await flush();
+    expect(engine.probeTimeouts, {'exit': 5000});
+    engine.measures['exit']!.complete(42);
+    await work;
+    expect(provider.getLatency('exit')?.latencyMs, 42);
+  });
+  test(
     'the updated IP tunnel stack can probe HTTP on WireGuard and CONNECT-IP',
     () async {
       provider.loadFromYaml('''
@@ -475,22 +528,26 @@ rules: ["MATCH,route"]
 proxies:
   - {name: node0, type: socks5, server: 127.0.0.1, port: 1080}
 proxy-groups:
-  - {name: route, type: select, proxies: [node0], url: 'https://probe.example/test'}
+  - {name: route, type: select, proxies: [nested], url: 'https://probe.example/test?a=1&a=2', timeout: 1200}
+  - {name: nested, type: select, proxies: [node0]}
 ''');
       expect(provider.canRequestLatency, isTrue);
       expect(provider.canTestLatency, isFalse);
-      final single = provider.testLatency('node0');
+      final single = provider.testLatency('nested');
       final batch = provider.testAllLatencies();
       await flush();
       expect(prepares, 1);
       expect(engine.measures, isEmpty);
       ready.complete();
       await flush();
-      expect(engine.probeUrls, {'node0': 'https://probe.example/test'});
+      expect(engine.probeUrls, {
+        'nested': 'https://probe.example/test?a=1&a=2',
+      });
+      expect(engine.probeTimeouts, {'nested': 1200});
       expect(engine.peak, 1);
-      engine.measures['node0']!.complete(37);
+      engine.measures['nested']!.complete(37);
       await Future.wait([single, batch]);
-      expect(provider.getLatency('node0')?.latencyMs, 37);
+      expect(provider.getLatency('nested')?.latencyMs, 37);
     },
   );
   test('cleared results cannot be repopulated by an older probe', () async {
@@ -514,7 +571,26 @@ proxy-groups:
     await task;
     expect(provider.getLatency('node1')!.isSuccess, isFalse);
     expect(provider.getLatency('node1')!.latencyMs, isNull);
+    expect(provider.getLatency('node1')!.error, 'authentication');
     expect(engine.measures.length, 1);
+  });
+  test('only a safe category or HTTP status survives a failed probe', () {
+    for (final entry in {
+      'Probe TLS handshake failed: no trusted root found': 'certificate',
+      'TLS handshake failed': 'tls',
+      'DNS lookup failed': 'dns',
+      'Probe returned HTTP 503': 'HTTP 503',
+      'Probe returned HTTP 5030': 'connection',
+      'Network is unreachable': 'unreachable',
+      'Connection refused': 'refused',
+      'Probe TLS deadline exceeded': 'timeout',
+      'Unexpected response': 'connection',
+    }.entries) {
+      final error = StateError(
+        '${entry.key} on https://user:secret@example.invalid/?token=private',
+      );
+      expect(LatencyResult.failure(error), entry.value);
+    }
   });
   test(
     'reloading while a selection awaits does not restore stale UI',

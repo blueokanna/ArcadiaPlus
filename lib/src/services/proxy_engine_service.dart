@@ -15,32 +15,33 @@ abstract interface class ProxyEngine implements Listenable {
   Future<List<ProxyGroupDto>> groups();
   Future<bool> select(String group, String proxy);
   Future<String?> selected(String group);
-  Future<int> measure(String proxy, String url);
+  Future<int> measure(String proxy, String url, {int timeoutMs = 5000});
+}
+
+final class LatencyProbeFailure implements Exception {
+  const LatencyProbeFailure(this.code);
+  final String code;
+
+  @override
+  String toString() => code;
 }
 
 class NativeProxyEngine implements ProxyEngine {
-  const NativeProxyEngine() : _bound = false, _client = null;
-  const NativeProxyEngine._bound(this._client) : _bound = true;
+  const NativeProxyEngine() : _client = null;
+  const NativeProxyEngine._bound(this._client);
 
-  final bool _bound;
   final OhosVpnClient? _client;
-  OhosVpnClient? get _current =>
-      PlatformUtils.isOHOS ? PlatformProxyService.instance.ohosClient : null;
-  OhosVpnClient? get _target => _bound ? _client : _current;
 
   @override
   bool get isReady =>
       NativeCoreService.instance.isReady &&
-      (!_bound || identical(_client, _current));
+      (_client == null ||
+          identical(_client, PlatformProxyService.instance.ohosClient));
   @override
   bool supportsProfile(String? profileId) => true;
   @override
   Future<T> transaction<T>(Future<T> Function(ProxyEngine engine) action) =>
-      action(
-        _bound || !PlatformUtils.isOHOS
-            ? this
-            : NativeProxyEngine._bound(_current),
-      );
+      action(this);
   @override
   void addListener(VoidCallback listener) =>
       NativeCoreService.instance.addListener(listener);
@@ -51,25 +52,38 @@ class NativeProxyEngine implements ProxyEngine {
   Future<List<ProxyGroupDto>> groups() => rust_api.getProxyGroups();
   @override
   Future<bool> select(String group, String proxy) async {
-    final client = _target;
+    final client = _client;
     if (client != null) return await client.selector(group, proxy) == proxy;
     return rust_api.selectProxyInGroup(groupName: group, proxyName: proxy);
   }
 
   @override
   Future<String?> selected(String group) {
-    final client = _target;
+    final client = _client;
     if (client != null) return client.selector(group);
     return rust_api.getSelectedProxyInGroup(groupName: group);
   }
 
   @override
-  Future<int> measure(String proxy, String url) async =>
-      (await rust_api.testProxyLatencyDto(
+  Future<int> measure(String proxy, String url, {int timeoutMs = 5000}) async {
+    final client = _client;
+    try {
+      if (client != null) {
+        return await client.measureLatency(proxy, url, timeoutMs);
+      }
+      return (await rust_api.testProxyLatencyDto(
         tag: proxy,
         testUrl: url,
-        timeoutMs: BigInt.from(5000),
+        timeoutMs: BigInt.from(timeoutMs),
       )).toInt();
+    } catch (error) {
+      throw LatencyProbeFailure(switch (error) {
+        String() => error,
+        StateError(:final message) => message,
+        _ => 'unavailable',
+      });
+    }
+  }
 }
 
 /// Library availability and configured routing state have separate lifetimes.
@@ -83,11 +97,28 @@ class ConfiguredProxyEngine extends ChangeNotifier implements ProxyEngine {
   final _operations = SerialTaskQueue();
   bool _configured = false;
   String? _profileId;
+  NativeProxyEngine? _vpn;
+  String? _vpnProfileId;
+  ProxyEngine get _target => _vpn ?? _native;
 
   @override
-  bool get isReady => _configured && _native.isReady;
+  bool get isReady =>
+      _vpn?.isReady ??
+      (hasLocalEngine &&
+          (!PlatformUtils.isOHOS ||
+              PlatformProxyService.instance.ohosClient == null));
   @override
-  bool supportsProfile(String? profileId) => isReady && _profileId == profileId;
+  bool supportsProfile(String? profileId) =>
+      isReady && (_vpn == null ? _profileId : _vpnProfileId) == profileId;
+
+  bool get hasLocalEngine => _configured && _native.isReady;
+
+  void bindVpn(OhosVpnClient? client, String? profileId) {
+    if (identical(_vpn?._client, client) && _vpnProfileId == profileId) return;
+    _vpn = client == null ? null : NativeProxyEngine._bound(client);
+    _vpnProfileId = profileId;
+    notifyListeners();
+  }
 
   Future<void> configure(
     String? profileId,
@@ -124,7 +155,7 @@ class ConfiguredProxyEngine extends ChangeNotifier implements ProxyEngine {
   @override
   Future<T> transaction<T>(Future<T> Function(ProxyEngine engine) action) =>
       _operations.run(
-        () => isReady ? _native.transaction(action) : action(this),
+        () => isReady ? _target.transaction(action) : action(this),
       );
 
   void _requireReady() {
@@ -140,18 +171,18 @@ class ConfiguredProxyEngine extends ChangeNotifier implements ProxyEngine {
   @override
   Future<bool> select(String group, String proxy) {
     _requireReady();
-    return _native.select(group, proxy);
+    return _target.select(group, proxy);
   }
 
   @override
   Future<String?> selected(String group) {
     _requireReady();
-    return _native.selected(group);
+    return _target.selected(group);
   }
 
   @override
-  Future<int> measure(String proxy, String url) {
+  Future<int> measure(String proxy, String url, {int timeoutMs = 5000}) {
     _requireReady();
-    return _native.measure(proxy, url);
+    return _target.measure(proxy, url, timeoutMs: timeoutMs);
   }
 }

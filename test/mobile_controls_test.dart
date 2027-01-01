@@ -53,6 +53,23 @@ class LayoutProxies extends ProxiesProvider {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'log filters apply before paging and ignore severity words in the message',
+    () async {
+      final source = MemoryLogs()
+        ..lines = [
+          for (var i = 0; i < 45; i++) '[$i] [WARN] message',
+          '[46] [INFO] ERROR in message',
+        ];
+      final latest = await source.window(0, 'warn');
+      expect(latest.total, 45);
+      expect(latest.lines, source.lines.sublist(25, 45));
+      final older = await source.window(100, 'warn');
+      expect(older.offset, 40);
+      expect(older.lines, source.lines.take(5));
+      expect((await source.window(0, 'error')).lines, isEmpty);
+    },
+  );
   setUpAll(() async {
     await loadAppFonts();
   });

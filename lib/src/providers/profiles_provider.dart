@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io' show HandshakeException;
 
 import 'package:arcadiaplus/src/services/android_probe_dns.dart';
 import 'package:arcadiaplus/src/services/config_converter.dart';
+import 'package:arcadiaplus/src/services/mihomo_groups.dart';
 import 'package:arcadiaplus/src/services/profile_download.dart';
+import 'package:arcadiaplus/src/services/proxy_provider_service.dart';
 import 'package:arcadiaplus/src/services/openvpn_import.dart';
 import 'package:arcadiaplus/src/services/subscription_content.dart';
 import 'package:arcadiaplus/src/services/subscription_transports.dart';
@@ -23,6 +24,8 @@ enum ImportIssue {
   network,
   encryptedDns,
   tls,
+  nodeTls,
+  probeStatus,
   timeout,
   size,
   encoding,
@@ -56,36 +59,40 @@ final class _ImportFailure implements Exception {
     this.vlessIssue,
   });
 
-  static _ImportFailure classify(Object error, ImportIssue stage) =>
-      switch (error) {
-        _ImportFailure() => error,
-        _UnsupportedRouting() => const _ImportFailure(ImportIssue.routing),
-        _StaleProfileEdit() => const _ImportFailure(ImportIssue.changed),
-        SubscriptionTooLarge() => const _ImportFailure(ImportIssue.size),
-        SubscriptionWebPage() => const _ImportFailure(ImportIssue.webPage),
-        OpenVpnOptionError() => _ImportFailure(
-          ImportIssue.openVpn,
-          nodeNumber: error.line,
-        ),
-        OpenVpnLoginRequired() => const _ImportFailure(ImportIssue.openVpn),
-        InvalidVlessNode() => _ImportFailure(
-          ImportIssue.vless,
-          nodeNumber: error.number,
-          vlessIssue: error.issue,
-        ),
-        SubscriptionStatus() => _ImportFailure(
-          ImportIssue.network,
-          status: error.status,
-        ),
-        MaintenanceDnsFailure() => const _ImportFailure(
-          ImportIssue.encryptedDns,
-        ),
-        TimeoutException() => const _ImportFailure(ImportIssue.timeout),
-        HandshakeException() => const _ImportFailure(ImportIssue.tls),
-        FormatException() when stage == ImportIssue.network =>
-          const _ImportFailure(ImportIssue.address),
-        _ => _ImportFailure(stage),
-      };
+  static _ImportFailure classify(
+    Object error,
+    ImportIssue stage,
+  ) => switch (error) {
+    _ImportFailure() => error,
+    _UnsupportedRouting() => const _ImportFailure(ImportIssue.routing),
+    _StaleProfileEdit() => const _ImportFailure(ImportIssue.changed),
+    SubscriptionTooLarge() => const _ImportFailure(ImportIssue.size),
+    SubscriptionEncoding() => const _ImportFailure(ImportIssue.encoding),
+    SubscriptionWebPage() => const _ImportFailure(ImportIssue.webPage),
+    UnverifiedSubscriptionTls() => const _ImportFailure(ImportIssue.nodeTls),
+    UnsupportedProbeStatus() => const _ImportFailure(ImportIssue.probeStatus),
+    OpenVpnOptionError() => _ImportFailure(
+      ImportIssue.openVpn,
+      nodeNumber: error.line,
+    ),
+    OpenVpnLoginRequired() => const _ImportFailure(ImportIssue.openVpn),
+    InvalidVlessNode() => _ImportFailure(
+      ImportIssue.vless,
+      nodeNumber: error.number,
+      vlessIssue: error.issue,
+    ),
+    SubscriptionStatus() => _ImportFailure(
+      ImportIssue.network,
+      status: error.status,
+    ),
+    MaintenanceDnsFailure() => const _ImportFailure(ImportIssue.encryptedDns),
+    TimeoutException() => const _ImportFailure(ImportIssue.timeout),
+    HandshakeException() => const _ImportFailure(ImportIssue.tls),
+    FormatException() when stage == ImportIssue.network => const _ImportFailure(
+      ImportIssue.address,
+    ),
+    _ => _ImportFailure(stage),
+  };
 }
 
 class ProfilesProvider extends ChangeNotifier {
@@ -99,6 +106,8 @@ class ProfilesProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get error => _error;
   _ImportFailure? _failure;
+  int _unverifiedNodes = 0;
+  int get unverifiedNodes => _unverifiedNodes;
   ImportIssue? get importIssue => _failure?.issue;
   int? get importStatus => _failure?.status;
   int? get importNodeNumber => _failure?.nodeNumber;
@@ -132,7 +141,11 @@ class ProfilesProvider extends ChangeNotifier {
   final Future<bool> Function(String)? validateConfig;
   final RuleProviderService _ruleProviders;
   final _changes = SerialTaskQueue();
-  final _downloads = <String, Future<RuleProviderReport>>{};
+  final _downloads =
+      <
+        String,
+        ({bool providersOnly, Future<(RuleProviderReport, int)> result})
+      >{};
   final _requests = <Completer<void>>{};
   final _retryAfter = <String, DateTime>{};
   Timer? _maintenanceTimer;
@@ -186,12 +199,24 @@ class ProfilesProvider extends ChangeNotifier {
                       minutes: profile.autoUpdateInterval.clamp(1, 525600),
                     )) &&
             !now.isBefore(_retryAfter[id] ?? now);
-        if (due &&
-            await _updateProfile(id, automatic: true, forceRules: false)) {
+        final providerDue =
+            profile.autoUpdate &&
+            profile.providerRevision != 0 &&
+            !now.isBefore(_retryAfter[id] ?? now) &&
+            profile.providerRefreshAt.any(
+              (t) => t > 0 && t <= now.millisecondsSinceEpoch,
+            );
+        if ((due || providerDue) &&
+            await _updateProfile(
+              id,
+              automatic: true,
+              forceRules: false,
+              providersOnly: !due,
+            )) {
           _retryAfter.remove(id);
           continue;
         }
-        if (due) {
+        if (due || providerDue) {
           _retryAfter[id] = DateTime.now().add(const Duration(minutes: 15));
         }
         if (checkRules &&
@@ -252,8 +277,63 @@ class ProfilesProvider extends ChangeNotifier {
     await _loadProfiles();
   }
 
-  Future<String> _prepareImport(
+  Future<bool> saveProfileOrder(List<String> ids) {
+    final order = List<String>.of(ids, growable: false);
+    return _changes.run(() async {
+      if (_disposed) return false;
+      try {
+        final sorted = await StorageService.instance.reorderProfiles(order);
+        if (sorted == null) return false;
+        _profiles = sorted;
+        notifyListeners();
+        return true;
+      } catch (_) {
+        return false;
+      }
+    });
+  }
+
+  Future<ProviderSnapshot> _resolveProviders(
     String source, {
+    String? localFile,
+    Uri? origin,
+    ProviderCache? previous,
+    bool initialImport = false,
+  }) async {
+    if (!source.contains('proxy-providers')) {
+      return (snapshot: null, refreshAt: const <int>[]);
+    }
+    final request = Completer<void>();
+    _requests.add(request);
+    try {
+      return await ProxyProviderService.resolve(
+        source,
+        localFile: localFile,
+        origin: origin,
+        previous: previous,
+        initialImport: initialImport,
+        abortTrigger: request.future,
+      );
+    } finally {
+      _requests.remove(request);
+    }
+  }
+
+  Future<
+    ({
+      String content,
+      String? snapshot,
+      List<int> refreshAt,
+      String previewIndex,
+      int unverifiedNodes,
+    })
+  >
+  _prepareImport(
+    String source, {
+    ProviderCache? previous,
+    bool initialImport = false,
+    String? localFile,
+    Uri? origin,
     bool localListeners = false,
     ReviewPartialImport? review,
     RequestVpnLogin? login,
@@ -261,10 +341,24 @@ class ProfilesProvider extends ChangeNotifier {
     if (_disposed) throw const _ImportFailure(ImportIssue.cancelled);
     final PreparedSubscription prepared;
     final PartialImport? partial;
+    if (!source.contains(':')) {
+      source = await compute(SubscriptionContent.unpack, source);
+    }
+    final (:snapshot, :refreshAt) = await _resolveProviders(
+      source,
+      previous: previous,
+      initialImport: initialImport,
+      localFile: localFile,
+      origin: origin,
+    );
     try {
       (prepared, partial) = await compute(
         SubscriptionContent.prepareCandidate,
-        (source, localListeners, review != null),
+        (
+          snapshot ?? source,
+          localListeners,
+          review != null && snapshot == null,
+        ),
       );
     } on OpenVpnLoginRequired catch (challenge) {
       // Refreshes cannot borrow credentials from an earlier revision.
@@ -314,11 +408,16 @@ class ProfilesProvider extends ChangeNotifier {
         (_disposed || review == null || !await review(partial) || _disposed)) {
       throw const _ImportFailure(ImportIssue.cancelled);
     }
-    return prepared.content;
+    return (
+      content: snapshot == null ? prepared.content : source,
+      snapshot: snapshot,
+      refreshAt: refreshAt,
+      previewIndex: prepared.previewIndex,
+      unverifiedNodes: prepared.unverifiedNodes,
+    );
   }
 
-  // Release the response byte buffer before parsing YAML or waiting for a
-  // review prompt. Only the decoded text and usage metadata cross this boundary.
+  // Release the request before parsing YAML or waiting for a review prompt.
   Future<(String, String?)> _readSubscription(Uri address) async {
     if (_disposed) throw const _ImportFailure(ImportIssue.cancelled);
     final request = Completer<void>();
@@ -329,21 +428,26 @@ class ProfilesProvider extends ChangeNotifier {
         abortTrigger: request.future,
       );
       if (_disposed) throw const _ImportFailure(ImportIssue.cancelled);
-      try {
-        return (
-          utf8.decode(response.bodyBytes),
-          response.headers['subscription-userinfo'],
-        );
-      } on FormatException {
-        throw const _ImportFailure(ImportIssue.encoding);
-      }
+      return (response.body, response.headers['subscription-userinfo']);
     } finally {
       _requests.remove(request);
     }
   }
 
-  Future<({Uri address, String content, String? usage})> _fetchSubscription(
+  Future<
+    ({
+      Uri address,
+      String content,
+      String? snapshot,
+      String previewIndex,
+      List<int> refreshAt,
+      String? usage,
+      int unverifiedNodes,
+    })
+  >
+  _fetchSubscription(
     String source, {
+    bool initialImport = false,
     ReviewPartialImport? review,
     RequestVpnLogin? login,
   }) async {
@@ -353,9 +457,20 @@ class ProfilesProvider extends ChangeNotifier {
       stage = ImportIssue.network;
       final (content, usage) = await _readSubscription(address);
       stage = ImportIssue.profile;
+      final prepared = await _prepareImport(
+        content,
+        origin: address,
+        initialImport: initialImport,
+        review: review,
+        login: login,
+      );
       return (
         address: address,
-        content: await _prepareImport(content, review: review, login: login),
+        content: prepared.content,
+        snapshot: prepared.snapshot,
+        previewIndex: prepared.previewIndex,
+        refreshAt: prepared.refreshAt,
+        unverifiedNodes: prepared.unverifiedNodes,
         usage: usage,
       );
     } catch (error) {
@@ -365,6 +480,7 @@ class ProfilesProvider extends ChangeNotifier {
   }
 
   void _recordFailure(Object error, ImportIssue stage) {
+    _unverifiedNodes = 0;
     final failure = _ImportFailure.classify(error, stage);
     _failure = failure;
     if (failure.issue == ImportIssue.cancelled) return;
@@ -390,6 +506,7 @@ class ProfilesProvider extends ChangeNotifier {
     try {
       final document = await _fetchSubscription(
         url,
+        initialImport: true,
         review: review,
         login: login,
       );
@@ -401,13 +518,17 @@ class ProfilesProvider extends ChangeNotifier {
         name: name,
         type: 'url',
         source: document.address.toString(),
+        previewIndex: document.previewIndex,
+        providerRevision: document.snapshot == null ? 0 : 1,
+        providerRefreshAt: document.refreshAt,
         lastUpdated: DateTime.now(),
         expiresAt: usage.expiresAt,
         usedTraffic: usage.used,
         totalTraffic: usage.total,
       );
 
-      await _addProfile(profile, document.content);
+      await _addProfile(profile, document.content, document.snapshot);
+      _unverifiedNodes = document.unverifiedNodes;
       return true;
     } catch (error) {
       _recordFailure(error, ImportIssue.storage);
@@ -418,12 +539,19 @@ class ProfilesProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _addProfile(ProfileConfig profile, String content) =>
-      _changes.run(() async {
-        if (_disposed) throw const _ImportFailure(ImportIssue.cancelled);
-        await StorageService.instance.addProfile(profile, content: content);
-        _profiles.add(profile);
-      });
+  Future<void> _addProfile(
+    ProfileConfig profile,
+    String content,
+    String? snapshot,
+  ) => _changes.run(() async {
+    if (_disposed) throw const _ImportFailure(ImportIssue.cancelled);
+    await StorageService.instance.addProfile(
+      profile,
+      content: content,
+      snapshot: snapshot,
+    );
+    _profiles.add(profile);
+  });
 
   Future<bool> addProfileFromFile(
     String name,
@@ -443,6 +571,8 @@ class ProfilesProvider extends ChangeNotifier {
       final prepared = await _prepareImport(
         content,
         localListeners: localListeners,
+        initialImport: true,
+        localFile: localListeners ? filePath : null,
         review: review,
         login: login,
       );
@@ -453,12 +583,16 @@ class ProfilesProvider extends ChangeNotifier {
         name: name,
         type: 'file',
         source: filePath,
+        previewIndex: prepared.previewIndex,
+        providerRevision: prepared.snapshot == null ? 0 : 1,
+        providerRefreshAt: prepared.refreshAt,
         lastUpdated: DateTime.now(),
         localListeners: localListeners,
       );
 
       stage = ImportIssue.storage;
-      await _addProfile(profile, prepared);
+      await _addProfile(profile, prepared.content, prepared.snapshot);
+      _unverifiedNodes = prepared.unverifiedNodes;
       return true;
     } catch (error) {
       _recordFailure(error, stage);
@@ -474,6 +608,7 @@ class ProfilesProvider extends ChangeNotifier {
 
   Future<bool> _updateProfile(
     String id, {
+    bool providersOnly = false,
     required bool automatic,
     required bool forceRules,
     RequestVpnLogin? login,
@@ -485,20 +620,40 @@ class ProfilesProvider extends ChangeNotifier {
       notifyListeners();
     }
     try {
-      final report = await _downloads.putIfAbsent(
+      // A scheduled list update cannot satisfy a manual refresh of the whole
+      // profile. Let it finish before reading the revision for the next write.
+      final pending = _downloads[id];
+      if (!providersOnly && pending != null && pending.providersOnly) {
+        try {
+          await pending.result;
+        } catch (_) {
+          // A new parent document can fix a broken provider URL.
+        }
+      }
+      if (_disposed) throw const _ImportFailure(ImportIssue.cancelled);
+      final task = _downloads.putIfAbsent(
         id,
-        () =>
-            _downloadProfile(
-              id,
-              automatic: automatic,
-              forceRules: forceRules,
-              login: login,
-            ).whenComplete(() {
-              _downloads.remove(id);
-            }),
+        () => (
+          providersOnly: providersOnly,
+          result:
+              _downloadProfile(
+                id,
+                providersOnly: providersOnly,
+                automatic: automatic,
+                forceRules: forceRules,
+                login: login,
+              ).whenComplete(() {
+                _downloads.remove(id);
+              }),
+        ),
       );
-      if (!automatic && report.states.any((state) => state.error != null)) {
-        _error = 'Some rule sets could not be updated.';
+      final (report, unverified) = await task.result;
+      if (!automatic) {
+        _retryAfter.remove(id);
+        _unverifiedNodes = unverified;
+        if (report.states.any((state) => state.error != null)) {
+          _error = 'Some rule sets could not be updated.';
+        }
       }
       return true;
     } catch (error) {
@@ -517,46 +672,114 @@ class ProfilesProvider extends ChangeNotifier {
     }
   }
 
-  Future<RuleProviderReport> _downloadProfile(
+  Future<(RuleProviderReport, int)> _downloadProfile(
     String id, {
+    required bool providersOnly,
     required bool automatic,
     required bool forceRules,
     RequestVpnLogin? login,
   }) async {
     final profile = _profiles.where((profile) => profile.id == id).firstOrNull;
-    if (profile == null || profile.type != 'url') {
+    if (profile == null ||
+        (profile.type != 'url' && profile.providerRevision == 0)) {
       throw const _ImportFailure(ImportIssue.address);
     }
-    final document = await _fetchSubscription(profile.source, login: login);
+    // File and QR profiles refresh the lists referenced by the saved source.
+    // Never treat an original file path or a clipboard label as a URL.
+    final ({
+      String content,
+      String? snapshot,
+      String previewIndex,
+      List<int> refreshAt,
+      String? usage,
+      int unverifiedNodes,
+    })
+    document;
+    if (profile.type == 'url' && !providersOnly) {
+      final remote = await _fetchSubscription(profile.source, login: login);
+      document = (
+        content: remote.content,
+        snapshot: remote.snapshot,
+        previewIndex: remote.previewIndex,
+        refreshAt: remote.refreshAt,
+        usage: remote.usage,
+        unverifiedNodes: remote.unverifiedNodes,
+      );
+    } else {
+      final source = await StorageService.instance.getProfileConfig(id);
+      if (source == null) throw const _ImportFailure(ImportIssue.storage);
+      final cached = providersOnly
+          ? await StorageService.instance.getResolvedProfileConfig(id)
+          : null;
+      final local = await _prepareImport(
+        source,
+        previous: cached == null
+            ? null
+            : (snapshot: cached, refreshAt: profile.providerRefreshAt),
+        origin: profile.type == 'url'
+            ? ProfileDownload.subscriptionAddress(profile.source)
+            : null,
+        localListeners: profile.localListeners,
+        localFile: profile.localListeners ? profile.source : null,
+      );
+      document = (
+        content: local.content,
+        snapshot: local.snapshot,
+        previewIndex: local.previewIndex,
+        refreshAt: local.refreshAt,
+        usage: null,
+        unverifiedNodes: local.unverifiedNodes,
+      );
+    }
     final configContent = document.content;
     if (_disposed) throw const _StaleProfileEdit();
     final bool changed;
+    final bool sourceChanged;
     try {
-      changed =
+      sourceChanged =
           configContent != await StorageService.instance.getProfileConfig(id);
+      changed =
+          sourceChanged ||
+          (document.snapshot != null &&
+              document.snapshot !=
+                  await StorageService.instance.getResolvedProfileConfig(id));
     } catch (_) {
       throw const _ImportFailure(ImportIssue.storage);
     }
     bool stillCurrent(ProfileConfig current) =>
         !_disposed &&
         current.source == profile.source &&
+        current.providerRevision == profile.providerRevision &&
         current.lastUpdated == profile.lastUpdated &&
         current.ruleOverrides == profile.ruleOverrides &&
         (!automatic || current.autoUpdate);
 
     final usage = _subscriptionUsage(document.usage);
-    return _prepareAndSave(
+    final report = await _prepareAndSave(
       id,
-      await _effectiveConfig(configContent, profile.ruleOverrides),
+      await _effectiveConfig(
+        document.snapshot ?? configContent,
+        profile.ruleOverrides,
+      ),
       changed: changed,
       forceRules: forceRules,
+      localListeners: profile.localListeners,
       persist: () async {
         final index = _profiles.indexWhere((p) => p.id == id);
         if (index == -1 || !stillCurrent(_profiles[index])) {
           throw const _StaleProfileEdit();
         }
         final updated = _profiles[index].copyWith(
-          lastUpdated: DateTime.now(),
+          previewIndex: document.previewIndex,
+          providerRevision: !changed
+              ? profile.providerRevision
+              : document.snapshot == null
+              ? 0
+              : profile.providerRevision + 1,
+          providerRefreshAt: document.refreshAt,
+          lastUpdated: providersOnly && profile.type == 'url'
+              ? profile.lastUpdated
+              : DateTime.now(),
           expiresAt: usage.expiresAt,
           usedTraffic: usage.used,
           totalTraffic: usage.total,
@@ -564,7 +787,8 @@ class ProfilesProvider extends ChangeNotifier {
         try {
           await StorageService.instance.updateProfile(
             updated,
-            content: changed ? configContent : null,
+            content: sourceChanged ? configContent : null,
+            snapshot: changed ? document.snapshot : null,
           );
         } catch (_) {
           throw const _ImportFailure(ImportIssue.storage);
@@ -572,6 +796,7 @@ class ProfilesProvider extends ChangeNotifier {
         _profiles[index] = updated;
       },
     );
+    return (report, document.unverifiedNodes);
   }
 
   Future<void> _validateCandidate(
@@ -763,14 +988,20 @@ class ProfilesProvider extends ChangeNotifier {
       ? source
       : compute(ProfileRuleOverrides.compose, (source, overrides));
 
-  static Future<void> _validateSource(String source, bool localListeners) =>
-      compute(
-        (input) => ConfigConverter.validateSubscription(
-          input.$1,
-          allowLocalListeners: input.$2,
-        ),
-        (source, localListeners),
-      );
+  static Future<String> _validateSource(
+    String source,
+    bool localListeners, {
+    bool editingRulesOnly = false,
+  }) => compute((input) {
+    var index = '';
+    ConfigConverter.validateSubscription(
+      input.$1,
+      onPreview: input.$3 ? null : (value) => index = value,
+      requireEveryNode: !input.$3,
+      allowLocalListeners: input.$2,
+    );
+    return index;
+  }, (source, localListeners, editingRulesOnly));
 
   Future<bool> saveRuleOverrides(
     String id,
@@ -782,7 +1013,7 @@ class ProfilesProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final storage = StorageService.instance;
-      final source = await storage.getProfileConfig(id);
+      final source = await storage.getResolvedProfileConfig(id);
       final profile = _profiles
           .where((profile) => profile.id == id)
           .firstOrNull;
@@ -794,7 +1025,13 @@ class ProfilesProvider extends ChangeNotifier {
       ));
       final effective = prepared.text;
       final requiredProviders = prepared.providers;
-      await _validateSource(effective, profile.localListeners);
+      // A legacy profile can have filtered nodes. Editing its local rules
+      // leaves the saved nodes untouched and still validates every target.
+      await _validateSource(
+        effective,
+        profile.localListeners,
+        editingRulesOnly: true,
+      );
       await _prepareAndSave(
         id,
         effective,
@@ -807,7 +1044,7 @@ class ProfilesProvider extends ChangeNotifier {
           if (_disposed ||
               index == -1 ||
               _profiles[index].ruleOverrides != original ||
-              await storage.getProfileConfig(id) != source) {
+              await storage.getResolvedProfileConfig(id) != source) {
             throw const _StaleProfileEdit();
           }
           final next = _profiles[index].copyWith(ruleOverrides: overrides);
@@ -846,11 +1083,19 @@ class ProfilesProvider extends ChangeNotifier {
           .firstOrNull;
       if (profile == null) throw const _StaleProfileEdit();
       final overrides = profile.ruleOverrides;
-      final normalizedContent = content.trim();
-      await _validateSource(normalizedContent, profile.localListeners);
+      final (:snapshot, :refreshAt) = await _resolveProviders(
+        content,
+        localFile: profile.localListeners ? profile.source : null,
+        origin: profile.type == 'url' ? Uri.tryParse(profile.source) : null,
+      );
+      final resolved = snapshot ?? content;
+      final previewIndex = await _validateSource(
+        resolved,
+        profile.localListeners,
+      );
       await _prepareAndSave(
         id,
-        await _effectiveConfig(normalizedContent, overrides),
+        await _effectiveConfig(resolved, overrides),
         changed: true,
         preferCache: true,
         localListeners: profile.localListeners,
@@ -859,13 +1104,24 @@ class ProfilesProvider extends ChangeNotifier {
           if (_disposed ||
               index == -1 ||
               _profiles[index].ruleOverrides != overrides ||
+              _profiles[index].source != profile.source ||
+              _profiles[index].providerRevision != profile.providerRevision ||
               await storage.getProfileConfig(id) != original) {
             throw const _StaleProfileEdit();
           }
           final updated = _profiles[index].copyWith(
+            previewIndex: previewIndex,
+            providerRefreshAt: refreshAt,
+            providerRevision: snapshot == null
+                ? 0
+                : profile.providerRevision + 1,
             lastUpdated: DateTime.now(),
           );
-          await storage.updateProfile(updated, content: normalizedContent);
+          await storage.updateProfile(
+            updated,
+            content: content,
+            snapshot: snapshot,
+          );
           _profiles[index] = updated;
         },
       );
@@ -892,12 +1148,7 @@ class ProfilesProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final configContent = await StorageService.instance.getProfileConfig(id);
-      if (configContent == null || !_profiles.any((p) => p.id == id)) {
-        throw Exception('Profile config not found');
-      }
-
-      await StorageService.instance.setActiveProfileId(id);
+      await StorageService.instance.activateProfile(id);
       _activeProfileId = id;
 
       debugPrint(

@@ -7,6 +7,7 @@ import 'package:arcadiaplus/src/theme/app_theme.dart';
 import 'package:arcadiaplus/src/utils/page_transitions.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_scaffold.dart';
 import 'package:arcadiaplus/src/widgets/navigation_bar.dart';
+import 'package:arcadiaplus/src/widgets/page_insets.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
@@ -279,72 +280,61 @@ void main() {
   );
 
   for (final reduced in [false, true]) {
-    testWidgets(
-      'navigation retargets and supports keyboard; reduced=$reduced',
-      (tester) async {
-        tester.view.devicePixelRatio = 1;
-        tester.view.physicalSize = const Size(390, 844);
-        addTearDown(tester.view.resetDevicePixelRatio);
-        addTearDown(tester.view.resetPhysicalSize);
-        final router = GoRouter(
-          routes: [
-            ShellRoute(
-              builder: (_, _, child) => AdaptiveScaffold(body: child),
-              routes: [
-                for (final path in [
-                  '/',
-                  '/proxies',
-                  '/profiles',
-                  '/connections',
-                  '/settings',
-                ])
-                  GoRoute(
-                    path: path,
-                    builder: (_, _) => Center(child: Text('page:$path')),
-                  ),
-              ],
-            ),
-          ],
-        );
-        addTearDown(router.dispose);
-        await tester.pumpWidget(
-          MaterialApp.router(
-            theme: ThemeData(platform: TargetPlatform.android),
-            routerConfig: router,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                disableAnimations: reduced,
-                textScaler: TextScaler.linear(2),
-              ),
-              child: child!,
-            ),
+    testWidgets('navigation retargets and supports keyboard; reduced=$reduced', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final router = GoRouter(
+        routes: [
+          ShellRoute(
+            builder: (_, _, child) => AdaptiveScaffold(body: child),
+            routes: [
+              for (final path in [
+                '/',
+                '/proxies',
+                '/profiles',
+                '/connections',
+                '/settings',
+              ])
+                GoRoute(
+                  path: path,
+                  builder: (_, _) => Center(child: Text('page:$path')),
+                ),
+            ],
           ),
-        );
-        await tester.pumpAndSettle();
-        Focus.of(tester.element(find.byKey(const ValueKey('glyph-/-true'))))
-            .requestFocus();
-        await tester.pump();
-        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-        await tester.pump();
-        await tester.pump();
-        expect(find.text('page:/proxies'), findsOneWidget);
-        await tester.pump(const Duration(milliseconds: 40));
-        await tester.tap(find.byKey(const ValueKey('nav-/settings')));
-        await tester.pump();
-        await tester.pump();
-        expect(find.text('page:/settings'), findsOneWidget);
-        if (reduced) {
-          expect(
-            tester
-                .getCenter(find.byKey(const ValueKey('navigation-indicator')))
-                .dx,
-            closeTo(
-              tester.getCenter(find.byKey(const ValueKey('nav-/settings'))).dx,
-              0.1,
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: ThemeData(platform: TargetPlatform.android),
+          routerConfig: router,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: reduced,
+              textScaler: TextScaler.linear(2),
             ),
-          );
-        }
-        await tester.pumpAndSettle();
+            child: child!,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Focus.of(tester.element(find.byKey(const ValueKey('glyph-/-true'))))
+          .requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('page:/proxies'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 40));
+      await tester.tap(find.byKey(const ValueKey('nav-/settings')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('page:/settings'), findsOneWidget);
+      if (reduced) {
         expect(
           tester
               .getCenter(find.byKey(const ValueKey('navigation-indicator')))
@@ -354,25 +344,48 @@ void main() {
             0.1,
           ),
         );
-        expect(tester.binding.transientCallbackCount, 0);
-        expect(tester.takeException(), isNull);
-        // The floating bar overlays the full-height page viewport.
-        final body = tester.getRect(
-          find
-              .ancestor(
-                of: find.text('page:/settings'),
-                matching: find.byType(Center),
-              )
-              .first,
-        );
-        final bar = tester.getRect(
-          find.byKey(const ValueKey('floating-navigation')),
-        );
-        expect(body.bottom, 844);
-        expect(body.bottom, greaterThan(bar.bottom));
-        await tester.pumpWidget(const SizedBox.shrink());
-      },
-    );
+      }
+      await tester.pumpAndSettle();
+      expect(
+        tester.getCenter(find.byKey(const ValueKey('navigation-indicator'))).dx,
+        closeTo(
+          tester.getCenter(find.byKey(const ValueKey('nav-/settings'))).dx,
+          0.1,
+        ),
+      );
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.takeException(), isNull);
+      // Pages scroll behind the opaque bar and reserve room for the last item.
+      final body = tester.element(
+        find
+            .ancestor(
+              of: find.text('page:/settings'),
+              matching: find.byType(Center),
+            )
+            .first,
+      );
+      final bar = tester.getRect(find.byType(AppNavigationBar));
+      expect(bar.bottom, 844);
+      expect(PageInsets.bottomOf(body), closeTo(bar.height, .1));
+      final capsule = tester.getRect(
+        find.byKey(const ValueKey('floating-navigation')),
+      );
+      expect(capsule.bottom, bar.bottom - 12);
+      expect(capsule.left, greaterThan(bar.left));
+      expect(capsule.right, lessThan(bar.right));
+      final selected = find.byKey(const ValueKey('glyph-/settings-true'));
+      expect(tester.widget<Icon>(selected).icon, Icons.settings_rounded);
+      final indicator = find.byKey(const ValueKey('navigation-indicator'));
+      expect(tester.getCenter(selected), tester.getCenter(indicator));
+      final decoration =
+          tester.widget<DecoratedBox>(indicator).decoration as ShapeDecoration;
+      expect(
+        decoration.color,
+        Theme.of(tester.element(indicator)).colorScheme.tertiaryFixed,
+      );
+      expect(find.byType(BackdropFilter), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   }
   for (final direction in TextDirection.values) {
     testWidgets('relative drag, cancellation and snap in $direction', (
@@ -410,10 +423,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final sign = direction == TextDirection.rtl ? -1.0 : 1.0;
-      expect(
-        find.byType(BackdropFilter),
-        sign < 0 ? findsNothing : findsWidgets,
-      );
+      expect(find.byType(BackdropFilter), findsNothing);
       final home = tester.getCenter(find.byKey(const ValueKey('nav-/')));
       final proxies = tester.getCenter(
         find.byKey(const ValueKey('nav-/proxies')),

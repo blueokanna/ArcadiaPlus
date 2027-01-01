@@ -113,6 +113,7 @@ class CrateHash {
     addFile('Cargo.lock');
     addFile('build.rs');
     addFile('cargokit.yaml');
+    addFile('patches/courierust_cross_sign.rs');
     return files;
   }
 

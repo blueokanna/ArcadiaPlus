@@ -12,6 +12,14 @@ import 'package:provider/provider.dart';
 const _channel = MethodChannel('rules-screen-test');
 
 class _State extends ChangeNotifier implements AppStateProvider {
+  int ruleViews = 0;
+
+  @override
+  void retainRuleView() => ruleViews++;
+
+  @override
+  void releaseRuleView() => ruleViews--;
+
   @override
   Future<OhosVpnClient?> prepareRuleSource() async =>
       const OhosVpnClient(_channel, 'session');
@@ -62,6 +70,55 @@ void main() {
     child: const MaterialApp(home: RulesScreen()),
   );
 
+  testWidgets('scroll and search request only 20 rules at a time', (
+    tester,
+  ) async {
+    final calls = <(String?, int)>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(_channel, (call) async {
+      final request = jsonDecode((call.arguments as Map)['argument']);
+      final offset = request['offset'] as int;
+      final needle = request['needle'] as String?;
+      expect(request['limit'], 20);
+      calls.add((needle, offset));
+      return jsonEncode({
+        'total': 6000,
+        'offset': offset,
+        'total_matches': '0',
+        'rows': [
+          for (var i = offset; i < offset + 20; i++)
+            {
+              'rule_type': 'DOMAIN',
+              'payload': '${needle ?? 'row'}-$i.example',
+              'outbound': 'DIRECT',
+              'matched_count': '0',
+            },
+        ],
+      });
+    });
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    for (final needle in [null, 'search']) {
+      if (needle != null) {
+        await tester.enterText(find.byType(EditableText).first, needle);
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pumpAndSettle();
+      }
+      final scroll = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
+      );
+      scroll.position.jumpTo(2300);
+      await tester.pumpAndSettle();
+      expect(calls.where((r) => r.$1 == needle && r.$2 > 0), isNotEmpty);
+      scroll.position.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(find.text('${needle ?? 'row'}-0.example'), findsOneWidget);
+    }
+    expect(calls.length, lessThan(12));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('unchanged rule polls preserve rows and hits refresh in place', (
     tester,
   ) async {
@@ -71,6 +128,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(page());
     await tester.pumpAndSettle();
+    expect(state.ruleViews, 1);
     final payload = find.text('example.invalid');
     final first = tester.widget(payload);
     await tester.pump(const Duration(seconds: 5));
@@ -82,6 +140,7 @@ void main() {
     await tester.pump();
     expect(find.text('137'), findsNWidgets(2));
     await tester.pumpWidget(const SizedBox.shrink());
+    expect(state.ruleViews, 0);
     await tester.pump(const Duration(seconds: 10));
     expect(reads, 3);
   });

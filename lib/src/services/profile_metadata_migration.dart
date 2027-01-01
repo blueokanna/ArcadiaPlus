@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'profile_files.dart';
+
 /// Older builds stored each YAML twice: a file and a JSON preference retained
 /// by SharedPreferences for the process lifetime. Keep metadata in preferences
 /// and recover any missing file before removing the legacy backup.
@@ -14,13 +16,13 @@ Future<void> migrateProfileMetadata(
   if (source == null || !source.contains('"configContent"')) return;
   final decoded = jsonDecode(source);
   if (decoded is! List) throw const FormatException('Invalid profile metadata');
-  final safeId = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$');
+  final ids = <String>{};
   // Validate the complete record before writing any files. A malformed entry
   // must not redirect recovery outside the app's profile directory.
   for (final entry in decoded) {
     if (entry is! Map<String, dynamic> ||
         entry['id'] is! String ||
-        !safeId.hasMatch(entry['id'] as String) ||
+        !ids.add(checkedProfileId(entry['id'] as String)) ||
         (entry['configContent'] != null && entry['configContent'] is! String)) {
       throw const FormatException('Invalid legacy profile record');
     }
@@ -85,7 +87,7 @@ Future<void> _writeRecovered(File file, String content) async {
     throw const FileSystemException('Profile recovery file already exists');
   }
   try {
-    await temporary.writeAsString(content, flush: true);
+    await writeProfileText(temporary, content);
     await temporary.rename(file.path);
   } finally {
     if (await temporary.exists()) await temporary.delete();

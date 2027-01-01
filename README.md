@@ -60,16 +60,54 @@ ArcadiaPlus 是跨平台代理客户端，提供订阅管理、策略路由、�
 | 策略路由 | 规则、全局与直连模式，支持域名、IP、端口、进程与逻辑规则。仅含节点的订阅可使用 Loyalsoldier 和 MetaCubeX 的默认分流数据 |
 | DNS | Fake-IP 与真实地址模式、加密上游、域名策略，以及可选的 RecurseX 本地递归解析 |
 | 连接诊断 | 连接详情、规则命中、DNS 活动、日志及直连／代理流量统计 |
-| 界面 | Material 3 Expressive、[玻璃导航与花瓣背景](#主题背景与导航)、动态配色、自定义字体及手机、平板和桌面的响应式布局 |
+| 界面 | Material 3 Expressive、[导航材质与花瓣背景](#主题背景与导航)、动态配色、自定义字体及手机、平板和桌面的响应式布局 |
 | 系统集成 | Android VPN 与快捷设置磁贴、Windows 系统代理与 Wintun、Linux 与 macOS 系统代理 |
 
 ### 配置导入与备份
 
-HTTP(S) 订阅默认开启自动更新，间隔为 120 分钟，可在单项订阅的编辑页修改。文件、剪贴板和订阅正文支持 UTF-8 编码的 Clash YAML、JSON、逐行节点链接和 Base64 列表，大小上限为 16 MiB。鸿蒙通过系统文档选择器读取授权文件，保存本地副本。取消选择不会修改配置。
+HTTP(S) 订阅默认每 120 分钟自动更新一次，可在单项订阅的编辑页修改。文件、剪贴板和订阅正文支持 UTF-8 编码的 Mihomo YAML、sing-box JSON 或 JSONC、Surge 配置、逐行节点链接和 Base64 列表，大小上限为 16 MiB。鸿蒙通过系统文档选择器读取授权文件，保存本地副本。
 
-地址栏、剪贴板和二维码支持 HTTP(S) 链接、`clash://install-config` 系列链接和 `sing-box://import-remote-profile`。在安装链接中用 `url` 传递完整编码的订阅地址。保留签名参数的顺序和重复项。更新失败时保留已有配置。
+地址栏、剪贴板和二维码支持 HTTP(S) 链接、`clash://install-config`、`mihomo://install-config`、`surge:///install-config` 和 `sing-box://import-remote-profile` 等安装链接。用 `url` 传递完整编码的订阅地址，签名参数顺序和重复项会保留。更新失败时保留已有配置。
 
-进入「配置 → 添加配置 → 扫码导入」。Android、iOS、macOS 与 HarmonyOS NEXT 支持摄像头取景，Windows 与 Linux 可选择照片或截图。各平台在本机识别图片中的二维码，接受 HTTP(S) 订阅地址、节点分享链接和受支持的配置正文。核对来源并确认后才会保存配置或连接订阅服务器。照片文件上限为 16 MiB，像素数上限为 2400 万。
+#### 配置格式与更新
+
+应用根据正文识别格式，保留完整配置的源文本，在运行副本中转换节点、策略组和规则。分享链接、纯节点列表和 OpenVPN 客户端文件会生成独立配置。各格式的可用功能取决于 Corduit 支持的传输与路由语义。
+
+| 来源 | 支持范围与限制 |
+| --- | --- |
+| Mihomo / Clash | 支持 YAML 锚点与合并键、`use`、`include-all`、`include-all-proxies`、`include-all-providers`、`filter`、`exclude-filter`、`exclude-type` 和提供器名称改写。策略组筛选后为空时，可显式指定 `empty-fallback`。`dialer-proxy` 支持内核可执行的静态 TCP 链。 |
+| sing-box | 支持常用出站、`selector`、`urltest`、静态 `detour`、`route.final`、逻辑条件、私有 IP 匹配、二进制 SRS 规则集、按域名分流的 DNS 及单对端 WireGuard 默认路由。支持 WebSocket、HTTPUpgrade、gRPC 和基于 TLS 的 HTTP/2 传输。仅本地文件可声明回环地址上的 `mixed`、`socks` 和 `http` 监听。暂不支持系统级 WireGuard 接口、多对端和任意路由动作。 |
+| Surge | 支持 `.conf` 中的 `[Proxy]`、`[Proxy Group]`、`[Rule]`、`[Host]` 和部分 `[General]` 选项。暂不支持按延迟筛选组成员、节点级探测设置、脚本、HTTP 改写和 MITM。 |
+
+Mihomo 和 Surge 的规则与策略组可引用自定义名称的 `direct` 和 `reject`。这两类策略不参与节点测速，也不会进入应用自动生成的 `GLOBAL` 组。暂不支持为这些策略指定网络接口或路由标记。[Surge 内置策略与别名](https://manual.nssurge.com/policies/built-in.html)
+
+`proxy-providers` 支持内联节点和 HTTP(S) 列表。HTTP 提供器可设置 `header`、`size-limit` 和 `proxy: DIRECT`，暂不支持指定其他下载出口或用 `age-secret-key` 解密列表。`size-limit`（字节）与 `interval`（秒）可写为非负整数或十进制整数字符串。跨源重定向时会移除自定义请求头。首次导入遇到超时、网络暂时不可用或服务端临时错误时，可使用提供器声明的 `payload`。证书错误和身份验证失败不会触发此回退。
+
+通过系统选择的本地配置文件可引用同一目录树内的相对路径，前提是系统能提供源文件路径。外部节点不能借用主配置的本地证书读取权限。
+
+导入或手动刷新时，应用会读取全部外部节点列表。启用自动更新后，声明了正数 `interval`（秒）的列表还会按各自的周期更新。运行期间每分钟检查一次，移动端恢复前台时也会检查。仅更新节点列表不会推迟主订阅的刷新时间。校验失败会保留上一次可用的运行副本，源配置中的引用保持不变。
+
+Mihomo 节点中带引号的用户名和密码按原字符串使用，未加引号的数字按 Mihomo 的 YAML 数值规则转换。例如，`"000010"` 保留六位字符，`000010` 作为八进制数转换为 `8`。源文件中的写法保持不变。
+
+静态节点和提供器节点都接受 `tfo: false`、`mptcp: false`、`ip-version: dual`、`routing-mark: 0`，以及值为空字符串的 `interface-name` 和 `name-cert-verify`。提供器改写完成后，若这些选项仍要求内核无法执行的非默认行为，导入会失败并保留原配置。
+
+Mihomo 的 `load-balance` 默认使用 `consistent-hashing`，也可指定 `round-robin` 或 `sticky-sessions`。不支持自定义 `hash-key`。自动策略组默认每 300 秒探测一次，`url-test` 的默认延迟容差为 0 毫秒。
+
+Corduit 的 HTTP 探测将 200 至 399 视为成功。策略组或已启用的提供器健康检查若指定 `expected-status`，其范围必须与 200 至 399 等价，否则导入会提示不兼容。规则页会提示自动策略组中未生效的 `lazy` 和 `max-failed-times` 设置。提供器的独立健康检查和部分传输、DNS 选项与 Mihomo 有差异。
+
+为限制导入时的计算量，节点筛选和名称改写会拒绝反向引用、嵌套重复及回溯开销过高的正则表达式。替换文本可以用 `$1` 等引用捕获组。[Mihomo 提供器](https://wiki.metacubex.one/config/proxy-providers/)
+
+提供器的 `override-expr` 支持为部分节点字段赋予字面值或删除字段，也可按节点类型、端口、名称设置条件，或为节点名称增添前后缀。导入时会拒绝其他表达式。
+
+sing-box 的 `urltest` 默认每 3 分钟探测一次，延迟容差为 50 毫秒。`ip_is_private` 和 `source_ip_is_private` 分别匹配目标和源地址，涵盖私网、回环、链路本地、多播及未指定地址。IP 条件本身不会触发额外的 DNS 查询。[sing-box 路由规则](https://sing-box.sagernet.org/zh/configuration/route/rule/)
+
+Surge 配置的节点探测使用全局 `proxy-test-url` 和 `test-timeout`。Corduit 测量新建 HTTP 连接，Surge 可使用复用连接的响应时间评分。`load-balance` 设置 `persistent=true` 时按目标主机分配节点，其他情况使用轮询，与 Surge 的随机分配有差异。[Surge 探测参数](https://manual.nssurge.com/policy-groups/parameters.html)
+
+配置页有两项或更多配置时，可打开工具栏的「配置排序」。支持拖动、上下移动，也可按名称、最近更新或到期时间排序。顺序按配置 ID 保存，重启后继续生效，并保留并发刷新取得的订阅信息。保存失败时保留排序草稿。排序不会切换当前配置。
+
+进入「配置 → 添加配置 → 扫码导入」。六个平台均可选择照片或截图，Android、iOS、macOS 与 HarmonyOS NEXT 还支持摄像头取景。应用在本机识别二维码，接受 HTTP(S) 订阅地址、节点分享链接和受支持的配置正文。核对来源并确认后才会保存配置或连接订阅服务器。
+
+照片上限为 16 MiB、2400 万像素，单边不超过 8192 像素。Android 在后台将照片解码为长边不超过 1600 像素的位图，复用相机扫码的离线识别库，仅向 Dart 返回二维码文本。识别结束后释放位图并清理临时文件。
 
 从服务商后台复制完整的 Clash Meta 或 VLESS 订阅地址。若提示链接返回网页，请检查是否复制了官网或登录页，以及订阅令牌是否仍有效。订阅地址和节点链接都可能包含凭据，请勿公开分享。
 
@@ -78,13 +116,23 @@ HTTP(S) 订阅默认开启自动更新，间隔为 120 分钟，可在单项订�
 
 地址栏支持 `ss`、`vmess`、`vless`、`trojan`、`socks`、`socks5`、`anytls`、`hy2`、`hysteria2`、`tuic`、`sudoku`、`naive+https` 和 `naive+quic` 链接。应用将节点加入手动选择组 `Proxy`，末条规则为 `MATCH,Proxy`。VLESS 节点校验失败时，界面会显示序号和出错字段。首次导入可核对并确认保留的节点。订阅更新失败时保留上一版节点、策略组和规则。
 
-在「配置 → 添加配置 → 自定义节点」选择协议并填写服务器和身份信息，也可粘贴逐行分享链接、单个 Clash 节点、YAML 列表或 JSON 数组。导入后，在新配置的 `Proxy` 组中选择出口。「编辑」可修改本地配置的名称和节点内容。更新服务商订阅只替换对应的配置。
+通过配置页工具栏或「添加配置」内的「自定义节点」新建本地配置。可填写协议和服务器信息，也可粘贴逐行分享链接、Clash YAML、JSON 或 OpenVPN 客户端配置。本地配置使用独立的 `Proxy` 组。配置卡片上的「管理节点」可添加、编辑、拖动、上下移动或删除节点，确认保存后统一生效。校验或写入失败时保留草稿。表单无法完整表示节点选项时，源码编辑保留原有字段。含手工策略组或路由的配置由配置编辑器维护。
+
+WireGuard 表单要求填写服务器、端口、本机私钥、对端公钥和至少一个隧道地址。可同时填写 IPv4 和 IPv6 地址。预共享密钥、MTU、三个保留字节和隧道内 DNS 均为可选项。私钥和预共享密钥随本地配置保存，请妥善保管备份。
 
 OpenVPN 支持 `.ovpn`、`.conf`、配置正文和订阅地址。每条 `remote` 生成一个可选的 TCP 或 UDP 出口。按需内嵌 `<ca>`、`<cert>`、`<key>`、`<tls-auth>` 和 `<tls-crypt>`，后两者只能选一项。若 `auth-user-pass` 要求交互登录，请先核对界面列出的服务器。账号密码随本地配置保存。手动更新时可重新填写，自动更新需要登录时会保留旧配置。导入器拒绝外部文件、脚本、插件、无法执行的证书约束及压缩选项。
 
 「从 WebDAV 导入」接受 HTTPS 文件地址。用用户名和密码登录，使用 Bearer 令牌时留空用户名。凭据仅用于本次操作。「备份到 WebDAV」上传已保存的源配置，可能包含节点密码。覆盖已有文件需要服务器返回强 ETag，并由用户确认。远端版本变化时请先核对文件内容。
 
 Android 默认通过系统解析订阅和规则下载所需的域名，HTTPS 连接按原始主机名校验证书。启用严格 DNS 后，订阅导入会单独报告加密解析失败。启动时，配置校验失败、规则集缺失和准备期间的配置变更会分别提示。
+
+**TLS 安全提示**　导入和更新会保留受支持节点上的布尔值 `skip-cert-verify: true`，包括 Hysteria 2。手动导入或刷新时会显示受影响的节点数。跳过校验后无法验证服务器身份，连接可能遭到拦截。新建节点默认校验证书。此选项只影响相应节点，HTTPS 订阅下载仍会校验服务器证书。WebDAV 下载保留节点的校验设置，上传会拒绝要求跳过校验的配置。
+
+`1.1.5+4` 的[合成订阅回归](test/subscription_roundtrip_test.dart)覆盖文件导入、二维码中的订阅 URL、重载与刷新。Windows 上的 Corduit 通过了 48 个 VLESS REALITY Vision 节点、33 个 Hysteria 2 节点、3 个源策略组和 514 条规则的配置校验。刷新后原文、33 项跳过校验设置和密码前导零均保留。订阅随后修改一项开关，本地文件副本保持不变。
+
+`1.1.5+3` 的[订阅回环记录](docs/benchmarks/2027-01-01-import-and-glass.json)采用旧版导入策略，曾对 33 个节点强制开启证书校验。该测试通过回环接口重放订阅响应。
+
+此前在 Windows x64 通过 HTTPS 导入私有订阅中的 81 个节点，复测后 79 个节点可达。其余两个节点分别出现超时和 TLS 失败，原因待核验。全局模式下，两种协议均经混合端口转发并收到 HTTP 204。规则模式也返回了 HTTP 204，并命中配置中的一条规则。[实网测试摘要](docs/benchmarks/2027-01-01-windows-subscription-and-memory.json)仅保留汇总数据，未留存可独立复核的逐节点日志。
 
 VLESS 分享链接支持 REALITY、`flow=xtls-rprx-vision`、`flow=xtls-rprx-vision-udp443` 和 `packetEncoding=xudp`。Vision 使用原始 TCP，接受 `type=tcp` 和 `type=raw`。REALITY 的 `pbk` 为公钥，`sid` 为最多 16 位的偶数长度十六进制短 ID，允许留空。Clash 配置可使用 `reality-opts`，建议给短 ID 加引号，例如 `short-id: '0012'`。导入完整配置会保留原策略组与规则。
 
@@ -293,6 +341,12 @@ Android 普通 VPN 无需 Root，随代理自动启停。首页依次显示加�
 
 切换物理网络时，Corduit 清除旧 DNS 缓存、取消进行中的拨号，并保留有效的 Fake-IP 映射。原有 TCP 连接可能需要重连。Android 按会话确认启动和停止，关闭隧道前先等待数据包线程退出。[切网复测方法](docs/routing-and-android-validation.md#android-切网与-fake-ip-租约)
 
+Android 在 VPN 停止时准备节点探测前，会刷新当前物理网络的 DNS 快照。ArcadiaPlus VPN 运行期间，由 VPN 服务发布底层网络的 DNS。HarmonyOS 则按会话编号将在线探测交给当前 VPN 扩展执行。
+
+Android 使用 Courierust 1.1.4 验证 HTTPS 探测目标。服务端附带交叉签名 CA 时，若常规路径校验失败，应用会检查本地信任库中主体、算法和公钥一致的自签名根。签名、有效期、CA 用途、路径长度、名称约束和主机名检查仍然生效。
+
+PLK110（Android API 37）上的 ARM64 Release 诊断包通过两个本地 HTTP 代理分别探测 Google、Cloudflare 和 Apple。两轮共 12 次 HTTPS 探测均成功，每次均记录到 CONNECT 和上游连接。两个微软地址在代理探测中未通过证书校验，设备直连也报告主机名不匹配。测试期间 ArcadiaPlus VPN 停止。手机上的真实订阅线路仍待验证。[真机数据与测试包摘要](docs/benchmarks/2027-01-01-probes-and-previews.json) · [早期 HTTP 回环测试](docs/benchmarks/2027-01-01-plk110-release.json)
+
 <details>
 <summary>历史 Android 联调、DNS 探针与预选测速复测</summary>
 
@@ -302,7 +356,7 @@ Android 普通 VPN 无需 Root，随代理自动启停。首页依次显示加�
 
 此前的 ARM64 Release 测试包在 PLK110（Android API 37）上完成了 VPN 停止时的 Kitty 单节点和批量测速。Windows 原生桥接测试覆盖了自定义配置的回环测速及无效 Fake-IP 地址池的回退。[PLK110 测速记录](docs/benchmarks/2026-12-29-plk110-preselected-latency.json) · [原生回归](test/configured_proxy_engine_test.dart)
 
-本次 Android 15 x86_64 测试包通过系统文件选择器导入本地配置。在 VPN 停止时，代理页显示单次延迟 **15 ms**，通过 ADB 反向转发连接的本地 HTTP CONNECT 服务确认返回 HTTP 204。该读数仅反映模拟器与宿主机的回环链路。
+此前的 Android 15 x86_64 测试包通过系统文件选择器导入本地配置。在 VPN 停止时，代理页显示单次延迟 **15 ms**，通过 ADB 反向转发连接的本地 HTTP CONNECT 服务返回 HTTP 204。
 
 同一模拟器在「覆盖 DNS」关闭时，使用省略 `enhanced-mode` 的配置启动 VPN。独立探针延迟 2 秒启动，两轮 UDP 和 TCP 查询均返回 `198.18.20.107`。第二轮在再次查询前通过原租约连接了指定出口。IPv4、IPv6 和拒绝规则均通过验证，测试结束后 VPN 已释放。状态卡显示 RecurseX 在回环地址监听。该测试未切换物理网络，也未追踪到根服务器的递归查询。此前另一版 APK 的零延时探针曾在首次发送 UDP 数据报时收到 `EPERM`。[测试记录与 APK 校验值](docs/benchmarks/2026-12-29-navigation-effects.json) · [默认模式复测步骤](docs/routing-and-android-validation.md#android-切网与-fake-ip-租约)
 
@@ -418,6 +472,8 @@ TUIC 使用 NewReno。Hysteria 2 的 `up` 限制单连接发送的新 TCP 与 UD
 
 文本和 YAML `payload` 中的 `classical` 条目支持进程名与路径、端口范围、网络协议、主机名类型以及 `AND`、`OR`、`NOT` 组合。条目只写匹配条件，出口由引用它的 `RULE-SET` 指定。常规列表逐行读取，复杂 YAML 交给完整解析器。最多同时下载三个规则集，解码和索引校验依次执行，结果保留配置声明顺序。
 
+Android 在原生工作线程上分块读取至少 128 KiB 的简单域名列表。达到 32,768 条后，直接生成 SRS v1 索引，只将条数与 SHA-256 摘要返回 Dart。复杂 YAML、通配符和混合规则从文件开头重新解析。新文件通过校验后才会替换缓存。
+
 HLS 下载应分别检查播放列表与媒体分片域名。Fake-IP 有助于保留共享 CDN 地址背后的域名，但不能恢复应用自带 DoH 或缓存真实 IP 中隐藏的域名。相关边界与测试方法见[分流验证记录](docs/routing-and-android-validation.md)。
 
 </details>
@@ -438,7 +494,7 @@ Android 显式启用硬件加速和 Impeller。Release 由 Flutter 引擎根据�
 
 「设置」中的「添加配置布局」和「节点布局」可分别选择自动、列表或网格。添加配置面板可导入 URL、文件、剪贴板、二维码及 WebDAV。嗅探表单与「生成Age密钥」页根据窗口尺寸和字号重排。菜单、选择状态及按钮按压采用 Material 3 Expressive 形状、状态色和弹簧动画，并遵循系统的减少动态效果设置。
 
-选定配置后即可在「代理」页测试当前组，或长按节点单独测试，无需先连接 VPN。最多同时探测四个节点。手动选择组完成整组测试后，可点按「最低延迟」切换至响应最快的可用节点。延迟相同时优先显示配置中靠前的节点。代理链显示端到端延迟。
+选定配置后即可在「代理」页测试当前组，或长按节点单独测试，无需先连接 VPN。探测使用当前组的地址与超时，应用中显式设置的测速地址优先。最多同时探测四个节点。失败时显示超时、DNS、证书或 HTTP 状态等原因。嵌套组沿当前选定的线路探测，代理链显示端到端延迟。手动选择组完成整组测试后，可点按「最低延迟」切换至响应最快的成员。延迟相同时优先显示配置中靠前的节点。
 
 ### 主题、背景与导航
 
@@ -458,11 +514,12 @@ Android 显式启用硬件加速和 Impeller。Release 由 Flutter 引擎根据�
 | σ < 8 | 1,536 px | 768 px |
 | σ ≥ 8 | 768 px | 512 px |
 
-**设置 → 导航栏特效** 提供可拖动的实时预览。底部胶囊和侧边导航均可使用以下材质，启用自定义壁纸后仍可切换。文字、图标和触控区域独立于背景滤镜。[四种材质与模糊强度对比](docs/images/README.md#android-15)
+**设置 → 导航栏外观** 提供可拖动的实时预览。底栏和侧栏支持五种材质。默认的 Material 3 Expressive 底栏采用悬浮胶囊，列表可在其下方滚动，末项留出完整的操作空间。底部间距可调，五种材质均支持自定义壁纸。[玻璃与实色材质对比](docs/images/README.md#android-15)
 
 | 材质 | 背景处理 |
 | --- | --- |
-| Liquid Glass（默认） | 胶囊实时模糊背景，胶囊与移动指示器各自通过片元着色器产生边缘折射、色散和高光。指示器直接折射已模糊的胶囊。着色器尚未就绪或不可用时保留局部高斯模糊和高光 |
+| Material 3 Expressive（默认） | 不透明底栏与圆润图标，选中项使用主题第三色调的胶囊指示器。默认主题为暖色，无背景滤镜 |
+| Liquid Glass | 胶囊实时模糊背景，胶囊与移动指示器各自通过片元着色器产生边缘折射、色散和高光。着色器尚未就绪或不可用时保留局部高斯模糊和高光 |
 | 高斯模糊 | 胶囊在圆角边界内采样背景。选中项对下方的胶囊独立应用一半的 σ。设为 0 时关闭模糊 |
 | Aero Glass | 两层分别应用高斯模糊和饱和度矩阵，叠加渐变反光 |
 | 实色 | 使用不透明主题色，关闭背景滤镜 |
@@ -473,11 +530,13 @@ Android 显式启用硬件加速和 Impeller。Release 由 Flutter 引擎根据�
 
 Android 和 iOS 的按压、选项切换及主动滚动反馈交由系统触感接口处理。应用失去焦点但仍可见时，包括视频小窗覆盖场景，当前页面的流量统计持续刷新。窗口不可见时暂停界面采样和动画，重新可见时立即恢复流量采样。原生代理继续处理流量，Android 通知栏在屏幕亮起时独立刷新。
 
-移动端图片缓存上限为 6 MiB、32 项，桌面为 12 MiB、64 项。RSS 达到 135 MiB 时缓存减半，达到 240,000,000 字节时缩至 1 MiB、8 项，并清除可回收的图像。此时导航暂用实色，保留已选材质。RSS 低于 215,000,000 字节时解除第二级限制。大规则集构建前会主动缩减缓存。
+移动端图片缓存上限为 6 MiB、32 项，桌面为 12 MiB、64 项。RSS 达到 135 MiB 时缓存减半，达到 240,000,000 字节时缩至 1 MiB、8 项，并清除可回收的图像。导航胶囊保留所选材质，指示器复用胶囊的滤镜结果。RSS 低于 215,000,000 字节时解除第二级限制。大规则集构建前会主动缩减缓存。
 
-系统报告内存压力时，界面暂停花瓣和地球动效，保留双栈地址查询，跳过额外的风险和 ASN 详情请求。前台连续两次采样未收到新警告后可恢复动画。窗口隐藏时释放壁纸图层和缓存图片，暂停采样。
+系统报告内存压力时，导航栏暂用实色，花瓣和地球动效暂停。双栈地址查询继续执行，跳过额外的风险和 ASN 详情请求。前台连续两次采样未收到新警告后，材质和动效自动恢复。窗口隐藏时释放壁纸图层和缓存图片，暂停采样。
 
-日志、连接、DNS 查询和规则页在被其他页面覆盖后停止轮询。DNS 历史保留最近 80 条，切换到 DNS 页时释放连接列表快照。规则页按需构建转换警告和规则集，每页读取最多 200 条规则，滚动浏览保留最多 5,000 条。搜索覆盖完整规则表。
+Android 的界面复用一个 Flutter 引擎。日志、连接、DNS 查询和规则页被其他页面覆盖后停止轮询。Rust 负责连接排序、日志级别和 DNS 查询筛选、规则搜索。界面每次最多读取 20 条记录。规则页随滚动位置替换缓存，可浏览第 5,000 条以后的规则。DNS 面板在最近 80 条记录中搜索。节点元数据由后台 isolate 从磁盘读取，离开代理页时释放元数据和仅用于探测的内核实例。依赖规则索引的 DNS 配置仍需加载完整配置后测速。
+
+对于可索引的配置，Android 先分块校验完整文件，再将省略规则的预览交给代理列表和无需分流规则的离线探测。VPN 启动和实际分流始终读取完整配置。PLK110 上的十万条合成规则测试中，完整解析耗时 258–314 ms，预览耗时 4.6–9.5 ms。两种方式各测两次，进程峰值 RSS 增量分别为 42.0–43.6 MB 和 0.39–0.79 MB。[测量范围与逐轮读数](docs/benchmarks/2027-01-01-probes-and-previews.json)
 
 </details>
 
@@ -490,7 +549,7 @@ Android 和 iOS 的按压、选项切换及主动滚动反馈交由系统触感�
 
 **服务状态**收录 32 项，分为常用、影音与游戏、社交与通信、搜索与开发。常用组包含 Disney+、Google、GitHub、Gemini、Claude、Muse AI、YouTube 和 ChatGPT。点按图标检测单项，标题右侧测当前组，分组菜单可检测全部。每格仅显示图标与首个 HTTPS 响应头的延迟。工具提示提供服务名、HTTP 状态或连接错误，屏幕阅读器在同一个按钮上读取这些信息并可触发检测。[服务端点](lib/src/services/dashboard_services.dart) · [图标来源](assets/service_marks/SOURCES.md)
 
-服务检测计入 DNS、连接与 TLS 握手时间，HTTP 4xx 和 5xx 也会记录延迟。结果仅反映检测地址在当前路径上的可达性。每项限时六秒，最多同时检测三项。内存紧张时，已发出的请求继续执行，剩余项目逐项检测。切换路径会清除旧结果。
+服务检测计入 DNS、连接与 TLS 握手时间，HTTP 4xx 和 5xx 也会记录延迟。结果仅反映检测地址在当前路径上的可达性。每项限时六秒，最多同时检测三项。内存紧张时，已发出的请求继续执行，剩余项目逐项检测。系统弹窗暂时取得焦点时，只要首页可见，检测就会继续。离开首页或隐藏应用会取消检测，切换路径还会清除旧结果。
 
 **网络测速**位于首页末尾。点「直连测速」可直接测速。代理运行时点「代理测速」，有多个可用 TCP 出站时可搜索并选择线路。两路分别保留结果，各用同一条 HTTPS 连接查询出口、下载 8 MiB、上传 2 MiB。页面分别显示 Cloudflare 节点城市、机房代码和实际出口的 IP、运营商与城市。接口未返回的字段留空。同一台设备的两条路径有可能共用出口。[真实内核联调](test/core_speed_live_test.dart)
 
@@ -513,7 +572,7 @@ Android 和 iOS 的按压、选项切换及主动滚动反馈交由系统触感�
 
 内存目标用于调节缓存和视觉效果。服务启动不受固定 RSS 阈值限制。窗口隐藏后停止采样并释放闲置图像缓存。若恢复导入字体前系统已发出内存告警，本次启动使用系统字体，保留导入文件和偏好。
 
-系统刷新率决定界面构建和栅格化的单帧预算。持续超预算时，花瓣和出口标记降至每秒更新 10 次，旋转与脉冲周期保持不变。此时入场和面板动画最长为 160 ms，导航至多保留一层低半径高斯模糊。帧耗时恢复稳定后，动效恢复正常频率。内核启停期间暂停花瓣，系统的减少动态效果设置始终有效。
+系统刷新率决定界面构建和栅格化的单帧预算。持续超预算时，花瓣和出口标记降至每秒更新 10 次，旋转与脉冲周期保持不变。入场和面板动画最长为 160 ms，导航只保留一层不超过 σ 8 的模糊。Liquid Glass 暂停折射并保留高光。帧耗时恢复稳定后，材质和动效恢复正常。内核启停期间暂停花瓣，系统的减少动态效果设置始终有效。
 
 Flutter 平台嵌入层决定当前设备可用的 Vulkan、OpenGL ES 或 Metal 后端。Android `VpnService.Builder.establish()` 提供虚拟网卡的文件描述符，Corduit 在用户空间读取报文并通过原生套接字转发。Android 的网络共享硬件卸载面向调制解调器与 Wi‑Fi 或 USB 之间的流量，当前 VPN 路径没有可验证的 NPU 卸载接口。[Impeller](https://docs.flutter.dev/perf/impeller) · [Android VpnService](https://developer.android.com/reference/android/net/VpnService) · [Android 网络共享卸载](https://source.android.com/docs/core/data/tethering-offload)
 
@@ -538,7 +597,7 @@ Ubuntu 24.04.5 LTS x64 虚拟机完成 Linux Release 构建，149 项界面与�
 
 Android ARM64 和 x64 Release 隔离测试包均通过签名、JNI 导出与 16 KiB 对齐检查。41 项 JVM 测试全部通过，Release Lint 报告 0 个错误、18 个警告。警告涉及资源、平台兼容性、动态库加载和 API 使用等。
 
-此前在 PLK110（Android 17，API 37）上验证过一版 ARM64 隔离测试包。在 1272 × 2772、560 dpi 下，底部五个导航按钮的无障碍边界相邻，最短边为 65.43 dp。Android 振动服务的一次历史快照记录了该包已完成的 27 次 `SEGMENT_FREQUENT_TICK`、14 次 `SEGMENT_TICK` 和 1 次 `CONFIRM`。这些记录可确认系统执行了触感请求。新版的材质折射、触感强度、壁纸导入、本地文件测速和 DNS 数据面仍待真机验证。
+此前在 PLK110（Android 17，API 37）上验证过一版 ARM64 隔离测试包。在 1272 × 2772、560 dpi 下，底部五个导航按钮的无障碍边界相邻，最短边为 65.43 dp。Android 振动服务的一次历史快照记录了该包已完成的 27 次 `SEGMENT_FREQUENT_TICK`、14 次 `SEGMENT_TICK` 和 1 次 `CONFIRM`。这些记录仅能确认系统执行了触感请求。
 
 #### Android 15 模拟器
 
@@ -566,13 +625,140 @@ Release 包通过混合代理端口传输本地 HTTP CONNECT 流量。视频画�
 
 ### 规则与地理位置数据缓存
 
-本地规则文件的暂存和摘要校验在后台隔离区执行。每次读取复用不超过 64 KiB 的缓冲区，同时检查文件初始大小和累计读取量。文本规则集使用 64 KiB 输出缓冲区规范化。大型域名表分块编译为 SRS，写入匹配器时复用键缓冲区。Windows 与 HarmonyOS 在一次 UTF-8 编码过程中计算回滚快照的摘要并压缩内容。
+Android 原生工作线程负责暂存应用私有目录内的规则文件、计算缓存摘要，并流式处理大型简单域名列表。其他本地文件由 Dart 后台隔离区读取。两条路径均复用不超过 64 KiB 的读取缓冲区，校验初始大小和累计字节数。复杂 YAML 交由完整解析器处理。简单域名列表达到 32,768 条后分块编译为 SRS v1。Windows 与 HarmonyOS 在一次 UTF-8 编码过程中计算回滚快照的摘要并压缩内容。
 
-后台隔离区为 MRS 和 SRS 暂存文件计算摘要。缓存未命中时，桥接层交付文件路径，由原生工作线程读取最多 32 MiB 并校验格式、行为类型和条目数。规则服务按摘要、格式和行为类型缓存最多 64 个已经验证的条目数。发布前校验目标文件，损坏的副本由已验证的内容替换。
+MRS 和 SRS 暂存文件按 SHA-256 摘要查找缓存。缓存未命中时，桥接层交付文件路径，由原生工作线程读取最多 32 MiB 并校验格式、行为类型和条目数。规则服务按摘要、格式和行为类型缓存最多 64 个已经验证的条目数。发布前校验目标文件，损坏的副本由已验证的内容替换。
 
 Windows 和 Linux 可直接打开安装目录中的 GeoIP 文件。Android 7.0（API 24）及以上版本在后台用 64 KiB 缓冲区核对本地数据库与 APK 条目的长度和 CRC32。内容一致时复用已有文件。检测到等长更新或文件损坏时，应用先校验并同步同一目录下的临时文件，再通过 `rename(2)` 原子替换数据库。替换失败时保留原文件。标准 APK 路径无需将整份数据库载入 Dart。基础 APK 缺少该条目时，应用改用 Flutter 资源加载器。Corduit 负责校验数据库格式。
 
 ## 性能实测
+
+### 配置写入
+
+配置原文、提供器快照和 WebDAV 上传按块编码 UTF-8，每块最多 16,384 个 UTF-16 代码单元。在 Windows x64 上用独立的 Dart AOT 进程写入并同步 16 MiB 文件，每组运行六次。下表为中位数，峰值增量指写入前后 `ProcessInfo.maxRss` 的差值。每次写入后均逐段核对全文。测试不含配置解析和网络传输。[复测程序](scripts/benchmark_profile_write.dart) · [24 次原始读数](docs/benchmarks/2027-01-01-profile-write.json)
+
+| 输入 | 整份写入峰值增量 | 分块写入峰值增量 | 整份耗时 | 分块耗时 |
+| --- | ---: | ---: | ---: | ---: |
+| ASCII | 16.86 MB | 0.41 MB | 95.7 ms | 166.3 ms |
+| 中文和表情符号 | 37.04 MB | 3.79 MB | 86.9 ms | 117.7 ms |
+
+### Windows x64 Release 规则加载与内存告警
+
+`1.1.5+4` 使用[独立测试程序](scripts/verify_memory_budget.dart)加载 150,001 条合成域名规则。每次启动一个新进程，六轮均命中全部 16 个并发回环请求。其中三轮在启动代理后注入内存告警，图片缓存上限降至 1 MiB，代理继续运行。主机未限制可用内存。另三轮回环测速均识别 HTTP 503，250 ms 的超时测试分别在 251、249、261 ms 返回，退出测速和规则页面后均释放了内核。[逐轮测量与构建摘要](docs/benchmarks/2027-01-01-dev-release.json)
+
+| 场景 | 进程峰值 RSS（MB，逐轮） | 峰值中位数（MB） |
+| --- | --- | ---: |
+| 规则加载与转发 | 205.60 / 184.34 / 184.76 | 184.76 |
+| 规则加载、告警与转发 | 189.07 / 184.71 / 186.40 | 186.40 |
+
+### Android 15 开发版验证
+
+`1.1.5+4` 的 ARM64 和 x86_64 分包采用 Release 编译、Android Debug 测试签名。两包各有 10 个原生库通过 16 KiB 对齐检查，VPN JNI 接口和 121 个 Calivene 导出均已核对。测试通过 ADB 安装并校验设备端 APK 的 SHA-256。[构建摘要与逐轮数据](docs/benchmarks/2027-01-01-dev-release.json)
+
+Windows 上的 Flutter 回归使用本地原生库和独立的 sing-box 1.14.11 测试端，90 个文件共 1,405 项通过，零跳过。Rust 通过 78 项，Courierust 证书测试通过 20 项，Android JVM 通过 56 项。Android Release Lint 报告 11 个警告、零错误。
+
+#### 安装与配置导入
+
+独立测试包 `ArcadiaPlus Dev` 使用应用 ID `com.blueokanna.arcadiaplus.dev1154`。它与原包名的 ARM64 版本在同一模拟器上同时安装，两个应用的 UID 不同，339 个 Flutter 资源和 10 个原生库逐字节一致。仅在测试包内导入配置、完成两种协议的 HTTPS 测速后将其卸载，原包的 APK 摘要保持不变，原包目录下未生成配置。两个应用的数据独立，启动任一应用的系统 VPN 都可能替换当前 VPN。
+
+在 x86_64 模拟器上通过 ARM 转译运行原样 ARM64 分包，三轮冷启动均进入首页，逐项检查了五个导航入口的选中状态。切页前的进程峰值 RSS 分别为 211.45、250.81、268.12 MB。另一次全新安装创建了两份本地配置和三个 SOCKS5 节点。移动节点、按名称排序并手动调整配置顺序后，冷启动保留了配置 ID、当前配置、策略组成员顺序和代理列表顺序。转译数据仅反映该模拟器环境。
+
+两个分包均通过系统相册识别了普通码和反色码，并对双码图片提示只选择一个配置。取消或确认前，回环订阅服务器收到 0 次请求，确认导入后收到 1 次。两个分包均清除了用于识别的暂存文件。测试使用[合成订阅](test/subscription_roundtrip_test.dart)，含 48 个 VLESS 节点、33 个 Hysteria2 节点、3 个策略组和 514 条规则。首次保存的 41,430 字节和冷启动刷新后的 41,431 字节均与对应响应的 SHA-256 一致。更新仅切换一个节点的证书校验选项，跳过校验的节点由 33 个降至 32 个。此项测试未连接合成节点。
+
+ARM64 转译环境另做三次全新安装，分别导入含 HTTP 节点提供器和名称前缀的 Mihomo YAML、指定默认节点的 sing-box JSONC，以及设置 `proxy-test-url` 的 Surge 配置。三个源文件的中文注释和 CRLF 换行均保留，保存后的 SHA-256 与响应一致。每种格式的两条代理均完成了 `www.gstatic.com` 的 HTTPS 测速。Windows [回环转发测试](test/profile_compatibility_test.dart)另行验证了同名策略组的配置隔离、默认出口、手动切换及固定域名规则。
+
+#### HTTPS 测速与证书校验
+
+另一次安装通过 URL 导入两条独立的 HTTP 代理。在 VPN 停止时，代理页分别按策略组请求下列 HTTPS 目标。每个读数均对应一次 CONNECT 和一次上游连接。测试端透传 TLS，耗时包含模拟器和 ADB 转发开销。
+
+| 目标 | ARM64 转译，两条代理（ms） | x86_64 原生，两条代理（ms） |
+| --- | ---: | ---: |
+| `www.gstatic.com` | 546 / 554 | 113 / 126 |
+| `cp.cloudflare.com` | 621 / 904 | 727 / 554 |
+
+两个分包还分别导入了一份含 VLESS REALITY Vision 和 Hysteria2 的合成订阅。宿主机上的 sing-box 1.14.11 使用临时凭据接收连接。两个协议各用独立的出口转发 HTTPS，八次测速均在对应出口观察到一次上游连接。下表为代理页读数，包含模拟器和宿主机转发耗时。
+
+| 目标 | ARM64 转译，Vision / Hysteria2（ms） | x86_64 原生，Vision / Hysteria2（ms） |
+| --- | ---: | ---: |
+| `www.gstatic.com` | 563 / 587 | 201 / 282 |
+| `cp.cloudflare.com` | 1,058 / 954 | 707 / 702 |
+
+另用同一台自签名 Hysteria2 服务器验证节点级证书设置。开启校验的节点四次均提示证书无效，未建立上游连接。显式设置 `skip-cert-verify: true` 的节点四次均成功。第二个目标交换了两个节点在组内的顺序。
+
+随后让本地 HTTPS 目标出示与 Hysteria2 节点相同的自签名证书，证书域名与目标一致。两个分包各经 Vision 和 Hysteria2 测速一次。四次均到达目标并发起 TLS 握手，代理页均提示证书无效，目标收到 0 次 HTTP 请求。代理节点的证书例外没有影响 HTTPS 目标校验。以上测试均未使用私人订阅。
+
+#### 81 节点批量测速
+
+合成订阅含 48 个 VLESS REALITY Vision 和 33 个 Hysteria2 节点、3 个手动组和 514 条规则。两个分包各全新安装一次，保存的 41,908 字节均与对应响应一致。每个身份分别映射到一个本地 HTTP 204 服务。各轮均收到 81 次请求，每个身份恰好一次。滚动读取全部 81 项结果后，推荐节点与最低延迟一致。下表的批次耗时从发出点击指令计至最后一次响应，不含滚动时间。进程峰值包括启动、导入和滚动。这组读数仅用于检查本地批处理。
+
+| 运行环境 | 批次耗时（ms） | 单节点中位数（ms） | 单节点范围（ms） | 导入前 / 最终峰值 RSS（MB） |
+| --- | ---: | ---: | ---: | ---: |
+| x86_64 原生 | 1,146 | 28 | 6–114 | 222.61 / 242.88 |
+| ARM64 转译 | 2,717 | 78 | 22–394 | 323.28 / 352.98 |
+
+另在约 1,216 MiB 内存的模拟器上，每个分包各用同一进程重复四次「打开代理页 → 测速 → 返回配置页」。每轮 81 个身份各命中一次，再次进入时均未显示上轮推荐。下表列出进程持有的套接字描述符数，以及返回配置页 3.2 秒后的驻留内存。第二、四轮退出代理页后通过 ADB 请求系统回收内存，未确认系统是否送达。两包的描述符数均回到测前水平，ARM64 转译的退出后 RSS 逐轮上升。
+
+| 运行环境 | 套接字数（测前 / 完成 / 离页后） | 四轮离页后 RSS（MB） | 进程峰值 RSS（MB） |
+| --- | ---: | ---: | ---: |
+| x86_64 原生 | 10 / 76 / 10 | 169.94 / 161.14 / 158.83 / 164.04 | 191.85 |
+| ARM64 转译 | 11 / 77 / 11 | 158.02 / 188.90 / 203.38 / 222.09 | 260.75 |
+
+重新安装后停留在代理页连续测八轮，两个分包各收到 648 次响应。x86_64 每轮完成后均为 76 个套接字，ARM64 转译均为 77 个，离页后分别回到 10 和 11 个。进入后台 7 秒再恢复，两个进程均保留，峰值 RSS 分别为 199.47 和 274.87 MB。这组测试与上表四轮测试的进程峰值均出现在导入之前。
+
+#### VPN 与进程内存
+
+在双核、可用总内存约 1,216 MiB 的 x86_64 模拟器上，两种分包各完成四轮冷启动、导入、VPN 连接、画中画传输、后台传输、前台恢复和停机。`am start -W` 的 `TotalTime` 计量 Activity 启动耗时。RSS 峰值取进程的 `VmHWM`，PSS 在 VPN 连接后单独采样。各项数据按运行顺序列出，单位 MB 为十进制。
+
+| 分包与导入方式 | 冷启动（ms） | 进程峰值 RSS（MB） | 连接时 PSS（MB） |
+| --- | ---: | ---: | ---: |
+| x86_64，URL | 3,596 / 2,030 | 189.08 / 190.75 | 55.64 / 65.91 |
+| x86_64，规则文件 | 2,693 / 3,145 | 192.02 / 195.04 | 88.54 / 91.83 |
+| ARM64 转译，URL | 10,680 / 7,640 | 214.59 / 220.02 | 77.98 / 59.11 |
+| ARM64 转译，规则文件 | 5,558 / 3,232 | 273.97 / 319.68 | 119.36 / 191.11 |
+
+四轮文件导入都将 4,838,932 字节的 150,001 条规则编译成相同的 15,196 字节 SRS v1 文件，16 个并发请求均命中末条域名。两种分包在首次 URL 测试中均完成 8 项服务检测，各有 6 项收到 HTTP 响应，其余返回超时或连接失败。ARM64 的一次尝试在画中画阶段丢失 ADB 连接，表中使用重测至停机的完整记录。
+
+八轮均在导入前达到本轮峰值。ARM64 第二轮文件测试在首次使用提示页已超过 300 MB。保留配置另测内存告警与后台恢复，x86_64 和 ARM64 的峰值分别为 203.36 和 397.75 MB，恢复后进程和 VPN 均未更换。单独采集内存映射的两轮峰值分别为 206.13 和 347.00 MB。转译环境存在超预算样本，短时后台测试无法判断厂商的长期进程回收行为。
+
+另在断网状态下各冷启动三次，停留在首次使用提示页。每轮采集 125 次进程状态及两份内存映射。ARM64 转译的 RSS 峰值为 282.03–307.20 MB，原生 x86_64 为 183.15–189.57 MB。Activity 启动返回后的首份映射中，扣除带有 Dalvik、JIT 或 `ndk_translation` 标记的条目后，ARM64 的其他 `memfd` 映射 RSS 为 91.28–100.23 MB，x86_64 为 0。此时两种分包均未映射 Rust 桥接库。映射 RSS 可能重复计入同一物理页，不能直接折算为应用可释放的内存。
+
+#### Android 域名规则解析对照
+
+[独立基准](scripts/verify_memory_budget.dart)每组交替运行 Android 原生解析与 Dart 解析，各四轮。x86_64 的第二组使用相同的两个 APK，交换两条路径的执行顺序。两条路径使用同一架构的 Rust 库和 150,001 条合成规则。Dart 对照包提高了原生解析的文件大小门槛，保留原生暂存和摘要校验。每轮重新安装、断网冷启动，按进程日志确认解析路径，16 个并发回环请求均命中。准备耗时从生成测试文件后开始，峰值 RSS 覆盖启动至停机。下表列出各组中位数。
+
+| 运行环境 | 解析器 | 准备耗时（ms） | 进程峰值 RSS（MB） | 超出 300 MB 的轮次 |
+| --- | --- | ---: | ---: | ---: |
+| x86_64 原生，Dart 先运行 | Android | 1,110 | 209.80 | 0 / 4 |
+| x86_64 原生，Dart 先运行 | Dart | 884 | 206.65 | 0 / 4 |
+| x86_64 原生，Android 先运行 | Android | 1,085 | 223.13 | 0 / 4 |
+| x86_64 原生，Android 先运行 | Dart | 1,017 | 204.89 | 0 / 4 |
+| ARM64 转译 | Android | 452 | 409.34 | 3 / 4 |
+| ARM64 转译 | Dart | 1,088 | 423.68 | 3 / 4 |
+
+Android 解析器在 ARM64 转译下较快，在原生 x86_64 两组测试中均较慢。x86_64 第二组首次采集时 ADB 在第七轮包校验阶段超时，表中采用重新执行的完整八轮。ARM64 六轮超预算均发生在准备规则之前，无法把整进程峰值差异归因于解析器。
+
+另在约 1,972 MiB 内存的模拟器上验证[采集程序](scripts/benchmark_android_rules.py)。最终两轮冷启动峰值分别为 x86_64 原生 244.04、241.49 MB，ARM64 转译 456.82、464.90 MB。ARM64 此前四轮的峰值为 423.67、464.53、418.68、466.48 MB。六轮 ARM64 均在首次使用提示页超出 300 MB。[逐轮记录](docs/benchmarks/2027-01-01-dev-release.json)保留各版采集程序的摘要。瞬时 RSS 和进程峰值分开采样，预算按 `ProcessInfo.maxRss` 判断。
+
+### PLK110 Release 内存实测
+
+`1.1.5+4` ARM64 并装版已通过 ADB 安装到 PLK110，设备端 APK 与交付文件摘要一致。首次 Activity 冷启动耗时 210 ms，五个导航入口和回环订阅导入通过。代理页经 HTTP CONNECT 向 Google 和 Cloudflare 发起 HTTPS 请求，界面读数为 153 和 581 ms。该轮冷启动首页峰值 RSS 为 261.17 MB，完成两次探测后为 317.85 MB。
+
+独立规则基准包与并装版使用同一 Rust 桥接库。三轮均确认实际运行 Android 原生解析器，分别用 75.800、84.658、82.204 ms 准备 150,001 条域名规则，每轮 16 个并发请求全部命中。进程峰值 RSS 为 310.71、302.58、312.17 MB，均超过 300 MB 目标。测试后保留并装版，移除了基准包。[本轮真机实测](docs/benchmarks/2027-01-01-plk110-dev1154.json)
+
+2027 年 1 月 1 日，在 PLK110（Android API 37）上使用独立的 ARM64 Release 测试包完成三轮冷启动。该基线采用 Impeller Vulkan，采集于悬浮 Material 底栏和原生域名索引上线前。每轮加载 150,001 条合成域名条目，16 个并发回环请求均命中。测试只启动 ArcadiaPlus 的回环监听，设备原有 VPN 继续运行。[原始读数与 APK 摘要](docs/benchmarks/2027-01-01-plk110-release.json)
+
+| 指标 | 中位数 | 范围 |
+| --- | ---: | ---: |
+| 准备规则提供器前的首页 RSS | 296.1 MB | 295.9–298.7 MB |
+| 同阶段首页 PSS | 136.6 MB | 134.2–136.8 MB |
+| 回环监听运行时的 RSS | 330.0 MB | 322.5–335.5 MB |
+| 回环监听运行时的 PSS | 169.9 MB | 162.3–174.5 MB |
+| 停止回环监听后的即时 PSS | 170.0 MB | 162.4–174.5 MB |
+| `ProcessInfo.maxRss` 报告的峰值 RSS | 329.4 MB | 322.1–334.8 MB |
+
+早期三轮在开始准备规则提供器之前均已超过 300 MB 的峰值 RSS 目标，报告中的 332 MB 落在实测范围内。1 MB 等于 1,000,000 字节。RSS 计入进程的共享驻留页，PSS 按进程分摊共享页。运行时 Rust 分配器记录的存活分配量约为 2.6 MB。瞬时读数与峰值计数分别采样。
+
+另一份[真机诊断记录](docs/benchmarks/2027-01-01-probes-and-previews.json)覆盖首页、切页、配置预览和 HTTPS 探测。两轮首页 RSS 分别为 278.63、262.58 MB，其中文件映射占 62.95% 和 64.82%。两轮最终峰值为 307.68、296.11 MB。此包的原生库早于套接字超时分类修正，测试未启动 VPN，也未加载上述 150,001 条规则。
 
 ### 移动导航与大规则集复测
 
@@ -1134,6 +1320,8 @@ try {
 
 前三次启动测量进程峰值 RSS。后续四次分别测量壁纸页面过渡、玻璃像素、动态花瓣下的主导航和壁纸解码缓存。渲染器不支持着色器滤镜时，`shaderSupported` 为 `false`，记录中省略折射位移。
 
+在恢复正式应用入口前，使用 `--memory-pressure` 可在同一进程中验证内存告警后的缓存收缩和回环转发。检查通过时，`ARCADIA_MEMORY` 会包含 `memoryPressureVerified`。
+
 诊断构建支持 `--service-status` 和 `--network-speed --server=aliyun`。保持窗口聚焦，分别采集 `ARCADIA_SERVICES` 与 `ARCADIA_SPEED`。每次先走直连，再通过临时 Corduit 监听器和 `DIRECT` 规则复测。
 
 如需单独复测壁纸解码，使用包含提交 `3cc1285` 的 Git 仓库运行 `python scripts/benchmark_wallpaper.py`。[脚本](scripts/benchmark_wallpaper.py)生成固定输入，将 16 次测量写入 `build/wallpaper-memory.json`，并重新构建正式应用入口。
@@ -1230,7 +1418,15 @@ flutter build windows --release
 
 主机 CPU 占用按每条测试命令执行前后的 Windows `GetSystemTimes` 计数差计算，包含启动和清理时间。计算方式为 `100 × (1 − ΔIdle / (ΔKernel + ΔUser))`。
 
-使用 `flutter build apk --release --target-platform android-x64 --split-per-abi --target scripts\verify_memory_budget.dart` 构建 Android RSS 基准。将生成的 x86_64 APK 安装到专用离线模拟器，包名为 `com.blueokanna.arcadiaplus.memorybench`。每轮清空该包数据，授予通知权限，再用 `adb -s <序列号> shell am start -S -W -n com.blueokanna.arcadiaplus.memorybench/com.blueokanna.arcadiaplus.MainActivity` 启动。确认 `LaunchState` 为 `COLD`，从该进程的 logcat 读取 `ARCADIA_MEMORY`。只计入规则数、请求数及命中数均完整的样本，用 `peakRssBytes` 与 `budgetBytes` 判定是否达标。
+使用 `flutter build apk --release --target-platform android-arm64 --target scripts/verify_memory_budget.dart` 构建 Android RSS 基准。x86_64 模拟器可将目标平台改为 `android-x64`。在测试设备上安装生成的独立测试包，并为 `com.blueokanna.arcadiaplus.memorybench` 授予通知权限。
+
+```sh
+python scripts/benchmark_android_rules.py --serial <序列号> --apk <已安装的测试包路径> --rounds 3 --output rules.json
+```
+
+[采集程序](scripts/benchmark_android_rules.py)在测试前后校验安装包摘要，仅重启独立测试包。每轮按 Android 进程启动记录配对 `ARCADIA_MEMORY_STAGES` 和 `ARCADIA_MEMORY`，核对冷启动、150,001 条规则和 16 次并发命中。`providerMicros` 仅计入规则准备时间，`peakRssBytes` 覆盖整个进程。系统提供 PSS 时一并记录。报告不含设备序列号、进程号或原始日志。若构建时指定了 `DOMAIN_COUNT`，将 `--entries` 设为该值加一，计入末尾的回环规则。
+
+测试 VPN 停止时的节点延迟，在同一构建命令中加入 `--dart-define=VERIFY_PROFILE_LATENCY=true`。从 `ARCADIA_LATENCY` 记录核对单节点和批量读数、失败分类及内核释放结果。[测试源码](scripts/verify_memory_budget.dart)
 
 历史首页 PSS 对比使用独立模拟器，安装 `flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64` 生成的 x86_64 包和 MetaClash 的 x86_64 发行包。本地 ArcadiaPlus 包使用 Android 调试证书签名。关闭网络，清空两款测试应用的数据并授予相同的通知权限后运行 `python scripts/benchmark_android_dashboard.py <设备序列号>`。脚本会交替启动并强制停止两款测试应用。
 
@@ -1265,6 +1461,27 @@ cargo test --manifest-path rust/Cargo.toml --locked
 
 Windows 构建需要 Visual Studio 的「使用 C++ 的桌面开发」工作负载、MSVC 可再发行文件，以及创建 Flutter 插件符号链接的权限。Android 分类器与 CargoKit 引擎均使用 Rust 1.97.0，需安装 `armv7-linux-androideabi`、`aarch64-linux-android` 和 `x86_64-linux-android` 目标。
 
+Windows Release 构建完成后，可在仓库根目录运行与 CI 相同的原生导入测试。测试使用合成节点和本地回环服务，覆盖多格式转换、订阅刷新、策略组顺序、路由和 WASM。无需填写真实订阅地址。
+
+```powershell
+python scripts/check_profile_assets.py build/windows/x64/runner/Release
+python scripts/stage_profile_worker.py build/windows/x64/runner/Release
+flutter test --no-pub --concurrency=1 `
+  --dart-define=RULESET_NATIVE_LIBRARY=build/windows/x64/runner/Release/rust_lib_arcadiaplus.dll `
+  --dart-define=PROFILE_WORKER_TEST=build/windows/x64/runner/Release/arcadia-core.exe `
+  test/ordered_routes_test.dart test/profile_resources_test.dart test/subscription_panels_test.dart `
+  test/profile_compatibility_test.dart test/subscription_roundtrip_test.dart test/mihomo_overrides_test.dart
+```
+
+本机已安装 sing-box 时，可运行[协议互操作测试](test/proxy_protocol_probe_test.dart)（已验证 1.14.11）。证书测试核对 Hysteria2 默认校验、显式开启和显式跳过校验的行为，并让 HTTPS 目标出示与代理相同的自签名证书，检查两层校验相互独立。批量测试验证 48 个 VLESS REALITY Vision 和 33 个 Hysteria2 身份各命中自己的回环服务一次，最低延迟推荐保留原策略组选择。凭据仅在测试进程间传递，无需外网或 VPN。
+
+```powershell
+$peer = (Get-Command sing-box.exe -CommandType Application).Source
+flutter test --no-pub `
+  --dart-define=RULESET_NATIVE_LIBRARY=build/windows/x64/runner/Release/rust_lib_arcadiaplus.dll `
+  "--dart-define=ARCADIA_SING_BOX=$peer" test/proxy_protocol_probe_test.dart
+```
+
 Android 分类器采用 `no_std`。[规则分页、搜索和物理 DNS 筛选](rust/src/portable.rs)仅依赖 `core` 与 `alloc`，已为 `thumbv7em-none-eabi` 和 `aarch64-unknown-none` 两个裸机目标编译为 Rust 库。发行后的验证还覆盖了配置指纹格式化和 HarmonyOS 跨进程分页。平台桥接、文件和网络运行时依赖 `std`。
 
 从仓库根目录运行以下命令，可复现 CI 的 Android JVM 测试和 Release Lint。Windows 将 `./gradlew` 替换为 `.\gradlew.bat`。
@@ -1272,11 +1489,12 @@ Android 分类器采用 `no_std`。[规则分页、搜索和物理 DNS 筛选](r
 ```sh
 flutter build apk --debug --no-pub --split-per-abi --target-platform android-arm,android-arm64,android-x64
 flutter build apk --release --no-pub --split-per-abi --target-platform android-arm,android-arm64,android-x64
+dart --packages=build/rust_lib_arcadiaplus/build/build_tool/.dart_tool/package_config.json rust_builder/cargokit/build_tool/tool/verify_courierust.dart
 cd android
 ./gradlew :app:testDebugUnitTest :app:lintRelease
 ```
 
-Release Lint 检查应用模块的最低 API 兼容性。检查失败时，GitHub Actions 会上传可用的 `android-release-lint` 报告。[CI 工作流](.github/workflows/ci.yml)
+`verify_courierust.dart` 在宿主机验证 Android 构建使用的[交叉签名修复](rust/patches/courierust_cross_sign.rs)，并核对 Corduit 与 RecurseX 共用同一份 Courierust。测试使用独立源码副本和锁文件。Release Lint 检查应用模块的最低 API 兼容性。检查失败时，GitHub Actions 会上传可用的 `android-release-lint` 报告。[CI 工作流](.github/workflows/ci.yml)
 
 ### 引擎来源与本地联调
 

@@ -5,10 +5,14 @@ import 'dart:io';
 import 'package:arcadiaplus/src/utils/serial_task_queue.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart'
+    show MethodChannel, MissingPluginException, PlatformException;
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:yaml/yaml.dart';
+
+import 'profile_format.dart';
 
 import '../rust/api.dart' show validateBinaryRulesFile;
 import 'classical_rule.dart';
@@ -406,6 +410,8 @@ class RuleProviderService {
   static final RuleProviderService instance = RuleProviderService();
 
   static const _maxPayloadBytes = 32 * 1024 * 1024;
+  static const _android = MethodChannel('com.arcadiaplus/proxy');
+  static final _digestPattern = RegExp(r'^[0-9a-f]{64}$');
   static const _maxEntries = 1 << 21;
   static const _maxBinaryValidations = 64;
   static const _requestTimeout = Duration(seconds: 20);
@@ -765,7 +771,7 @@ class RuleProviderService {
     void Function(String message)? onWarning,
   }) async {
     final source = File(spec.path!);
-    if (!source.existsSync()) {
+    if (!await source.exists()) {
       final cached = await _cachedState(spec, cache);
       if (cached != null) return cached;
       return RuleProviderState(
@@ -1079,9 +1085,7 @@ class RuleProviderService {
       final raw = File('${staging.path}/source');
       final signature = <int>[];
       if (localFile != null) {
-        signature.addAll(
-          await compute(_stageLocal, (localFile.path, raw.path)),
-        );
+        signature.addAll(await _copyLocal(localFile, raw));
       } else if (download != null) {
         var size = 0;
         final sink = raw.openWrite();
@@ -1120,7 +1124,7 @@ class RuleProviderService {
       // decompressed binary index at a time, even when downloads finish together.
       final (entries, digest) = await _decodes.run(() async {
         if (mrs || srs) {
-          final digest = await compute(_contentDigest, raw.path);
+          final digest = await _digestFile(raw);
           final entries = await _binaryEntries(
             raw,
             spec.behavior,
@@ -1128,6 +1132,33 @@ class RuleProviderService {
             srs: srs,
           );
           return (entries, digest);
+        }
+        if (Platform.isAndroid &&
+            spec.behavior == 'domain' &&
+            spec.payload == null &&
+            !spec.geosite &&
+            spec.format != QxFilter.format &&
+            await raw.length() >= 128 << 10) {
+          try {
+            final result = await _android.invokeMapMethod<String, Object?>(
+              'prepareDomainRules',
+              {'staging': staging.path},
+            );
+            if (result != null) {
+              final count = result['entries'];
+              final digest = result['digest'];
+              if (count is! int ||
+                  count <= 0 ||
+                  count > _maxEntries ||
+                  digest is! String ||
+                  !_digestPattern.hasMatch(digest)) {
+                throw const FormatException('Invalid native domain index');
+              }
+              return (count, digest);
+            }
+          } on MissingPluginException {
+            // A headless host can still run the portable streaming parser.
+          }
         }
         return compute(_normaliseFile, (
           raw.path,
@@ -1204,6 +1235,50 @@ class RuleProviderService {
     }
   }
 
+  static Future<List<int>> _copyLocal(File source, File target) async {
+    if (Platform.isAndroid) {
+      try {
+        final header = await _android.invokeMethod<Uint8List>('stageRuleFile', {
+          'source': source.path,
+          'staging': target.parent.path,
+        });
+        if (header != null) {
+          if (header.length > 4) {
+            throw const FormatException('Invalid rule header');
+          }
+          return header;
+        }
+      } on MissingPluginException {
+        // Same fallback as local files outside the Android app directory.
+      } on PlatformException {
+        // Never retry a failed copy over a partially staged file.
+        throw const FileSystemException('Could not stage the rule source');
+      }
+    }
+    return compute(_stageLocal, (source.path, target.path));
+  }
+
+  static Future<String> _digestFile(File file) async {
+    if (Platform.isAndroid) {
+      try {
+        final digest = await _android.invokeMethod<String>('ruleFileDigest', {
+          'path': file.path,
+        });
+        if (digest != null) {
+          if (!_digestPattern.hasMatch(digest)) {
+            throw const FormatException('Invalid rule file digest');
+          }
+          return digest;
+        }
+      } on MissingPluginException {
+        // Older Android hosts use the same bounded reader as desktop.
+      } on PlatformException {
+        throw const FileSystemException('Could not verify the rule file');
+      }
+    }
+    return compute(_contentDigest, file.path);
+  }
+
   static List<int> _stageLocal((String, String) paths) {
     final (source, target) = paths;
     final signature = <int>[];
@@ -1241,7 +1316,7 @@ class RuleProviderService {
           FileSystemEntityType.file) {
         return false;
       }
-      final digest = await compute(_contentDigest, file.path);
+      final digest = await _digestFile(file);
       return expected.length == 16
           ? digest.startsWith(expected)
           : digest == expected;
@@ -1335,7 +1410,7 @@ class RuleProviderService {
         try {
           await entity.delete();
         } on FileSystemException catch (error) {
-          debugPrint('Failed to drop stale rule set $name: $error');
+          debugPrint('Stale rule set retained (${error.runtimeType})');
         }
       }
     }
@@ -1467,6 +1542,11 @@ class RuleProviderService {
     } finally {
       output.closeSync();
     }
+    return _finishRules((outputPath, count, packDomains));
+  }
+
+  static Future<(int, String)> _finishRules((String, int, bool) data) async {
+    final (outputPath, count, packDomains) = data;
     // Text compilation in Corduit keeps both the parsed strings and a queue
     // covering every trie node. Hand it the compiled trie for large tables.
     if (packDomains && count >= 32768) {
@@ -1714,7 +1794,7 @@ class RuleProviderService {
       inlineFingerprint: inlineFingerprint,
     );
     final path = meta?['path'] as String?;
-    if (path == null || !File(path).existsSync()) return null;
+    if (path == null || !await File(path).exists()) return null;
     return RuleProviderState(
       name: spec.name,
       behavior: spec.behavior,
@@ -1809,7 +1889,16 @@ class RuleProviderService {
     if (payload == null || payload.any((entry) => entry is! String)) {
       return null;
     }
-    return sha256.convert(JsonUtf8Encoder().convert(payload)).toString();
+    late Digest digest;
+    final sink = sha256.startChunkedConversion(
+      ChunkedConversionSink<Digest>.withCallback(
+        (values) => digest = values.single,
+      ),
+    );
+    JsonUtf8Encoder().startChunkedConversion(sink)
+      ..add(payload)
+      ..close();
+    return digest.toString();
   }
 
   static final _cacheFileSuffix = RegExp(
@@ -1831,7 +1920,7 @@ class RuleProviderService {
       final decoded = jsonDecode(await file.readAsString());
       return decoded is Map<String, dynamic> ? decoded : null;
     } catch (error) {
-      debugPrint('Failed to read rule provider metadata for $name: $error');
+      debugPrint('Rule provider metadata unavailable (${error.runtimeType})');
       return null;
     }
   }
@@ -1860,7 +1949,7 @@ class RuleProviderService {
   }
 
   static Object? _ruleProviderSection(String yamlContent) {
-    final document = loadYaml(yamlContent);
+    final document = ProfileFormat.load(yamlContent);
     if (document is! Map) return null;
     return RuleCatalog.expand(document)['rule-providers'];
   }
@@ -1874,7 +1963,7 @@ class RuleProviderService {
         await directory.delete(recursive: true);
       }
     } catch (error) {
-      debugPrint('Failed to drop cached rule providers of $profileId: $error');
+      debugPrint('Rule provider cache retained (${error.runtimeType})');
     }
   });
 }

@@ -40,7 +40,12 @@ String _compose(
     ..._server,
     if (kind.uuid) 'uuid': _id,
     if (kind.account) 'username': 'sample',
-    if (kind == NodeKind.tuic || !kind.uuid) 'password': 'fixture-pass',
+    if (kind.hasPassword) 'password': 'fixture-pass',
+    if (kind == NodeKind.wireguard) ...{
+      'private-key': base64Encode(List.filled(32, 1)),
+      'public-key': base64Encode(List.filled(32, 2)),
+      'ip': '10.0.0.2/32',
+    },
     if (kind == NodeKind.ss) 'cipher': CustomNode.methods.first,
     ...extra,
   },

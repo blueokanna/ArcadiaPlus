@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:zxing_lib/common.dart' show HybridBinarizer;
 import 'package:zxing_lib/qrcode.dart' show QRCodeReader;
 import 'package:zxing_lib/zxing.dart';
@@ -10,13 +11,19 @@ import 'package:zxing_lib/zxing.dart';
 import 'local_import_file.dart';
 import 'openvpn_import.dart';
 import 'profile_download.dart';
+import 'proxy_provider_service.dart';
 import 'subscription_content.dart';
 
 final class ProfileQrPayload {
-  const ProfileQrPayload._(this.text, this.subscription);
+  const ProfileQrPayload._(
+    this.text,
+    this.subscription, [
+    this.providerOrigins = const [],
+  ]);
 
   final String text;
   final Uri? subscription;
+  final List<String> providerOrigins;
   static const maxLength = 8192;
 
   static ProfileQrPayload? parse(String raw) {
@@ -30,8 +37,11 @@ final class ProfileQrPayload {
       }
       // Preserve the original payload. The import screen must confirm any
       // proposed omissions after the user has accepted the scan.
-      SubscriptionContent.prepareCandidate((text, false, true));
-      return ProfileQrPayload._(text, null);
+      final origins = ProxyProviderService.remoteOrigins(raw);
+      if (origins.isEmpty) {
+        SubscriptionContent.prepareCandidate((raw, false, true));
+      }
+      return ProfileQrPayload._(raw, null, origins);
     } on OpenVpnLoginRequired {
       // Prompt only after the user accepts the scan on the import screen.
       return ProfileQrPayload._(text, null);
@@ -44,6 +54,19 @@ final class ProfileQrPayload {
 abstract final class ProfileQrPhoto {
   static const _maxPixels = 24 * 1000 * 1000;
   static const _scanEdge = 1600;
+  static const _android = MethodChannel('com.arcadiaplus/appearance');
+
+  /// Cancellation and a completed scan with no codes are distinct UI states.
+  static Future<Set<String>?> pickAndroid() async {
+    final codes = await _android.invokeListMethod<String>('pickProfileQr');
+    if (codes == null) return null;
+    return codes
+        .where(
+          (code) =>
+              code.isNotEmpty && code.length <= ProfileQrPayload.maxLength,
+        )
+        .toSet();
+  }
 
   static Future<String?> read(Uint8List bytes) async {
     if (bytes.isEmpty || bytes.length > LocalImportFile.maxBytes) {

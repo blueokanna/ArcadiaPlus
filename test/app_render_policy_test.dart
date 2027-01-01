@@ -2,6 +2,7 @@ import 'dart:ui' show FrameTiming;
 
 import 'package:arcadia_expressive/material.dart';
 import 'package:arcadiaplus/src/providers/wallpaper_provider.dart';
+import 'package:arcadiaplus/src/utils/app_lifecycle.dart';
 import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
 import 'package:arcadiaplus/src/utils/app_render_policy.dart';
 import 'package:arcadiaplus/src/widgets/exit_globe.dart';
@@ -127,6 +128,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(motion.value, closeTo(resumed + .1 / 32, .0001));
       expect(pulses, previous + 2);
+      final lifecycle = AppLifecycle.instance;
+      addTearDown(
+        () => lifecycle.didChangeAppLifecycleState(AppLifecycleState.resumed),
+      );
+      lifecycle.didChangeAppLifecycleState(AppLifecycleState.hidden);
+      await tester.pump(const Duration(seconds: 1));
+      expect(pulses, previous + 2);
+      lifecycle.didChangeAppLifecycleState(AppLifecycleState.inactive);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(pulses, previous + 4);
       report(64, 45000, 10000000);
       expect(AppRenderPolicy.limited.value, isTrue);
       paint.removeListener(onPulse);

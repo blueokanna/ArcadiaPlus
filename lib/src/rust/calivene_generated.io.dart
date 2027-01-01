@@ -75,6 +75,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ConnectionInfo dco_decode_connection_info(dynamic raw);
 
   @protected
+  ConnectionWindowDto dco_decode_connection_window_dto(dynamic raw);
+
+  @protected
   DnsConfigDto dco_decode_dns_config_dto(dynamic raw);
 
   @protected
@@ -150,6 +153,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<UwpLoopbackEntry> dco_decode_list_uwp_loopback_entry(dynamic raw);
+
+  @protected
+  LogWindowDto dco_decode_log_window_dto(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -295,6 +301,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ConnectionInfo sse_decode_connection_info(SseDeserializer deserializer);
 
   @protected
+  ConnectionWindowDto sse_decode_connection_window_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DnsConfigDto sse_decode_dns_config_dto(SseDeserializer deserializer);
 
   @protected
@@ -396,6 +407,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<UwpLoopbackEntry> sse_decode_list_uwp_loopback_entry(
     SseDeserializer deserializer,
   );
+
+  @protected
+  LogWindowDto sse_decode_log_window_dto(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
@@ -807,6 +821,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  void cst_api_fill_to_wire_connection_window_dto(
+    ConnectionWindowDto apiObj,
+    wire_cst_connection_window_dto wireObj,
+  ) {
+    wireObj.total = cst_encode_u_32(apiObj.total);
+    wireObj.offset = cst_encode_u_32(apiObj.offset);
+    wireObj.rows = cst_encode_list_active_connection(apiObj.rows);
+  }
+
+  @protected
   void cst_api_fill_to_wire_dns_config_dto(
     DnsConfigDto apiObj,
     wire_cst_dns_config_dto wireObj,
@@ -869,6 +893,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     wire_cst_dns_query_snapshot wireObj,
   ) {
     wireObj.events = cst_encode_list_dns_query_event(apiObj.events);
+    wireObj.offset = cst_encode_u_32(apiObj.offset);
+    wireObj.matched = cst_encode_u_32(apiObj.matched);
     wireObj.total = cst_encode_u_64(apiObj.total);
     wireObj.dropped = cst_encode_u_64(apiObj.dropped);
   }
@@ -908,6 +934,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     wireObj.latency_ms = cst_encode_opt_box_autoadd_u_32(apiObj.latencyMs);
     wireObj.success = cst_encode_bool(apiObj.success);
     wireObj.error = cst_encode_opt_String(apiObj.error);
+  }
+
+  @protected
+  void cst_api_fill_to_wire_log_window_dto(
+    LogWindowDto apiObj,
+    wire_cst_log_window_dto wireObj,
+  ) {
+    wireObj.total = cst_encode_u_32(apiObj.total);
+    wireObj.offset = cst_encode_u_32(apiObj.offset);
+    wireObj.lines = cst_encode_list_String(apiObj.lines);
   }
 
   @protected
@@ -1236,6 +1272,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_connection_window_dto(
+    ConnectionWindowDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_dns_config_dto(DnsConfigDto self, SseSerializer serializer);
 
   @protected
@@ -1360,6 +1402,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<UwpLoopbackEntry> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_log_window_dto(LogWindowDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
@@ -2407,6 +2452,18 @@ class RustLibWire implements BaseWire {
       _wire__crate__api__get_connection_statsPtr
           .asFunction<void Function(int)>();
 
+  void wire__crate__api__get_connection_window(int port_, int offset) {
+    return _wire__crate__api__get_connection_window(port_, offset);
+  }
+
+  late final _wire__crate__api__get_connection_windowPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Int64, ffi.Uint32)>>(
+        'calivene_gen_arcadiaplus_wire__crate__api__get_connection_window',
+      );
+  late final _wire__crate__api__get_connection_window =
+      _wire__crate__api__get_connection_windowPtr
+          .asFunction<void Function(int, int)>();
+
   void wire__crate__api__get_connections(int port_) {
     return _wire__crate__api__get_connections(port_);
   }
@@ -2452,17 +2509,41 @@ class RustLibWire implements BaseWire {
   late final _wire__crate__api__get_dns_config =
       _wire__crate__api__get_dns_configPtr.asFunction<void Function(int)>();
 
-  void wire__crate__api__get_dns_query_events(int port_) {
-    return _wire__crate__api__get_dns_query_events(port_);
+  void wire__crate__api__get_dns_query_window(
+    int port_,
+    int offset,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> query,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> filter,
+  ) {
+    return _wire__crate__api__get_dns_query_window(
+      port_,
+      offset,
+      query,
+      filter,
+    );
   }
 
-  late final _wire__crate__api__get_dns_query_eventsPtr =
-      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Int64)>>(
-        'calivene_gen_arcadiaplus_wire__crate__api__get_dns_query_events',
-      );
-  late final _wire__crate__api__get_dns_query_events =
-      _wire__crate__api__get_dns_query_eventsPtr
-          .asFunction<void Function(int)>();
+  late final _wire__crate__api__get_dns_query_windowPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Uint32,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >('calivene_gen_arcadiaplus_wire__crate__api__get_dns_query_window');
+  late final _wire__crate__api__get_dns_query_window =
+      _wire__crate__api__get_dns_query_windowPtr
+          .asFunction<
+            void Function(
+              int,
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            )
+          >();
 
   void wire__crate__api__get_external_controller_status(int port_) {
     return _wire__crate__api__get_external_controller_status(port_);
@@ -2487,6 +2568,37 @@ class RustLibWire implements BaseWire {
   late final _wire__crate__api__get_general_snapshot =
       _wire__crate__api__get_general_snapshotPtr
           .asFunction<void Function(int)>();
+
+  void wire__crate__api__get_log_window(
+    int port_,
+    int offset,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> level,
+    ffi.Pointer<wire_cst_list_String> diagnostics,
+  ) {
+    return _wire__crate__api__get_log_window(port_, offset, level, diagnostics);
+  }
+
+  late final _wire__crate__api__get_log_windowPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Uint32,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_String>,
+          )
+        >
+      >('calivene_gen_arcadiaplus_wire__crate__api__get_log_window');
+  late final _wire__crate__api__get_log_window =
+      _wire__crate__api__get_log_windowPtr
+          .asFunction<
+            void Function(
+              int,
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_String>,
+            )
+          >();
 
   void wire__crate__api__get_logs(int port_, ffi.Pointer<ffi.Uint32> lines) {
     return _wire__crate__api__get_logs(port_, lines);
@@ -2557,6 +2669,46 @@ class RustLibWire implements BaseWire {
   late final _wire__crate__api__get_rpc_server_status =
       _wire__crate__api__get_rpc_server_statusPtr
           .asFunction<void Function(int)>();
+
+  void wire__crate__api__get_rule_matches(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> needle,
+    int offset,
+    int limit,
+    bool refresh,
+  ) {
+    return _wire__crate__api__get_rule_matches(
+      port_,
+      needle,
+      offset,
+      limit,
+      refresh,
+    );
+  }
+
+  late final _wire__crate__api__get_rule_matchesPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Uint32,
+            ffi.Uint32,
+            ffi.Bool,
+          )
+        >
+      >('calivene_gen_arcadiaplus_wire__crate__api__get_rule_matches');
+  late final _wire__crate__api__get_rule_matches =
+      _wire__crate__api__get_rule_matchesPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              int,
+              int,
+              bool,
+            )
+          >();
 
   void wire__crate__api__get_rules(int port_) {
     return _wire__crate__api__get_rules(port_);
@@ -3950,6 +4102,26 @@ final class wire_cst_connection_info extends ffi.Struct {
     ..ref.chains = chains;
 }
 
+final class wire_cst_connection_window_dto extends ffi.Struct {
+  @ffi.Uint32()
+  external int total;
+
+  @ffi.Uint32()
+  external int offset;
+
+  external ffi.Pointer<wire_cst_list_active_connection> rows;
+
+  static ffi.Pointer<wire_cst_connection_window_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required int total,
+    required int offset,
+    required ffi.Pointer<wire_cst_list_active_connection> rows,
+  }) => $allocator<wire_cst_connection_window_dto>()
+    ..ref.total = total
+    ..ref.offset = offset
+    ..ref.rows = rows;
+}
+
 final class wire_cst_dns_config_dto extends ffi.Struct {
   @ffi.Bool()
   external bool enable;
@@ -4067,6 +4239,12 @@ final class wire_cst_dns_query_event extends ffi.Struct {
 final class wire_cst_dns_query_snapshot extends ffi.Struct {
   external ffi.Pointer<wire_cst_list_dns_query_event> events;
 
+  @ffi.Uint32()
+  external int offset;
+
+  @ffi.Uint32()
+  external int matched;
+
   @ffi.Uint64()
   external int total;
 
@@ -4076,10 +4254,14 @@ final class wire_cst_dns_query_snapshot extends ffi.Struct {
   static ffi.Pointer<wire_cst_dns_query_snapshot> $allocate(
     ffi.Allocator $allocator, {
     required ffi.Pointer<wire_cst_list_dns_query_event> events,
+    required int offset,
+    required int matched,
     required int total,
     required int dropped,
   }) => $allocator<wire_cst_dns_query_snapshot>()
     ..ref.events = events
+    ..ref.offset = offset
+    ..ref.matched = matched
     ..ref.total = total
     ..ref.dropped = dropped;
 }
@@ -4396,6 +4578,26 @@ final class wire_cst_list_uwp_loopback_entry extends ffi.Struct {
   }) => $allocator<wire_cst_list_uwp_loopback_entry>()
     ..ref.ptr = ptr
     ..ref.len = len;
+}
+
+final class wire_cst_log_window_dto extends ffi.Struct {
+  @ffi.Uint32()
+  external int total;
+
+  @ffi.Uint32()
+  external int offset;
+
+  external ffi.Pointer<wire_cst_list_String> lines;
+
+  static ffi.Pointer<wire_cst_log_window_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required int total,
+    required int offset,
+    required ffi.Pointer<wire_cst_list_String> lines,
+  }) => $allocator<wire_cst_log_window_dto>()
+    ..ref.total = total
+    ..ref.offset = offset
+    ..ref.lines = lines;
 }
 
 final class wire_cst_proxy_group_dto extends ffi.Struct {

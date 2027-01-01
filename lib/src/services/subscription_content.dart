@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import 'package:yaml/yaml.dart';
 
+import '../utils/bounded_bytes.dart';
 import 'config_converter.dart';
 import 'openvpn_import.dart';
 import 'profile_download.dart';
+import 'profile_format.dart';
 import 'profile_yaml.dart';
 import 'subscription_transports.dart';
 import 'transport_import.dart';
@@ -16,10 +18,30 @@ final class SubscriptionWebPage extends FormatException {
 typedef PartialImport = ({int kept, int skipped, InvalidVlessNode first});
 typedef PreparedSubscription = ({
   String content,
+  String previewIndex,
+  int unverifiedNodes,
   String? routeCheck,
   String? transportCheck,
   String? vpnCheck,
 });
+
+final class _ImportChecks {
+  String? _routes, _transports, _vpn;
+  String _preview = '';
+  void preview(String value) => _preview = value;
+  void routes(String value) => _routes = value;
+  void transports(String value) => _transports = value;
+  void vpn(String value) => _vpn = value;
+
+  PreparedSubscription finish(String content, int unverified) => (
+    content: content,
+    previewIndex: _preview,
+    unverifiedNodes: unverified,
+    routeCheck: _routes,
+    transportCheck: _transports,
+    vpnCheck: _vpn,
+  );
+}
 
 /// Convert share links into a self-contained Clash profile before storing them.
 /// Refreshes are atomic. Only a new import can offer a reviewed partial copy.
@@ -34,7 +56,7 @@ abstract final class SubscriptionContent {
 
   static String withOpenVpnLogin((String, (String, String)) input) {
     final (source, (username, password)) = input;
-    final decoded = _unpack(source).trim();
+    final decoded = unpack(source).trim();
     if (!OpenVpnImport.matches(decoded)) {
       throw const FormatException('Expected an OpenVPN client profile');
     }
@@ -56,37 +78,45 @@ abstract final class SubscriptionContent {
       // Only retry a bounded document already checked by prepare(). Never
       // redownload the subscription while the user is reviewing the change.
       try {
-        final text = _unpack(content).trim();
+        final text = unpack(content);
+        final checks = _ImportChecks();
         var skipped = 0;
         final PreparedSubscription prepared;
         final int kept;
-        if (_isLinkList(text)) {
-          String? routes;
-          String? transports;
-          final (generated, count) = _links(
+        if (isLinkList(text)) {
+          final (generated, count, unverified) = _links(
             text,
             onInvalidVless: () => skipped++,
-            onRouteCheck: (value) => routes = value,
-            onTransportCheck: (value) => transports = value,
+            onRouteCheck: checks.routes,
+            onTransportCheck: checks.transports,
           );
           kept = count;
-          prepared = (
-            content: generated,
-            routeCheck: routes,
-            transportCheck: transports,
-            vpnCheck: null,
-          );
+          prepared = checks.finish(generated, unverified);
         } else {
-          final document =
-              profileYamlValue(loadYaml(text)) as Map<String, dynamic>;
+          var allowLocal = local;
+          final document = ProfileFormat.document(
+            text,
+            onNodeList: (nodes) {
+              allowLocal = false;
+              return _nodeDocument(nodes);
+            },
+          );
           skipped = ConfigConverter.removeInvalidVless(
             document,
-            allowLocalListeners: local,
+            allowLocalListeners: allowLocal,
           );
           kept = (document['proxies'] as List).length;
-          prepared = prepareForImport(
-            jsonEncode(document),
-            allowLocalListeners: local,
+          ConfigConverter.validateSubscriptionDocument(
+            document,
+            requireEveryNode: true,
+            allowLocalListeners: allowLocal,
+            onRouteCheck: checks.routes,
+            onTransportCheck: checks.transports,
+            onVpnCheck: checks.vpn,
+          );
+          prepared = checks.finish(
+            _encodeDocument(document),
+            _unverified(document),
           );
         }
         if (skipped == 0) rethrow;
@@ -103,22 +133,23 @@ abstract final class SubscriptionContent {
     String content, {
     bool allowLocalListeners = false,
   }) {
-    String? routes;
-    String? transports;
-    String? vpn;
-    final prepared = prepare(
+    final checks = _ImportChecks();
+    final (profile, unverified) = _prepare(
       content,
       allowLocalListeners: allowLocalListeners,
-      onRouteCheck: (value) => routes = value,
-      onTransportCheck: (value) => transports = value,
-      onVpnCheck: (value) => vpn = value,
+      onPreview: checks.preview,
+      onRouteCheck: checks.routes,
+      onTransportCheck: checks.transports,
+      onVpnCheck: checks.vpn,
     );
-    return (
-      content: prepared,
-      routeCheck: routes,
-      transportCheck: transports,
-      vpnCheck: vpn,
-    );
+    return checks.finish(profile, unverified);
+  }
+
+  /// A WebDAV upload does not have an interactive node warning.
+  static String prepareForWebDav(String content) {
+    final (profile, unverified) = _prepare(content, allowLocalListeners: false);
+    if (unverified != 0) throw const UnverifiedSubscriptionTls();
+    return profile;
   }
 
   static String prepare(
@@ -127,49 +158,87 @@ abstract final class SubscriptionContent {
     void Function(String)? onRouteCheck,
     void Function(String)? onTransportCheck,
     void Function(String)? onVpnCheck,
+  }) => _prepare(
+    content,
+    allowLocalListeners: allowLocalListeners,
+    onRouteCheck: onRouteCheck,
+    onTransportCheck: onTransportCheck,
+    onVpnCheck: onVpnCheck,
+  ).$1;
+
+  static int _unverified(Map document) =>
+      (document['proxies'] as List? ?? const [])
+          .where((node) => node is Map && node['skip-cert-verify'] == true)
+          .length;
+
+  static (String, int) _prepare(
+    String content, {
+    required bool allowLocalListeners,
+    void Function(String)? onPreview,
+    void Function(String)? onRouteCheck,
+    void Function(String)? onTransportCheck,
+    void Function(String)? onVpnCheck,
   }) {
     if (content.length > ProfileDownload.maxBytes ||
-        _utf8Length(content) > ProfileDownload.maxBytes) {
+        utf8Length(content) > ProfileDownload.maxBytes) {
       throw const SubscriptionTooLarge();
     }
-    content = _unpack(content);
+    content = unpack(content);
     final text = content.trim();
     if (OpenVpnImport.matches(text)) {
       content = OpenVpnImport.convert(text);
-    } else if (text.startsWith('[') ||
-        text.startsWith('- ') && text.contains('type:')) {
-      content = nodeList(profileYamlValue(loadYaml(text)));
     } else if (text.startsWith('<')) {
       throw const SubscriptionWebPage();
     }
     if (text.isEmpty) {
       throw const FormatException('Expected subscription content');
     }
-    if (_isLinkList(text)) {
-      return _links(
+    if (isLinkList(text)) {
+      final (generated, _, unverified) = _links(
         text,
         onRouteCheck: onRouteCheck,
         onTransportCheck: onTransportCheck,
-      ).$1;
+      );
+      return (generated, unverified);
     }
-    ConfigConverter.validateSubscription(
+    // The YAML root determines whether this is a node list, including
+    // indented sequences, flow syntax, leading comments and document markers.
+    var generated = false;
+    final document = ConfigConverter.subscriptionDocument(
       content,
+      onPreview: onPreview,
       allowLocalListeners: allowLocalListeners,
+      onNodeList: (nodes) {
+        generated = true;
+        return _nodeDocument(nodes);
+      },
+    );
+    ConfigConverter.validateSubscriptionDocument(
+      document,
+      allowLocalListeners: !generated && allowLocalListeners,
+      requireEveryNode: true,
       onRouteCheck: onRouteCheck,
       onTransportCheck: onTransportCheck,
       onVpnCheck: onVpnCheck,
     );
-    return content;
+    if (generated) {
+      content = _encodeDocument(document);
+    }
+    return (content, _unverified(document));
   }
 
-  static String _unpack(String content) {
+  static String unpack(String content) {
+    if (content.length > ProfileDownload.maxBytes) {
+      throw const SubscriptionTooLarge();
+    }
     final text = content.trim();
     return !text.contains(':') &&
             !text.startsWith('{') &&
             !text.startsWith('[') &&
             !text.startsWith('<') &&
+            !ProfileFormat.isSurge(text) &&
             !OpenVpnImport.matches(text)
-        ? _decode(text).trim()
+        ? _decode(text)
         : content;
   }
 
@@ -178,16 +247,17 @@ abstract final class SubscriptionContent {
   static String customNodes(String text, String label) {
     final source = text.trim();
     if (source.isEmpty ||
-        source.length > ProfileDownload.maxBytes ||
-        _utf8Length(source) > ProfileDownload.maxBytes) {
+        text.length > ProfileDownload.maxBytes ||
+        utf8Length(text) > ProfileDownload.maxBytes) {
       throw const FormatException('Invalid custom node document');
     }
-    if (_isLinkList(source) ||
+    if (isLinkList(source) ||
         OpenVpnImport.matches(source) ||
         !source.contains(':') && !source.startsWith('{')) {
       return source;
     }
-    final value = profileYamlValue(loadYaml(source));
+    // Trimming only the first line changes the indentation of YAML lists.
+    final value = profileYamlValue(loadProfileYaml(text), proxyNodes: true);
     if (value is Map<String, dynamic> && value.containsKey('proxies')) {
       if (value.length != 1) {
         throw const FormatException('Expected nodes without routing');
@@ -203,6 +273,12 @@ abstract final class SubscriptionContent {
   }
 
   static String nodeList(Object? input) {
+    final doc = _nodeDocument(input);
+    ConfigConverter.validateSubscriptionDocument(doc, requireEveryNode: true);
+    return _encodeDocument(doc);
+  }
+
+  static Map<String, dynamic> _nodeDocument(Object? input) {
     if (input is! List || input.isEmpty || input.length > 10000) {
       throw const FormatException('Expected a list of nodes');
     }
@@ -229,7 +305,7 @@ abstract final class SubscriptionContent {
       raw['name'] = name;
       nodes.add(raw);
     }
-    final doc = <String, dynamic>{
+    return <String, dynamic>{
       'proxies': nodes,
       'proxy-groups': [
         {
@@ -240,15 +316,17 @@ abstract final class SubscriptionContent {
       ],
       'rules': ['MATCH,Proxy'],
     };
-    ConfigConverter.validateSubscriptionDocument(doc, requireEveryNode: true);
+  }
+
+  static String _encodeDocument(Map<String, dynamic> doc) {
     final result = jsonEncode(doc);
-    if (_utf8Length(result) > ProfileDownload.maxBytes) {
+    if (utf8Length(result) > ProfileDownload.maxBytes) {
       throw const SubscriptionTooLarge();
     }
     return result;
   }
 
-  static bool _isLinkList(String text) => isNode(
+  static bool isLinkList(String text) => isNode(
     LineSplitter.split(text)
         .map((s) => s.trim())
         .firstWhere(
@@ -257,24 +335,57 @@ abstract final class SubscriptionContent {
         ),
   );
 
-  static String _decode(String input) => utf8.decode(
-    base64.decode(base64.normalize(input.replaceAll(RegExp(r'\s+'), ''))),
-  );
+  static final _whitespace = RegExp(r'\s+');
 
-  static int _utf8Length(String text) {
-    var size = 0;
-    for (final rune in text.runes) {
-      size += switch (rune) {
-        <= 0x7f => 1,
-        <= 0x7ff => 2,
-        <= 0xffff => 3,
-        _ => 4,
-      };
+  static String _decode(String input) {
+    const chunkSize = 32768;
+    try {
+      if (input.length <= chunkSize) {
+        final compact = input.replaceAll(_whitespace, '');
+        return utf8.decode(base64.decode(base64.normalize(compact)));
+      }
+      // A subscription can be several MiB of folded Base64. Both decoders
+      // keep their partial sequences so only the result spans the full file.
+      final output = StringBuffer();
+      final decoder = base64.decoder.startChunkedConversion(
+        utf8.decoder.startChunkedConversion(
+          StringConversionSink.fromStringSink(output),
+        ),
+      );
+      var length = 0;
+      var padded = false;
+      var escape = '';
+      for (var i = 0; i < input.length; i += chunkSize) {
+        final end = (i + chunkSize).clamp(0, input.length);
+        var part = escape + input.substring(i, end).replaceAll(_whitespace, '');
+        escape = '';
+        if (part.contains('%')) {
+          // Base64.normalize also accepts percent-escaped alphabet symbols.
+          final last = part.lastIndexOf('%');
+          if (last + 3 > part.length) {
+            escape = part.substring(last);
+            part = part.substring(0, last);
+          }
+          part = Uri.decodeComponent(part);
+          if (part.contains('%')) throw const SubscriptionEncoding();
+        }
+        if (part.isEmpty) continue;
+        length += part.length;
+        padded = part.endsWith('=');
+        decoder.add(part);
+      }
+      if (escape.isNotEmpty) throw const SubscriptionEncoding();
+      if (!padded && length % 4 != 0) decoder.add('=' * (4 - length % 4));
+      decoder.close();
+      return output.toString();
+    } on FormatException {
+      throw const SubscriptionEncoding();
+    } on ArgumentError {
+      throw const SubscriptionEncoding();
     }
-    return size;
   }
 
-  static (String, int) _links(
+  static (String, int, int) _links(
     String input, {
     void Function()? onInvalidVless,
     void Function(String)? onRouteCheck,
@@ -328,9 +439,7 @@ abstract final class SubscriptionContent {
       final encoded = jsonEncode(node);
       final member = jsonEncode(name);
       outputBytes +=
-          _utf8Length(encoded) +
-          _utf8Length(member) +
-          (members.isEmpty ? 0 : 2);
+          utf8Length(encoded) + utf8Length(member) + (members.isEmpty ? 0 : 2);
       if (outputBytes > ProfileDownload.maxBytes) {
         throw const SubscriptionTooLarge();
       }
@@ -345,13 +454,14 @@ abstract final class SubscriptionContent {
     final generated = output.toString();
     // Only JSON written here takes this path. External documents still use
     // the YAML parser's duplicate-key and alias checks.
+    final document = jsonDecode(generated) as Map<String, dynamic>;
     ConfigConverter.validateSubscriptionDocument(
-      jsonDecode(generated) as Map<String, dynamic>,
+      document,
       requireEveryNode: true,
       onRouteCheck: onRouteCheck,
       onTransportCheck: onTransportCheck,
     );
-    return (generated, members.length);
+    return (generated, members.length, _unverified(document));
   }
 
   static void _validate(Map<String, dynamic> node) {
@@ -459,9 +569,21 @@ abstract final class SubscriptionContent {
       'packet_encoding': 'packetEncoding',
       'allowInsecure': 'insecure',
       'allow_insecure': 'insecure',
+      'skip-cert-verify': 'insecure',
       'congestion_control': 'congestion-controller',
       'congestion_controller': 'congestion-controller',
       'udp_relay_mode': 'udp-relay-mode',
+      'disable_sni': 'disable-sni',
+      'zero_rtt_handshake': 'reduce-rtt',
+      'zero-rtt-handshake': 'reduce-rtt',
+      'heartbeat_interval': 'heartbeat-interval',
+      'idle_session_check_interval': 'idle-session-check-interval',
+      'idle_session_timeout': 'idle-session-timeout',
+      'min_idle_session': 'min-idle-session',
+      'up_mbps': 'up',
+      'down_mbps': 'down',
+      'up-mbps': 'up',
+      'down-mbps': 'down',
     };
     final query = <String, String>{};
     // URI components, not form fields. A literal + in a Base64 key is data.
@@ -518,7 +640,7 @@ abstract final class SubscriptionContent {
         if (query[key] == '') query.remove(key);
       }
     }
-    if (!const {null, '0', 'false'}.contains(query.remove('insecure'))) {
+    if (!const {null, '0', '1', 'true', 'false'}.contains(query['insecure'])) {
       throw const VlessOptionError(VlessIssue.security);
     }
     return query;
@@ -532,7 +654,34 @@ abstract final class SubscriptionContent {
       return TransportImport.naive(raw, scheme == 'naive+quic');
     }
     if (scheme == 'vmess') {
-      final vm = jsonDecode(_decode(raw.split('#').first)) as Map;
+      final body = _decode(raw.split('#').first);
+      final vm = jsonDecode(body) as Map;
+      // Do not let JSON's last-key-wins behavior hide repeated TLS settings.
+      try {
+        if (loadYaml(body) is! Map) {
+          throw const FormatException('Invalid VMess');
+        }
+      } on YamlException {
+        throw const FormatException('Invalid VMess');
+      }
+      const verifyKeys = {
+        'allowInsecure',
+        'allow_insecure',
+        'insecure',
+        'skip-cert-verify',
+        'skipCertVerify',
+      };
+      final provided = verifyKeys.where(vm.containsKey);
+      if (provided.length > 1) {
+        throw const FormatException('Conflicting VMess TLS settings');
+      }
+      final skip = provided.isEmpty
+          ? null
+          : switch (vm[provided.single]) {
+              true || 1 || '1' || 'true' => true,
+              false || 0 || '0' || 'false' => false,
+              _ => throw const FormatException('Invalid VMess TLS setting'),
+            };
       final repeated =
           const {
             'ws',
@@ -553,7 +702,11 @@ abstract final class SubscriptionContent {
         );
       }
       return {
-        'name': vm['ps'],
+        'name':
+            vm['ps'] ??
+            (raw.contains('#')
+                ? Uri.decodeComponent(raw.substring(raw.indexOf('#') + 1))
+                : null),
         'type': scheme,
         'server': vm['add'],
         'port': vm['port'],
@@ -561,11 +714,14 @@ abstract final class SubscriptionContent {
         'alterId': 0,
         'cipher': vm['scy'] == null || vm['scy'] == '' ? 'auto' : vm['scy'],
         'tls': vm['tls'] == 'tls',
+        'skip-cert-verify': ?skip,
         if (vm['sni'] != null && vm['sni'] != '') 'servername': vm['sni'],
         if (vm['fp'] != null && vm['fp'] != '') 'fingerprint': vm['fp'],
         if (vm['alpn'] != null && vm['alpn'] != '')
-          'alpn': (vm['alpn'] as String).split(','),
-        ..._transport(vm['net'] ?? 'tcp', vm['path'], vm['host']),
+          'alpn': vm['alpn'] is List
+              ? (vm['alpn'] as List).cast<String>()
+              : (vm['alpn'] as String).split(',').map((s) => s.trim()).toList(),
+        ...streamTransport(vm['net'] ?? 'tcp', vm['path'], vm['host']),
       };
     }
     if (scheme == 'ss' && !raw.split('#').first.contains('@')) {
@@ -582,6 +738,7 @@ abstract final class SubscriptionContent {
     }
     final uri = Uri.parse(link);
     final allowsQuery = const {
+      'ss',
       'vless',
       'trojan',
       'hy2',
@@ -590,10 +747,14 @@ abstract final class SubscriptionContent {
       'tuic',
     }.contains(scheme);
     final q = allowsQuery ? _nodeQuery(uri) : const <String, String>{};
+    final insecure = allowsQuery && scheme != 'ss'
+        ? q.remove('insecure')
+        : null;
     if ((!allowsQuery && uri.query.isNotEmpty) ||
         (uri.path.isNotEmpty && uri.path != '/') ||
         q.keys.any(
           (key) => !switch (scheme) {
+            'ss' => {'plugin'},
             'vless' || 'trojan' => {
               'type',
               'security',
@@ -613,13 +774,30 @@ abstract final class SubscriptionContent {
               'spx',
               'headerType',
             },
-            'hy2' || 'hysteria2' => {'sni', 'obfs', 'obfs-password', 'alpn'},
-            'anytls' => {'sni', 'alpn', 'fp'},
+            'hy2' || 'hysteria2' => {
+              'sni',
+              'obfs',
+              'obfs-password',
+              'alpn',
+              'up',
+              'down',
+            },
+            'anytls' => {
+              'sni',
+              'alpn',
+              'fp',
+              'idle-session-check-interval',
+              'idle-session-timeout',
+              'min-idle-session',
+            },
             'tuic' => {
               'sni',
               'alpn',
               'udp-relay-mode',
               'congestion-controller',
+              'disable-sni',
+              'reduce-rtt',
+              'heartbeat-interval',
             },
             _ => <String>{},
           }.contains(key),
@@ -632,6 +810,8 @@ abstract final class SubscriptionContent {
       'type': scheme == 'socks' ? 'socks5' : scheme,
       'server': uri.host,
       'port': uri.port,
+      if (insecure != null)
+        'skip-cert-verify': insecure == 'true' || insecure == '1',
     };
     switch (scheme) {
       case 'ss':
@@ -642,6 +822,15 @@ abstract final class SubscriptionContent {
         }
         node['cipher'] = auth.substring(0, colon);
         node['password'] = _required(auth.substring(colon + 1));
+        if (q['plugin'] case final String spec) {
+          final split = spec.indexOf(';');
+          node.addAll(
+            TransportImport.sip003(
+              split < 0 ? spec : spec.substring(0, split),
+              split < 0 ? '' : spec.substring(split + 1),
+            ),
+          );
+        }
       case 'socks':
       case 'socks5':
         if (user.isNotEmpty) {
@@ -688,7 +877,7 @@ abstract final class SubscriptionContent {
           node['alpn'] = q['alpn']!.split(',').map((s) => s.trim()).toList();
         }
         node.addAll(
-          _transport(
+          streamTransport(
             q['type'] ?? 'tcp',
             q['path'],
             q['host'],
@@ -723,8 +912,31 @@ abstract final class SubscriptionContent {
           'obfs-password',
           'udp-relay-mode',
           'congestion-controller',
+          'up',
+          'down',
         ]) {
           if (q.containsKey(key)) node[key] = q[key];
+        }
+        for (final key in ['disable-sni', 'reduce-rtt']) {
+          if (q[key] case final String raw) {
+            node[key] = switch (raw.toLowerCase()) {
+              '1' || 'true' => true,
+              '0' || 'false' => false,
+              _ => throw const FormatException('Invalid transport flag'),
+            };
+          }
+        }
+        for (final key in [
+          'heartbeat-interval',
+          'idle-session-check-interval',
+          'idle-session-timeout',
+          'min-idle-session',
+        ]) {
+          if (q[key] case final String raw) {
+            node[key] =
+                int.tryParse(raw, radix: 10) ??
+                (throw const FormatException('Invalid session parameter'));
+          }
         }
       default:
         throw const FormatException('Unsupported node scheme');
@@ -740,7 +952,7 @@ abstract final class SubscriptionContent {
     throw const FormatException('Missing or invalid node option');
   }
 
-  static Map<String, dynamic> _transport(
+  static Map<String, dynamic> streamTransport(
     String network,
     String? path,
     String? host, {

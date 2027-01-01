@@ -327,6 +327,9 @@ class PlatformProxyService extends ChangeNotifier {
     debugPrint('PlatformProxyService: MethodChannel handlers set up');
   }
 
+  Future<void> preparePhysicalDns() =>
+      _channel.invokeMethod<void>('preparePhysicalDns');
+
   /// Points the platform's proxy at the local mixed port.
   ///
   /// [httpPort] is the mixed port: it answers both plain HTTP and CONNECT,

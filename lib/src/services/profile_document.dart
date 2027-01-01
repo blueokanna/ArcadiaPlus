@@ -15,12 +15,31 @@ class ProfileDocument {
   static const channel = LocalImportFile.documents;
 
   static Future<ProfileDocument?> pick({bool? harmony}) async {
-    final file = await _pick(harmony: harmony, module: false);
-    return file == null ? null : _decode(file.name, file.bytes, file.source);
+    final file = await LocalImportFile.open(
+      type: FileType.custom,
+      harmonyMethod: 'pick',
+      harmony: harmony,
+      extensions: const ['yaml', 'yml', 'json', 'jsonc', 'txt', 'ovpn', 'conf'],
+      limitFor: (_) => ProfileDownload.maxBytes,
+    );
+    if (file == null) return null;
+    final content = await file.stream.transform(utf8.decoder).join();
+    if (content.isEmpty) throw const FormatException('Empty file');
+    final title = file.name
+        .replaceFirst(
+          RegExp(r'\.(ya?ml|jsonc?|txt|ovpn|conf)$', caseSensitive: false),
+          '',
+        )
+        .trim();
+    return ProfileDocument(
+      title.isEmpty ? 'Profile' : title,
+      content,
+      file.source,
+    );
   }
 
   static Future<Uint8List?> pickModule({bool? harmony}) async {
-    final file = await _pick(harmony: harmony, module: true);
+    final file = await _pickModule(harmony: harmony);
     if (file == null) return null;
     if (file.bytes.length > 4 << 20 || file.bytes.isEmpty) {
       throw const FormatException('Invalid module size');
@@ -29,24 +48,27 @@ class ProfileDocument {
   }
 
   static Future<Uint8List?> pickPolicy({bool reviewed = false}) async {
-    final file = await _pick(module: true, reviewed: reviewed);
+    final file = await _pickModule(reviewed: reviewed);
     if (file == null) return null;
     return file.bytes;
   }
 
   static Future<String?> pickRules({bool? harmony}) async {
-    final file = await _pick(module: false, harmony: harmony, rules: true);
-    return file == null ? null : utf8.decode(file.bytes);
+    final file = await LocalImportFile.open(
+      // Document providers may not declare a MIME type for .sgmodule or .plugin.
+      type: FileType.any,
+      harmonyMethod: 'pickRules',
+      harmony: harmony,
+      limitFor: (_) => 2 << 20,
+    );
+    return file?.stream.transform(utf8.decoder).join();
   }
 
-  static Future<({String name, Uint8List bytes, String source})?> _pick({
+  static Future<({String name, Uint8List bytes, String source})?> _pickModule({
     bool? harmony,
-    required bool module,
     bool reviewed = false,
-    bool rules = false,
   }) async {
     int limitFor(String name) {
-      if (!module) return rules ? 2 << 20 : ProfileDownload.maxBytes;
       if (!name.toLowerCase().endsWith('.wasm')) {
         throw const FormatException('Expected a .wasm policy file');
       }
@@ -55,37 +77,10 @@ class ProfileDocument {
 
     return LocalImportFile.pick(
       harmony: harmony,
-      harmonyMethod: module
-          ? 'pickModule'
-          : rules
-          ? 'pickRules'
-          : 'pick',
+      harmonyMethod: 'pickModule',
       limitFor: limitFor,
-      // Document providers may not declare a MIME type for .sgmodule or .plugin.
-      type: rules ? FileType.any : FileType.custom,
-      extensions: rules
-          ? null
-          : module
-          ? ['wasm']
-          : ['yaml', 'yml', 'json', 'txt', 'ovpn', 'conf'],
-    );
-  }
-
-  static ProfileDocument _decode(String name, Uint8List bytes, String source) {
-    if (bytes.length > ProfileDownload.maxBytes) {
-      throw PlatformException(code: 'limit');
-    }
-    if (bytes.isEmpty) throw const FormatException('Empty file');
-    final title = name
-        .replaceFirst(
-          RegExp(r'\.(ya?ml|json|txt|ovpn|conf)$', caseSensitive: false),
-          '',
-        )
-        .trim();
-    return ProfileDocument(
-      title.isEmpty ? 'Profile' : title,
-      utf8.decode(bytes),
-      source,
+      type: FileType.custom,
+      extensions: const ['wasm'],
     );
   }
 }

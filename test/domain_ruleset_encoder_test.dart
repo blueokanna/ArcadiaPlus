@@ -1,9 +1,40 @@
 import 'dart:io';
 
 import 'package:arcadiaplus/src/services/domain_ruleset_encoder.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'the portable and Android matchers agree on multi-block domain sets',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('arcadia-srs-');
+      addTearDown(() => dir.delete(recursive: true));
+      final source = File('${dir.path}/domains');
+      final output = File('${dir.path}/domains.srs');
+      final stream = source.openWrite();
+      for (var i = 0; i < 150000; i++) {
+        stream.writeln(switch (i % 7) {
+          0 => 'full:x',
+          1 => '+.x',
+          2 => 'full:${i % 73}.X',
+          3 => '+.Z$i.abc.example',
+          4 => 'full:_.${i % 28}.x',
+          _ => 'full:node-$i.budget.test',
+        });
+      }
+      stream.writeln('+.localhost');
+      await stream.close();
+      await encodeDomainRules(source, output, 150001);
+      final body = zlib.decode((await output.readAsBytes()).sublist(4));
+      expect(body.first, 3);
+      expect(
+        sha256.convert(body).toString(),
+        'fe0bf73964b5ae9a40660980ecbe12b4155bfd49562e43ab1bb0d1b645a4d2ce',
+      );
+    },
+  );
+
   test(
     'equal labels under different parents keep separate child nodes',
     () async {

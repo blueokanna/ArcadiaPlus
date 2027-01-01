@@ -129,7 +129,7 @@ Future<Map<String, Object>> verifyGlass() async {
   final first = await redMinusBlue();
   final cache = PaintingBinding.instance.imageCache;
   final scrolling = [first];
-  // Scroll in the reduced cache tier, then test the solid fallback separately.
+  // Scroll before testing the constrained cache and OS pressure separately.
   const scrollRss = 230000000;
   for (var step = 1; step <= 20; step++) {
     AppMemoryPolicy.sample(cache, scrollRss);
@@ -229,16 +229,35 @@ Future<Map<String, Object>> verifyGlass() async {
     return recovered;
   }
 
-  AppMemoryPolicy.sample(cache, 370000000);
-  await expectSolid('critical RSS');
-  AppMemoryPolicy.sample(cache, scrollRss);
-  await expectSolid('RSS hysteresis');
+  Future<void> expectSharedBackdrop(int rss) async {
+    AppMemoryPolicy.sample(cache, rss);
+    deadline.reset();
+    do {
+      await binding.endOfFrame;
+      blur = lens = false;
+      barFilter = null;
+      boundary.currentContext!.visitChildElements(
+        (node) => inspect(node, false),
+      );
+      if (!blur || lens) {
+        throw StateError('Expected only the capsule to filter at RSS $rss');
+      }
+      // The OS warning destroyed the shader. Blur must be visible on the
+      // first frame, while loading the new lens can take another frame.
+      if (!supported || barFilter != null) return;
+    } while (deadline.elapsed < const Duration(seconds: 5));
+    throw StateError('Capsule refraction did not resume at RSS $rss');
+  }
+
+  await expectSharedBackdrop(370000000);
+  await expectSharedBackdrop(scrollRss);
   AppMemoryPolicy.sample(cache, 210000000);
   final afterRss = await expectRecovery('critical RSS');
   AppMemoryPolicy.sample(cache, null, pressure: true);
   await expectSolid('OS pressure');
-  AppMemoryPolicy.sample(cache, 210000000);
+  AppMemoryPolicy.sample(cache, 280000000);
   await expectSolid('first quiet sample');
+  await expectSharedBackdrop(280000000);
   AppMemoryPolicy.sample(cache, 210000000);
   final recovered = await expectRecovery('OS pressure');
   AppMemoryPolicy.sample(cache, 100000000);
@@ -253,7 +272,7 @@ Future<Map<String, Object>> verifyGlass() async {
     'shaderSupported': supported,
     'redMinusBlue': [first, second],
     'scrollAtSimulatedRssBytes': scrollRss,
-    'solidAtSimulatedRssBytes': 370000000,
+    'sharedBackdropAtSimulatedRssBytes': [370000000, scrollRss, 280000000],
     'afterRssRedMinusBlue': afterRss,
     'scrollRedMinusBlue': scrolling,
     'recoveredRedMinusBlue': recovered,
@@ -273,6 +292,10 @@ Future<Map<String, Object>> _verifyFinishes({required bool indicator}) async {
   final horizontalEdge = ValueNotifier<({bool reversed, int row})?>(null);
   const red = Color(0xffce6150);
   const blue = Color(0xff386fcb);
+  // A standalone image the size of the lens hides screen-space sampling bugs.
+  // Place the same finish near the bottom of a larger render target.
+  const top = 144;
+  const height = 88;
   // Keep all colour boundaries within the visible range of the lens.
   const edges = [16, 20, 24, 36, 44, 52, 64, 68, 72];
   final binding = WidgetsBinding.instance;
@@ -281,51 +304,54 @@ Future<Map<String, Object>> _verifyFinishes({required bool indicator}) async {
       home: Center(
         child: RepaintBoundary(
           key: boundary,
-          child: SizedBox(
-            width: 300,
-            height: 88,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                ValueListenableBuilder<({bool reversed, int row})?>(
-                  valueListenable: horizontalEdge,
-                  builder: (_, edge, _) => edge == null
-                      ? const Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(child: ColoredBox(color: red)),
-                            Expanded(child: ColoredBox(color: blue)),
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SizedBox(
-                              height: edge.row.toDouble(),
-                              child: ColoredBox(
-                                color: edge.reversed ? blue : red,
+          child: Padding(
+            padding: EdgeInsets.only(top: top.toDouble()),
+            child: SizedBox(
+              width: 300,
+              height: height.toDouble(),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ValueListenableBuilder<({bool reversed, int row})?>(
+                    valueListenable: horizontalEdge,
+                    builder: (_, edge, _) => edge == null
+                        ? const Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: ColoredBox(color: red)),
+                              Expanded(child: ColoredBox(color: blue)),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SizedBox(
+                                height: edge.row.toDouble(),
+                                child: ColoredBox(
+                                  color: edge.reversed ? blue : red,
+                                ),
                               ),
-                            ),
-                            Expanded(
-                              child: ColoredBox(
-                                color: edge.reversed ? red : blue,
+                              Expanded(
+                                child: ColoredBox(
+                                  color: edge.reversed ? red : blue,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                ),
-                ValueListenableBuilder<NavigationAppearance>(
-                  valueListenable: style,
-                  builder: (_, value, child) => indicator
-                      ? LiquidIndicator(appearance: value)
-                      : GlassSurface(
-                          borderRadius: BorderRadius.circular(44),
-                          appearance: value,
-                          child: child!,
-                        ),
-                  child: const SizedBox.expand(),
-                ),
-              ],
+                            ],
+                          ),
+                  ),
+                  ValueListenableBuilder<NavigationAppearance>(
+                    valueListenable: style,
+                    builder: (_, value, child) => indicator
+                        ? LiquidIndicator(appearance: value)
+                        : GlassSurface(
+                            borderRadius: BorderRadius.circular(44),
+                            appearance: value,
+                            child: child!,
+                          ),
+                    child: const SizedBox.expand(),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -343,7 +369,7 @@ Future<Map<String, Object>> _verifyFinishes({required bool indicator}) async {
     try {
       final bytes = (await image.toByteData())!;
       int chroma(int x, int y) {
-        final offset = (y * image.width + x) * 4;
+        final offset = ((y + top) * image.width + x) * 4;
         return bytes.getUint8(offset) - bytes.getUint8(offset + 2);
       }
 
@@ -390,8 +416,8 @@ Future<Map<String, Object>> _verifyFinishes({required bool indicator}) async {
       final image = await scene.toImage();
       try {
         final bytes = (await image.toByteData())!;
-        return List.generate(image.height, (y) {
-          final i = 4 * (y * image.width + image.width ~/ 2);
+        return List.generate(height, (y) {
+          final i = 4 * ((y + top) * image.width + image.width ~/ 2);
           return bytes.getUint8(i) - bytes.getUint8(i + 2);
         });
       } finally {
@@ -466,6 +492,7 @@ Future<Map<String, Object>> _verifyFinishes({required bool indicator}) async {
     );
   }
   return {
+    'offsetY': top,
     'localGaussianSigma': indicator ? 8 : 16,
     'dedicatedRefractionOnly': independentLens,
     'columns': [

@@ -160,7 +160,11 @@ class _DestinationSurfaceState extends State<_DestinationSurface> {
         transformer: (value) => value.clamp(0.0, 1.0),
       );
       return FadeTransition(
-        opacity: opacity,
+        // Under pressure the previous page is already unmounted. Translate
+        // the incoming page directly without compositing a fullscreen fade.
+        opacity: AppMemoryPolicy.constrained.value
+            ? const AlwaysStoppedAnimation(1)
+            : opacity,
         child: MotionTranslation(
           fractional: true,
           position: Tween<Offset>(

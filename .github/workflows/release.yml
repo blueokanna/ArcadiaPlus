@@ -285,6 +285,11 @@ jobs:
               --split-per-abi --target-platform android-arm,android-arm64,android-x64
           done
 
+      - name: Test Android Courierust trust paths on the host
+        run: >-
+          dart --packages=build/rust_lib_arcadiaplus/build/build_tool/.dart_tool/package_config.json
+          rust_builder/cargokit/build_tool/tool/verify_courierust.dart
+
       - name: Verify APK signatures, versions, ABI contents, alignment, JNI and assets before staging
         env:
           TAG: ${{ needs.validate.outputs.tag }}
@@ -398,12 +403,13 @@ jobs:
           python scripts/check_profile_assets.py build/windows/x64/runner/Release
           python scripts/stage_profile_worker.py build/windows/x64/runner/Release
 
-      - name: Test rule imports and WASM against the release DLL
+      - name: Test subscription imports, routing and WASM against the release DLL
         run: >-
           flutter test --no-pub --concurrency=1
           --dart-define=RULESET_NATIVE_LIBRARY=build/windows/x64/runner/Release/rust_lib_arcadiaplus.dll
           --dart-define=PROFILE_WORKER_TEST=build/windows/x64/runner/Release/arcadia-core.exe
-          test/ordered_routes_test.dart test/profile_resources_test.dart
+          test/ordered_routes_test.dart test/profile_resources_test.dart test/subscription_panels_test.dart
+          test/profile_compatibility_test.dart test/subscription_roundtrip_test.dart test/mihomo_overrides_test.dart
 
       - name: Stage the portable archive
         shell: pwsh

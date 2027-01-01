@@ -4,6 +4,7 @@ import 'dart:async';
 
 import '../widgets/page_insets.dart';
 import '../widgets/page_menu.dart';
+import '../widgets/diagnostic_pager.dart';
 import '../theme/app_motion.dart';
 
 import 'dart:io';
@@ -36,11 +37,9 @@ class _LogsScreenState extends State<LogsScreen> {
   final ScrollController _scrollController = ScrollController();
   String _filterLevel = 'all';
 
-  /// The filtered view is derived, and deriving it costs a pass over every
-  /// line with several `contains` checks each. Caching it keeps that pass out
-  /// of `build`, which otherwise repeated it on every frame of a scroll.
-  List<String>? _filteredCache;
-  String? _filteredCacheLevel;
+  int _offset = 0;
+  int _total = 0;
+  bool _pendingPage = false;
 
   /// How often the log buffer is re-read while the screen is visible.
   static const Duration _refreshInterval = Duration(seconds: 3);
@@ -72,7 +71,7 @@ class _LogsScreenState extends State<LogsScreen> {
     if (_pageVisible && _autoRefresh && AppLifecycle.instance.isActive) {
       if (_refreshTimer != null) return;
       _refreshTimer = Timer.periodic(_refreshInterval, (_) {
-        if (mounted) _loadLogs(scrollToBottom: false);
+        if (mounted && _offset == 0) _loadLogs(scrollToBottom: false);
       });
       unawaited(_loadLogs(scrollToBottom: _isLoading));
     } else {
@@ -81,10 +80,19 @@ class _LogsScreenState extends State<LogsScreen> {
     }
   }
 
-  void _replaceLogs(List<String> logs) {
-    _logs = logs;
-    _filteredCache = null;
-    _filteredCacheLevel = null;
+  void _showPage(int offset, {String? filter}) {
+    if (_busy) return;
+    setState(() {
+      _filterLevel = filter ?? _filterLevel;
+      _offset = offset;
+      _logs = const [];
+      _isLoading = true;
+    });
+    if (_reading) {
+      _pendingPage = true;
+    } else {
+      unawaited(_loadLogs());
+    }
   }
 
   void _feedback(String message) {
@@ -110,9 +118,17 @@ class _LogsScreenState extends State<LogsScreen> {
     _reading = true;
     if (manual) setState(() => _busy = true);
     try {
-      final logs = await widget.source.read();
-      if (!mounted || epoch != _epoch) return;
-      if (!listEquals(logs, _logs)) setState(() => _replaceLogs(logs));
+      final page = await widget.source.window(_offset, _filterLevel);
+      if (!mounted || epoch != _epoch || _pendingPage) return;
+      if (page.total != _total ||
+          page.offset != _offset ||
+          !listEquals(page.lines, _logs)) {
+        setState(() {
+          _logs = page.lines;
+          _total = page.total;
+          _offset = page.offset;
+        });
+      }
       if (manual) {
         _feedback(
           Localizations.localeOf(context).languageCode == 'zh'
@@ -148,7 +164,10 @@ class _LogsScreenState extends State<LogsScreen> {
             _busy = false;
           });
         }
-        if (_manualRefreshPending) {
+        if (_pendingPage) {
+          _pendingPage = false;
+          unawaited(_loadLogs());
+        } else if (_manualRefreshPending) {
           _manualRefreshPending = false;
           unawaited(_loadLogs(manual: true));
         }
@@ -159,11 +178,15 @@ class _LogsScreenState extends State<LogsScreen> {
   Future<void> _clearLogs() async {
     if (_busy) return;
     final epoch = ++_epoch;
+    _pendingPage = _manualRefreshPending = false;
     setState(() => _busy = true);
     try {
       await widget.source.clear();
       if (!mounted || epoch != _epoch) return;
-      setState(() => _replaceLogs([]));
+      setState(() {
+        _offset = _total = 0;
+        _logs = const [];
+      });
       _feedback(
         Localizations.localeOf(context).languageCode == 'zh'
             ? '\u65e5\u5fd7\u5df2\u6e05\u9664'
@@ -179,37 +202,6 @@ class _LogsScreenState extends State<LogsScreen> {
         });
       }
     }
-  }
-
-  List<String> get _filteredLogs {
-    final cached = _filteredCache;
-    if (cached != null && _filteredCacheLevel == _filterLevel) return cached;
-
-    final filtered = _filterLevel == 'all'
-        ? _logs
-        : _logs.where((log) {
-            // Uppercased once per line rather than once per pattern.
-            final upperLog = log.toUpperCase();
-            final isError = upperLog.contains('ERROR');
-            final isWarning = upperLog.contains('WARN');
-            final isInfo = upperLog.contains('INFO');
-            switch (_filterLevel) {
-              case 'error':
-                return isError;
-              case 'warn':
-                return isError || isWarning;
-              case 'info':
-                return isError || isWarning || isInfo;
-              case 'debug':
-                return true; // Show all for debug
-              default:
-                return true;
-            }
-          }).toList();
-
-    _filteredCache = filtered;
-    _filteredCacheLevel = _filterLevel;
-    return filtered;
   }
 
   Color _getLogColor(String log, ColorScheme colorScheme) {
@@ -231,7 +223,7 @@ class _LogsScreenState extends State<LogsScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final l10n = AppLocalizations.of(context);
-    final filteredLogs = _filteredLogs;
+    final filteredLogs = _logs;
 
     return Scaffold(
       appBar: AppBar(
@@ -261,7 +253,7 @@ class _LogsScreenState extends State<LogsScreen> {
                 Semantics(
                   selected: _filterLevel == value,
                   child: MenuItemButton(
-                    onPressed: () => setState(() => _filterLevel = value),
+                    onPressed: _busy ? null : () => _showPage(0, filter: value),
                     leadingIcon: SizedBox(
                       width: 18,
                       child: _filterLevel == value
@@ -323,7 +315,7 @@ class _LogsScreenState extends State<LogsScreen> {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        '${filteredLogs.length} ${l10n?.logEntries ?? 'log entries'}',
+                        '$_total ${l10n?.logEntries ?? 'log entries'}',
                         style: textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                         ),
@@ -338,6 +330,12 @@ class _LogsScreenState extends State<LogsScreen> {
                         ),
                     ],
                   ),
+                ),
+                DiagnosticPager(
+                  offset: _offset,
+                  total: _total,
+                  newestLast: true,
+                  onChange: _showPage,
                 ),
                 // Log list
                 Expanded(
@@ -401,6 +399,10 @@ class _LogsScreenState extends State<LogsScreen> {
         padding: EdgeInsets.only(bottom: PageInsets.bottomOf(context)),
         child: FloatingActionButton.small(
           onPressed: () {
+            if (_offset > 0) {
+              _showPage(0);
+              return;
+            }
             if (_scrollController.hasClients) {
               _scrollController.animateTo(
                 _scrollController.position.maxScrollExtent,

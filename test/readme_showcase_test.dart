@@ -12,6 +12,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_scaffold.dart';
+import 'package:arcadiaplus/src/widgets/navigation_bar.dart';
 import 'package:arcadiaplus/src/widgets/wallpaper_backdrop.dart';
 
 import 'package:arcadia_expressive/material.dart';
@@ -236,8 +237,10 @@ void main() {
           expect(tester.getBottomRight(speed).dy, lessThan(size.height));
         }
         expect(
-          find.byKey(const ValueKey('floating-navigation')),
-          size.width < 600 || label == 'tablet' ? findsOneWidget : findsNothing,
+          tester
+              .widget<AppNavigationBar>(find.byType(AppNavigationBar))
+              .vertical,
+          size.width >= 600 && label != 'tablet',
         );
         if (capture) {
           final checks = find.byType(ServiceChecksCard);

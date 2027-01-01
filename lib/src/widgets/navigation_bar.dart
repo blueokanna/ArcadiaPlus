@@ -10,6 +10,7 @@ import 'package:arcadiaplus/src/utils/animation_utils.dart';
 
 import '../providers/navigation_preferences.dart';
 import '../theme/app_motion.dart';
+import '../theme/app_shapes.dart';
 import '../utils/navigation.dart';
 import 'glass_surface.dart';
 import 'spring_motion.dart';
@@ -71,10 +72,16 @@ class AppNavigationBar extends StatelessWidget {
         (!appearance.bottomOnWide &&
             PlatformUtils.shouldUseSideNavigation(context));
     final expanded = MediaQuery.sizeOf(context).width >= 1000;
+    final material = appearance.effect == NavigationEffect.material;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final extent = side && expanded
         ? 56.0 + (scale - 1).clamp(0, 2) * 24
-        : (side ? 66.0 : 60.0) + (scale - 1).clamp(0, 2) * 28;
+        : (side
+                  ? 66.0
+                  : material
+                  ? 62.0
+                  : 60.0) +
+              (scale - 1).clamp(0, 2) * 28;
     Widget strip({bool draggable = true}) => _DestinationStrip(
       selected: selected.index,
       vertical: side,
@@ -137,7 +144,8 @@ class AppNavigationBar extends StatelessWidget {
                         ],
                       ),
                     ),
-                    GlassSurface(
+                    _NavigationSurface(
+                      rail: true,
                       borderRadius: BorderRadius.circular(28),
                       appearance: appearance,
                       padding: const EdgeInsets.all(4),
@@ -172,16 +180,64 @@ class AppNavigationBar extends StatelessWidget {
           heightFactor: 1,
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: mobile ? 456 : 520),
-            child: GlassSurface(
+            child: _NavigationSurface(
               key: const ValueKey('floating-navigation'),
               borderRadius: BorderRadius.circular(extent / 2 + 4),
               appearance: appearance,
-              padding: const EdgeInsets.all(4),
+              padding: EdgeInsets.symmetric(
+                horizontal: material ? 8 : 4,
+                vertical: 4,
+              ),
               child: strip(),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _NavigationSurface extends StatelessWidget {
+  const _NavigationSurface({
+    super.key,
+    this.rail = false,
+    required this.borderRadius,
+    required this.appearance,
+    required this.padding,
+    required this.child,
+  });
+
+  final bool rail;
+  final BorderRadius borderRadius;
+  final NavigationAppearance appearance;
+  final EdgeInsets padding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (appearance.effect != NavigationEffect.material) {
+      return GlassSurface(
+        borderRadius: borderRadius,
+        appearance: appearance,
+        padding: padding,
+        child: child,
+      );
+    }
+    final content = Padding(padding: padding, child: child);
+    if (rail) return content;
+    final colors = Theme.of(context).colorScheme;
+    final contrast = MediaQuery.highContrastOf(context);
+    return Material(
+      color: colors.brightness == Brightness.dark
+          ? colors.surfaceContainerHigh
+          : colors.surfaceContainerLowest,
+      surfaceTintColor: Colors.transparent,
+      elevation: contrast ? 0 : 3,
+      shadowColor: colors.shadow.withValues(alpha: .38),
+      shape: contrast
+          ? StadiumBorder(side: BorderSide(color: colors.onSurface, width: 1.5))
+          : AppShapes.pill,
+      child: content,
     );
   }
 }
@@ -213,6 +269,7 @@ class _DestinationStrip extends StatefulWidget {
 }
 
 class _DestinationStripState extends State<_DestinationStrip> {
+  bool get _material => widget.appearance.effect == NavigationEffect.material;
   late final ValueNotifier<double> _dragPosition = ValueNotifier<double>(
     widget.selected.toDouble(),
   );
@@ -384,16 +441,37 @@ class _DestinationStripState extends State<_DestinationStrip> {
   }
 
   Widget _indicator(BuildContext context, int count, bool reverse) {
-    final child = Padding(
-      padding: widget.expanded
-          ? const EdgeInsets.symmetric(vertical: 4)
-          : EdgeInsets.zero,
-      child: LiquidIndicator(
-        key: const ValueKey('navigation-indicator'),
-        appearance: widget.appearance,
-        borderRadius: BorderRadius.circular(widget.expanded ? 18 : 1000),
-      ),
-    );
+    final colors = Theme.of(context).colorScheme;
+    final child = _material
+        ? Align(
+            alignment: widget.expanded ? Alignment.center : Alignment.topCenter,
+            child: Padding(
+              padding: EdgeInsets.only(top: widget.expanded ? 0 : 6),
+              child: SizedBox(
+                width: widget.expanded ? double.infinity : 56,
+                height: widget.expanded ? widget.extent - 8 : 32,
+                child: DecoratedBox(
+                  key: const ValueKey('navigation-indicator'),
+                  decoration: ShapeDecoration(
+                    color: colors.brightness == Brightness.dark
+                        ? colors.tertiaryContainer
+                        : colors.tertiaryFixed,
+                    shape: AppShapes.pill,
+                  ),
+                ),
+              ),
+            ),
+          )
+        : Padding(
+            padding: widget.expanded
+                ? const EdgeInsets.symmetric(vertical: 4)
+                : EdgeInsets.zero,
+            child: LiquidIndicator(
+              key: const ValueKey('navigation-indicator'),
+              appearance: widget.appearance,
+              borderRadius: BorderRadius.circular(widget.expanded ? 18 : 1000),
+            ),
+          );
     Offset translation(double position) {
       final value = position.clamp(0.0, count - 1.0);
       if (widget.vertical) return Offset(0, value);
@@ -405,6 +483,13 @@ class _DestinationStripState extends State<_DestinationStrip> {
         : 0.0;
     Widget track(Animation<double> motion, Widget indicator) {
       _motion = motion;
+      if (_material || elasticity == 0) {
+        return MotionTranslation(
+          fractional: true,
+          position: motion.drive(Animatable<Offset>.fromCallback(translation)),
+          child: indicator,
+        );
+      }
       return MotionTranslation(
         fractional: true,
         position: motion.drive(Animatable<Offset>.fromCallback(translation)),
@@ -486,18 +571,24 @@ class _DestinationStripState extends State<_DestinationStrip> {
               valueListenable: _preview,
               builder: (context, preview, _) {
                 final lit = index == (preview ?? widget.selected);
-                final color = lit
+                final color = _material
+                    ? (lit
+                          ? colors.brightness == Brightness.dark
+                                ? colors.onTertiaryContainer
+                                : colors.onTertiaryFixed
+                          : colors.onSurfaceVariant)
+                    : lit
                     ? Color.lerp(
                         widget.vertical ? colors.primary : colors.tertiary,
                         colors.brightness == Brightness.dark
                             ? Colors.white
                             : Colors.black,
-                        colors.brightness == Brightness.dark ? .10 : .22,
+                        colors.brightness == Brightness.dark ? .20 : .33,
                       )!
                     : Color.lerp(
                         colors.onSurface,
                         colors.onSurfaceVariant,
-                        .42,
+                        .25,
                       )!;
                 final textTheme = Theme.of(context).textTheme;
                 final label = Text(
@@ -512,43 +603,60 @@ class _DestinationStripState extends State<_DestinationStrip> {
                               ? textTheme.labelLarge
                               : textTheme.labelSmall)
                           ?.copyWith(
-                            color: color,
+                            color: _material && !widget.expanded && lit
+                                ? colors.onSurface
+                                : color,
                             fontSize: widget.expanded ? null : 12,
                             height: 1.2,
                             letterSpacing: 0,
                             fontWeight: lit ? FontWeight.w700 : FontWeight.w500,
                           ),
                 );
-                final icon = SpringMotion(
-                  target: lit ? widget.appearance.elasticity : 0,
-                  spring: AppMotion.fastSpatialSpring,
-                  builder: (emphasis, child) => MotionTranslation(
-                    position: emphasis.drive(
-                      Tween(
-                        begin: Offset.zero,
-                        end: widget.expanded
-                            ? Offset.zero
-                            : const Offset(0, -1),
-                      ),
-                    ),
-                    child: ScaleTransition(
-                      scale: emphasis.drive(Tween(begin: 1.0, end: 1.07)),
-                      child: child,
-                    ),
-                  ),
-                  child: Icon(
-                    item.icon,
-                    key: ValueKey('glyph-$path-$lit'),
-                    size: widget.expanded ? 22 : 26,
-                    color: color,
-                  ),
+                final glyph = Icon(
+                  item.icon,
+                  key: ValueKey('glyph-$path-$lit'),
+                  size: _material
+                      ? 24
+                      : widget.expanded
+                      ? 22
+                      : 26,
+                  color: color,
                 );
+                final icon = _material
+                    ? glyph
+                    : SpringMotion(
+                        target: lit ? widget.appearance.elasticity : 0,
+                        spring: AppMotion.fastSpatialSpring,
+                        builder: (emphasis, child) => MotionTranslation(
+                          position: emphasis.drive(
+                            Tween(
+                              begin: Offset.zero,
+                              end: widget.expanded
+                                  ? Offset.zero
+                                  : const Offset(0, -1),
+                            ),
+                          ),
+                          child: ScaleTransition(
+                            scale: emphasis.drive(Tween(begin: 1.0, end: 1.07)),
+                            child: child,
+                          ),
+                        ),
+                        child: glyph,
+                      );
                 return widget.expanded
                     ? Row(
                         children: [
                           icon,
                           const SizedBox(width: 14),
                           Expanded(child: label),
+                        ],
+                      )
+                    : _material
+                    ? Column(
+                        children: [
+                          const SizedBox(height: 2),
+                          SizedBox(height: 32, child: Center(child: icon)),
+                          Expanded(child: Center(child: label)),
                         ],
                       )
                     : Column(
@@ -581,31 +689,37 @@ class _NavigationPreviewState extends State<NavigationPreview> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    final extent = 66.0 + (scale - 1).clamp(0, 2) * 28;
+    final material = widget.appearance.effect == NavigationEffect.material;
+    final extent = (material ? 62.0 : 66.0) + (scale - 1).clamp(0, 2) * 28;
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            colors.primary,
-            colors.primaryContainer,
-            colors.tertiary,
-            colors.tertiaryContainer,
-          ],
-          stops: const [0, .42, .43, 1],
-        ),
+        color: material ? colors.surfaceContainer : null,
+        gradient: material
+            ? null
+            : LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  colors.primary,
+                  colors.primaryContainer,
+                  colors.tertiary,
+                  colors.tertiaryContainer,
+                ],
+                stops: const [0, .42, .43, 1],
+              ),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 26),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
-            child: GlassSurface(
+            child: _NavigationSurface(
               borderRadius: BorderRadius.circular(extent / 2 + 6),
               appearance: widget.appearance,
-              padding: const EdgeInsets.all(6),
+              padding: material
+                  ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
+                  : const EdgeInsets.all(6),
               child: _DestinationStrip(
                 preview: true,
                 selected: _selected,

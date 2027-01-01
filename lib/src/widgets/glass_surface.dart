@@ -53,11 +53,11 @@ class GlassSurface extends StatelessWidget {
   ]);
 
   ui.ImageFilter? _filter(NavigationEffect effect, {required bool limited}) {
-    if (effect == NavigationEffect.solid) return null;
+    if (!effect.translucent) return null;
     // The selection samples the already filtered bar. Keep its local kernel
     // small so the combined blur stays close to the chosen radius.
     final sigma = limited
-        ? (_indicator ? 0.0 : appearance.blur.clamp(0.0, 8.0))
+        ? appearance.blur.clamp(0.0, 8.0)
         : _indicator
         ? appearance.blur * .5
         : appearance.blur;
@@ -88,16 +88,16 @@ class GlassSurface extends StatelessWidget {
       ),
       builder: (context, child) {
         final limited = AppRenderPolicy.limited.value;
-        final effect =
-            highContrast ||
-                AppMemoryPolicy.underPressure.value ||
-                AppMemoryPolicy.constrained.value
+        // RSS includes file-backed pages and shared graphics buffers. Keep
+        // the selected material on the capsule. Its selection can reuse that
+        // filtered backdrop without allocating a second filter target.
+        final reuseBackdrop =
+            indicator && (limited || AppMemoryPolicy.constrained.value);
+        final effect = highContrast || AppMemoryPolicy.underPressure.value
             ? NavigationEffect.solid
-            : limited && appearance.effect == NavigationEffect.liquidGlass
-            ? NavigationEffect.gaussian
             : appearance.effect;
-        final solid = effect == NavigationEffect.solid;
-        final filter = _filter(effect, limited: limited);
+        final solid = !effect.translucent;
+        final filter = reuseBackdrop ? null : _filter(effect, limited: limited);
         final base = indicator
             ? Color.alphaBlend(
                 colors.primary.withValues(alpha: highContrast ? 0 : .075),
@@ -105,13 +105,11 @@ class GlassSurface extends StatelessWidget {
               )
             : colors.surfaceContainer;
         final tint = appearance.tint;
-        // The indicator already sits above a tinted capsule. Leave enough of
-        // that backdrop visible for the rim refraction to survive both layers.
         final opacity = indicator
-            ? .73 + .23 * tint
+            ? .67 + .28 * tint
             : dark
-            ? .78 + .19 * tint
-            : .76 + .20 * tint;
+            ? .74 + .22 * tint
+            : .69 + .27 * tint;
         final rim = highContrast
             ? colors.onSurface
             : indicator
@@ -132,6 +130,8 @@ class GlassSurface extends StatelessWidget {
           },
         );
         if (effect == NavigationEffect.liquidGlass &&
+            !limited &&
+            !reuseBackdrop &&
             ui.ImageFilter.isShaderFilterSupported) {
           pane = _Refraction(blur: filter, indicator: indicator, child: pane);
         } else if (filter != null) {
@@ -141,7 +141,7 @@ class GlassSurface extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: borderRadius,
             boxShadow: [
-              if (!solid && !limited)
+              if (!solid && !limited && !reuseBackdrop)
                 BoxShadow(
                   color: colors.shadow.withValues(alpha: dark ? .33 : .14),
                   blurRadius: indicator ? 6 : 18,
@@ -191,10 +191,10 @@ class _LiquidFinish extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withValues(alpha: dark ? .065 : .38),
-            colors.primary.withValues(alpha: indicator ? .02 : .025),
+            Colors.white.withValues(alpha: dark ? .12 : .54),
+            colors.primary.withValues(alpha: indicator ? .03 : .05),
             Colors.transparent,
-            Colors.white.withValues(alpha: dark ? .06 : .26),
+            Colors.white.withValues(alpha: dark ? .10 : .38),
           ],
           stops: const [0, .35, .70, 1],
         ),
@@ -212,7 +212,7 @@ class _AeroFinish extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final dark = scheme.brightness == Brightness.dark;
     final hue = Color.lerp(scheme.primary, const Color(0xff3cb6fa), .52)!;
-    final light = Colors.white.withValues(alpha: dark ? .065 : .36);
+    final light = Colors.white.withValues(alpha: dark ? .08 : .44);
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -220,8 +220,8 @@ class _AeroFinish extends StatelessWidget {
           end: Alignment.bottomCenter,
           colors: [
             light,
-            hue.withValues(alpha: .12),
-            hue.withValues(alpha: dark ? .11 : (indicator ? .20 : .18)),
+            hue.withValues(alpha: .08),
+            hue.withValues(alpha: dark ? .16 : (indicator ? .22 : .25)),
             hue.withValues(alpha: .06),
             light,
           ],
@@ -266,6 +266,32 @@ class _RefractionState extends State<_Refraction> {
   ui.FragmentShader? _shader;
   ui.ImageFilter? _lens;
 
+  // Impeller supplies the size of the input texture, which can be the whole
+  // window. Without a blur pass, copy only the clipped backdrop so the lens
+  // uses the capsule's (or indicator's) origin and radius, even at sigma 0.
+  static const _localInput = ui.ColorFilter.matrix(<double>[
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+  ]);
+
   @override
   void initState() {
     super.initState();
@@ -300,12 +326,16 @@ class _RefractionState extends State<_Refraction> {
     // can sample the original, unblurred texture. Changing sigma through zero
     // must also retain this state's shader instance.
     final lens = _lens;
-    // Fall back to the local Gaussian pass until the shader actually loads.
-    // An active indicator lens refracts the bar without blurring it twice.
-    final blur = widget.indicator && lens != null ? null : widget.blur;
-    final pane = lens == null
-        ? widget.child
-        : BackdropFilter(filter: lens, child: widget.child);
-    return blur == null ? pane : BackdropFilter(filter: blur, child: pane);
+    final blur = widget.blur;
+    if (lens == null) {
+      return blur == null
+          ? widget.child
+          : BackdropFilter(filter: blur, child: widget.child);
+    }
+    // The indicator samples an already blurred capsule. Keep this pass sharp.
+    return BackdropFilter(
+      filter: widget.indicator ? _localInput : blur ?? _localInput,
+      child: BackdropFilter(filter: lens, child: widget.child),
+    );
   }
 }

@@ -1,0 +1,111 @@
+{
+  "date": "2027-01-01",
+  "baseRevision": "1c3971fe19a6db99657db9192158c0c4bf3cc1f5",
+  "source": "Local development builds on dev. Device measurements used separate instrumented APKs and private storage. No private subscription was installed or dialed.",
+  "device": {
+    "model": "PLK110",
+    "apiLevel": 37,
+    "abi": "arm64-v8a",
+    "renderer": "Impeller Vulkan",
+    "privateDisplayPixels": [1272, 2772],
+    "dpi": 560,
+    "arcadiaVpnStarted": false,
+    "apkBytesVerifiedAfterInstallation": true,
+    "existingInstallationsUnchanged": true,
+    "sameVpnNetworkBeforeAndAfter": true,
+    "diagnosticPackagesRemoved": true
+  },
+  "latency": {
+    "apkSha256": "e7110974270c0c3595fb5709891e73966d5b07f9f130a6c14d5cd0a091c6183f",
+    "nativeSha256": "6b78120b9567cc4403ca2908e7d4fddc8543124d84c93a255f16dda182d68415",
+    "engine": "Corduit 0.5.3 with the Android Courierust 1.1.4 cross-sign fix",
+    "scope": "Two named HTTP outbounds shared one controlled loopback CONNECT listener. The listener opened a TCP connection to each public HTTPS target. Pairs are milliseconds for the two outbounds in each batch. The local HTTP control waited 80 ms before replying with 204.",
+    "https": [
+      {"host": "www.gstatic.com", "latencyMs": [[191, 146], [146, 138]], "connectRequests": [2, 2], "upstreamConnections": [2, 2]},
+      {"host": "cp.cloudflare.com", "latencyMs": [[654, 653], [789, 582]], "connectRequests": [2, 2], "upstreamConnections": [2, 2]},
+      {"host": "captive.apple.com", "latencyMs": [[100, 97], [46, 46]], "connectRequests": [2, 2], "upstreamConnections": [2, 2]}
+    ],
+    "httpLoopbackMs": [[83, 83], [85, 85]],
+    "deadlineControl": {"budgetMs": 35, "elapsedMs": [37, 36], "results": ["timeout", "timeout"]},
+    "additionalHttps": [
+      {"host": "www.msftconnecttest.com", "results": ["certificate", "certificate"], "directChecks": ["mismatch", "mismatch"]},
+      {"host": "connectivitycheck.platform.hicloud.com", "latencyMs": [82, 98]},
+      {"host": "connectivitycheck.gstatic.com", "latencyMs": [102, 165]},
+      {"host": "www.bing.com", "latencyMs": [225, 252]},
+      {"host": "www.cloudflare.com", "latencyMs": [572, 552]},
+      {"host": "www.msftncsi.com", "results": ["certificate", "certificate"], "directChecks": ["mismatch", "mismatch"]},
+      {"host": "www.baidu.com", "latencyMs": [209, 239]},
+      {"host": "www.qq.com", "latencyMs": [89, 69]}
+    ],
+    "additionalConnectsPerTargetPerRun": 1,
+    "additionalUpstreamConnectionsPerTargetPerRun": 1,
+    "directControlStatus": {"www.gstatic.com": [204, 204], "cp.cloudflare.com": [204, 204]},
+    "systemCaFiles": [143, 143],
+    "navigation": {"destinations": ["首页", "代理", "配置", "请求", "设置"], "screensPerRunIncludingReturnHome": 6, "orderTitlesAndSelectionVerified": [true, true]},
+    "previewBytes": [91, 91],
+    "previewMs": [11, 8],
+    "verifiedNativeReads": [2, 2],
+    "offlineProbeRoutingVerified": [true, true],
+    "processMemory": {
+      "scope": "The two instrumented PLK110 probe runs above. Each row reads /proc/self/status in the application process, with KiB converted to bytes. File-backed RSS includes shared mappings. The display service runs in another process. The after-probes stage includes the synthetic preview workload. This build predates the final socket timeout classification change.",
+      "columns": ["VmHWMBytes", "VmRSSBytes", "RssAnonBytes", "RssFileBytes", "RssShmemBytes"],
+      "runs": [
+        {
+          "beforeView": [115892224, 115892224, 31387648, 82214912, 2289664],
+          "dashboard": [278630400, 278630400, 100429824, 175386624, 2813952],
+          "afterNavigation": [299524096, 299524096, 115613696, 181002240, 2908160],
+          "afterProbes": [307679232, 305364992, 113573888, 188854272, 2936832]
+        },
+        {
+          "beforeView": [115867648, 115867648, 31428608, 82149376, 2289664],
+          "dashboard": [262578176, 262578176, 89579520, 170196992, 2801664],
+          "afterNavigation": [286679040, 286679040, 108191744, 175595520, 2891776],
+          "afterProbes": [296108032, 293572608, 106749952, 183898112, 2924544]
+        }
+      ]
+    }
+  },
+  "previewComparison": {
+    "apkSha256": "e57a8f08d3484e70e264d19ef215ddd982b49fdd3d1833bb330e94cebf6f3bd1",
+    "nativeSha256": "10e1c4e046f1994f9ed5d967552c1fa4766f7bc97da1d607221a41a7bceefcd5",
+    "scope": "Four separate processes. Timing includes dispatch, file read, proxy parsing and returning the result. Index construction and file creation precede timing. The peak delta is the change in ProcessInfo.maxRss during the operation. It excludes prior allocations and cannot be interpreted as total memory or bytes freed.",
+    "workload": "100,000 identical synthetic domain rules and one HTTP proxy with a Unicode label. Both paths returned the same name, host, port and GLOBAL membership. The indexed reader hashes every input byte.",
+    "fileBytes": 2800088,
+    "previewBytes": 91,
+    "runs": [
+      {"indexed": true, "nativeReads": 1, "utf16CodeUnits": 85, "elapsedUs": 9545, "peakBeforeBytes": 274812928, "peakAfterBytes": 275206144, "peakDeltaBytes": 393216},
+      {"indexed": false, "nativeReads": 0, "utf16CodeUnits": 2800082, "elapsedUs": 313618, "peakBeforeBytes": 260300800, "peakAfterBytes": 303894528, "peakDeltaBytes": 43593728},
+      {"indexed": false, "nativeReads": 0, "utf16CodeUnits": 2800082, "elapsedUs": 258047, "peakBeforeBytes": 262676480, "peakAfterBytes": 304709632, "peakDeltaBytes": 42033152},
+      {"indexed": true, "nativeReads": 1, "utf16CodeUnits": 85, "elapsedUs": 4606, "peakBeforeBytes": 261550080, "peakAfterBytes": 262336512, "peakDeltaBytes": 786432}
+    ]
+  },
+  "windowsSubscription": {
+    "test": "test/subscription_roundtrip_test.dart",
+    "nativeLibrarySha256": "a9c20ab8495607efa986ae6d73b94b50c1d6814cf7f5f6ff5d1a83c52101a54b",
+    "scope": "Synthetic file and QR install link to a loopback subscription. The test parsed the QR payload directly. It exercised storage, reload, refresh and native configuration validation without connecting to any subscription endpoints.",
+    "requestsBeforeConfirmation": 0,
+    "requestsIncludingTwoRefreshes": 3,
+    "vlessRealityVision": 48,
+    "hysteria2": 33,
+    "sourceGroups": 3,
+    "runtimeGroupsIncludingGlobal": 4,
+    "runtimeOutbounds": 87,
+    "rules": 514,
+    "bypassCountAtImportAndAfterEachRefresh": [33, 33, 32],
+    "quotedPasswordsPreserved": 33,
+    "fileCopyUnchanged": true
+  },
+  "windowsConnectionWindow": {
+    "scope": "Windows x64, Rust 1.97.0, release dependencies on a shared host. Corduit tracked 100,000 synthetic TCP records without sockets. Each request enumerated the full tracker, partitioned the handles, sorted the page and returned 20 records. Allocation counts use core_heap_bytes and exclude allocator overhead, FFI serialization and Dart. The tracker returned to its previous allocation count after each page was dropped.",
+    "trackedRecords": 100000,
+    "trackerGrowthBytes": 49315305,
+    "temporaryHandleVectorCapacity": 131072,
+    "temporaryHandleVectorBytes": 1048576,
+    "samplesPerOffset": 11,
+    "pages": [
+      {"offset": 0, "rows": 20, "returnedPageBytes": 6250, "medianUs": 42583},
+      {"offset": 50000, "rows": 20, "returnedPageBytes": 6340, "medianUs": 41825},
+      {"offset": 99980, "rows": 20, "returnedPageBytes": 6340, "medianUs": 39292}
+    ]
+  }
+}

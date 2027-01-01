@@ -90,6 +90,30 @@ test('speed probes yield to cancellation and never answer across VPN sessions', 
   await second.shutdown;
 });
 
+test('latency probes belong to the running VPN that accepted the request', async () => {
+  const { open, request, replies, arcadiaCore } = fixture();
+  const first = open('first');
+  await first.startup;
+  const pending = Promise.withResolvers();
+  const argument = JSON.stringify({ tag: 'nested', url: 'https://probe.example/204?a=1', timeout_ms: 1200 });
+  const calls = [];
+  arcadiaCore.measureLatency = (value) => { calls.push(value); return pending.promise; };
+  request('foreign', 'latency', 'wrong', argument);
+  request('first', 'latency', 'old', argument);
+  assert.deepEqual(calls, [argument]);
+  const second = open('second');
+  await second.startup;
+  pending.resolve('{"ms":22}');
+  await setImmediate();
+  assert.deepEqual(replies, []);
+  arcadiaCore.measureLatency = async () => '{"error":"timeout"}';
+  request('second', 'latency', 'current', argument);
+  await setImmediate();
+  assert.deepEqual(replies, [['current', '{"error":"timeout"}', '']]);
+  second.onDestroy();
+  await second.shutdown;
+});
+
 test('replacement waits for teardown and a late destroy cannot clear new protection', async () => {
   const { open, history, statuses, arcadiaCore } = fixture();
   const first = open('first');

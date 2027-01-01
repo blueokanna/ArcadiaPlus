@@ -90,6 +90,22 @@ pub struct ActiveConnection {
     pub process_name: Option<String>,
 }
 
+/// An offset and count taken from the same tracker read as the returned rows.
+#[derive(Debug, Clone)]
+pub struct ConnectionWindowDto {
+    pub total: u32,
+    pub offset: u32,
+    pub rows: Vec<ActiveConnection>,
+}
+
+/// Offset counts backwards from the newest matching log line.
+#[derive(Debug, Clone)]
+pub struct LogWindowDto {
+    pub total: u32,
+    pub offset: u32,
+    pub lines: Vec<String>,
+}
+
 /// TUN mode status.
 #[derive(Debug, Clone)]
 pub struct TunStatus {
@@ -635,6 +651,8 @@ pub(crate) fn convert_vec<S, T: From<S>>(source: Vec<S>) -> Vec<T> {
 #[derive(Clone, Debug)]
 pub struct DnsQuerySnapshot {
     pub events: Vec<DnsQueryEvent>,
+    pub offset: u32,
+    pub matched: u32,
     pub total: u64,
     pub dropped: u64,
 }
@@ -657,6 +675,8 @@ pub struct DnsQueryEvent {
 impl From<recurse_x::observation::QuerySnapshot> for DnsQuerySnapshot {
     fn from(value: recurse_x::observation::QuerySnapshot) -> Self {
         Self {
+            offset: 0,
+            matched: value.events.len() as u32,
             total: value.total,
             dropped: value.dropped,
             events: value

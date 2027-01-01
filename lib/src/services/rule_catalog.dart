@@ -344,8 +344,10 @@ abstract final class RuleCatalog {
       (document['rules'] as List? ?? const []).isEmpty ||
       document[inheritDefaultRoutingKey] == true;
 
-  static bool usesDefaultProviders(Map document) =>
-      usesDefaultRouting(document) &&
+  static bool usesDefaultProviders(Map document, {bool rulesOmitted = false}) =>
+      (rulesOmitted
+          ? document[inheritDefaultRoutingKey] == true
+          : usesDefaultRouting(document)) &&
       (document['proxies'] as List? ?? const []).isNotEmpty;
 
   static Map<String, dynamic> expand(Map document) {

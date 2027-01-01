@@ -38,11 +38,14 @@ DnsQueryEvent event(
   elapsedUs: BigInt.from(12500),
   truncated: false,
 );
-DnsQuerySnapshot snapshot(List<DnsQueryEvent> events) => DnsQuerySnapshot(
-  events: events,
-  total: BigInt.from(events.length),
-  dropped: BigInt.zero,
-);
+DnsQuerySnapshot snapshot(List<DnsQueryEvent> events, {int offset = 0}) =>
+    DnsQuerySnapshot(
+      offset: offset,
+      matched: events.length.clamp(0, 80),
+      events: events.reversed.skip(offset).take(20).toList().reversed.toList(),
+      total: BigInt.from(events.length),
+      dropped: BigInt.zero,
+    );
 
 void main() {
   setUpAll(loadAppFonts);
@@ -55,14 +58,16 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: DnsActivityPanel(
-            reader: () async {
+            reader: (offset, query, filter) async {
               reads++;
+              expect((query, filter), ('', 'all'));
               return (
                 queries: snapshot(
                   List.generate(
                     80,
                     (i) => event('n$i.example', i, cached: i == 79 && changed),
                   ),
+                  offset: offset,
                 ),
                 status: _status,
               );
@@ -82,6 +87,11 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     await tester.pump();
     expect(find.textContaining('Cached · 2001:db8::42'), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byTooltip('Next page'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('n19.example'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('n0.example'),
       450,
@@ -101,7 +111,7 @@ void main() {
   ) async {
     var reads = 0;
     final controller = DnsActivityController(
-      reader: () async {
+      reader: (offset, query, filter) async {
         reads++;
         return (
           queries: snapshot(List.generate(100, (i) => event('n$i.example', i))),
@@ -111,7 +121,8 @@ void main() {
     );
     controller.setVisible(true);
     await tester.pump(const Duration(milliseconds: 1));
-    expect(controller.records.length, 80);
+    expect(controller.matched, 80);
+    expect(controller.records.length, 20);
     expect(controller.records.first.domain, 'n99.example');
     expect(controller.status?.queries, BigInt.from(99));
     controller.setVisible(false);
@@ -122,12 +133,15 @@ void main() {
     controller.setVisible(true);
     await tester.pump(const Duration(milliseconds: 1));
     expect(reads, 2);
-    expect(controller.records.length, 80);
+    expect(controller.matched, 80);
+    expect(controller.records.length, 20);
     controller.dispose();
   });
   testWidgets('late snapshots cannot update a hidden panel', (tester) async {
     final pending = Completer<DnsActivitySnapshot?>();
-    final controller = DnsActivityController(reader: () => pending.future);
+    final controller = DnsActivityController(
+      reader: (_, _, _) => pending.future,
+    );
     controller.setVisible(true);
     await tester.pump(const Duration(milliseconds: 1));
     controller.setVisible(false);
@@ -142,7 +156,7 @@ void main() {
     final pending = Completer<DnsActivitySnapshot?>();
     var clears = 0;
     final controller = DnsActivityController(
-      reader: () => pending.future,
+      reader: (_, _, _) => pending.future,
       clearer: () async {
         clears++;
       },
@@ -168,11 +182,13 @@ void main() {
           home: Scaffold(
             body: SingleChildScrollView(
               child: DnsActivityPanel(
-                reader: () async => (
+                reader: (offset, query, filter) async => (
                   queries: snapshot([
-                    event('cached.example', 1, cached: true),
+                    if (filter == 'all')
+                      event('cached.example', 1, cached: true),
                     event('failed.example', 2, outcome: 'Timeout'),
-                    event('absent.example', 3, outcome: 'NXDOMAIN'),
+                    if (filter == 'all')
+                      event('absent.example', 3, outcome: 'NXDOMAIN'),
                   ]),
                   status: _status,
                 ),
@@ -213,7 +229,7 @@ void main() {
             child: Scaffold(
               body: SingleChildScrollView(
                 child: DnsActivityPanel(
-                  reader: () async => (
+                  reader: (_, _, _) async => (
                     queries: snapshot([event('very.long.example.com', 1)]),
                     status: _status,
                   ),

@@ -27,11 +27,8 @@ import 'package:provider/provider.dart';
 ///
 /// It is a *paged* view on purpose. A profile can hold tens of thousands of
 /// rules, and the old all-at-once load decoded every one of them on the UI
-/// isolate while building a `ListTile` per row — a freeze that made the rest
-/// of the app unusable, from the one screen that exists to diagnose problems.
-/// The snapshot and the search live in the Rust bridge; this screen keeps the
-/// rows it is showing plus a bounded tail for smooth scrolling, and reaches
-/// the rest of the table through search.
+/// isolate. The snapshot and search live in Rust. Sliver children request
+/// windows by absolute row index so scrolling backwards can refetch old rows.
 class RulesScreen extends StatelessWidget {
   const RulesScreen({super.key});
 
@@ -53,31 +50,31 @@ class _RuleTable extends StatefulWidget {
 }
 
 class _RulesScreenState extends State<_RuleTable> {
+  late final AppStateProvider _app;
   late Future<OhosVpnClient?> _source;
 
   Future<RuleWindowDto> _window({
     required int offset,
     required bool refresh,
+    String needle = '',
   }) async {
     final client = await _source;
     if (!mounted) throw StateError('Rule viewer closed');
+    if (needle.isNotEmpty) {
+      final search = client?.ruleMatches ?? native.getRuleMatches;
+      return search(
+        needle: needle,
+        offset: offset,
+        limit: _pageSize,
+        refresh: refresh,
+      );
+    }
     final read = client?.ruleWindow ?? native.getRulesWindow;
-    return read(
-      offset: offset,
-      limit: (_maxLoadedRows - offset).clamp(1, _pageSize),
-      refresh: refresh,
-    );
+    return read(offset: offset, limit: _pageSize, refresh: refresh);
   }
 
-  /// Rows requested per window. Two screenfuls: enough that scrolling does
-  /// not hit the loader at every frame, small enough that one message stays
-  /// cheap to decode.
-  static const int _pageSize = 200;
-
-  /// Ceiling on the rows held in the list. Scrolling is not a way to load an
-  /// arbitrarily large table into memory; the search box is how the rest is
-  /// reached, and it scans on the Rust side.
-  static const int _maxLoadedRows = 5000;
+  static const int _pageSize = 20;
+  final _windows = <int, Future<RuleWindowDto>>{};
 
   /// How long a search waits for the keyboard to settle before it runs. The
   /// scan itself is cheap; the debounce is for the keystrokes.
@@ -88,7 +85,6 @@ class _RulesScreenState extends State<_RuleTable> {
   /// watches, and re-reading only it keeps the cost bounded.
   static const Duration _topPageRefresh = Duration(seconds: 5);
 
-  final ScrollController _scrollController = ScrollController();
   final TextEditingController _searchController = TextEditingController();
   Timer? _searchDebounce;
   Timer? _topPageTimer;
@@ -98,7 +94,6 @@ class _RulesScreenState extends State<_RuleTable> {
   int _total = 0;
   BigInt _totalMatches = BigInt.zero;
   bool _loading = true;
-  bool _loadingMore = false;
   bool _refreshingHead = false;
   int _generation = 0;
   String? _error;
@@ -106,7 +101,6 @@ class _RulesScreenState extends State<_RuleTable> {
   String _query = '';
   List<RuleDto> _searchResults = const [];
   int _searchMatched = 0;
-  bool _searchTruncated = false;
   bool _searching = false;
   bool _searchFailed = false;
   int _searchGeneration = 0;
@@ -114,7 +108,7 @@ class _RulesScreenState extends State<_RuleTable> {
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(_onScroll);
+    _app = context.read<AppStateProvider>()..retainRuleView();
     _loadFirstPage(refresh: false);
     AppLifecycle.instance.visible.addListener(_syncTopPageTimer);
   }
@@ -139,6 +133,7 @@ class _RulesScreenState extends State<_RuleTable> {
     } else {
       _topPageTimer?.cancel();
       _topPageTimer = null;
+      _windows.clear();
     }
   }
 
@@ -147,19 +142,20 @@ class _RulesScreenState extends State<_RuleTable> {
     _searchDebounce?.cancel();
     _topPageTimer?.cancel();
     AppLifecycle.instance.visible.removeListener(_syncTopPageTimer);
-    _scrollController.dispose();
     _searchController.dispose();
+    _app.releaseRuleView();
     super.dispose();
   }
 
   Future<void> _loadFirstPage({required bool refresh}) async {
     final generation = ++_generation;
+    _windows.clear();
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      _source = context.read<AppStateProvider>().prepareRuleSource();
+      _source = _app.prepareRuleSource();
       final window = await _window(offset: 0, refresh: refresh);
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -185,11 +181,7 @@ class _RulesScreenState extends State<_RuleTable> {
   /// visible action (scrolling, refreshing, searching) reports them properly.
   Future<void> _refreshTopPage() async {
     if (!mounted || !_pollingVisible) return;
-    if (_query.isNotEmpty ||
-        _loading ||
-        _loadingMore ||
-        _refreshingHead ||
-        _error != null) {
+    if (_query.isNotEmpty || _loading || _refreshingHead || _error != null) {
       return;
     }
     final generation = _generation;
@@ -215,8 +207,9 @@ class _RulesScreenState extends State<_RuleTable> {
             old.outbound != next.outbound ||
             old.payload != next.payload;
       }
-      if (!changed) return;
+      if (!changed && _windows.isEmpty) return;
       setState(() {
+        _windows.clear();
         _total = window.total;
         _totalMatches = window.totalMatches;
         if (reset) {
@@ -233,41 +226,11 @@ class _RulesScreenState extends State<_RuleTable> {
     }
   }
 
-  /// Appends the next page once the list is close to the end of what is
-  /// loaded, up to [_maxLoadedRows].
-  Future<void> _loadMore() async {
-    if (_loadingMore || _loading || _query.isNotEmpty || _error != null) {
-      return;
-    }
-    if (_rules.length >= _total || _rules.length >= _maxLoadedRows) return;
-
-    _loadingMore = true;
-    final generation = _generation;
-    try {
-      final window = await _window(offset: _rules.length, refresh: false);
-      if (!mounted || generation != _generation) return;
-      if (_total != window.total) {
-        await _loadFirstPage(refresh: false);
-        return;
-      }
-      setState(() {
-        if (window.offset < _rules.length) _rules.length = window.offset;
-        _rules.addAll(window.rules);
-        _total = window.total;
-        _totalMatches = window.totalMatches;
-      });
-    } catch (error) {
-      debugPrint('Failed to load more rules: $error');
-    } finally {
-      if (mounted) setState(() => _loadingMore = false);
-    }
-  }
-
-  void _onScroll() {
-    if (!_scrollController.hasClients) return;
-    if (_scrollController.position.extentAfter < 600) {
-      _loadMore();
-    }
+  Future<RuleWindowDto> _rowsAt(int offset) {
+    final cached = _windows.remove(offset);
+    if (_windows.length >= 3) _windows.remove(_windows.keys.first);
+    return _windows[offset] =
+        cached ?? _window(offset: offset, refresh: false, needle: _query);
   }
 
   void _onSearchChanged(String value) {
@@ -276,16 +239,16 @@ class _RulesScreenState extends State<_RuleTable> {
     _searchDebounce = Timer(_searchDebounceDelay, () => _runSearch(value));
   }
 
-  Future<void> _runSearch(String value) async {
+  Future<void> _runSearch(String value, {bool refresh = false}) async {
     final generation = ++_searchGeneration;
     final needle = value.trim();
     if (needle.isEmpty) {
       if (!mounted) return;
       setState(() {
+        _windows.clear();
         _query = '';
         _searchResults = const [];
         _searchMatched = 0;
-        _searchTruncated = false;
         _searching = false;
         _searchFailed = false;
       });
@@ -293,20 +256,19 @@ class _RulesScreenState extends State<_RuleTable> {
     }
 
     setState(() {
+      _windows.clear();
       _query = needle;
+      _searchResults = const [];
+      _searchMatched = 0;
       _searching = true;
       _searchFailed = false;
     });
     try {
-      final client = await _source;
-      if (!mounted || generation != _searchGeneration) return;
-      final search = client?.searchRules ?? native.searchRules;
-      final result = await search(needle: needle, limit: 500);
+      final result = await _window(offset: 0, refresh: refresh, needle: needle);
       if (!mounted || generation != _searchGeneration) return;
       setState(() {
         _searchResults = result.rules;
-        _searchMatched = result.matched;
-        _searchTruncated = result.truncated;
+        _searchMatched = result.total;
         _searching = false;
         _searchFailed = false;
       });
@@ -318,7 +280,6 @@ class _RulesScreenState extends State<_RuleTable> {
       setState(() {
         _searchResults = const [];
         _searchMatched = 0;
-        _searchTruncated = false;
         _searching = false;
         _searchFailed = true;
       });
@@ -369,7 +330,9 @@ class _RulesScreenState extends State<_RuleTable> {
       body: RefreshIndicator(
         onRefresh: _refreshTable,
         child: CustomScrollView(
-          controller: _scrollController,
+          // Flutter OHOS 3.41 exposes the pixel cache extent through this API.
+          // ignore: deprecated_member_use
+          cacheExtent: 120,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(
@@ -458,7 +421,7 @@ class _RulesScreenState extends State<_RuleTable> {
   /// the table from the engine otherwise.
   Future<void> _refreshTable() async {
     if (_query.isNotEmpty) {
-      await _runSearch(_query);
+      await _runSearch(_query, refresh: true);
       return;
     }
     await _loadFirstPage(refresh: true);
@@ -547,10 +510,7 @@ class _RulesScreenState extends State<_RuleTable> {
       return Text(
         _searchMatched == 0
             ? (l10n?.rulesSearchEmpty ?? 'No rule matches that query')
-            : (l10n?.rulesSearchSummary(
-                    _searchMatched,
-                    _searchResults.length,
-                  ) ??
+            : (l10n?.rulesSearchSummary(_searchMatched, _searchMatched) ??
                   '$_searchMatched matches'),
         style: textTheme.bodySmall?.copyWith(
           color: colorScheme.onSurfaceVariant,
@@ -565,6 +525,7 @@ class _RulesScreenState extends State<_RuleTable> {
   /// paged table otherwise, both through one lazily-built sliver.
   Widget _ruleSliver(BuildContext context, EdgeInsets padding, double radius) {
     final rules = _query.isEmpty ? _rules : _searchResults;
+    final count = _query.isEmpty ? _total : _searchMatched;
 
     if (_loading && rules.isEmpty) {
       return const SliverToBoxAdapter(
@@ -598,65 +559,48 @@ class _RulesScreenState extends State<_RuleTable> {
     return SliverPadding(
       padding: EdgeInsets.fromLTRB(padding.left, 0, padding.right, 0),
       sliver: SliverList.separated(
-        itemCount: rules.length + 1,
+        itemCount: count,
         itemBuilder: (context, index) {
-          if (index == rules.length) {
-            return _listFooter(context);
-          }
-          return _ruleRow(
+          Widget buildRow(RuleDto row) => _ruleRow(
             context,
-            rules[index],
+            row,
             _query.isEmpty ? index : null,
             radius,
             isFirst: index == 0,
-            isLast: index == rules.length - 1,
+            isLast: index == count - 1,
+          );
+          if (index < rules.length) return buildRow(rules[index]);
+          final offset = index ~/ _pageSize * _pageSize;
+          return FutureBuilder<RuleWindowDto>(
+            key: ValueKey((_generation, _searchGeneration, index)),
+            future: _rowsAt(offset),
+            builder: (context, snapshot) {
+              final page = snapshot.data;
+              if (page != null &&
+                  page.offset == offset &&
+                  page.total == count &&
+                  index - offset < page.rules.length) {
+                return buildRow(page.rules[index - offset]);
+              }
+              if (snapshot.connectionState == ConnectionState.done) {
+                return Center(
+                  child: IconButton(
+                    tooltip: MaterialLocalizations.of(context)
+                        .refreshIndicatorSemanticLabel,
+                    icon: const Icon(Icons.refresh),
+                    onPressed: _refreshTable,
+                  ),
+                );
+              }
+              return const SizedBox(
+                height: 76,
+                child: Center(child: LinearProgressIndicator()),
+              );
+            },
           );
         },
         separatorBuilder: (context, index) =>
             const Divider(height: 1, indent: 16, endIndent: 16),
-      ),
-    );
-  }
-
-  /// The line under the last row: loading the next page, the point where
-  /// loading stopped, or nothing.
-  Widget _listFooter(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-
-    final String? note;
-    if (_query.isNotEmpty) {
-      note = _searchTruncated
-          ? (l10n?.rulesSearchTruncated(_searchResults.length) ??
-                'Showing the first ${_searchResults.length} matches')
-          : null;
-    } else if (_rules.length >= _maxLoadedRows && _rules.length < _total) {
-      note =
-          l10n?.rulesLoadLimitReached(_rules.length, _total) ??
-          'Stopped after ${_rules.length} of $_total rules';
-    } else {
-      note = null;
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      child: Column(
-        children: [
-          if (_query.isEmpty && _loadingMore)
-            const SizedBox.square(
-              dimension: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-          if (note != null)
-            Text(
-              note,
-              textAlign: TextAlign.center,
-              style: textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-        ],
       ),
     );
   }

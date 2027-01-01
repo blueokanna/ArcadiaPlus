@@ -72,7 +72,11 @@ void main() {
             home: MediaQuery(
               data: MediaQueryData(disableAnimations: reduced),
               child: const Scaffold(
-                body: NavigationPreview(appearance: NavigationAppearance()),
+                body: NavigationPreview(
+                  appearance: NavigationAppearance(
+                    effect: NavigationEffect.liquidGlass,
+                  ),
+                ),
               ),
             ),
           ),
@@ -114,7 +118,7 @@ void main() {
       'elasticity': double.nan,
       'bottomOnWide': 'yes',
     });
-    expect(value.effect, NavigationEffect.liquidGlass);
+    expect(value.effect, NavigationEffect.material);
     expect(value.blur, 0);
     expect(value.lift, NavigationAppearance.maxLift);
     expect(value.tint, const NavigationAppearance().tint);
@@ -166,7 +170,7 @@ void main() {
   });
 
   testWidgets(
-    'both glass layers yield at the RSS limit and recover after pressure',
+    'high RSS shares the capsule filter and only OS pressure forces solid',
     (tester) async {
       final prefs = NavigationPreferences();
       addTearDown(prefs.dispose);
@@ -193,30 +197,40 @@ void main() {
         expect(tester.element(lens), same(indicator));
         expect(
           find.byType(BackdropFilter),
-          effect == NavigationEffect.solid ? findsNothing : findsAtLeast(2),
+          effect.translucent ? findsAtLeast(2) : findsNothing,
         );
         final filters = find.descendant(
           of: lens,
           matching: find.byType(BackdropFilter),
         );
-        expect(
-          filters,
-          effect == NavigationEffect.solid ? findsNothing : findsWidgets,
-        );
-        AppMemoryPolicy.sample(cache, 240000000);
-        await tester.pump();
-        expect(find.byType(BackdropFilter), findsNothing);
-        expect(tester.element(lens), same(indicator));
+        expect(filters, effect.translucent ? findsWidgets : findsNothing);
+        for (final rss in [240000000, 305000000, 230000000]) {
+          AppMemoryPolicy.sample(cache, rss);
+          await tester.pump();
+          expect(AppMemoryPolicy.constrained.value, isTrue);
+          expect(filters, findsNothing);
+          expect(
+            find.byType(BackdropFilter),
+            effect.translucent ? findsWidgets : findsNothing,
+          );
+          expect(tester.element(lens), same(indicator));
+        }
         AppMemoryPolicy.sample(cache, null, pressure: true);
         await tester.pump();
         expect(find.byType(BackdropFilter), findsNothing);
-        AppMemoryPolicy.sample(cache, 210000000);
-        AppMemoryPolicy.sample(cache, 210000000);
+        AppMemoryPolicy.sample(cache, 280000000);
+        await tester.pump();
+        expect(find.byType(BackdropFilter), findsNothing);
+        AppMemoryPolicy.sample(cache, 280000000);
         await tester.pump();
         expect(
-          filters,
-          effect == NavigationEffect.solid ? findsNothing : findsWidgets,
+          find.byType(BackdropFilter),
+          effect.translucent ? findsWidgets : findsNothing,
         );
+        expect(filters, findsNothing);
+        AppMemoryPolicy.sample(cache, 210000000);
+        await tester.pump();
+        expect(filters, effect.translucent ? findsWidgets : findsNothing);
       }
       prefs.update(
         prefs.value.copyWith(effect: NavigationEffect.gaussian, blur: 0),
@@ -224,6 +238,62 @@ void main() {
       await tester.pump();
       expect(find.byType(BackdropFilter), findsNothing);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'the editor explains solid fallback and restores the saved finish at high RSS',
+    (tester) async {
+      const style = NavigationAppearance(effect: NavigationEffect.aeroGlass);
+      SharedPreferences.setMockInitialValues({
+        NavigationPreferences.key: jsonEncode(style.toJson()),
+      });
+      final prefs = NavigationPreferences();
+      addTearDown(prefs.dispose);
+      await prefs.ready;
+      final cache = ImageCache();
+      AppMemoryPolicy.configure(cache);
+      addTearDown(() => AppMemoryPolicy.configure(cache));
+      AppMemoryPolicy.sample(cache, 285000000);
+      Future<void> editor(bool contrast) async {
+        await tester.pumpWidget(
+          ChangeNotifierProvider.value(
+            value: prefs,
+            child: MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(
+                  highContrast: contrast,
+                  size: const Size(390, 800),
+                ),
+                child: const NavigationAppearanceScreen(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await editor(false);
+      final strings = AppearanceStrings.of(
+        tester.element(find.byType(NavigationPreview)),
+      );
+      expect(prefs.value.effect, NavigationEffect.aeroGlass);
+      expect(find.byType(BackdropFilter), findsOneWidget);
+      AppMemoryPolicy.sample(cache, null, pressure: true);
+      await tester.pump();
+      expect(find.text(strings.memoryWarning), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
+      await editor(true);
+      expect(find.text(strings.highContrast), findsOneWidget);
+      AppMemoryPolicy.sample(cache, 285000000);
+      AppMemoryPolicy.sample(cache, 285000000);
+      await tester.pump();
+      expect(find.byType(BackdropFilter), findsNothing);
+      await editor(false);
+      expect(find.text(strings.memoryWarning), findsNothing);
+      expect(find.text(strings.highContrast), findsNothing);
+      expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(prefs.value.toJson(), style.toJson());
     },
   );
 
@@ -252,7 +322,9 @@ void main() {
                   ),
                   brightness,
                 );
-          for (final effect in NavigationEffect.values) {
+          for (final effect in NavigationEffect.values.where(
+            (effect) => effect != NavigationEffect.material,
+          )) {
             final appearance = NavigationAppearance(effect: effect, tint: 0);
             await tester.pumpWidget(
               MaterialApp(
@@ -384,6 +456,7 @@ void main() {
       final prefs = NavigationPreferences();
       await prefs.ready;
       addTearDown(prefs.dispose);
+      prefs.update(prefs.value.copyWith(effect: NavigationEffect.liquidGlass));
       double? bottom;
       final router = GoRouter(
         routes: [

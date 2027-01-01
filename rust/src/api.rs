@@ -6,8 +6,7 @@
 //! latency probe that takes ten, can never stall the Flutter isolate or
 //! the async executor.
 //!
-//! The function set, names and argument order mirror `corduit::api`
-//! exactly — this file is a flattening, not a redesign.
+//! Diagnostic windows bound the amount of data copied across the bridge.
 
 use corduit as engine;
 
@@ -389,7 +388,7 @@ pub async fn test_proxy_latency_dto(
     test_url: String,
     timeout_ms: u64,
 ) -> std::result::Result<u64, String> {
-    run(move || engine::api::test_proxy_latency_dto(tag, test_url, timeout_ms)).await
+    run(move || crate::engine_profile::latency(tag, test_url, timeout_ms)).await
 }
 
 pub async fn test_all_proxies_latency(
@@ -484,6 +483,10 @@ pub async fn get_active_connections() -> std::result::Result<Vec<ActiveConnectio
     run(|| engine::api::get_active_connections().map(convert_vec)).await
 }
 
+pub async fn get_connection_window(offset: u32) -> Result<ConnectionWindowDto, String> {
+    run(move || Ok::<_, String>(crate::diagnostics::connections(offset))).await
+}
+
 pub async fn close_connection(connection_id: String) -> std::result::Result<(), String> {
     run(move || engine::api::close_connection_by_id(connection_id)).await
 }
@@ -529,6 +532,15 @@ pub async fn get_rules_window(
     refresh: bool,
 ) -> std::result::Result<RuleWindowDto, String> {
     run(move || crate::rule_index::window(offset, limit, refresh)).await
+}
+
+pub async fn get_rule_matches(
+    needle: String,
+    offset: u32,
+    limit: u32,
+    refresh: bool,
+) -> std::result::Result<RuleWindowDto, String> {
+    run(move || crate::rule_index::search_window(&needle, offset, limit, refresh)).await
 }
 
 /// Case-insensitive substring search over rule type, payload and outbound.
@@ -590,9 +602,16 @@ pub async fn get_recursive_dns_status() -> std::result::Result<RecursiveDnsStatu
     run(|| Ok::<RecursiveDnsStatus, String>(recursive_dns::status())).await
 }
 
-/// Bounded completed resolver calls, independent of the engine log level.
-pub async fn get_dns_query_events() -> std::result::Result<DnsQuerySnapshot, String> {
-    run(|| Ok::<_, String>(DnsQuerySnapshot::from(recurse_x::observation::snapshot()))).await
+/// Filter the latest resolver calls before transferring the requested page.
+pub async fn get_dns_query_window(
+    offset: u32,
+    query: String,
+    filter: String,
+) -> Result<DnsQuerySnapshot, String> {
+    run(move || {
+        crate::diagnostics::dns(recurse_x::observation::snapshot(), offset, &query, &filter)
+    })
+    .await
 }
 
 /// Clear in-memory query history without touching DNS caches or active traffic.
@@ -608,6 +627,18 @@ pub async fn clear_dns_query_events() -> std::result::Result<(), String> {
 
 pub async fn get_logs(lines: Option<u32>) -> std::result::Result<Vec<String>, String> {
     run(move || engine::api::get_logs(lines)).await
+}
+
+pub async fn get_log_window(
+    offset: u32,
+    level: String,
+    diagnostics: Vec<String>,
+) -> Result<LogWindowDto, String> {
+    run(move || {
+        let logs = engine::api::get_logs(Some(1000)).map_err(|e| e.to_string())?;
+        crate::diagnostics::logs(logs, diagnostics, offset, &level)
+    })
+    .await
 }
 
 pub async fn clear_logs() -> std::result::Result<(), String> {

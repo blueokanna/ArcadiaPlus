@@ -4,6 +4,15 @@ import 'package:flutter/foundation.dart';
 import 'package:arcadiaplus/src/rust/types.dart' show ProxyGroupDto;
 import 'package:arcadiaplus/src/services/proxy_engine_service.dart';
 
+/// Tests that load RustLib directly bypass NativeCoreService's readiness flag.
+/// All group and selection operations still go through the loaded library.
+class ReadyNativeEngine extends NativeProxyEngine {
+  const ReadyNativeEngine();
+
+  @override
+  bool get isReady => true;
+}
+
 class FakeEngine extends ChangeNotifier implements ProxyEngine {
   @override
   bool isReady = false;
@@ -25,6 +34,7 @@ class FakeEngine extends ChangeNotifier implements ProxyEngine {
   final calls = <String>[];
   final measures = <String, Completer<int>>{};
   final probeUrls = <String, String>{};
+  final probeTimeouts = <String, int>{};
   Completer<bool>? selectGate;
   bool reject = false;
   Future<bool> Function(String group, String proxy)? onSelect;
@@ -47,8 +57,9 @@ class FakeEngine extends ChangeNotifier implements ProxyEngine {
   Future<String?> selected(String group) async =>
       onSelected != null ? await onSelected!(group) : selections[group];
   @override
-  Future<int> measure(String proxy, String url) async {
+  Future<int> measure(String proxy, String url, {int timeoutMs = 5000}) async {
     probeUrls[proxy] = url;
+    probeTimeouts[proxy] = timeoutMs;
     active++;
     if (active > peak) peak = active;
     try {

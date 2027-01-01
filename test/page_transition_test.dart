@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:arcadiaplus/src/theme/app_theme.dart';
+import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
 import 'package:arcadiaplus/src/utils/navigation.dart';
 import 'package:arcadiaplus/src/utils/page_transitions.dart';
 import 'package:arcadiaplus/src/widgets/fluid_page.dart';
@@ -155,6 +156,38 @@ void main() {
     expect(router.canPop(), isFalse);
     expect(tester.binding.transientCallbackCount, 0);
   });
+
+  testWidgets(
+    'constrained navigation retains spatial motion on one opaque page',
+    (tester) async {
+      final router = _testRouter();
+      addTearDown(router.dispose);
+      AppMemoryPolicy.constrained.value = true;
+      addTearDown(() => AppMemoryPolicy.constrained.value = false);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      for (final label in ['HOME', 'PROXIES']) {
+        if (label == 'PROXIES') {
+          router.go('/proxies');
+          await tester.pump();
+          expect(find.text('HOME', skipOffstage: false), findsNothing);
+        }
+        await tester.pump(const Duration(milliseconds: 40));
+        final page = tester.element(find.text(label));
+        expect(FluidPage.animationOf(page)!.value, inExclusiveRange(0, 1));
+        final layers = tester.widgetList<FadeTransition>(
+          find.descendant(
+            of: find.byType(FluidPage),
+            matching: find.byType(FadeTransition),
+          ),
+        );
+        expect(layers, isNotEmpty);
+        for (final layer in layers) {
+          expect(layer.opacity.value, 1);
+        }
+        await tester.pumpAndSettle();
+      }
+    },
+  );
 
   testWidgets(
     'an explicitly pushed destination has an independent return gesture',

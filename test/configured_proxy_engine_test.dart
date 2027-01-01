@@ -9,6 +9,7 @@ import 'package:arcadiaplus/src/rust/calivene_generated.dart';
 import 'package:arcadiaplus/src/services/config_converter.dart';
 import 'package:arcadiaplus/src/services/proxy_engine_service.dart';
 import 'package:arcadiaplus/src/services/proxy_selection_service.dart';
+import 'package:arcadiaplus/src/services/storage_service.dart';
 
 import 'support/proxy_engine_fake.dart';
 
@@ -19,13 +20,6 @@ class _SessionEngine extends FakeEngine {
   @override
   Future<T> transaction<T>(Future<T> Function(ProxyEngine engine) action) =>
       action(target);
-}
-
-class _ReadyNativeEngine extends NativeProxyEngine {
-  const _ReadyNativeEngine();
-
-  @override
-  bool get isReady => true;
 }
 
 Future<void> flush() async {
@@ -244,17 +238,20 @@ proxy-groups:
   - {name: local-group, type: select, proxies: [local-node, pinned-node], url: 'http://latency.fixture.invalid/probe'}
 rules: ['MATCH,DIRECT']
 ''';
-      final configured = ConfiguredProxyEngine(const _ReadyNativeEngine());
+      final configured = ConfiguredProxyEngine(const ReadyNativeEngine());
       addTearDown(configured.dispose);
       final provider = ProxiesProvider(
         engine: configured,
         prepareEngine: (id) => configured.configure(
           id,
           (_) => core.initializeCorduit(
-            configJson: ConfigConverter.convertClashYamlToJson(
+            configJson: ConfigConverter.convertLatencyCandidate((
               profile,
-              requireCompleteRules: true,
-            ),
+              GeneralSettings(),
+              DnsSettings(),
+              const [],
+              false,
+            ))!,
           ),
         ),
       )..loadFromYaml(profile);

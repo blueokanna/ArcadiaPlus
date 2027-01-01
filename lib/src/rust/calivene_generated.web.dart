@@ -77,6 +77,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ConnectionInfo dco_decode_connection_info(dynamic raw);
 
   @protected
+  ConnectionWindowDto dco_decode_connection_window_dto(dynamic raw);
+
+  @protected
   DnsConfigDto dco_decode_dns_config_dto(dynamic raw);
 
   @protected
@@ -152,6 +155,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<UwpLoopbackEntry> dco_decode_list_uwp_loopback_entry(dynamic raw);
+
+  @protected
+  LogWindowDto dco_decode_log_window_dto(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -297,6 +303,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ConnectionInfo sse_decode_connection_info(SseDeserializer deserializer);
 
   @protected
+  ConnectionWindowDto sse_decode_connection_window_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DnsConfigDto sse_decode_dns_config_dto(SseDeserializer deserializer);
 
   @protected
@@ -398,6 +409,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<UwpLoopbackEntry> sse_decode_list_uwp_loopback_entry(
     SseDeserializer deserializer,
   );
+
+  @protected
+  LogWindowDto sse_decode_log_window_dto(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
@@ -590,6 +604,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  JSAny cst_encode_connection_window_dto(ConnectionWindowDto raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return [
+      cst_encode_u_32(raw.total),
+      cst_encode_u_32(raw.offset),
+      cst_encode_list_active_connection(raw.rows),
+    ].jsify()!;
+  }
+
+  @protected
   JSAny cst_encode_dns_config_dto(DnsConfigDto raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
     return [
@@ -644,6 +668,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     // Codec=Cst (C-struct based), see doc to use other codecs
     return [
       cst_encode_list_dns_query_event(raw.events),
+      cst_encode_u_32(raw.offset),
+      cst_encode_u_32(raw.matched),
       cst_encode_u_64(raw.total),
       cst_encode_u_64(raw.dropped),
     ].jsify()!;
@@ -782,6 +808,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   JSAny cst_encode_list_uwp_loopback_entry(List<UwpLoopbackEntry> raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
     return raw.map(cst_encode_uwp_loopback_entry).toList().jsify()!;
+  }
+
+  @protected
+  JSAny cst_encode_log_window_dto(LogWindowDto raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return [
+      cst_encode_u_32(raw.total),
+      cst_encode_u_32(raw.offset),
+      cst_encode_list_String(raw.lines),
+    ].jsify()!;
   }
 
   @protected
@@ -1150,6 +1186,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_connection_window_dto(
+    ConnectionWindowDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_dns_config_dto(DnsConfigDto self, SseSerializer serializer);
 
   @protected
@@ -1274,6 +1316,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<UwpLoopbackEntry> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_log_window_dto(LogWindowDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
@@ -1492,6 +1537,11 @@ class RustLibWire implements BaseWire {
   void wire__crate__api__get_connection_stats(NativePortType port_) =>
       wasmModule.wire__crate__api__get_connection_stats(port_);
 
+  void wire__crate__api__get_connection_window(
+    NativePortType port_,
+    int offset,
+  ) => wasmModule.wire__crate__api__get_connection_window(port_, offset);
+
   void wire__crate__api__get_connections(NativePortType port_) =>
       wasmModule.wire__crate__api__get_connections(port_);
 
@@ -1504,14 +1554,35 @@ class RustLibWire implements BaseWire {
   void wire__crate__api__get_dns_config(NativePortType port_) =>
       wasmModule.wire__crate__api__get_dns_config(port_);
 
-  void wire__crate__api__get_dns_query_events(NativePortType port_) =>
-      wasmModule.wire__crate__api__get_dns_query_events(port_);
+  void wire__crate__api__get_dns_query_window(
+    NativePortType port_,
+    int offset,
+    String query,
+    String filter,
+  ) => wasmModule.wire__crate__api__get_dns_query_window(
+    port_,
+    offset,
+    query,
+    filter,
+  );
 
   void wire__crate__api__get_external_controller_status(NativePortType port_) =>
       wasmModule.wire__crate__api__get_external_controller_status(port_);
 
   void wire__crate__api__get_general_snapshot(NativePortType port_) =>
       wasmModule.wire__crate__api__get_general_snapshot(port_);
+
+  void wire__crate__api__get_log_window(
+    NativePortType port_,
+    int offset,
+    String level,
+    JSAny diagnostics,
+  ) => wasmModule.wire__crate__api__get_log_window(
+    port_,
+    offset,
+    level,
+    diagnostics,
+  );
 
   void wire__crate__api__get_logs(NativePortType port_, int? lines) =>
       wasmModule.wire__crate__api__get_logs(port_, lines);
@@ -1530,6 +1601,20 @@ class RustLibWire implements BaseWire {
 
   void wire__crate__api__get_rpc_server_status(NativePortType port_) =>
       wasmModule.wire__crate__api__get_rpc_server_status(port_);
+
+  void wire__crate__api__get_rule_matches(
+    NativePortType port_,
+    String needle,
+    int offset,
+    int limit,
+    bool refresh,
+  ) => wasmModule.wire__crate__api__get_rule_matches(
+    port_,
+    needle,
+    offset,
+    limit,
+    refresh,
+  );
 
   void wire__crate__api__get_rules(NativePortType port_) =>
       wasmModule.wire__crate__api__get_rules(port_);
@@ -1972,6 +2057,11 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
 
   external void wire__crate__api__get_connection_stats(NativePortType port_);
 
+  external void wire__crate__api__get_connection_window(
+    NativePortType port_,
+    int offset,
+  );
+
   external void wire__crate__api__get_connections(NativePortType port_);
 
   external void wire__crate__api__get_connections_dto(NativePortType port_);
@@ -1980,13 +2070,25 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
 
   external void wire__crate__api__get_dns_config(NativePortType port_);
 
-  external void wire__crate__api__get_dns_query_events(NativePortType port_);
+  external void wire__crate__api__get_dns_query_window(
+    NativePortType port_,
+    int offset,
+    String query,
+    String filter,
+  );
 
   external void wire__crate__api__get_external_controller_status(
     NativePortType port_,
   );
 
   external void wire__crate__api__get_general_snapshot(NativePortType port_);
+
+  external void wire__crate__api__get_log_window(
+    NativePortType port_,
+    int offset,
+    String level,
+    JSAny diagnostics,
+  );
 
   external void wire__crate__api__get_logs(NativePortType port_, int? lines);
 
@@ -2001,6 +2103,14 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
   );
 
   external void wire__crate__api__get_rpc_server_status(NativePortType port_);
+
+  external void wire__crate__api__get_rule_matches(
+    NativePortType port_,
+    String needle,
+    int offset,
+    int limit,
+    bool refresh,
+  );
 
   external void wire__crate__api__get_rules(NativePortType port_);
 

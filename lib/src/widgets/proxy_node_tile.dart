@@ -235,6 +235,8 @@ class LatencyBadge extends StatelessWidget {
           Flexible(
             child: Text(
               text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelMedium?.copyWith(
                 color: foreground,
                 fontWeight: FontWeight.w700,

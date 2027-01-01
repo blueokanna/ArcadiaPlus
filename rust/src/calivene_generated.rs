@@ -41,7 +41,7 @@ calivene::calivene_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueNom,
 );
 pub(crate) const CALIVENE_CODEGEN_VERSION: &str = "1.1.0";
-pub(crate) const CALIVENE_CODEGEN_CONTENT_HASH: i32 = 969681871;
+pub(crate) const CALIVENE_CODEGEN_CONTENT_HASH: i32 = -1789857903;
 
 // Section: executor
 
@@ -556,6 +556,30 @@ fn wire__crate__api__get_connection_stats_impl(port_: calivene::for_generated::M
         },
     )
 }
+fn wire__crate__api__get_connection_window_impl(
+    port_: calivene::for_generated::MessagePort,
+    offset: impl CstDecode<u32>,
+) {
+    CALIVENE_HANDLER.wrap_async::<calivene::for_generated::DcoCodec, _, _, _>(
+        calivene::for_generated::TaskInfo {
+            debug_name: "get_connection_window",
+            port: Some(port_),
+            mode: calivene::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_offset = offset.cst_decode();
+            move |context| async move {
+                transform_result_dco::<_, _, String>(
+                    (move || async move {
+                        let output_ok = crate::api::get_connection_window(api_offset).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__get_connections_impl(port_: calivene::for_generated::MessagePort) {
     CALIVENE_HANDLER.wrap_async::<calivene::for_generated::DcoCodec, _, _, _>(
         calivene::for_generated::TaskInfo {
@@ -636,18 +660,28 @@ fn wire__crate__api__get_dns_config_impl(port_: calivene::for_generated::Message
         },
     )
 }
-fn wire__crate__api__get_dns_query_events_impl(port_: calivene::for_generated::MessagePort) {
+fn wire__crate__api__get_dns_query_window_impl(
+    port_: calivene::for_generated::MessagePort,
+    offset: impl CstDecode<u32>,
+    query: impl CstDecode<String>,
+    filter: impl CstDecode<String>,
+) {
     CALIVENE_HANDLER.wrap_async::<calivene::for_generated::DcoCodec, _, _, _>(
         calivene::for_generated::TaskInfo {
-            debug_name: "get_dns_query_events",
+            debug_name: "get_dns_query_window",
             port: Some(port_),
             mode: calivene::for_generated::FfiCallMode::Normal,
         },
         move || {
+            let api_offset = offset.cst_decode();
+            let api_query = query.cst_decode();
+            let api_filter = filter.cst_decode();
             move |context| async move {
                 transform_result_dco::<_, _, String>(
                     (move || async move {
-                        let output_ok = crate::api::get_dns_query_events().await?;
+                        let output_ok =
+                            crate::api::get_dns_query_window(api_offset, api_query, api_filter)
+                                .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -690,6 +724,36 @@ fn wire__crate__api__get_general_snapshot_impl(port_: calivene::for_generated::M
                 transform_result_dco::<_, _, String>(
                     (move || async move {
                         let output_ok = crate::api::get_general_snapshot().await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__get_log_window_impl(
+    port_: calivene::for_generated::MessagePort,
+    offset: impl CstDecode<u32>,
+    level: impl CstDecode<String>,
+    diagnostics: impl CstDecode<Vec<String>>,
+) {
+    CALIVENE_HANDLER.wrap_async::<calivene::for_generated::DcoCodec, _, _, _>(
+        calivene::for_generated::TaskInfo {
+            debug_name: "get_log_window",
+            port: Some(port_),
+            mode: calivene::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_offset = offset.cst_decode();
+            let api_level = level.cst_decode();
+            let api_diagnostics = diagnostics.cst_decode();
+            move |context| async move {
+                transform_result_dco::<_, _, String>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::get_log_window(api_offset, api_level, api_diagnostics)
+                                .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -814,6 +878,42 @@ fn wire__crate__api__get_rpc_server_status_impl(port_: calivene::for_generated::
                 transform_result_dco::<_, _, String>(
                     (move || async move {
                         let output_ok = crate::api::get_rpc_server_status().await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__get_rule_matches_impl(
+    port_: calivene::for_generated::MessagePort,
+    needle: impl CstDecode<String>,
+    offset: impl CstDecode<u32>,
+    limit: impl CstDecode<u32>,
+    refresh: impl CstDecode<bool>,
+) {
+    CALIVENE_HANDLER.wrap_async::<calivene::for_generated::DcoCodec, _, _, _>(
+        calivene::for_generated::TaskInfo {
+            debug_name: "get_rule_matches",
+            port: Some(port_),
+            mode: calivene::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_needle = needle.cst_decode();
+            let api_offset = offset.cst_decode();
+            let api_limit = limit.cst_decode();
+            let api_refresh = refresh.cst_decode();
+            move |context| async move {
+                transform_result_dco::<_, _, String>(
+                    (move || async move {
+                        let output_ok = crate::api::get_rule_matches(
+                            api_needle,
+                            api_offset,
+                            api_limit,
+                            api_refresh,
+                        )
+                        .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -2484,6 +2584,20 @@ impl SseDecode for crate::types::ConnectionInfo {
     }
 }
 
+impl SseDecode for crate::types::ConnectionWindowDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut calivene::for_generated::SseDeserializer) -> Self {
+        let mut var_total = <u32>::sse_decode(deserializer);
+        let mut var_offset = <u32>::sse_decode(deserializer);
+        let mut var_rows = <Vec<crate::types::ActiveConnection>>::sse_decode(deserializer);
+        return crate::types::ConnectionWindowDto {
+            total: var_total,
+            offset: var_offset,
+            rows: var_rows,
+        };
+    }
+}
+
 impl SseDecode for crate::types::DnsConfigDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut calivene::for_generated::SseDeserializer) -> Self {
@@ -2571,10 +2685,14 @@ impl SseDecode for crate::types::DnsQuerySnapshot {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut calivene::for_generated::SseDeserializer) -> Self {
         let mut var_events = <Vec<crate::types::DnsQueryEvent>>::sse_decode(deserializer);
+        let mut var_offset = <u32>::sse_decode(deserializer);
+        let mut var_matched = <u32>::sse_decode(deserializer);
         let mut var_total = <u64>::sse_decode(deserializer);
         let mut var_dropped = <u64>::sse_decode(deserializer);
         return crate::types::DnsQuerySnapshot {
             events: var_events,
+            offset: var_offset,
+            matched: var_matched,
             total: var_total,
             dropped: var_dropped,
         };
@@ -2807,6 +2925,20 @@ impl SseDecode for Vec<crate::types::UwpLoopbackEntry> {
             ans_.push(<crate::types::UwpLoopbackEntry>::sse_decode(deserializer));
         }
         return ans_;
+    }
+}
+
+impl SseDecode for crate::types::LogWindowDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut calivene::for_generated::SseDeserializer) -> Self {
+        let mut var_total = <u32>::sse_decode(deserializer);
+        let mut var_offset = <u32>::sse_decode(deserializer);
+        let mut var_lines = <Vec<String>>::sse_decode(deserializer);
+        return crate::types::LogWindowDto {
+            total: var_total,
+            offset: var_offset,
+            lines: var_lines,
+        };
     }
 }
 
@@ -3347,6 +3479,25 @@ impl calivene::IntoIntoDart<crate::types::ConnectionInfo> for crate::types::Conn
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl calivene::IntoDart for crate::types::ConnectionWindowDto {
+    fn into_dart(self) -> calivene::for_generated::DartAbi {
+        [
+            self.total.into_into_dart().into_dart(),
+            self.offset.into_into_dart().into_dart(),
+            self.rows.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl calivene::for_generated::IntoDartExceptPrimitive for crate::types::ConnectionWindowDto {}
+impl calivene::IntoIntoDart<crate::types::ConnectionWindowDto>
+    for crate::types::ConnectionWindowDto
+{
+    fn into_into_dart(self) -> crate::types::ConnectionWindowDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl calivene::IntoDart for crate::types::DnsConfigDto {
     fn into_dart(self) -> calivene::for_generated::DartAbi {
         [
@@ -3424,6 +3575,8 @@ impl calivene::IntoDart for crate::types::DnsQuerySnapshot {
     fn into_dart(self) -> calivene::for_generated::DartAbi {
         [
             self.events.into_into_dart().into_dart(),
+            self.offset.into_into_dart().into_dart(),
+            self.matched.into_into_dart().into_dart(),
             self.total.into_into_dart().into_dart(),
             self.dropped.into_into_dart().into_dart(),
         ]
@@ -3493,6 +3646,23 @@ impl calivene::IntoDart for crate::types::LatencyTestResult {
 impl calivene::for_generated::IntoDartExceptPrimitive for crate::types::LatencyTestResult {}
 impl calivene::IntoIntoDart<crate::types::LatencyTestResult> for crate::types::LatencyTestResult {
     fn into_into_dart(self) -> crate::types::LatencyTestResult {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl calivene::IntoDart for crate::types::LogWindowDto {
+    fn into_dart(self) -> calivene::for_generated::DartAbi {
+        [
+            self.total.into_into_dart().into_dart(),
+            self.offset.into_into_dart().into_dart(),
+            self.lines.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl calivene::for_generated::IntoDartExceptPrimitive for crate::types::LogWindowDto {}
+impl calivene::IntoIntoDart<crate::types::LogWindowDto> for crate::types::LogWindowDto {
+    fn into_into_dart(self) -> crate::types::LogWindowDto {
         self
     }
 }
@@ -3882,6 +4052,15 @@ impl SseEncode for crate::types::ConnectionInfo {
     }
 }
 
+impl SseEncode for crate::types::ConnectionWindowDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut calivene::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.total, serializer);
+        <u32>::sse_encode(self.offset, serializer);
+        <Vec<crate::types::ActiveConnection>>::sse_encode(self.rows, serializer);
+    }
+}
+
 impl SseEncode for crate::types::DnsConfigDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut calivene::for_generated::SseSerializer) {
@@ -3936,6 +4115,8 @@ impl SseEncode for crate::types::DnsQuerySnapshot {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut calivene::for_generated::SseSerializer) {
         <Vec<crate::types::DnsQueryEvent>>::sse_encode(self.events, serializer);
+        <u32>::sse_encode(self.offset, serializer);
+        <u32>::sse_encode(self.matched, serializer);
         <u64>::sse_encode(self.total, serializer);
         <u64>::sse_encode(self.dropped, serializer);
     }
@@ -4171,6 +4352,15 @@ impl SseEncode for Vec<crate::types::UwpLoopbackEntry> {
         for item in self {
             <crate::types::UwpLoopbackEntry>::sse_encode(item, serializer);
         }
+    }
+}
+
+impl SseEncode for crate::types::LogWindowDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut calivene::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.total, serializer);
+        <u32>::sse_encode(self.offset, serializer);
+        <Vec<String>>::sse_encode(self.lines, serializer);
     }
 }
 
@@ -4604,6 +4794,16 @@ mod io {
             }
         }
     }
+    impl CstDecode<crate::types::ConnectionWindowDto> for wire_cst_connection_window_dto {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> crate::types::ConnectionWindowDto {
+            crate::types::ConnectionWindowDto {
+                total: self.total.cst_decode(),
+                offset: self.offset.cst_decode(),
+                rows: self.rows.cst_decode(),
+            }
+        }
+    }
     impl CstDecode<crate::types::DnsConfigDto> for wire_cst_dns_config_dto {
         // Codec=Cst (C-struct based), see doc to use other codecs
         fn cst_decode(self) -> crate::types::DnsConfigDto {
@@ -4659,6 +4859,8 @@ mod io {
         fn cst_decode(self) -> crate::types::DnsQuerySnapshot {
             crate::types::DnsQuerySnapshot {
                 events: self.events.cst_decode(),
+                offset: self.offset.cst_decode(),
+                matched: self.matched.cst_decode(),
                 total: self.total.cst_decode(),
                 dropped: self.dropped.cst_decode(),
             }
@@ -4847,6 +5049,16 @@ mod io {
                 calivene::for_generated::vec_from_leak_ptr(wrap.ptr, wrap.len)
             };
             vec.into_iter().map(CstDecode::cst_decode).collect()
+        }
+    }
+    impl CstDecode<crate::types::LogWindowDto> for wire_cst_log_window_dto {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> crate::types::LogWindowDto {
+            crate::types::LogWindowDto {
+                total: self.total.cst_decode(),
+                offset: self.offset.cst_decode(),
+                lines: self.lines.cst_decode(),
+            }
         }
     }
     impl CstDecode<crate::types::ProxyGroupDto> for wire_cst_proxy_group_dto {
@@ -5136,6 +5348,20 @@ mod io {
             Self::new_with_null_ptr()
         }
     }
+    impl NewWithNullPtr for wire_cst_connection_window_dto {
+        fn new_with_null_ptr() -> Self {
+            Self {
+                total: Default::default(),
+                offset: Default::default(),
+                rows: core::ptr::null_mut(),
+            }
+        }
+    }
+    impl Default for wire_cst_connection_window_dto {
+        fn default() -> Self {
+            Self::new_with_null_ptr()
+        }
+    }
     impl NewWithNullPtr for wire_cst_dns_config_dto {
         fn new_with_null_ptr() -> Self {
             Self {
@@ -5202,6 +5428,8 @@ mod io {
         fn new_with_null_ptr() -> Self {
             Self {
                 events: core::ptr::null_mut(),
+                offset: Default::default(),
+                matched: Default::default(),
                 total: Default::default(),
                 dropped: Default::default(),
             }
@@ -5257,6 +5485,20 @@ mod io {
         }
     }
     impl Default for wire_cst_latency_test_result {
+        fn default() -> Self {
+            Self::new_with_null_ptr()
+        }
+    }
+    impl NewWithNullPtr for wire_cst_log_window_dto {
+        fn new_with_null_ptr() -> Self {
+            Self {
+                total: Default::default(),
+                offset: Default::default(),
+                lines: core::ptr::null_mut(),
+            }
+        }
+    }
+    impl Default for wire_cst_log_window_dto {
         fn default() -> Self {
             Self::new_with_null_ptr()
         }
@@ -5713,6 +5955,14 @@ mod io {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "C" fn calivene_gen_arcadiaplus_wire__crate__api__get_connection_window(
+        port_: i64,
+        offset: u32,
+    ) {
+        wire__crate__api__get_connection_window_impl(port_, offset)
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "C" fn calivene_gen_arcadiaplus_wire__crate__api__get_connections(port_: i64) {
         wire__crate__api__get_connections_impl(port_)
     }
@@ -5733,8 +5983,13 @@ mod io {
     }
 
     #[unsafe(no_mangle)]
-    pub extern "C" fn calivene_gen_arcadiaplus_wire__crate__api__get_dns_query_events(port_: i64) {
-        wire__crate__api__get_dns_query_events_impl(port_)
+    pub extern "C" fn calivene_gen_arcadiaplus_wire__crate__api__get_dns_query_window(
+        port_: i64,
+        offset: u32,
+        query: *mut wire_cst_list_prim_u_8_strict,
+        filter: *mut wire_cst_list_prim_u_8_strict,
+    ) {
+        wire__crate__api__get_dns_query_window_impl(port_, offset, query, filter)
     }
 
     #[unsafe(no_mangle)]
@@ -5747,6 +6002,16 @@ mod io {
     #[unsafe(no_mangle)]
     pub extern "C" fn calivene_gen_arcadiaplus_wire__crate__api__get_general_snapshot(port_: i64) {
         wire__crate__api__get_general_snapshot_impl(port_)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn calivene_gen_arcadiaplus_wire__crate__api__get_log_window(
+        port_: i64,
+        offset: u32,
+        level: *mut wire_cst_list_prim_u_8_strict,
+        diagnostics: *mut wire_cst_list_String,
+    ) {
+        wire__crate__api__get_log_window_impl(port_, offset, level, diagnostics)
     }
 
     #[unsafe(no_mangle)]
@@ -5782,6 +6047,17 @@ mod io {
     #[unsafe(no_mangle)]
     pub extern "C" fn calivene_gen_arcadiaplus_wire__crate__api__get_rpc_server_status(port_: i64) {
         wire__crate__api__get_rpc_server_status_impl(port_)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn calivene_gen_arcadiaplus_wire__crate__api__get_rule_matches(
+        port_: i64,
+        needle: *mut wire_cst_list_prim_u_8_strict,
+        offset: u32,
+        limit: u32,
+        refresh: bool,
+    ) {
+        wire__crate__api__get_rule_matches_impl(port_, needle, offset, limit, refresh)
     }
 
     #[unsafe(no_mangle)]
@@ -6523,6 +6799,13 @@ mod io {
     }
     #[repr(C)]
     #[derive(Clone, Copy)]
+    pub struct wire_cst_connection_window_dto {
+        total: u32,
+        offset: u32,
+        rows: *mut wire_cst_list_active_connection,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy)]
     pub struct wire_cst_dns_config_dto {
         enable: bool,
         listen: *mut wire_cst_list_prim_u_8_strict,
@@ -6566,6 +6849,8 @@ mod io {
     #[derive(Clone, Copy)]
     pub struct wire_cst_dns_query_snapshot {
         events: *mut wire_cst_list_dns_query_event,
+        offset: u32,
+        matched: u32,
         total: u64,
         dropped: u64,
     }
@@ -6686,6 +6971,13 @@ mod io {
     pub struct wire_cst_list_uwp_loopback_entry {
         ptr: *mut wire_cst_uwp_loopback_entry,
         len: i32,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct wire_cst_log_window_dto {
+        total: u32,
+        offset: u32,
+        lines: *mut wire_cst_list_String,
     }
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -6970,6 +7262,27 @@ mod web {
             }
         }
     }
+    impl CstDecode<crate::types::ConnectionWindowDto>
+        for calivene::for_generated::wasm_bindgen::JsValue
+    {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> crate::types::ConnectionWindowDto {
+            let self_ = self
+                .dyn_into::<calivene::for_generated::js_sys::Array>()
+                .unwrap();
+            assert_eq!(
+                self_.length(),
+                3,
+                "Expected 3 elements, got {}",
+                self_.length()
+            );
+            crate::types::ConnectionWindowDto {
+                total: self_.get(0).cst_decode(),
+                offset: self_.get(1).cst_decode(),
+                rows: self_.get(2).cst_decode(),
+            }
+        }
+    }
     impl CstDecode<crate::types::DnsConfigDto> for calivene::for_generated::wasm_bindgen::JsValue {
         // Codec=Cst (C-struct based), see doc to use other codecs
         fn cst_decode(self) -> crate::types::DnsConfigDto {
@@ -7057,14 +7370,16 @@ mod web {
                 .unwrap();
             assert_eq!(
                 self_.length(),
-                3,
-                "Expected 3 elements, got {}",
+                5,
+                "Expected 5 elements, got {}",
                 self_.length()
             );
             crate::types::DnsQuerySnapshot {
                 events: self_.get(0).cst_decode(),
-                total: self_.get(1).cst_decode(),
-                dropped: self_.get(2).cst_decode(),
+                offset: self_.get(1).cst_decode(),
+                matched: self_.get(2).cst_decode(),
+                total: self_.get(3).cst_decode(),
+                dropped: self_.get(4).cst_decode(),
             }
         }
     }
@@ -7284,6 +7599,25 @@ mod web {
                 .iter()
                 .map(CstDecode::cst_decode)
                 .collect()
+        }
+    }
+    impl CstDecode<crate::types::LogWindowDto> for calivene::for_generated::wasm_bindgen::JsValue {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> crate::types::LogWindowDto {
+            let self_ = self
+                .dyn_into::<calivene::for_generated::js_sys::Array>()
+                .unwrap();
+            assert_eq!(
+                self_.length(),
+                3,
+                "Expected 3 elements, got {}",
+                self_.length()
+            );
+            crate::types::LogWindowDto {
+                total: self_.get(0).cst_decode(),
+                offset: self_.get(1).cst_decode(),
+                lines: self_.get(2).cst_decode(),
+            }
         }
     }
     impl CstDecode<Option<String>> for Option<String> {
@@ -7928,6 +8262,14 @@ mod web {
     }
 
     #[wasm_bindgen]
+    pub fn wire__crate__api__get_connection_window(
+        port_: calivene::for_generated::MessagePort,
+        offset: u32,
+    ) {
+        wire__crate__api__get_connection_window_impl(port_, offset)
+    }
+
+    #[wasm_bindgen]
     pub fn wire__crate__api__get_connections(port_: calivene::for_generated::MessagePort) {
         wire__crate__api__get_connections_impl(port_)
     }
@@ -7948,8 +8290,13 @@ mod web {
     }
 
     #[wasm_bindgen]
-    pub fn wire__crate__api__get_dns_query_events(port_: calivene::for_generated::MessagePort) {
-        wire__crate__api__get_dns_query_events_impl(port_)
+    pub fn wire__crate__api__get_dns_query_window(
+        port_: calivene::for_generated::MessagePort,
+        offset: u32,
+        query: String,
+        filter: String,
+    ) {
+        wire__crate__api__get_dns_query_window_impl(port_, offset, query, filter)
     }
 
     #[wasm_bindgen]
@@ -7962,6 +8309,16 @@ mod web {
     #[wasm_bindgen]
     pub fn wire__crate__api__get_general_snapshot(port_: calivene::for_generated::MessagePort) {
         wire__crate__api__get_general_snapshot_impl(port_)
+    }
+
+    #[wasm_bindgen]
+    pub fn wire__crate__api__get_log_window(
+        port_: calivene::for_generated::MessagePort,
+        offset: u32,
+        level: String,
+        diagnostics: calivene::for_generated::wasm_bindgen::JsValue,
+    ) {
+        wire__crate__api__get_log_window_impl(port_, offset, level, diagnostics)
     }
 
     #[wasm_bindgen]
@@ -7995,6 +8352,17 @@ mod web {
     #[wasm_bindgen]
     pub fn wire__crate__api__get_rpc_server_status(port_: calivene::for_generated::MessagePort) {
         wire__crate__api__get_rpc_server_status_impl(port_)
+    }
+
+    #[wasm_bindgen]
+    pub fn wire__crate__api__get_rule_matches(
+        port_: calivene::for_generated::MessagePort,
+        needle: String,
+        offset: u32,
+        limit: u32,
+        refresh: bool,
+    ) {
+        wire__crate__api__get_rule_matches_impl(port_, needle, offset, limit, refresh)
     }
 
     #[wasm_bindgen]

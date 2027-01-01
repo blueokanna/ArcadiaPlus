@@ -53,6 +53,38 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
+  test('a connection window follows byte continuations and discards obsolete replies', () async {
+    final arguments = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final cursor = (call.arguments as Map)['argument'] as String;
+      arguments.add(cursor);
+      if (cursor == 'window:20') {
+        return jsonEncode({
+          'offset': 20,
+          'total': 23,
+          'rows': [row('a')],
+          'next': '4',
+        });
+      }
+      return jsonEncode({
+        'rows': [row('b'), row('c')],
+      });
+    });
+    final page = await client.connectionWindow(
+      offset: 20,
+      isCurrent: () => true,
+    );
+    expect(arguments, ['window:20', '4']);
+    expect(page.rows.map((c) => c.id), ['active/a', 'active/b', 'active/c']);
+    expect(page.total, 23);
+    final stale = await client.connectionWindow(
+      offset: 20,
+      isCurrent: () => false,
+    );
+    expect(stale.rows, isEmpty);
+    expect(arguments.last, 'window:20');
+  });
+
   test('VPN probe selection, measurements and cancellation stay in the owning process', () async {
     final diagnostics =
         DashboardDiagnostics(

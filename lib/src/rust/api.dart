@@ -241,6 +241,9 @@ Future<List<ConnectionDto>> getConnectionsDto() =>
 Future<List<ActiveConnection>> getActiveConnections() =>
     RustLib.instance.api.crateApiGetActiveConnections();
 
+Future<ConnectionWindowDto> getConnectionWindow({required int offset}) =>
+    RustLib.instance.api.crateApiGetConnectionWindow(offset: offset);
+
 Future<void> closeConnection({required String connectionId}) =>
     RustLib.instance.api.crateApiCloseConnection(connectionId: connectionId);
 
@@ -277,6 +280,18 @@ Future<RuleWindowDto> getRulesWindow({
   required int limit,
   required bool refresh,
 }) => RustLib.instance.api.crateApiGetRulesWindow(
+  offset: offset,
+  limit: limit,
+  refresh: refresh,
+);
+
+Future<RuleWindowDto> getRuleMatches({
+  required String needle,
+  required int offset,
+  required int limit,
+  required bool refresh,
+}) => RustLib.instance.api.crateApiGetRuleMatches(
+  needle: needle,
   offset: offset,
   limit: limit,
   refresh: refresh,
@@ -323,9 +338,16 @@ Future<void> stopRecursiveDns() =>
 Future<RecursiveDnsStatus> getRecursiveDnsStatus() =>
     RustLib.instance.api.crateApiGetRecursiveDnsStatus();
 
-/// Bounded completed resolver calls, independent of the engine log level.
-Future<DnsQuerySnapshot> getDnsQueryEvents() =>
-    RustLib.instance.api.crateApiGetDnsQueryEvents();
+/// Filter the latest resolver calls before transferring the requested page.
+Future<DnsQuerySnapshot> getDnsQueryWindow({
+  required int offset,
+  required String query,
+  required String filter,
+}) => RustLib.instance.api.crateApiGetDnsQueryWindow(
+  offset: offset,
+  query: query,
+  filter: filter,
+);
 
 /// Clear in-memory query history without touching DNS caches or active traffic.
 Future<void> clearDnsQueryEvents() =>
@@ -333,6 +355,16 @@ Future<void> clearDnsQueryEvents() =>
 
 Future<List<String>> getLogs({int? lines}) =>
     RustLib.instance.api.crateApiGetLogs(lines: lines);
+
+Future<LogWindowDto> getLogWindow({
+  required int offset,
+  required String level,
+  required List<String> diagnostics,
+}) => RustLib.instance.api.crateApiGetLogWindow(
+  offset: offset,
+  level: level,
+  diagnostics: diagnostics,
+);
 
 Future<void> clearLogs() => RustLib.instance.api.crateApiClearLogs();
 

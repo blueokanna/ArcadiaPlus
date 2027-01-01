@@ -19,6 +19,7 @@
 
 mod binary_rules;
 mod calivene_generated;
+mod diagnostics;
 mod engine_profile;
 mod geo_database;
 mod logging;

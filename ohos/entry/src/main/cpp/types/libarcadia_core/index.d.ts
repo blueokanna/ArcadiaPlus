@@ -19,6 +19,7 @@ export const isRunning: () => boolean;
 export const query: (command: string, argument: string) => string | null;
 export const rules: (argument: string) => Promise<string | null>;
 export const measureSpeed: (ticket: string) => Promise<string | null>;
+export const measureLatency: (request: string) => Promise<string | null>;
 export const selector: (group: string, member?: string) => string | null;
 export const setProxyMode: (mode: string) => number;
 export const setProtectCallback: (callback?: (fd: number, ticket: number) => void) => number;

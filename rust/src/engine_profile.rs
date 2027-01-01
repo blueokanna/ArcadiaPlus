@@ -48,8 +48,6 @@ fn notify_network_change(input: &std::ffi::CStr) -> i32 {
         if !corduit::rpc::CORDUIT_METHODS.contains(&"notify_network_change") {
             return 0;
         }
-        // SAFETY: both strings outlive the call and the returned allocation is
-        // released exactly once with the same library's deallocator.
         let status = unsafe {
             let result =
                 corduit::ffi::corduit_call(c"notify_network_change".as_ptr(), input.as_ptr());
@@ -87,6 +85,66 @@ pub(crate) fn initialize(json: String) -> Result<(), CorduitError> {
 pub(crate) fn reload(json: String) -> Result<(), CorduitError> {
     check_outbound_wire(&json)?;
     api::reload_corduit(json)
+}
+
+pub(crate) fn latency(tag: String, url: String, timeout_ms: u64) -> Result<u64, String> {
+    if tag.is_empty() || tag.len() > 2048 || url.len() > 8192 || !(1..=60_000).contains(&timeout_ms)
+    {
+        return Err("invalid".into());
+    }
+    api::test_proxy_latency_dto(tag, url, timeout_ms).map_err(|error| probe_failure(&error))
+}
+
+fn probe_failure(error: &str) -> String {
+    if let Some((_, code)) = error.rsplit_once("Probe returned HTTP ")
+        && let Ok(status) = code.parse::<u16>()
+        && (400..600).contains(&status)
+    {
+        return format!("http:{status}");
+    }
+    let error = error.to_ascii_lowercase();
+    // Corduit sets a deadline on blocking probe I/O. Socket timeouts can
+    // surface as WouldBlock, with the OS code preserved in Corduit's string.
+    let probe_io = [
+        "probe status read failed:",
+        "probe write failed:",
+        "probe tls handshake failed:",
+        "invalid interim probe head:",
+    ]
+    .iter()
+    .any(|context| error.contains(context));
+    let socket_timeout = probe_io
+        && (error.ends_with("would block")
+            || error
+                .strip_suffix(')')
+                .and_then(|message| message.rsplit_once(" (os error "))
+                .and_then(|(_, code)| code.parse().ok())
+                .map(std::io::Error::from_raw_os_error)
+                .is_some_and(|error| error.kind() == std::io::ErrorKind::WouldBlock));
+    if socket_timeout
+        || error.contains("timed out")
+        || error.contains("timeout")
+        || error.contains("deadline exceeded")
+    {
+        "timeout"
+    } else if error.contains("certificate") || error.contains("trusted root") {
+        "certificate"
+    } else if error.contains("dns") || error.contains("resolv") {
+        "dns"
+    } else if error.contains("authentication") || error.contains("407 proxy") {
+        "authentication"
+    } else if error.contains("tls") {
+        "tls"
+    } else if error.contains("refused") {
+        "refused"
+    } else if error.contains("unreachable") || error.contains("no route") {
+        "unreachable"
+    } else if error.contains("not found") || error.contains("not initialized") {
+        "unavailable"
+    } else {
+        "transport"
+    }
+    .into()
 }
 
 /// A legacy `relay` snapshot may have used failover. Ordered chains stored
@@ -188,6 +246,33 @@ fn check_legacy_settings(json: &str) -> Result<(), CorduitError> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn blocking_probe_io_reports_socket_deadlines() {
+    let would_block = if cfg!(windows) {
+        10035
+    } else if cfg!(target_vendor = "apple") {
+        35
+    } else {
+        11
+    };
+    let error = std::io::Error::from_raw_os_error(would_block);
+    assert_eq!(
+        probe_failure(&format!("Probe status read failed: Io: {error}")),
+        "timeout"
+    );
+    assert_eq!(
+        probe_failure("Probe write failed: operation would block"),
+        "timeout"
+    );
+    assert_eq!(probe_failure(&format!("DNS lookup failed: {error}")), "dns");
+    assert_eq!(
+        probe_failure("Probe status read failed: connection reset"),
+        "transport"
+    );
+    assert_eq!(probe_failure("Probe returned HTTP 503"), "http:503");
 }
 
 #[cfg(test)]

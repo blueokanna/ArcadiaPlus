@@ -7,6 +7,7 @@ import 'package:path/path.dart' as path;
 
 import 'android_environment.dart';
 import 'cargo.dart';
+import 'courierust.dart';
 import 'environment.dart';
 import 'options.dart';
 import 'rustup.dart';
@@ -132,6 +133,13 @@ class RustBuilder {
       'run',
       _toolchain,
       'cargo',
+      if (target.android != null)
+        ...courierustAndroidFlags(
+          manifestDir: environment.manifestDir,
+          targetDir: environment.targetTempDir,
+          toolchain: _toolchain,
+          target: target.rust,
+        ),
       'build',
       ...extraArgs,
       '--manifest-path',

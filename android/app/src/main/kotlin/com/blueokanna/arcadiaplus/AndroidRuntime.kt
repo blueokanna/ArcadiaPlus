@@ -3,6 +3,7 @@ package com.blueokanna.arcadiaplus
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.NetworkCapabilities
 import android.net.Network
 import android.net.VpnService
@@ -37,7 +38,6 @@ internal object AndroidRuntime {
     private val startupTimeout = Runnable {
         if (!ready && queued.isNotEmpty()) {
             Log.w("ArcadiaRuntime", "Dart did not acknowledge startup")
-            // Dequeue failures on the main thread, just like the ready event.
             drainQueue()
         }
     }
@@ -45,8 +45,17 @@ internal object AndroidRuntime {
     private val routes = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = changed()
         override fun onLost(network: Network) = changed()
+        override fun onLinkPropertiesChanged(network: Network, props: LinkProperties) = changed()
         private fun changed() {
-            main.post { if (ready) platform?.invokeMethod("networkChanged", null) }
+            val context = activity?.applicationContext ?: return
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { ArcadiaPlusVpnService.updateUncapturedNetwork(context) }
+                } catch (error: RuntimeException) {
+                    Log.w("ArcadiaRuntime", "Physical DNS refresh deferred", error)
+                }
+                if (ready) platform?.invokeMethod("networkChanged", null)
+            }
         }
     }
 
@@ -148,7 +157,6 @@ internal object AndroidRuntime {
             if (ready) {
                 dispatch()
             } else {
-                // Only bound startup. An active rule download has its own deadlines.
                 if (queued.isEmpty()) main.postDelayed(startupTimeout, 30_000L)
                 queued.add(::dispatch)
             }
@@ -172,14 +180,15 @@ internal object AndroidRuntime {
                 "wallpaperColor" -> scope.launch {
                     result.success(withContext(Dispatchers.IO) { DeviceAppearance.wallpaperColor(app) })
                 }
-                "pickWallpaper" -> activity?.pickWallpaper(result) ?: result.success(null)
+                "pickWallpaper", "pickProfileQr" -> activity?.pickImage(
+                    result, scanQr = call.method == "pickProfileQr",
+                ) ?: result.success(null)
                 "feedback" -> {
                     when (val kind = call.arguments as? String) {
                         "selection", "action", "scroll" -> {
                             try {
                                 activity?.let { DeviceAppearance.feedback(it, kind) }
                             } catch (_: RuntimeException) {
-                                // Feedback can be unavailable on an OEM device.
                             }
                         }
                     }
@@ -212,20 +221,28 @@ internal object AndroidRuntime {
         try {
             next.dartExecutor.executeDartEntrypoint(entry)
         } catch (error: RuntimeException) {
-            // Never return a failed engine to a later Activity or tile command.
             destroyEngine()
             throw error
         }
         return next
     }
 
-    fun copyWallpaper(context: Context, uri: android.net.Uri, result: MethodChannel.Result) {
+    fun readImage(context: Context, uri: android.net.Uri, scanQr: Boolean, result: MethodChannel.Result) {
         scope.launch {
             try {
-                val path = withContext(Dispatchers.IO) { DeviceAppearance.copyWallpaper(context, uri) }
-                result.success(path)
-            } catch (error: Exception) {
-                result.error("read", error.message, null)
+                val value = withContext(Dispatchers.IO) {
+                    val file = PickedImage.copy(context, uri)
+                    if (scanQr) {
+                        try { ProfileQrPhoto.scan(file) } finally { file.delete() }
+                    } else file.absolutePath
+                }
+                result.success(value)
+            } catch (_: PickedImage.TooLarge) {
+                result.error("limit", "Image exceeds the size limit", null)
+            } catch (_: Exception) {
+                result.error("read", "Cannot read the selected image", null)
+            } catch (_: OutOfMemoryError) {
+                result.error("read", "Insufficient memory for this image", null)
             }
         }
     }
@@ -266,7 +283,6 @@ internal object AndroidRuntime {
     fun hasOtherVpn(context: Context): Boolean {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         if (ArcadiaPlusVpnService.isRunning) return false
-        // Split-tunnel VPNs may exclude this UID from the default network.
         @Suppress("DEPRECATION")
         return connectivity.allNetworks.any { network ->
             connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
@@ -315,6 +331,32 @@ internal object AndroidRuntime {
             status
         }
         when (call.method) {
+            "stageRuleFile" -> worker {
+                RuleFileIO.stage(
+                    context.filesDir, context.cacheDir,
+                    java.io.File(call.argument<String>("source") ?: return@worker null),
+                    java.io.File(call.argument<String>("staging") ?: return@worker null),
+                )
+            }
+            "ruleFileDigest" -> worker {
+                RuleFileIO.digest(
+                    context.filesDir, context.cacheDir,
+                    java.io.File(call.argument<String>("path") ?: return@worker null),
+                )
+            }
+            "prepareDomainRules" -> worker {
+                DomainRuleFile.prepare(
+                    context.filesDir, context.cacheDir,
+                    java.io.File(call.argument<String>("staging") ?: return@worker null),
+                )
+            }
+            "readProfilePreview" -> worker {
+                ProfilePreview.read(
+                    context.filesDir, call.argument<String>("name") ?: "",
+                    call.argument<Int>("head") ?: -1, call.argument<Int>("tail") ?: -1,
+                    call.argument<String>("digest") ?: "",
+                )
+            }
             "startVpn" -> {
                 if (hasOtherVpn(context)) {
                     result.error("VPN_BUSY", "Another VPN is active. Use Root capture or disconnect it first.", null)
@@ -380,6 +422,10 @@ internal object AndroidRuntime {
             }
             "getNativeLibraryInfo" -> result.success(ArcadiaPlusVpnService.getLibraryInfo(context))
             "isNativeLibraryLoaded" -> result.success(ArcadiaPlusVpnService.isLibraryLoaded)
+            "preparePhysicalDns" -> worker {
+                ArcadiaPlusVpnService.updateUncapturedNetwork(context)
+                null
+            }
             "resolveProbeHost", "resolveMaintenanceHost" -> {
                 val host = call.argument<String>("host")
                 val dns = call.argument<String>("dns")
@@ -388,8 +434,6 @@ internal object AndroidRuntime {
                     if (host.isNullOrEmpty() || host.length > 253 || dns.isNullOrEmpty() ||
                         ArcadiaPlusVpnService.transitioning) return@worker null
                     if (ArcadiaPlusVpnService.isRunning) {
-                        // Keep Fake-IP and domain routing intact. Bind lookups to this
-                        // specific VPN network and never retry via the default network.
                         if (!maintenance || !ArcadiaPlusVpnService.protectDns) return@worker null
                         val manager = context.getSystemService(ConnectivityManager::class.java)
                         val network = manager.activeNetwork ?: return@worker null

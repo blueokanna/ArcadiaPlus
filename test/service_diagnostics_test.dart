@@ -55,6 +55,37 @@ void main() {
     },
   );
 
+  test(
+    'profile startup diagnostics keep locations without exposing inputs',
+    () {
+      const location = 'Invalid profile syntax at line 3, column 14';
+      expect(
+        ServiceDiagnostics.profileFailure(const FormatException(location)),
+        location,
+      );
+      for (final error in [
+        const FormatException(
+          'Required routing data unavailable: RULE-SET,private-marker',
+        ),
+        const FormatException('$location\nprivate-marker'),
+        const FormatException('Bad input', 'private-marker'),
+        StateError('private-marker'),
+        const FileSystemException('open failed', 'private-marker'),
+        'native error: private-marker',
+      ]) {
+        ServiceDiagnostics.failure(ServiceDiagnostics.profileFailure(error));
+      }
+      expect(
+        ServiceDiagnostics.entries.first,
+        contains('routing data unavailable'),
+      );
+      expect(
+        ServiceDiagnostics.entries.join(),
+        isNot(contains('private-marker')),
+      );
+    },
+  );
+
   test('startup diagnostics are bounded and single-line', () {
     for (var i = 0; i < 50; i++) {
       ServiceDiagnostics.failure('failure $i\nrollback');

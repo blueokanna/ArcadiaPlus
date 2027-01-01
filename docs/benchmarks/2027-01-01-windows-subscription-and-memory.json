@@ -1,0 +1,68 @@
+{
+  "date": "2027-01-01",
+  "baseRevision": "1c3971fe19a6db99657db9192158c0c4bf3cc1f5",
+  "source": "Local development changes on dev",
+  "platform": "Windows x64",
+  "engine": "Corduit v0.5.3",
+  "liveSubscription": {
+    "scope": "One private Clash subscription fetched over HTTPS by the application's URL importer. The app state and Corduit used isolated profile storage and a loopback mixed listener with automatic WinINET configuration disabled. Counts and failure categories omit addresses, labels and credentials.",
+    "sourceBytes": 59877,
+    "sourceAddressPreserved": true,
+    "outbounds": {"hysteria2": 33, "vless": 48},
+    "groups": 3,
+    "rules": 514,
+    "explicitVerificationBypassCount": 33,
+    "importElapsedMs": 2070,
+    "firstPass": {
+      "endpoint": "https://www.gstatic.com/generate_204",
+      "deadlineMs": 5000,
+      "concurrency": 4,
+      "attempted": 81,
+      "reachable": 77,
+      "reachableByType": {"hysteria2": 32, "vless": 45},
+      "failures": {"timeout": 2, "tls": 2}
+    },
+    "retries": {
+      "sameEndpointRecovered": 2,
+      "alternateEndpoint": "https://cp.cloudflare.com/generate_204",
+      "alternateDeadlineMs": 8000,
+      "alternateEndpointRecovered": 0,
+      "totalReachable": 79,
+      "remainingByFailure": {"timeout": 1, "tls": 1},
+      "remainingByType": {"hysteria2": 1, "vless": 1},
+      "rootCausesDetermined": false
+    },
+    "forwarding": [
+      {"mode": "global", "selectedProtocol": "hysteria2", "httpStatus": 204},
+      {"mode": "global", "selectedProtocol": "vless", "httpStatus": 204},
+      {"mode": "rule", "httpStatus": 204, "ruleHits": 1}
+    ],
+    "winInetSettingsPreserved": true
+  },
+  "memoryPressure": {
+    "scope": "One isolated Windows Release run. The app rendered the startup notice and dashboard, prepared bundled GeoIP and a synthetic local rule list, then received a Flutter memory-pressure notification before forwarding 16 concurrent loopback requests. Host RAM was unrestricted.",
+    "entryPoint": "scripts/verify_memory_budget.dart",
+    "argument": "--memory-pressure",
+    "executableSha256": "e5f0482ebb9550d0525686312998cabf180a8873784f2b825a1c966bb497a4be",
+    "renderer": "Impeller OpenGLESSDF",
+    "memoryPressureVerified": true,
+    "entries": 150001,
+    "requests": 16,
+    "ruleHits": 16,
+    "dashboardRssBytes": 166133760,
+    "runningRssBytes": 192679936,
+    "peakRssBytes": 192847872,
+    "budgetBytes": 300000000
+  },
+  "windowsReleaseStartup": {
+    "scope": "One launch of the standard Windows Release bundle to a responsive first-use window, followed by a normal close. Window readiness was sampled every 350 ms.",
+    "entryPoint": "lib/main.dart",
+    "version": "1.1.5+4",
+    "firstWindowObservedMs": 1146,
+    "exitCode": 0,
+    "sharedPreferencesPreserved": true,
+    "winInetSettingsPreserved": true,
+    "executableSha256": "8254d64130d5a4c8f769e3c9fb0ec89db44c4de486118b71697a2ae881a9496c",
+    "dartAppSha256": "9d78bd44b5aeeaca885ede23016920ac33a516d241a761bdc8604e86931b1184"
+  }
+}

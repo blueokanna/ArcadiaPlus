@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../utils/bounded_bytes.dart';
 import 'profile_download.dart';
 
 /// A profile that normally reads credentials from a terminal or a sidecar.
@@ -45,7 +46,7 @@ abstract final class OpenVpnImport {
 
   static String convert(String input, {String? username, String? password}) {
     const limit = 1 << 20;
-    if (input.length > limit || utf8.encode(input).length > limit) {
+    if (input.length > limit || utf8Length(input) > limit) {
       throw const SubscriptionTooLarge();
     }
     final nodes = <({String server, int? port, String? proto})>[];
@@ -53,7 +54,7 @@ abstract final class OpenVpnImport {
     final seen = <String>{};
     final blocks = <String>{};
     final requested = <String>{};
-    final body = const LineSplitter().convert(input);
+    final body = LineSplitter.split(input).take(32769).toList(growable: false);
     if (body.length > 32768) throw const SubscriptionTooLarge();
     var client = false;
     var needsLogin = false;
@@ -113,7 +114,7 @@ abstract final class OpenVpnImport {
           options['password'] = body[start + 1];
         } else {
           final block = body.getRange(start, i).join('\n').trim();
-          if (block.isEmpty || utf8.encode(block).length >= 262144) reject();
+          if (block.isEmpty || utf8Length(block) >= 262144) reject();
           options[_inline[tag]!] = '$block\n';
         }
         continue;
@@ -227,7 +228,7 @@ abstract final class OpenVpnImport {
         if (value.isEmpty ||
             value.trim() != value ||
             _unsafe.hasMatch(value) ||
-            utf8.encode(value).length > 127) {
+            utf8Length(value) > 127) {
           reject();
         }
       }
@@ -247,7 +248,8 @@ abstract final class OpenVpnImport {
     // Inline keys may be large. Serialize credentials just once and bound
     // expansion before writing the next endpoint into the resulting profile.
     final common = jsonEncode(options);
-    final bytes = utf8.encode(common).length;
+    final bytes = utf8Length(common);
+    final fields = common.substring(1);
     var size = 128;
     final members = <String>[];
     final out = StringBuffer('{"proxies":[');
@@ -265,7 +267,7 @@ abstract final class OpenVpnImport {
       if (index > 0) out.write(',');
       out.write(meta.substring(0, meta.length - 1));
       out.write(',');
-      out.write(common.substring(1));
+      out.write(fields);
       members.add(name);
     }
     out.write('],"proxy-groups":[{"name":"Proxy","type":"select","proxies":');

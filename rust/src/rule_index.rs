@@ -31,6 +31,8 @@ struct Snapshot {
     taken_at: Instant,
     rules: Vec<engine::RuleDto>,
     total_matches: u64,
+    // Only one query per snapshot. Store indices, never duplicate rule text.
+    search: Option<(String, Vec<u32>)>,
 }
 
 impl Snapshot {
@@ -48,7 +50,36 @@ impl Snapshot {
         Self {
             taken_at,
             total_matches: total_matches(&rules),
+            search: None,
             rules,
+        }
+    }
+
+    fn search_window(&mut self, needle: &str, offset: u32, limit: u32) -> RuleWindowDto {
+        let query = needle.trim().to_lowercase();
+        if self.search.as_ref().is_none_or(|(key, _)| key != &query) {
+            let indices = if query.is_empty() {
+                Vec::new()
+            } else {
+                self.rules
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, row)| matches(row, &query))
+                    .map(|(i, _)| i as u32)
+                    .collect()
+            };
+            self.search = Some((query, indices));
+        }
+        let indices = &self.search.as_ref().unwrap().1;
+        let (total, offset, window) = portable::window(indices, offset, limit);
+        RuleWindowDto {
+            total,
+            offset,
+            total_matches: self.total_matches,
+            rules: window
+                .iter()
+                .map(|&i| RuleDto::from(&self.rules[i as usize]))
+                .collect(),
         }
     }
 }
@@ -61,10 +92,10 @@ pub(crate) fn invalidate() {
     *SNAPSHOT.lock() = None;
 }
 
-fn with_snapshot<T>(force: bool, project: impl FnOnce(&Snapshot) -> T) -> Result<T, String> {
+fn with_snapshot<T>(force: bool, project: impl FnOnce(&mut Snapshot) -> T) -> Result<T, String> {
     let mut slot = SNAPSHOT.lock();
     if !force
-        && let Some(current) = slot.as_ref()
+        && let Some(current) = slot.as_mut()
         && current.taken_at.elapsed() < SNAPSHOT_TTL
     {
         return Ok(project(current));
@@ -90,6 +121,17 @@ pub fn window(offset: u32, limit: u32, refresh: bool) -> Result<RuleWindowDto, S
             total_matches: snapshot.total_matches,
             rules: slice,
         }
+    })
+}
+
+pub fn search_window(
+    needle: &str,
+    offset: u32,
+    limit: u32,
+    refresh: bool,
+) -> Result<RuleWindowDto, String> {
+    with_snapshot(refresh, |snapshot| {
+        snapshot.search_window(needle, offset, limit)
     })
 }
 
@@ -158,6 +200,23 @@ mod tests {
             outbound: outbound.to_string(),
             matched_count: 0,
         }
+    }
+    #[test]
+    fn search_windows_reuse_only_the_latest_query_and_can_cross_5000() {
+        let mut snapshot = Snapshot::new(
+            (0..5023)
+                .map(|i| rule("DOMAIN", &format!("edge-{i}"), "Proxy"))
+                .collect(),
+        );
+        let page = snapshot.search_window("EDGe", 5000, 20);
+        assert_eq!(
+            (page.total, page.offset, page.rules.len()),
+            (5023, 5000, 20)
+        );
+        assert_eq!(page.rules[0].payload, "edge-5000");
+        assert_eq!(snapshot.search_window("edge", 5020, 20).rules.len(), 3);
+        assert_eq!(snapshot.search_window("edge-5022", 20, 20).offset, 1);
+        assert_eq!(snapshot.search_window("  ", 0, 20).total, 0);
     }
     fn table() -> Vec<engine::RuleDto> {
         vec![

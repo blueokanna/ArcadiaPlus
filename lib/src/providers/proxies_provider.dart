@@ -10,7 +10,6 @@ import 'package:arcadiaplus/src/services/proxy_selection_service.dart';
 import 'package:arcadiaplus/src/utils/serial_task_queue.dart';
 import 'package:arcadiaplus/src/services/proxy_selection_events.dart';
 import 'package:arcadiaplus/src/services/profile_selections.dart';
-import 'package:arcadiaplus/src/utils/applied_configuration.dart';
 import 'package:arcadiaplus/src/utils/app_memory_policy.dart';
 
 class LatencyResult {
@@ -24,13 +23,70 @@ class LatencyResult {
     this.isSuccess = false,
     this.error,
   });
+
+  // Transport errors can quote proxy credentials, host names and URL tokens.
+  // Never retain the native exception or an arbitrary substring of it.
+  static String failure(Object error) {
+    if (error is LatencyProbeFailure) {
+      final code = error.code;
+      if (RegExp(r'^http:[45]\d{2}$').hasMatch(code)) {
+        return 'HTTP ${code.substring(5)}';
+      }
+      return const {
+            'timeout',
+            'certificate',
+            'dns',
+            'authentication',
+            'tls',
+            'refused',
+            'unreachable',
+          }.contains(code)
+          ? code
+          : 'connection';
+    }
+    final text = error.toString().toLowerCase();
+    final status = RegExp(r'probe returned http ([1-5]\d\d)\b')
+        .firstMatch(text);
+    if (status != null) return 'HTTP ${status[1]}';
+    if (error is TimeoutException ||
+        text.contains('timed out') ||
+        text.contains('timeout') ||
+        text.contains('deadline')) {
+      return 'timeout';
+    }
+    if (text.contains('certificate') ||
+        text.contains('trusted root') ||
+        text.contains('x509')) {
+      return 'certificate';
+    }
+    if (text.contains('dns') ||
+        text.contains('resolv') ||
+        text.contains('host lookup')) {
+      return 'dns';
+    }
+    if (text.contains('authentication') ||
+        text.contains('unauthorized') ||
+        text.contains('407 proxy')) {
+      return 'authentication';
+    }
+    if (text.contains('tls') || text.contains('ssl')) return 'tls';
+    if (text.contains('refused')) return 'refused';
+    if (text.contains('unreachable') || text.contains('no route')) {
+      return 'unreachable';
+    }
+    return 'connection';
+  }
 }
+
+Future<ParsedClashConfig> _readNodes(PreviewRequest request) async =>
+    ConfigConverter.parseProxyConfig(await StorageService.readPreview(request));
 
 class ProxiesProvider extends ChangeNotifier {
   ProxiesProvider({
     ProxyEngine? engine,
     Future<SharedPreferences> Function()? preferences,
     this.prepareEngine,
+    this.onViewActivity,
   }) : _engine = engine ?? ConfiguredProxyEngine.instance,
        _preferences = preferences ?? SharedPreferences.getInstance {
     _engine.addListener(_onEngineChanged);
@@ -38,12 +94,13 @@ class ProxiesProvider extends ChangeNotifier {
 
   final ProxyEngine _engine;
   final Future<void> Function(String? profileId)? prepareEngine;
+  final void Function(bool active)? onViewActivity;
   final Future<SharedPreferences> Function() _preferences;
   late final _selection = ProxySelectionService(_engine);
   final _operations = SerialTaskQueue();
   final _persistence = SerialTaskQueue();
   ParsedClashConfig? _config;
-  String? _profileDigest;
+  ProfileFileStamp? _profileFile;
   String? _profileId;
   String? _selectedGroupName;
   final Map<String, String> _selectedProxies = {};
@@ -52,7 +109,7 @@ class ProxiesProvider extends ChangeNotifier {
   final Map<String, ParsedProxyGroup> _groupsByName = {};
   final Map<String, int> _pendingSelections = {};
   final Map<String, (int, int)> _pendingProbes = {};
-  final Map<String, Future<void>> _probes = {};
+  final Map<(int, int, String, (String, int)), Future<void>> _probes = {};
   (int, Future<void>)? _preparingEngine;
   final Queue<Completer<void>> _probeWaiters = Queue();
   int _activeProbes = 0;
@@ -62,6 +119,8 @@ class ProxiesProvider extends ChangeNotifier {
   bool _disposed = false;
   bool _isLoading = false;
   bool _isTesting = false;
+  int _viewCount = 0;
+  bool _viewActive = false;
   String? _error;
   String searchQuery = '';
 
@@ -81,7 +140,8 @@ class ProxiesProvider extends ChangeNotifier {
       _config != null &&
       (canTestLatency || prepareEngine != null);
   String? get error => _error;
-  List<ParsedProxyGroup> get proxyGroups => _config?.proxyGroups ?? const [];
+  List<ParsedProxyGroup> _visibleGroups = const [];
+  List<ParsedProxyGroup> get proxyGroups => _visibleGroups;
   List<ParsedProxy> get proxies => _config?.proxies ?? const [];
   ParsedProxyGroup? get selectedGroup => _groupsByName[_selectedGroupName];
   bool _ipTunnelProbe = false;
@@ -107,7 +167,7 @@ class ProxiesProvider extends ChangeNotifier {
     return proxy?.supportsHttpProbe == true ||
         (_ipTunnelProbe &&
             ConfigConverter.ipTunnelProtocols.contains(proxy?.engineType)) ||
-        _groupsByName[name]?.isRelay == true;
+        _groupsByName.containsKey(name);
   }
 
   bool get hasProbeTargets {
@@ -144,6 +204,34 @@ class ProxiesProvider extends ChangeNotifier {
     _notify();
   }
 
+  void retainView() {
+    _viewCount++;
+    if (!_viewActive) {
+      _viewActive = true;
+      onViewActivity?.call(true);
+    }
+  }
+
+  void _releaseIfIdle() {
+    if (!_viewActive || _viewCount != 0 || _probes.isNotEmpty) return;
+    _viewActive = false;
+    onViewActivity?.call(false);
+  }
+
+  void releaseView() {
+    assert(_viewCount > 0);
+    if (--_viewCount != 0) return;
+    unawaited(
+      _operations.run(() async {
+        if (_disposed || _viewCount != 0) return;
+        await _persistence.run(() async {});
+        if (_disposed || _viewCount != 0) return;
+        clear();
+        _releaseIfIdle();
+      }),
+    );
+  }
+
   Future<void> loadFromActiveProfile() => _operations.run(() async {
     if (_disposed) return;
     final generation = ++_generation;
@@ -152,43 +240,49 @@ class ProxiesProvider extends ChangeNotifier {
     _error = null;
     _notify();
     try {
-      final id = await StorageService.instance.getActiveProfileId();
-      final yaml = id == null
-          ? null
-          : await StorageService.instance.getProfileConfig(id);
+      final storage = StorageService.instance;
+      final id = await storage.getActiveProfileId();
+      final source = id == null ? null : await storage.resolvedFileStamp(id);
       if (!_current(generation)) return;
       if (_profileId != id) {
         _profileId = id;
-        _profileDigest = null;
+        _profileFile = null;
         _replaceConfig(null);
         _selectedProxies.clear();
         _selectedGroupName = null;
       }
-      if (yaml == null) {
+      if (source == null || id == null) {
         _replaceConfig(null);
-        _profileDigest = null;
+        _profileFile = null;
         if (id != null) _error = 'The active profile file is missing.';
         return;
       }
-      final digest = yaml.length < 65536
-          ? AppliedConfiguration.fingerprint(yaml)
-          : await compute(AppliedConfiguration.fingerprint, yaml);
-      if (!_current(generation)) return;
-      if (_config != null && _profileDigest == '$id:$digest') {
+      if (_config != null && _profileFile == source) {
         await _syncSelections(generation);
         return;
       }
-      final parsed = await compute(ConfigConverter.parseProxyConfig, yaml);
+      // Open and parse on one worker. No raw profile, full rule list or
+      // separate fingerprint pass crosses the UI isolate.
+      final parsed = await compute(_readNodes, source.preview);
+      if (await storage.getActiveProfileId() != id ||
+          await storage.resolvedFileStamp(id) != source) {
+        if (_current(generation)) {
+          _replaceConfig(null);
+          _profileFile = null;
+          unawaited(loadFromActiveProfile());
+        }
+        return;
+      }
       if (!_current(generation)) return;
       _replaceConfig(parsed);
-      _profileDigest = null;
+      _profileFile = null;
       final prefs = await _preferences();
       if (!_current(generation)) return;
       final savedGroup = prefs.getString(ProfileSelections.groupKey(id));
-      if (_groupsByName.containsKey(savedGroup)) {
+      if (_groupsByName[savedGroup]?.hidden == false) {
         _selectedGroupName = savedGroup;
       }
-      for (final group in proxyGroups) {
+      for (final group in _groupsByName.values) {
         if (!canSelectGroup(group.name)) continue;
         final saved = prefs.getString(ProfileSelections.key(id, group.name));
         if (saved != null && group.proxies.contains(saved)) {
@@ -196,9 +290,13 @@ class ProxiesProvider extends ChangeNotifier {
         }
       }
       await _syncSelections(generation);
-      if (_current(generation)) _profileDigest = '$id:$digest';
-    } catch (error) {
-      if (_current(generation)) _error = error.toString();
+      if (_current(generation)) _profileFile = source;
+    } catch (_) {
+      if (_current(generation)) {
+        _profileFile = null;
+        _replaceConfig(null);
+        _error = 'Could not load the selected profile.';
+      }
     } finally {
       if (_current(generation)) {
         _isLoading = false;
@@ -209,23 +307,27 @@ class ProxiesProvider extends ChangeNotifier {
 
   void _replaceConfig(ParsedClashConfig? config) {
     _config = config;
+    final allGroups = config?.proxyGroups ?? const <ParsedProxyGroup>[];
+    _visibleGroups = allGroups.any((g) => g.hidden)
+        ? allGroups.where((g) => !g.hidden).toList(growable: false)
+        : allGroups;
     _proxiesByName
       ..clear()
       ..addEntries(proxies.map((p) => MapEntry(p.name, p)));
     _groupsByName
       ..clear()
-      ..addEntries(proxyGroups.map((g) => MapEntry(g.name, g)));
+      ..addEntries(allGroups.map((g) => MapEntry(g.name, g)));
     _selectedProxies.removeWhere(
       (group, proxy) =>
           !canSelectGroup(group) ||
           !(_groupsByName[group]?.proxies.contains(proxy) ?? false),
     );
-    for (final group in proxyGroups) {
+    for (final group in allGroups) {
       if (canSelectGroup(group.name) && group.proxies.isNotEmpty) {
         _selectedProxies.putIfAbsent(group.name, () => group.proxies.first);
       }
     }
-    if (!_groupsByName.containsKey(_selectedGroupName)) {
+    if (_groupsByName[_selectedGroupName]?.hidden != false) {
       _selectedGroupName = proxyGroups.firstOrNull?.name;
     }
     _latencyResults.clear();
@@ -236,7 +338,7 @@ class ProxiesProvider extends ChangeNotifier {
     _generation++;
     _measurementGeneration++;
     _isLoading = false;
-    _profileDigest = null;
+    _profileFile = null;
     try {
       _replaceConfig(ConfigConverter.parseProxyConfig(yamlContent));
       _error = null;
@@ -249,7 +351,7 @@ class ProxiesProvider extends ChangeNotifier {
 
   void selectGroup(String groupName) {
     if (_disposed ||
-        !_groupsByName.containsKey(groupName) ||
+        _groupsByName[groupName]?.hidden != false ||
         groupName == _selectedGroupName) {
       return;
     }
@@ -426,14 +528,18 @@ class ProxiesProvider extends ChangeNotifier {
           !canTestLatency) {
         return;
       }
-      final url = _testUrl(group.url);
+      final endpoint = _testEndpoint(group);
+      for (final name in names) {
+        _latencyResults.remove(name);
+      }
+      _notify();
       var next = 0;
       Future<void> worker(int index) async {
         while (_current(generation) &&
             measurementGeneration == _measurementGeneration &&
             next < names.length) {
           if (index != 0 && AppMemoryPolicy.underPressure.value) return;
-          await _measure(names[next++], url);
+          await _measure(names[next++], endpoint);
         }
       }
 
@@ -487,12 +593,12 @@ class ProxiesProvider extends ChangeNotifier {
           testRevision == _testRevision &&
           selectedGroup == group &&
           canTestLatency) {
-        final url = _testUrl(group?.url);
+        final endpoint = _testEndpoint(group);
         if (_error != null) {
           _error = null;
           _notify();
         }
-        await _measure(target, url);
+        await _measure(target, endpoint);
       }
     } on FormatException catch (error) {
       if (_current(generation) && testRevision == _testRevision) {
@@ -535,41 +641,51 @@ class ProxiesProvider extends ChangeNotifier {
     }
   }
 
-  static String _testUrl(String? groupUrl) {
+  static (String, int) _testEndpoint(ParsedProxyGroup? group) {
     final configured = StorageService
         .instance
         .generalSettings
         .value
         ?.speedTestUrl
         .trim();
-    final declared = groupUrl?.trim();
+    final declared = group?.url?.trim();
+    final timeout = group?.timeoutMs ?? 5000;
     if (configured != null &&
         configured.isNotEmpty &&
         configured != GeneralSettings.defaultSpeedTestUrl) {
-      return GeneralSettings.checkedSpeedTestUrl(configured);
+      return (GeneralSettings.checkedSpeedTestUrl(configured), timeout);
     }
-    return GeneralSettings.checkedSpeedTestUrl(
-      declared == null || declared.isEmpty
-          ? GeneralSettings.defaultSpeedTestUrl
-          : declared,
+    return (
+      GeneralSettings.checkedSpeedTestUrl(
+        declared == null || declared.isEmpty
+            ? GeneralSettings.defaultSpeedTestUrl
+            : declared,
+      ),
+      timeout,
     );
   }
 
-  Future<void> _measure(String name, String url) {
+  Future<void> _measure(String name, (String, int) endpoint) {
     final generation = _generation;
     final measurementGeneration = _measurementGeneration;
-    final key = '$generation:$measurementGeneration:$name:$url';
+    final key = (generation, measurementGeneration, name, endpoint);
     return _probes.putIfAbsent(key, () {
-      final operation = _runProbe(name, url, generation, measurementGeneration);
+      final operation = _runProbe(
+        name,
+        endpoint,
+        generation,
+        measurementGeneration,
+      );
       return operation.whenComplete(() {
         _probes.remove(key);
+        if (_config == null || _disposed) _releaseIfIdle();
       });
     });
   }
 
   Future<void> _runProbe(
     String name,
-    String url,
+    (String, int) endpoint,
     int generation,
     int measurementGeneration,
   ) async {
@@ -588,10 +704,14 @@ class ProxiesProvider extends ChangeNotifier {
       LatencyResult result;
       try {
         if (!canTestLatency) throw StateError('Proxy core is not ready');
-        final ms = await _engine.measure(name, url);
+        final (url, timeout) = endpoint;
+        final ms = await _engine.measure(name, url, timeoutMs: timeout);
         result = LatencyResult(proxyName: name, latencyMs: ms, isSuccess: true);
       } catch (error) {
-        result = LatencyResult(proxyName: name, error: error.toString());
+        result = LatencyResult(
+          proxyName: name,
+          error: LatencyResult.failure(error),
+        );
       }
       if (_current(generation) &&
           measurementGeneration == _measurementGeneration) {
@@ -619,6 +739,8 @@ class ProxiesProvider extends ChangeNotifier {
     _generation++;
     _measurementGeneration++;
     _replaceConfig(null);
+    _profileFile = null;
+    _best = null;
     _isLoading = false;
     _error = null;
     _notify();
@@ -629,6 +751,8 @@ class ProxiesProvider extends ChangeNotifier {
     _disposed = true;
     _generation++;
     _engine.removeListener(_onEngineChanged);
+    _viewCount = 0;
+    _releaseIfIdle();
     super.dispose();
   }
 }

@@ -6,6 +6,7 @@ import '../theme/app_motion.dart';
 import 'page_insets.dart';
 import 'motion_translation.dart';
 import '../utils/app_lifecycle.dart';
+import '../utils/app_memory_policy.dart';
 
 /// One finite timeline per page, shared by entrance and shape transitions.
 /// Rendering stays on Flutter's scheduler; no timer, polling or idle loop.
@@ -47,7 +48,11 @@ class _FluidPageState extends State<FluidPage>
       parent: controller,
       curve: AppMotion.curve,
     );
-    _opacity = Tween<double>(begin: .65, end: 1).animate(curve);
+    // A partially transparent page can require a screen-sized render target.
+    // Keep the slide and section timeline on memory-constrained devices.
+    _opacity = AppMemoryPolicy.constrained.value
+        ? const AlwaysStoppedAnimation(1)
+        : Tween<double>(begin: .65, end: 1).animate(curve);
     _position = Tween<Offset>(
       begin: const Offset(0, .012),
       end: Offset.zero,

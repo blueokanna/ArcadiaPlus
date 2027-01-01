@@ -7,12 +7,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/string_preference.dart';
 import '../utils/serial_task_queue.dart';
 
-enum NavigationEffect { liquidGlass, gaussian, aeroGlass, solid }
+enum NavigationEffect {
+  material,
+  liquidGlass,
+  gaussian,
+  aeroGlass,
+  solid;
+
+  bool get translucent => this != material && this != solid;
+}
 
 @immutable
 class NavigationAppearance {
   const NavigationAppearance({
-    this.effect = NavigationEffect.liquidGlass,
+    this.effect = NavigationEffect.material,
     this.blur = 12,
     this.lift = 12,
     this.tint = .35,
