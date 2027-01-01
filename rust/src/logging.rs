@@ -14,6 +14,7 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::registry::Registry;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{EnvFilter, Layer, reload};
+use tzcraft::Ticks;
 
 /// Verbose third-party stacks that would drown the user-facing log panel.
 const NOISY_TARGETS: &[&str] = &[
@@ -80,7 +81,7 @@ fn install(filter: LogFilter) -> Result<(), String> {
     #[cfg(target_os = "android")]
     {
         let android_layer =
-            tracing_android::layer("ArcadiaPlus").map_err(|e| format!("logcat layer: {e}"))?;
+            tracing_android::layer("ArcadiaPro").map_err(|e| format!("logcat layer: {e}"))?;
         registry
             .with(android_layer)
             .try_init()
@@ -133,6 +134,11 @@ fn is_noisy(target: &str) -> bool {
     target.is_empty() || NOISY_TARGETS.iter().any(|noisy| target.starts_with(noisy))
 }
 
+fn format_utc_timestamp(time: Ticks) -> String {
+    time.format("%Y-%m-%d %H:%M:%S")
+        .unwrap_or_else(|_| "1970-01-01 00:00:00".into())
+}
+
 /// Mirrors tracing events into corduit's log buffer, which is what the log
 /// panel reads through `get_logs`.
 struct EngineLogLayer;
@@ -153,7 +159,7 @@ impl<S: tracing::Subscriber> Layer<S> for EngineLogLayer {
 
         corduit::engine::logging::add_log(format!(
             "[{}] [{}] {}",
-            corduit::common::clock::now_utc_timestamp(),
+            format_utc_timestamp(Ticks::now().unwrap_or(Ticks::EPOCH)),
             metadata.level(),
             visitor.message
         ));
@@ -188,6 +194,12 @@ impl tracing::field::Visit for MessageVisitor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn log_timestamp_keeps_utc_and_second_precision() {
+        let time = Ticks::from_rfc3339("2024-02-29T00:01:02.999+08:00").unwrap();
+        assert_eq!(format_utc_timestamp(time), "2024-02-28 16:01:02");
+    }
 
     #[test]
     fn level_names_match_the_ui() {

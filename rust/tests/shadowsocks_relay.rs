@@ -10,10 +10,10 @@ use corduit::engine::outbound::{OutboundProxy, ShadowsocksOutbound, TargetAddr};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::time::Duration;
+use tzcraft::Duration;
 
 const PASSWORD: &str = "loopback-only";
-const TIMEOUT: Duration = Duration::from_secs(5);
+const TIMEOUT: Duration = Duration::from_seconds(5);
 const CIPHERS: [&str; 3] = ["aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305"];
 
 fn key_len(method: &str) -> usize {
@@ -49,8 +49,12 @@ fn nonce(counter: u64) -> [u8; 12] {
 }
 
 fn receive_upload(socket: &mut TcpStream, method: &str) -> Vec<u8> {
-    socket.set_read_timeout(Some(TIMEOUT)).unwrap();
-    socket.set_write_timeout(Some(TIMEOUT)).unwrap();
+    socket
+        .set_read_timeout(Some(TIMEOUT.to_std().unwrap()))
+        .unwrap();
+    socket
+        .set_write_timeout(Some(TIMEOUT.to_std().unwrap()))
+        .unwrap();
     let salt_len = key_len(method);
     let mut salt = Vec::with_capacity(salt_len);
     Read::by_ref(socket)
@@ -128,8 +132,12 @@ fn exchange(
     });
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-    client.set_read_timeout(Some(TIMEOUT)).unwrap();
-    client.set_write_timeout(Some(TIMEOUT)).unwrap();
+    client
+        .set_read_timeout(Some(TIMEOUT.to_std().unwrap()))
+        .unwrap();
+    client
+        .set_write_timeout(Some(TIMEOUT.to_std().unwrap()))
+        .unwrap();
     let (inbound, _) = listener.accept().unwrap();
     let relay = std::thread::spawn(move || {
         outbound
@@ -234,8 +242,12 @@ fn app_api_starts_socks5_and_routes_through_nested_groups_to_shadowsocks() {
             .unwrap();
     });
     let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    client.set_read_timeout(Some(TIMEOUT)).unwrap();
-    client.set_write_timeout(Some(TIMEOUT)).unwrap();
+    client
+        .set_read_timeout(Some(TIMEOUT.to_std().unwrap()))
+        .unwrap();
+    client
+        .set_write_timeout(Some(TIMEOUT.to_std().unwrap()))
+        .unwrap();
     client.write_all(&[5, 1, 0]).unwrap();
     let mut greeting = [0; 2];
     client.read_exact(&mut greeting).unwrap();

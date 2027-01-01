@@ -47,7 +47,6 @@ fn guarded(body: impl FnOnce() -> c_int) -> c_int {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn arcadia_ohos_network_changed(addresses: *const c_char) -> c_int {
     guarded(|| {
-        // SAFETY: NAPI keeps the argument alive until the worker returns.
         let addresses = unsafe { read_cstr(addresses) }.unwrap_or_default();
         crate::engine_profile::physical_network_changed(&addresses)
     })
@@ -58,8 +57,6 @@ unsafe fn read_cstr(pointer: *const c_char) -> Option<String> {
     if pointer.is_null() {
         return None;
     }
-    // Safety: the NAPI wrapper hands over pointers into strings that live for
-    // the duration of the call and are NUL-terminated by construction.
     let value = unsafe { CStr::from_ptr(pointer) };
     value.to_str().ok().map(str::to_owned)
 }

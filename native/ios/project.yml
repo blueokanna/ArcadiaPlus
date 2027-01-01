@@ -1,0 +1,38 @@
+name: ArcadiaPro
+options:
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  ArcadiaPro:
+    type: application
+    platform: iOS
+    sources:
+      - ArcadiaApp.swift
+      - ArcadiaNative.h
+      - VulkanView.swift
+      - Assets.xcassets
+    dependencies:
+      - framework: vendor/MoltenVK.xcframework
+        embed: false
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: ArcadiaPro
+        UILaunchScreen: {}
+        CADisableMinimumFrameDurationOnPhone: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.blueokanna.arcadiaplus.future
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        SWIFT_VERSION: 5.0
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_OBJC_BRIDGING_HEADER: $(SRCROOT)/ArcadiaNative.h
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        OTHER_LDFLAGS: $(inherited) $(DERIVED_FILE_DIR)/libarcadia_native.a -framework Metal -framework QuartzCore -framework IOSurface -framework CoreGraphics -framework Security -framework SystemConfiguration -framework CoreFoundation -framework UIKit -lc++ -liconv -lresolv
+    preBuildScripts:
+      - name: Compile Rust for the active iOS SDK
+        script: bash "$SRCROOT/build-rust.sh"
+        outputFiles:
+          - $(DERIVED_FILE_DIR)/libarcadia_native.a
+        basedOnDependencyAnalysis: false

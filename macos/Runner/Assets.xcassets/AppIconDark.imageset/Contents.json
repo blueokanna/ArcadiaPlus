@@ -1,7 +1,0 @@
-{
-  "images": [
-    { "idiom": "mac", "scale": "1x", "filename": "dark_512.png" },
-    { "idiom": "mac", "scale": "2x", "filename": "dark_1024.png" }
-  ],
-  "info": { "author": "xcode", "version": 1 }
-}

@@ -1,11 +1,12 @@
 //! Keep real SOCKS5 relays open while comparing the dashboard APIs with the
 //! connection list. Set ARCADIA_TEST_CONNECTIONS=2016 for a high-load run.
 use rust_lib_arcadiaplus::api;
+use rust_lib_arcadiaplus::clock::MonotonicInstant;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::time::{Duration, Instant};
+use tzcraft::Duration;
 
-const TIMEOUT: Duration = Duration::from_secs(10);
+const TIMEOUT: Duration = Duration::from_seconds(10);
 
 #[test]
 fn dashboard_matches_open_and_drained_relays() {
@@ -36,8 +37,10 @@ fn dashboard_matches_open_and_drained_relays() {
     remote.set_nonblocking(true).unwrap();
     let mut relays = Vec::with_capacity(count);
     for _ in 0..count {
-        let mut client = TcpStream::connect_timeout(&address, TIMEOUT).unwrap();
-        client.set_read_timeout(Some(TIMEOUT)).unwrap();
+        let mut client = TcpStream::connect_timeout(&address, TIMEOUT.to_std().unwrap()).unwrap();
+        client
+            .set_read_timeout(Some(TIMEOUT.to_std().unwrap()))
+            .unwrap();
         let [hi, lo] = target.to_be_bytes();
         client
             .write_all(&[5, 1, 0, 5, 1, 0, 1, 127, 0, 0, 1, hi, lo, 42])
@@ -45,20 +48,22 @@ fn dashboard_matches_open_and_drained_relays() {
         let mut reply = [0; 12];
         client.read_exact(&mut reply).unwrap();
         assert_eq!(&reply[..6], &[5, 0, 5, 0, 0, 1]);
-        let deadline = Instant::now() + TIMEOUT;
+        let deadline = MonotonicInstant::after(TIMEOUT);
         let mut peer = loop {
             match remote.accept() {
                 Ok((connection, _)) => break connection,
                 Err(e)
-                    if e.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < deadline =>
+                    if e.kind() == std::io::ErrorKind::WouldBlock
+                        && MonotonicInstant::now() < deadline =>
                 {
-                    std::thread::sleep(Duration::from_millis(1));
+                    std::thread::sleep(Duration::from_millis(1).to_std().unwrap());
                 }
                 Err(e) => panic!("accept after {} relays: {e}", relays.len()),
             }
         };
         peer.set_nonblocking(false).unwrap();
-        peer.set_read_timeout(Some(TIMEOUT)).unwrap();
+        peer.set_read_timeout(Some(TIMEOUT.to_std().unwrap()))
+            .unwrap();
         let mut payload = [0];
         peer.read_exact(&mut payload).unwrap();
         assert_eq!(payload, [42]);
@@ -66,7 +71,7 @@ fn dashboard_matches_open_and_drained_relays() {
     }
     for expected in [count, 1, 0] {
         relays.truncate(expected);
-        let deadline = Instant::now() + TIMEOUT;
+        let deadline = MonotonicInstant::after(TIMEOUT);
         loop {
             let stats = runtime.block_on(api::get_connection_stats()).unwrap();
             assert_eq!(stats.0, count as u64);
@@ -74,11 +79,11 @@ fn dashboard_matches_open_and_drained_relays() {
                 break;
             }
             assert!(
-                Instant::now() < deadline,
+                MonotonicInstant::now() < deadline,
                 "still tracking {} of {count}",
                 stats.3
             );
-            std::thread::sleep(Duration::from_millis(10));
+            std::thread::sleep(Duration::from_millis(10).to_std().unwrap());
         }
         let status = runtime.block_on(api::get_corduit_status()).unwrap();
         let traffic = runtime.block_on(api::get_traffic_stats_dto()).unwrap();

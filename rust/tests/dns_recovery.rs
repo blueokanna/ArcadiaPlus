@@ -1,10 +1,11 @@
 //! Exercise Corduit's real resolver plan through the shared RecurseX patch.
 use corduit::dns::engine_resolver::{EngineDnsSettings, EngineResolver};
 use recurse_x::{Message, RData, Record, RrClass, RrType, observation};
+use rust_lib_arcadiaplus::clock::MonotonicInstant;
 use std::net::{IpAddr, UdpSocket};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use tzcraft::Duration;
 
 #[test]
 fn engine_recovers_from_dead_loopback_and_exports_real_query_results() {
@@ -23,7 +24,7 @@ fn engine_recovers_from_dead_loopback_and_exports_real_query_results() {
     let mut workers = Vec::new();
     for (socket, answer) in [(dead, false), (good, true)] {
         socket
-            .set_read_timeout(Some(Duration::from_millis(30)))
+            .set_read_timeout(Some(Duration::from_millis(30).to_std().unwrap()))
             .unwrap();
         let stopped = stop.clone();
         let seen = dead_seen.clone();
@@ -52,7 +53,7 @@ fn engine_recovers_from_dead_loopback_and_exports_real_query_results() {
         }));
     }
     let engine = EngineResolver::from_settings(settings).unwrap();
-    let began = Instant::now();
+    let began = MonotonicInstant::now();
     let first = engine.resolve_ips("first.recovery.test", false);
     let second = engine.resolve_ips("second.recovery.test", false);
     stop.store(true, Ordering::Relaxed);
@@ -61,7 +62,7 @@ fn engine_recovers_from_dead_loopback_and_exports_real_query_results() {
     }
     assert_eq!(first.unwrap(), ["203.0.113.42".parse::<IpAddr>().unwrap()]);
     assert_eq!(second.unwrap(), ["203.0.113.42".parse::<IpAddr>().unwrap()]);
-    assert!(began.elapsed() < Duration::from_secs(5));
+    assert!(began.elapsed() < Duration::from_seconds(5));
     assert_eq!(
         dead_seen.load(Ordering::Relaxed),
         1,

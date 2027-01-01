@@ -2,9 +2,9 @@ name: Rust dependency security
 
 on:
   push:
-    paths: ['rust/Cargo.toml', 'rust/Cargo.lock', '.github/workflows/security.yml']
+    paths: ['rust/Cargo.toml', 'rust/Cargo.lock', 'native/**/Cargo.toml', 'native/**/Cargo.lock', '.github/workflows/security.yml']
   pull_request:
-    paths: ['rust/Cargo.toml', 'rust/Cargo.lock', '.github/workflows/security.yml']
+    paths: ['rust/Cargo.toml', 'rust/Cargo.lock', 'native/**/Cargo.toml', 'native/**/Cargo.lock', '.github/workflows/security.yml']
   schedule:
     - cron: '17 2 * * *'
   workflow_dispatch:
@@ -30,6 +30,10 @@ jobs:
       - name: Install the pinned RustSec scanner
         if: steps.scanner-cache.outputs.cache-hit != 'true'
         run: cargo +1.97.0 install cargo-audit --version 0.23.0 --locked
-      - name: Audit every target in the committed lockfile
-        # Lockfile auditing does not build the application or need sibling sources.
-        run: cargo +1.97.0 audit --file rust/Cargo.lock --deny warnings
+      - name: Audit the application dependency graphs
+        run: |
+          cargo +1.97.0 audit --file rust/Cargo.lock --deny warnings
+          # Keep transitive font and D-Bus maintenance advisories visible.
+          # Fail on vulnerabilities, unsound dependencies, and yanked versions.
+          cargo +1.97.0 audit --file native/Cargo.lock --deny unsound --deny yanked
+          cargo +1.97.0 audit --file native/desktop/Cargo.lock --deny unsound --deny yanked

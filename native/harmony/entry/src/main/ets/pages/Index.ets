@@ -1,0 +1,203 @@
+import { common, ConfigurationConstant } from '@kit.AbilityKit';
+import { fileIo, picker } from '@kit.CoreFileKit';
+import { display } from '@kit.ArkUI';
+import { settings } from '@kit.BasicServicesKit';
+import * as native from 'libarcadia_host.so';
+
+interface CanvasNode {
+  id: string;
+  label: string;
+  token: string | null;
+  enabled: boolean;
+  selected: boolean;
+  bounds: number[];
+}
+
+interface CanvasSemantics {
+  nodes: CanvasNode[];
+}
+
+@Entry
+@Component
+struct Index {
+  @State private nodes: CanvasNode[] = [];
+  @State private opened: boolean = false;
+  @State private failed: boolean = false;
+  @State private canvasFailed: boolean = false;
+  private shown: boolean = false;
+  private choosing: boolean = false;
+  private deadline: number = -1;
+  private pointer: number = -1;
+  private onDisplayChange = (_displayId: number): void => this.configure();
+  private onConfiguration = (): void => this.configure();
+
+  aboutToAppear(): void {
+    const context = this.context();
+    this.opened = native.open(context.filesDir, (event: number) => {
+      if (!this.opened) return;
+      if (event === 0) this.read();
+      if (event === 1) this.canvasFailed = true;
+      if (event === 2 && this.shown) this.readSemantics();
+    });
+    this.failed = !this.opened;
+    try { display.on('change', this.onDisplayChange); } catch (_) {}
+    context.eventHub.on('arcadia.environment', this.onConfiguration);
+    this.configure();
+  }
+
+  onPageShow(): void {
+    this.shown = true;
+    native.setVisible(this.opened && !this.canvasFailed);
+    this.configure();
+  }
+
+  onPageHide(): void {
+    this.shown = false;
+    this.cancelTouch();
+    this.cancelDeadline();
+    native.setVisible(false);
+  }
+
+  aboutToDisappear(): void {
+    this.shown = false;
+    this.opened = false;
+    this.cancelDeadline();
+    this.context().eventHub.off('arcadia.environment', this.onConfiguration);
+    try { display.off('change', this.onDisplayChange); } catch (_) {}
+    native.detach();
+  }
+
+  onBackPress(): boolean {
+    if (!this.opened || !native.back()) return false;
+    this.read();
+    return true;
+  }
+
+  private context(): common.UIAbilityContext {
+    return this.getUIContext().getHostContext() as common.UIAbilityContext;
+  }
+
+  private local(english: string, chinese: string): string {
+    return this.context().config.language?.startsWith('zh') ? chinese : english;
+  }
+
+  private configure(): void {
+    if (!this.opened) return;
+    const context = this.context();
+    const dark = context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+    let refresh = 60;
+    let reduced = false;
+    try { refresh = display.getDefaultDisplaySync().refreshRate; } catch (_) {}
+    try { reduced = Number(settings.getValueSync(context, settings.display.ANIMATOR_DURATION_SCALE, '1')) === 0; } catch (_) {}
+    native.environment(context.config.language ?? '', dark, reduced, this.getUIContext().vp2px(1), refresh);
+    this.read();
+  }
+
+  private cancelDeadline(): void {
+    if (this.deadline >= 0) clearTimeout(this.deadline);
+    this.deadline = -1;
+  }
+
+  private read(): void {
+    if (!this.opened || !this.shown) return;
+    this.cancelDeadline();
+    const delay = native.poll();
+    if (delay >= 0) this.deadline = setTimeout(() => this.read(), delay);
+  }
+
+  private readSemantics(): void {
+    const data = native.semantics();
+    if (data !== undefined) this.nodes = (JSON.parse(data) as CanvasSemantics).nodes;
+  }
+
+  private activate(node: CanvasNode): void {
+    if (node.token === null || !node.enabled) return;
+    const pick = native.action(node.token);
+    this.read();
+    if (pick) this.pickProfile();
+  }
+
+  private cancelTouch(): void {
+    if (this.pointer >= 0) native.input(3, 0, 0);
+    this.pointer = -1;
+  }
+
+  private touch(event: TouchEvent): void {
+    if (event.type === TouchType.Cancel) {
+      this.cancelTouch();
+      return;
+    }
+    if (event.type === TouchType.Down && this.pointer < 0 && event.changedTouches.length > 0) {
+      this.pointer = event.changedTouches[0].id;
+    }
+    const touch = event.changedTouches.find((item: TouchObject) => item.id === this.pointer);
+    if (touch === undefined) return;
+    const kind = event.type === TouchType.Down ? 0 : event.type === TouchType.Move ? 1 : 2;
+    const context = this.getUIContext();
+    const pick = native.input(kind, context.vp2px(touch.x), context.vp2px(touch.y));
+    if (kind === 2) {
+      this.pointer = -1;
+      this.read();
+      if (pick) this.pickProfile();
+    }
+  }
+
+  private async pickProfile(): Promise<void> {
+    if (this.choosing) return;
+    this.choosing = true;
+    try {
+      const options = new picker.DocumentSelectOptions();
+      options.maxSelectNumber = 1;
+      const result = await new picker.DocumentViewPicker(this.context()).select(options);
+      if (result.length === 0 || !this.opened) return;
+      const file = await fileIo.open(result[0], fileIo.OpenMode.READ_ONLY);
+      try {
+        const uri = result[0];
+        if (this.opened) native.importProfile(file.fd, decodeURIComponent(uri.substring(uri.lastIndexOf('/') + 1)));
+      } finally {
+        await fileIo.close(file);
+      }
+    } catch (_) {
+      if (this.opened) native.importProfile(-1, '');
+    } finally {
+      this.choosing = false;
+      this.read();
+    }
+  }
+
+  @Builder
+  private semanticControl(node: CanvasNode) {
+    Stack() {
+      if (node.token === null) {
+        Text().width('100%').height('100%').accessibilityLevel('yes').accessibilityText(node.label);
+      } else {
+        Button({ type: ButtonType.Normal, stateEffect: false }) {}
+          .width('100%').height('100%').padding(0).backgroundColor(Color.Transparent)
+          .enabled(node.enabled).accessibilityText(node.label).accessibilitySelected(node.selected)
+          .onClick(() => this.activate(node));
+      }
+    }
+    .width(this.getUIContext().px2vp(node.bounds[2] - node.bounds[0]))
+    .height(this.getUIContext().px2vp(node.bounds[3] - node.bounds[1]))
+    .position({ x: this.getUIContext().px2vp(node.bounds[0]), y: this.getUIContext().px2vp(node.bounds[1]) })
+    .hitTestBehavior(HitTestMode.None);
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      if (this.opened && !this.canvasFailed) {
+        XComponent({ id: 'arcadiapro-canvas', type: XComponentType.TEXTURE, libraryname: 'arcadia_host' })
+          .width('100%').height('100%').accessibilityLevel('no')
+          .onTouch((event: TouchEvent) => this.touch(event));
+        ForEach(this.nodes, (node: CanvasNode) => { this.semanticControl(node); }, (node: CanvasNode) => node.id);
+        if (this.nodes.length === 0) {
+          LoadingProgress().width(28).height(28).align(Alignment.Center).hitTestBehavior(HitTestMode.None);
+        }
+      } else if (this.failed) {
+        Text(this.local('The application engine could not start.', '无法启动应用内核。')).padding(20);
+      } else if (this.canvasFailed) {
+        Text(this.local('Vulkan canvas unavailable', 'Vulkan 画布不可用')).padding(20);
+      }
+    }.width('100%').height('100%').backgroundColor($r('app.color.launch_background'));
+  }
+}

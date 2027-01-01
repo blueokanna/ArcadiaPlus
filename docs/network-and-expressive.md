@@ -1,9 +1,15 @@
-# 技术文档 / Technical documentation
+# 原生界面与渲染约定
 
-网络诊断、构建说明与动效架构已迁移至双语 [GitHub Wiki](https://github.com/blueokanna/ArcadiaPlus/wiki)。
+## 页面状态
 
-Network diagnostics, build instructions and motion architecture are maintained in the bilingual [GitHub Wiki](https://github.com/blueokanna/ArcadiaPlus/wiki).
+`native/src/session.rs` 维护应用会话，`native/src/presentation.rs` 提供页面卡片、可用操作和主题数据。桌面直接消费同一结构，移动宿主通过平台桥接读取快照。诊断分页由 Corduit 的查询结果驱动。掉线、配置错误和设备初始化失败进入相应宿主的状态提示。
 
-- [故障排查](https://github.com/blueokanna/ArcadiaPlus/wiki/Troubleshooting-zh) / [Troubleshooting](https://github.com/blueokanna/ArcadiaPlus/wiki/Troubleshooting)
-- [动效与资源管理](https://github.com/blueokanna/ArcadiaPlus/wiki/Motion-and-Performance-zh) / [Motion and resource management](https://github.com/blueokanna/ArcadiaPlus/wiki/Motion-and-Performance)
-- [开发指南](https://github.com/blueokanna/ArcadiaPlus/wiki/Development-zh) / [Development](https://github.com/blueokanna/ArcadiaPlus/wiki/Development)
+导入和启动命令经有界队列进入 Rust 工作线程。配置在替换文件前完成解析和本地监听策略校验。主题设置和活动配置使用应用私有目录。
+
+## 绘制与调度
+
+`native/src/renderer` 管理实例化图元、Taffy 布局、cosmic-text 塑形和 Vulkan 交换链。移动端画布按系统显示回调绘制，平台框架负责页面控件、滚动和文件选择。桌面使用 winit 处理窗口、输入与事件通知。
+
+每张交换链图像持有独立的待更新区域。渲染器合并尚未写入该图像的损伤，对相交图元执行重绘。开启增量呈现扩展时，同时向合成器提交该区域。重建交换链时，图像由完整首帧初始化。
+
+流量曲线和桌面导航指示器使用临界阻尼弹簧。目标改变时保留当前值及速度。支持减少动态效果的宿主可让动画直接到达目标。在没有输入、流量变化和定时任务时停止请求绘制。

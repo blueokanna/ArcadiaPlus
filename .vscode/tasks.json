@@ -2,18 +2,18 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
-			"label": "dart-format",
-			"type": "shell",
-			"command": "dart",
-			"args": ["format", "lib", "test"],
+			"label": "Build ArcadiaPro desktop",
+			"type": "process",
+			"command": "cargo",
+			"args": ["build", "--manifest-path", "native/desktop/Cargo.toml", "--locked"],
 			"options": { "cwd": "${workspaceFolder}" },
 			"problemMatcher": []
 		},
 		{
-			"label": "dart-format-check",
-			"type": "shell",
-			"command": "dart",
-			"args": ["format", "--output=none", "--set-exit-if-changed", "lib", "test"],
+			"label": "Test ArcadiaPro core",
+			"type": "process",
+			"command": "cargo",
+			"args": ["test", "--manifest-path", "rust/Cargo.toml", "--locked"],
 			"options": { "cwd": "${workspaceFolder}" },
 			"problemMatcher": []
 		},

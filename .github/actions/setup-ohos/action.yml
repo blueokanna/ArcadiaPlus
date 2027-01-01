@@ -176,7 +176,7 @@ runs:
 
         sdk_pkg="$TOOL_HOME/sdk/default/sdk-pkg.json"
         if [[ ! -f "$sdk_pkg" ]]; then
-          echo "::error title=Missing SDK metadata::$sdk_pkg does not exist; flutter_tools discovers the HarmonyOS SDK through it"
+          echo "::error title=Missing SDK metadata::$sdk_pkg does not exist"
           find "${DEVECO_SDK_HOME:-$TOOL_HOME/sdk}" -maxdepth 3 | head -n 60 || true
           exit 1
         fi
@@ -184,20 +184,7 @@ runs:
         cat "$sdk_pkg"
         echo
 
-        # The product versions the project builds with are *not* derived from
-        # this metadata or any other file here: hvigor resolves
-        # compatibleSdkVersion against the SDK Manager under
-        # $DEVECO_SDK_HOME, and the SDK's manifests name its build line
-        # (`5.1.0.125`) rather than the `M.S.F(api)` value the manager
-        # accepts -- deriving from them once produced `26.0.0(26)` from the
-        # retired OpenHarmony test overlay and the HAP build died in 2.9 s
-        # with 00303082 ("Unable to find the compatibleSdkVersion ... in SDK
-        # Manager"). ohos/build-profile.json5 carries the `M.S.F(api)`
-        # compatibleSdkVersion the pinned fork template ships for this SDK
-        # (5.1.0(18)) and no targetSdkVersion -- hvigor 5.18 rejects the
-        # bare `M.S.F` spelling in HarmonyOS mode with 00306042 -- and
-        # .github/actions/prepare-ohos-build refuses to build if either
-        # fact drifts.
+        # The product's compatible SDK is declared in native/harmony/build-profile.json5.
 
         echo '--- toolchain versions ---'
         node --version
@@ -233,9 +220,7 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        # `flutter build hap` installs the flutter-hvigor-plugin and its
-        # @ohos/* hvigor dependencies with npm; the @ohos scope only exists on
-        # Huawei's registry.
+        # The @ohos scope is published on the HarmonyOS npm registry.
         {
           printf '%s\n' \
             'registry=https://repo.huaweicloud.com/repository/npm/' \
@@ -243,5 +228,5 @@ runs:
             'fetch-retries=5' \
             'fetch-retry-mintimeout=20000' \
             'fetch-retry-maxtimeout=120000'
-        } >> "$HOME/.npmrc"
-        cat "$HOME/.npmrc"
+        } > "$RUNNER_TEMP/arcadiapro-ohos.npmrc"
+        echo "NPM_CONFIG_USERCONFIG=$RUNNER_TEMP/arcadiapro-ohos.npmrc" >> "$GITHUB_ENV"

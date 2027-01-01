@@ -1,27 +1,30 @@
 use corduit::api;
 use recurse_x::{Message, RData, Record, RrClass, RrType};
+use rust_lib_arcadiaplus::clock::MonotonicInstant;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::mpsc;
-use std::time::Duration;
+use tzcraft::Duration;
 
-const TIMEOUT: Duration = Duration::from_secs(8);
+const TIMEOUT: Duration = Duration::from_seconds(8);
 
 fn proxy_peer(listener: TcpListener, target: String, response: &'static [u8]) {
-    let deadline = std::time::Instant::now() + TIMEOUT;
+    let deadline = MonotonicInstant::after(TIMEOUT);
     listener.set_nonblocking(true).unwrap();
     let mut socket = loop {
         match listener.accept() {
             Ok((socket, _)) => break socket,
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                assert!(std::time::Instant::now() < deadline, "no proxy connection");
-                std::thread::sleep(Duration::from_millis(10));
+                assert!(MonotonicInstant::now() < deadline, "no proxy connection");
+                std::thread::sleep(Duration::from_millis(10).to_std().unwrap());
             }
             Err(error) => panic!("proxy accept failed: {error}"),
         }
     };
     socket.set_nonblocking(false).unwrap();
-    socket.set_read_timeout(Some(TIMEOUT)).unwrap();
+    socket
+        .set_read_timeout(Some(TIMEOUT.to_std().unwrap()))
+        .unwrap();
     let mut reader = BufReader::new(&mut socket);
     let request = read_headers(&mut reader);
     assert_eq!(
@@ -52,8 +55,10 @@ fn read_headers(reader: &mut impl BufRead) -> String {
 
 fn connect(port: u16, target: &str) -> (String, BufReader<TcpStream>) {
     let endpoint = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    let mut stream = TcpStream::connect_timeout(&endpoint, TIMEOUT).unwrap();
-    stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+    let mut stream = TcpStream::connect_timeout(&endpoint, TIMEOUT.to_std().unwrap()).unwrap();
+    stream
+        .set_read_timeout(Some(TIMEOUT.to_std().unwrap()))
+        .unwrap();
     write!(
         stream,
         "CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n"
@@ -66,7 +71,7 @@ fn connect(port: u16, target: &str) -> (String, BufReader<TcpStream>) {
 #[test]
 fn named_ipv4_and_ipv6_proxies_relay_traffic_without_direct_fallback() {
     let dns = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-    dns.set_read_timeout(Some(Duration::from_millis(100)))
+    dns.set_read_timeout(Some(Duration::from_millis(100).to_std().unwrap()))
         .unwrap();
     let dns_address = dns.local_addr().unwrap();
     let (records, observed) = mpsc::channel();
@@ -187,7 +192,10 @@ fn named_ipv4_and_ipv6_proxies_relay_traffic_without_direct_fallback() {
         let mut response = [0; 6];
         client.read_exact(&mut response).unwrap();
         assert_eq!(&response, expected);
-        assert_eq!(observed.recv_timeout(TIMEOUT).unwrap(), record);
+        assert_eq!(
+            observed.recv_timeout(TIMEOUT.to_std().unwrap()).unwrap(),
+            record
+        );
         peer.join().unwrap();
     }
 

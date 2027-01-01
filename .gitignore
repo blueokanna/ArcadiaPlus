@@ -18,21 +18,14 @@ migrate_working_dir/
 *.ipr
 *.iws
 .idea/
+**/.gradle/
+/rust_builder/android/build/
 
 # The .vscode folder contains launch configuration and tasks you configure in
 # VS Code which you may wish to be included in version control, so this line
 # is commented out by default.
 #.vscode/
 
-# Flutter/Dart/Pub related
-**/doc/api/
-**/ios/Flutter/.last_build_id
-/ios/Flutter/ReleaseSigning.xcconfig
-.dart_tool/
-.flutter-plugins-dependencies
-.pub-cache/
-.pub/
-/packages/arcadia_expressive/pubspec.lock
 /build/
 /coverage/
 
@@ -41,22 +34,3 @@ app.*.symbols
 
 # Obfuscation related
 app.*.map.json
-
-# Android Studio will place build artifacts here
-/android/build/
-/android/app/debug
-/android/app/profile
-/android/app/release
-
-# Kotlin compiler session state
-android/.kotlin/
-
-# Generated HarmonyOS Rust archives, including the legacy staging location.
-/ohos/entry/src/main/cpp/rust/
-/ohos/entry/src/main/cpp/thirdparty/
-/ohos/har/*.har
-/ohos/har/*/
-/ohos/entry/build/
-/ohos/build/
-/ohos/oh_modules/
-/ohos/**/oh_modules/

@@ -1,0 +1,118 @@
+name: ArcadiaPro native build
+
+on:
+  push:
+    branches: [future]
+  pull_request:
+    branches: [future]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Linux window dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-dev libxkbcommon-dev libx11-dev
+      - name: Prepare the Apple Vulkan implementation
+        if: runner.os == 'macOS'
+        run: bash native/ios/fetch-moltenvk.sh
+      - name: Test the Rust core
+        run: cargo test --manifest-path rust/Cargo.toml --locked --no-default-features --features native --lib
+      - name: Verify the Vulkan client dependencies
+        shell: bash
+        working-directory: native/desktop
+        run: |
+          cargo tree --locked --edges normal,build --prefix none > "$RUNNER_TEMP/arcadiapro-desktop-deps.txt"
+          grep -E '^ash v' "$RUNNER_TEMP/arcadiapro-desktop-deps.txt"
+          if grep -E '^(wgpu[^ ]*|egui[^ ]*|gpui[^ ]*|calivene[^ ]*|flutter[^ ]*) v' "$RUNNER_TEMP/arcadiapro-desktop-deps.txt"; then
+            exit 1
+          fi
+      - name: Build the Vulkan desktop client
+        working-directory: native/desktop
+        run: cargo build --locked --release
+      - name: Verify rendering tests
+        run: cargo test --manifest-path native/Cargo.toml --features desktop --locked --lib
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android toolchain
+        run: |
+          sdkmanager 'platforms;android-36' 'ndk;28.2.13676358'
+          cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Build the NDK application
+        run: bash native/android/gradlew -p native/android :app:assembleDebug
+      - name: Verify the Vulkan client dependencies and packaged ABIs
+        run: |
+          cargo tree --manifest-path native/Cargo.toml --locked --target aarch64-linux-android --edges normal,build --prefix none > "$RUNNER_TEMP/arcadiapro-android-deps.txt"
+          grep -E '^ash v' "$RUNNER_TEMP/arcadiapro-android-deps.txt"
+          if grep -E '^(wgpu[^ ]*|egui[^ ]*|gpui[^ ]*|calivene[^ ]*|flutter[^ ]*) v' "$RUNNER_TEMP/arcadiapro-android-deps.txt"; then
+            exit 1
+          fi
+          python3 - <<'PY'
+          from zipfile import ZipFile
+
+          apk_path = "native/android/app/build/outputs/apk/debug/app-debug.apk"
+          abis = ("arm64-v8a", "armeabi-v7a", "x86_64")
+          expected = {f"lib/{abi}/libarcadia_native.so" for abi in abis}
+          compose_libraries = {f"lib/{abi}/libandroidx.graphics.path.so" for abi in abis}
+          with ZipFile(apk_path) as apk:
+              libraries = {name for name in apk.namelist() if name.startswith("lib/") and name.endswith(".so")}
+          assert expected <= libraries <= expected | compose_libraries, f"Unexpected native libraries in {apk_path}: {sorted(libraries)}"
+          PY
+
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install build tools
+        run: |
+          rustup target add aarch64-apple-ios-sim x86_64-apple-ios
+          brew install xcodegen
+          bash native/ios/fetch-moltenvk.sh
+      - name: Build for the iOS simulator
+        working-directory: native/ios
+        run: |
+          xcodegen generate
+          xcodebuild -project ArcadiaPro.xcodeproj -scheme ArcadiaPro -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build
+
+  harmony:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: ./.github/actions/setup-ohos
+      - name: Build the Rust archive
+        run: |
+          rustup target add aarch64-unknown-linux-ohos
+          python3 native/harmony/build-rust.py
+      - name: Build the ArkUI package
+        working-directory: native/harmony
+        run: |
+          ohpm install --all
+          hvigorw assembleHap -p product=default -p module=entry@default -p buildMode=release --no-daemon

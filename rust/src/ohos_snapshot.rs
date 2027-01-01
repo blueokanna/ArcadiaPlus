@@ -139,16 +139,38 @@ fn rules(argument: &str) -> Option<String> {
         return None;
     }
     if let Some(needle) = request.needle {
-        let end = request.offset.checked_add(request.limit)?;
-        if end > crate::portable::MAX_SEARCH {
+        if request.limit > crate::portable::MAX_SEARCH {
             return None;
         }
-        let found = crate::rule_index::search(&needle, end).ok()?;
-        let rows = found.rules.get(request.offset as usize..)?;
-        return rule_page(found.matched, request.offset, 0, rows);
+        let found = crate::rule_index::search_window(
+            &needle,
+            request.offset,
+            request.limit,
+            request.refresh,
+        )
+        .ok()?;
+        return rule_page(found.total, found.offset, found.total_matches, &found.rules);
     }
     let page = crate::rule_index::window(request.offset, request.limit, request.refresh).ok()?;
     rule_page(page.total, page.offset, page.total_matches, &page.rules)
+}
+
+fn latency(argument: &str) -> Option<String> {
+    #[derive(NsonDeserialize)]
+    struct Request {
+        tag: String,
+        url: String,
+        timeout_ms: u64,
+    }
+    if argument.len() > 24 * 1024 {
+        return None;
+    }
+    let request: Request = nextjson::from_str(argument).ok()?;
+    let reply = match crate::engine_profile::latency(request.tag, request.url, request.timeout_ms) {
+        Ok(ms) => nextjson::json!({"ms": ms}),
+        Err(code) => nextjson::json!({"error": code}),
+    };
+    nextjson::to_string(&reply).ok()
 }
 
 pub(crate) fn query(command: &str, argument: &str) -> Option<String> {
@@ -158,11 +180,23 @@ pub(crate) fn query(command: &str, argument: &str) -> Option<String> {
         "speed-prepare" => speed::prepare(argument),
         "speed-run" => speed::run(argument),
         "speed-cancel" => speed::cancel(argument),
+        "latency" => latency(argument),
         "status" => status(),
         "rules" => rules(argument),
         "discard-rules" => {
             crate::rule_index::invalidate();
             Some(String::new())
+        }
+        "connections" if argument.starts_with("window:") => {
+            let offset = argument.strip_prefix("window:")?.parse::<u32>().ok()?;
+            let mut all = corduit::engine::global_tracker().get_all();
+            let total = all.len();
+            let (first, rows) = crate::diagnostics::select(&mut all, offset);
+            PAGES.lock().read_with_prefix(
+                &format!(r#"{{"offset":{first},"total":{total},"rows":["#),
+                || Some(rows.iter().rev().cloned().collect()),
+                |row| encode_connection(row),
+            )
         }
         "connections" => PAGES.lock().read(
             argument,
@@ -240,7 +274,7 @@ mod tests {
         assert!(
             query(
                 "rules",
-                r#"{"offset":500,"limit":1,"refresh":false,"needle":"x"}"#
+                r#"{"offset":500,"limit":501,"refresh":false,"needle":"x"}"#
             )
             .is_none()
         );

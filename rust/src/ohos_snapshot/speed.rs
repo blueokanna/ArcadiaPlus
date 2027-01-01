@@ -1,15 +1,18 @@
 //! Keep the probe in the VPN process so both dial paths use its protected
 //! sockets. A request can be cancelled before its NAPI worker starts.
-use crate::portable::pages::{PAGE_BYTES, Pages};
 use corduit::common::CancellationToken;
-use core::time::Duration;
 use parking_lot::Mutex;
-use std::time::Instant;
+use tzcraft::Duration;
+
+use crate::clock::MonotonicInstant;
+use crate::portable::pages::{PAGE_BYTES, Pages};
+
+const PREPARE_TTL: Duration = Duration::from_seconds(10);
 
 struct Probe {
     tag: Option<String>,
     cancel: CancellationToken,
-    prepared: Instant,
+    expires_at: MonotonicInstant,
     started: bool,
 }
 
@@ -24,7 +27,7 @@ impl Slot {
         if self
             .probe
             .as_ref()
-            .is_some_and(|p| p.started || p.prepared.elapsed() < Duration::from_secs(10))
+            .is_some_and(|p| p.started || MonotonicInstant::now() < p.expires_at)
         {
             return None;
         }
@@ -32,7 +35,7 @@ impl Slot {
         self.probe = Some(Probe {
             tag,
             cancel: CancellationToken::new(),
-            prepared: Instant::now(),
+            expires_at: MonotonicInstant::after(PREPARE_TTL),
             started: false,
         });
         Some(self.sequence.to_string())
@@ -40,10 +43,7 @@ impl Slot {
 
     fn begin(&mut self, id: u64) -> Option<(Option<String>, CancellationToken)> {
         let probe = self.probe.as_mut()?;
-        if self.sequence != id
-            || probe.started
-            || probe.prepared.elapsed() >= Duration::from_secs(10)
-        {
+        if self.sequence != id || probe.started || probe.expires_at <= MonotonicInstant::now() {
             return None;
         }
         probe.started = true;
@@ -158,6 +158,19 @@ mod tests {
         assert!(!token.is_cancelled());
         slot.remove(current).unwrap().cancel.cancel();
         assert!(token.is_cancelled());
+    }
+
+    #[test]
+    fn expired_preparation_can_be_replaced_without_dispatching_the_old_probe() {
+        let mut slot = Slot::default();
+        let expired = slot.reserve(None).unwrap().parse().unwrap();
+        slot.probe.as_mut().unwrap().expires_at = MonotonicInstant::now();
+        assert!(slot.begin(expired).is_none());
+
+        let replacement = slot.reserve(None).unwrap().parse().unwrap();
+        assert_ne!(replacement, expired);
+        assert!(slot.begin(expired).is_none());
+        assert!(slot.begin(replacement).is_some());
     }
 
     #[test]

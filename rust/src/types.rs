@@ -1,10 +1,5 @@
-//! Bridge-local mirrors of corduit's public DTOs.
-//!
-//! `calivene` walks the types reachable from [`crate::api`],
-//! so the bridge needs concrete types it can generate code for. These
-//! mirrors exist for that reason only: field-for-field they are
-//! corduit's DTOs, and the `From` impls below are the single place where
-//! one is turned into the other.
+//! Data transferred between the engine and the native hosts. Conversions from
+//! Corduit types keep platform callers independent of engine internals.
 
 use std::collections::HashMap;
 
@@ -88,6 +83,22 @@ pub struct ActiveConnection {
     pub rule: String,
     pub rule_payload: String,
     pub process_name: Option<String>,
+}
+
+/// An offset and count taken from the same tracker read as the returned rows.
+#[derive(Debug, Clone)]
+pub struct ConnectionWindowDto {
+    pub total: u32,
+    pub offset: u32,
+    pub rows: Vec<ActiveConnection>,
+}
+
+/// Offset counts backwards from the newest matching log line.
+#[derive(Debug, Clone)]
+pub struct LogWindowDto {
+    pub total: u32,
+    pub offset: u32,
+    pub lines: Vec<String>,
 }
 
 /// TUN mode status.
@@ -344,7 +355,7 @@ impl From<engine::ProxyStatus> for ProxyStatus {
             inbound_count: value.inbound_count,
             outbound_count: value.outbound_count,
             connection_count: value.connection_count,
-            memory_usage: crate::memory::allocated_bytes(),
+            memory_usage: crate::allocated_bytes(),
             uptime: value.uptime,
         }
     }
@@ -415,7 +426,7 @@ impl From<engine::SystemInfo> for SystemInfo {
             version: value.version,
             memory_total: value.memory_total,
             memory_used: value.memory_used,
-            core_heap_bytes: crate::memory::allocated_bytes(),
+            core_heap_bytes: crate::allocated_bytes(),
             cpu_cores: value.cpu_cores,
             cpu_threads: value.cpu_threads,
             cpu_name: value.cpu_name,
@@ -635,6 +646,8 @@ pub(crate) fn convert_vec<S, T: From<S>>(source: Vec<S>) -> Vec<T> {
 #[derive(Clone, Debug)]
 pub struct DnsQuerySnapshot {
     pub events: Vec<DnsQueryEvent>,
+    pub offset: u32,
+    pub matched: u32,
     pub total: u64,
     pub dropped: u64,
 }
@@ -657,6 +670,8 @@ pub struct DnsQueryEvent {
 impl From<recurse_x::observation::QuerySnapshot> for DnsQuerySnapshot {
     fn from(value: recurse_x::observation::QuerySnapshot) -> Self {
         Self {
+            offset: 0,
+            matched: value.events.len() as u32,
             total: value.total,
             dropped: value.dropped,
             events: value

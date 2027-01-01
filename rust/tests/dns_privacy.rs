@@ -1,7 +1,8 @@
 use corduit::dns::engine_resolver::{self, EngineDnsSettings};
+use rust_lib_arcadiaplus::clock::MonotonicInstant;
 use std::io::Read;
 use std::net::TcpListener;
-use std::time::Duration;
+use tzcraft::Duration;
 
 const PROBE_HOST: &str = "example.com";
 
@@ -70,14 +71,14 @@ fn assert_encrypted_failure(role: &str) {
     listener.set_nonblocking(true).unwrap();
     let peer = has_trust_roots().then(|| {
         std::thread::spawn(move || {
-            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            let deadline = MonotonicInstant::after(Duration::from_seconds(10));
             loop {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
                         // Windows can inherit nonblocking mode from the listener.
                         stream.set_nonblocking(false).unwrap();
                         stream
-                            .set_read_timeout(Some(Duration::from_secs(3)))
+                            .set_read_timeout(Some(Duration::from_seconds(3).to_std().unwrap()))
                             .unwrap();
                         let mut header = [0; 3];
                         stream.read_exact(&mut header).unwrap();
@@ -85,10 +86,10 @@ fn assert_encrypted_failure(role: &str) {
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                         assert!(
-                            std::time::Instant::now() < deadline,
+                            MonotonicInstant::now() < deadline,
                             "no encrypted connection arrived"
                         );
-                        std::thread::sleep(Duration::from_millis(10));
+                        std::thread::sleep(Duration::from_millis(10).to_std().unwrap());
                     }
                     Err(e) => panic!("accept: {e}"),
                 }
@@ -111,7 +112,11 @@ fn assert_encrypted_failure(role: &str) {
         _ => unreachable!(),
     }
     engine_resolver::configure(settings);
-    let result = corduit::common::socket::resolve_host(PROBE_HOST, 80, Duration::from_secs(8));
+    let result = corduit::common::socket::resolve_host(
+        PROBE_HOST,
+        80,
+        Duration::from_seconds(8).to_std().unwrap(),
+    );
     engine_resolver::clear();
     assert!(
         result.is_err(),

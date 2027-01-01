@@ -7,7 +7,7 @@ use rust_lib_arcadiaplus::TrafficStats;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream, UdpSocket};
 use std::sync::{Arc, mpsc};
-use std::time::Duration;
+use tzcraft::Duration;
 
 fn config(tag: &str, kind: OutboundType, port: Option<u16>) -> OutboundConfig {
     OutboundConfig {
@@ -31,10 +31,10 @@ fn exchange(proxy: Arc<dyn OutboundProxy>, target: TargetAddr, upload: &[u8], re
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     client
-        .set_read_timeout(Some(Duration::from_secs(5)))
+        .set_read_timeout(Some(Duration::from_seconds(5).to_std().unwrap()))
         .unwrap();
     client
-        .set_write_timeout(Some(Duration::from_secs(5)))
+        .set_write_timeout(Some(Duration::from_seconds(5).to_std().unwrap()))
         .unwrap();
     let (inbound, _) = listener.accept().unwrap();
     let relay = std::thread::spawn(move || proxy.relay_tcp(Box::new(inbound), target));
@@ -55,7 +55,7 @@ fn actual_leaf_routes_own_payload_bytes_and_bridge_totals_match() {
     let direct_peer = std::thread::spawn(move || {
         let (mut stream, _) = direct_listener.accept().unwrap();
         stream
-            .set_read_timeout(Some(Duration::from_secs(5)))
+            .set_read_timeout(Some(Duration::from_seconds(5).to_std().unwrap()))
             .unwrap();
         let mut payload = [0; 11];
         stream.read_exact(&mut payload).unwrap();
@@ -67,7 +67,7 @@ fn actual_leaf_routes_own_payload_bytes_and_bridge_totals_match() {
     let proxy_peer = std::thread::spawn(move || {
         let (mut stream, _) = http_listener.accept().unwrap();
         stream
-            .set_read_timeout(Some(Duration::from_secs(5)))
+            .set_read_timeout(Some(Duration::from_seconds(5).to_std().unwrap()))
             .unwrap();
         let mut head = Vec::new();
         while !head.ends_with(b"\r\n\r\n") {
@@ -118,7 +118,8 @@ fn actual_leaf_routes_own_payload_bytes_and_bridge_totals_match() {
     assert_eq!(tracker.route_totals(), (11, 15, 10, 21));
 
     let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
-    udp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    udp.set_read_timeout(Some(Duration::from_seconds(5).to_std().unwrap()))
+        .unwrap();
     let target = TargetAddr::Ip(udp.local_addr().unwrap());
     let peer = std::thread::spawn(move || {
         let mut buffer = [0; 128];
@@ -130,7 +131,8 @@ fn actual_leaf_routes_own_payload_bytes_and_bridge_totals_match() {
     let sink = UdpReplySink::new(move |_, payload| tx.send(payload.to_vec()).unwrap());
     direct.udp_submit(&target, b"udp-upload", &sink).unwrap();
     assert_eq!(
-        rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+        rx.recv_timeout(Duration::from_seconds(5).to_std().unwrap())
+            .unwrap(),
         b"udp-response"
     );
     peer.join().unwrap();

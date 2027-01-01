@@ -1,0 +1,1 @@
+{ "name": "entry", "version": "0.1.0", "dependencies": { "libarcadia_host.so": "file:./src/main/cpp/types/libarcadia_host" } }

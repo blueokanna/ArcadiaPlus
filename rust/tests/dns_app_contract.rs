@@ -2,7 +2,7 @@
 use corduit::dns::engine_resolver::{EngineDnsSettings, EngineResolver};
 use recurse_x::{Message, RData, Record, RrClass, RrType};
 use std::net::{TcpListener, UdpSocket};
-use std::time::Duration;
+use tzcraft::Duration;
 
 #[test]
 #[ignore = "requires public DNS; verifies the domain from the Android incident"]
@@ -35,7 +35,7 @@ fn recursive_servfail_recovers_through_the_configured_upstream() {
     let recovery = UdpSocket::bind("127.0.0.1:0").unwrap();
     for socket in [&local, &recovery] {
         socket
-            .set_read_timeout(Some(Duration::from_secs(5)))
+            .set_read_timeout(Some(Duration::from_seconds(5).to_std().unwrap()))
             .unwrap();
     }
     let engine = EngineResolver::from_settings(EngineDnsSettings {
@@ -85,11 +85,11 @@ fn recursive_servfail_recovers_through_the_configured_upstream() {
 fn healthy_local_recursion_does_not_race_the_recovery_resolver() {
     let primary = UdpSocket::bind("127.0.0.1:0").unwrap();
     primary
-        .set_read_timeout(Some(Duration::from_secs(3)))
+        .set_read_timeout(Some(Duration::from_seconds(3).to_std().unwrap()))
         .unwrap();
     let recovery = UdpSocket::bind("127.0.0.1:0").unwrap();
     recovery
-        .set_read_timeout(Some(Duration::from_millis(100)))
+        .set_read_timeout(Some(Duration::from_millis(100).to_std().unwrap()))
         .unwrap();
     let engine = EngineResolver::from_settings(EngineDnsSettings {
         nameservers: vec![
@@ -130,7 +130,7 @@ fn a_tls_failure_stays_an_error_without_plaintext_retry() {
     let addr = tls.local_addr().unwrap();
     let plaintext = UdpSocket::bind(addr).unwrap();
     plaintext
-        .set_read_timeout(Some(Duration::from_millis(100)))
+        .set_read_timeout(Some(Duration::from_millis(100).to_std().unwrap()))
         .unwrap();
     let engine = EngineResolver::from_settings(EngineDnsSettings {
         nameservers: vec![format!("tls://{addr}#resolver.invalid")],
@@ -239,7 +239,7 @@ fn local_recursion_is_ready_without_contacting_a_public_probe() {
     );
     let client = UdpSocket::bind("127.0.0.1:0").unwrap();
     client
-        .set_read_timeout(Some(Duration::from_secs(3)))
+        .set_read_timeout(Some(Duration::from_seconds(3).to_std().unwrap()))
         .unwrap();
     client.connect(&address).unwrap();
     client.send(&[0x12, 0x34, 0x01, 0x00]).unwrap();

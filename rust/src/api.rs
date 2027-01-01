@@ -1,13 +1,12 @@
-//! The FFI surface: one corduit call in, one async Dart future out.
+//! Asynchronous application API over the Corduit runtime.
 //!
-//! corduit's API is synchronous; Dart's FFI contract here is not. Every
+//! Corduit's API is synchronous. Every
 //! entry point therefore funnels through [`run`], which moves the work to
 //! a blocking worker thread so a `start_proxy` that takes a second, or a
 //! latency probe that takes ten, can never stall the Flutter isolate or
 //! the async executor.
 //!
-//! The function set, names and argument order mirror `corduit::api`
-//! exactly — this file is a flattening, not a redesign.
+//! Diagnostic windows bound the amount of data copied across the bridge.
 
 use corduit as engine;
 
@@ -45,7 +44,7 @@ where
 
 // ============== Lifecycle ==============
 
-/// Return the local key pair as UTF-8 bytes so that Dart can erase its buffer.
+/// Return the local key pair in a buffer that the caller can erase after use.
 /// A fixed method and fixed arguments keep this bridge independent of the
 /// registry version and exclude arbitrary calls to the trusted dispatcher.
 pub async fn generate_age_key(algorithm: String) -> std::result::Result<Vec<u8>, String> {
@@ -105,20 +104,14 @@ pub async fn preview_qx_resources(source: String) -> std::result::Result<String,
     .await
 }
 
-/// `calivene` entry point: installs tracing and panic capture once.
+/// Initialize resolver diagnostics and install the application subscriber.
 ///
 /// The subscriber is installed here rather than through `corduit::api::init_app`
 /// because corduit's installer runs once per process and cannot change the
-/// level afterwards — see [`crate::logging`]. Process environment variables are
-/// left alone: backtrace capture uses the environment the app started with, and
-/// mutating it after worker threads exist is a data race dressed as
-/// configuration.
-#[cfg_attr(calivene_expand, allow(reason = "calivene: init"))]
+/// level afterwards. See [`crate::logging`].
 pub fn init_app() {
     recurse_x::observation::configure(256);
     let _ = crate::logging::init(crate::logging::LogFilter::UpTo(tracing::Level::INFO));
-    static PANIC_CAPTURE: std::sync::Once = std::sync::Once::new();
-    PANIC_CAPTURE.call_once(calivene::PanicBacktrace::setup);
 }
 
 /// Install the Geo database the engine's `GEOIP` and `GEOSITE` rules match
@@ -126,11 +119,8 @@ pub fn init_app() {
 ///
 /// corduit resolves `Country.mmdb`, `geoip.dat` and `geosite.dat` from
 /// `CORDUIT_GEOIP_DB` / `CORDUIT_GEOSITE_DB`, or from next to the running
-/// executable. Neither applies to a Flutter app: the asset bundle is sealed
-/// inside the APK / `.app` / install directory. The Dart side unpacks the
-/// bundled database to a real path and registers it here, which must happen
-/// before [`initialize_corduit`] — that call is where the router builds its
-/// matcher, and both rule families stay inert without a database.
+/// executable. A host can register its packaged database at a readable path
+/// before [`initialize_corduit`] builds the router.
 ///
 /// Any of the three shapes is accepted; the content decides which of the
 /// engine's two halves it feeds. The file is validated by installing it, so one
@@ -166,8 +156,7 @@ pub async fn validate_srs(bytes: Vec<u8>, behavior: String) -> Result<u32, Strin
     run(move || crate::binary_rules::count_srs(&bytes, &behavior)).await
 }
 
-/// Read the bounded staging file on the native worker, avoiding a Dart payload
-/// and a second copy in the FFI request.
+/// Validate a bounded provider file on the native worker.
 pub async fn validate_binary_rules_file(
     path: String,
     behavior: String,
@@ -177,13 +166,11 @@ pub async fn validate_binary_rules_file(
 }
 
 /// Live Rust allocations in this process, excluding native stacks and mappings.
-#[cfg_attr(calivene_expand, allow(reason = "calivene: sync"))]
 pub fn core_heap_bytes() -> u64 {
-    crate::memory::allocated_bytes()
+    crate::allocated_bytes()
 }
 
 /// The linked Corduit release includes bounded WebAssembly transforms.
-#[cfg_attr(calivene_expand, allow(reason = "calivene: sync"))]
 pub fn profile_scripts_available() -> bool {
     true
 }
@@ -359,14 +346,12 @@ pub async fn speed_proxy_tags() -> Result<Vec<String>, String> {
 }
 
 /// A per-run token lets Home stop a transfer without cancelling a later test.
-#[cfg_attr(calivene_expand, allow(reason = "calivene: opaque"))]
 #[derive(Default)]
 pub struct SpeedProbe {
     cancel: engine::common::CancellationToken,
 }
 
 impl SpeedProbe {
-    #[cfg_attr(calivene_expand, allow(reason = "calivene: sync"))]
     pub fn new() -> Self {
         Self::default()
     }
@@ -377,7 +362,6 @@ impl SpeedProbe {
         run(move || engine::api::measure_speed(tag.as_deref(), &cancel).map(Into::into)).await
     }
 
-    #[cfg_attr(calivene_expand, allow(reason = "calivene: sync"))]
     pub fn cancel(&self) {
         self.cancel.cancel();
     }
@@ -389,7 +373,7 @@ pub async fn test_proxy_latency_dto(
     test_url: String,
     timeout_ms: u64,
 ) -> std::result::Result<u64, String> {
-    run(move || engine::api::test_proxy_latency_dto(tag, test_url, timeout_ms)).await
+    run(move || crate::engine_profile::latency(tag, test_url, timeout_ms)).await
 }
 
 pub async fn test_all_proxies_latency(
@@ -484,6 +468,10 @@ pub async fn get_active_connections() -> std::result::Result<Vec<ActiveConnectio
     run(|| engine::api::get_active_connections().map(convert_vec)).await
 }
 
+pub async fn get_connection_window(offset: u32) -> Result<ConnectionWindowDto, String> {
+    run(move || Ok::<_, String>(crate::diagnostics::connections(offset))).await
+}
+
 pub async fn close_connection(connection_id: String) -> std::result::Result<(), String> {
     run(move || engine::api::close_connection_by_id(connection_id)).await
 }
@@ -531,6 +519,15 @@ pub async fn get_rules_window(
     run(move || crate::rule_index::window(offset, limit, refresh)).await
 }
 
+pub async fn get_rule_matches(
+    needle: String,
+    offset: u32,
+    limit: u32,
+    refresh: bool,
+) -> std::result::Result<RuleWindowDto, String> {
+    run(move || crate::rule_index::search_window(&needle, offset, limit, refresh)).await
+}
+
 /// Case-insensitive substring search over rule type, payload and outbound.
 ///
 /// The scan runs against the bridge's snapshot, so only matches cross the
@@ -548,7 +545,7 @@ pub async fn get_dns_config() -> std::result::Result<DnsConfigDto, String> {
     run(|| engine::api::get_dns_config().map(DnsConfigDto::from)).await
 }
 
-/// Start ArcadiaPlus's recursive resolver front-end (RecurseX).
+/// Start the ArcadiaPro recursive resolver front-end.
 ///
 /// `listen` is a `host:port` pair; port `0` asks the OS for a free port
 /// and the bound address is returned. Queries are answered by iterative
@@ -590,9 +587,16 @@ pub async fn get_recursive_dns_status() -> std::result::Result<RecursiveDnsStatu
     run(|| Ok::<RecursiveDnsStatus, String>(recursive_dns::status())).await
 }
 
-/// Bounded completed resolver calls, independent of the engine log level.
-pub async fn get_dns_query_events() -> std::result::Result<DnsQuerySnapshot, String> {
-    run(|| Ok::<_, String>(DnsQuerySnapshot::from(recurse_x::observation::snapshot()))).await
+/// Filter the latest resolver calls before transferring the requested page.
+pub async fn get_dns_query_window(
+    offset: u32,
+    query: String,
+    filter: String,
+) -> Result<DnsQuerySnapshot, String> {
+    run(move || {
+        crate::diagnostics::dns(recurse_x::observation::snapshot(), offset, &query, &filter)
+    })
+    .await
 }
 
 /// Clear in-memory query history without touching DNS caches or active traffic.
@@ -608,6 +612,18 @@ pub async fn clear_dns_query_events() -> std::result::Result<(), String> {
 
 pub async fn get_logs(lines: Option<u32>) -> std::result::Result<Vec<String>, String> {
     run(move || engine::api::get_logs(lines)).await
+}
+
+pub async fn get_log_window(
+    offset: u32,
+    level: String,
+    diagnostics: Vec<String>,
+) -> Result<LogWindowDto, String> {
+    run(move || {
+        let logs = engine::api::get_logs(Some(1000)).map_err(|e| e.to_string())?;
+        crate::diagnostics::logs(logs, diagnostics, offset, &level)
+    })
+    .await
 }
 
 pub async fn clear_logs() -> std::result::Result<(), String> {

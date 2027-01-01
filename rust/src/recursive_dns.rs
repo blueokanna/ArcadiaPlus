@@ -277,10 +277,11 @@ fn requested_address(listen: &str) -> Result<SocketAddr, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clock::MonotonicInstant;
 
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream, UdpSocket};
-    use std::time::{Duration, Instant};
+    use tzcraft::Duration;
 
     static FRONT_END_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -293,7 +294,7 @@ mod tests {
     const MALFORMED_QUERY: [u8; 4] = [0xAB, 0xCD, 0x01, 0x00];
 
     fn client_timeout() -> Duration {
-        Duration::from_secs(5)
+        Duration::from_seconds(5)
     }
 
     #[test]
@@ -376,7 +377,7 @@ mod tests {
 
         let client = UdpSocket::bind("127.0.0.1:0").expect("client socket");
         client
-            .set_read_timeout(Some(client_timeout()))
+            .set_read_timeout(Some(client_timeout().to_std().unwrap()))
             .expect("timeout");
         client
             .send_to(&MALFORMED_QUERY, &address)
@@ -403,7 +404,7 @@ mod tests {
 
         let mut stream = TcpStream::connect(&address).expect("connect");
         stream
-            .set_read_timeout(Some(client_timeout()))
+            .set_read_timeout(Some(client_timeout().to_std().unwrap()))
             .expect("timeout");
 
         let mut framed = Vec::with_capacity(MALFORMED_QUERY.len() + 2);
@@ -438,7 +439,7 @@ mod tests {
         let _ = stop();
         let _ = start("127.0.0.1:0", None).expect("loopback bind succeeds");
 
-        let began = Instant::now();
+        let began = MonotonicInstant::now();
         stop().expect("an idle front-end stops immediately");
         let elapsed = began.elapsed();
 

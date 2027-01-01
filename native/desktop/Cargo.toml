@@ -1,0 +1,18 @@
+[package]
+name = "arcadiapro"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license-file = "../../LICENSE"
+description = "ArcadiaPro desktop client"
+
+[dependencies]
+arcadia-native = { path = "..", features = ["desktop"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

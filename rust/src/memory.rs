@@ -15,7 +15,7 @@ pub(crate) fn allocated_bytes() -> u64 {
     LIVE.load(Ordering::Relaxed) as u64
 }
 
-// SAFETY: every operation forwards the original pointer, size and alignment to
+// Every operation forwards the original pointer, size and alignment to
 // System. Accounting uses only non-allocating atomics and never unwinds.
 unsafe impl GlobalAlloc for CoreAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {

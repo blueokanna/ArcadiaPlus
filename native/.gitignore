@@ -1,0 +1,17 @@
+/target/
+/desktop/target/
+/android/.gradle/
+/android/.idea/
+/android/.kotlin/
+/android/local.properties
+/android/**/build/
+/ios/build/
+/ios/*.xcodeproj/
+/ios/vendor/
+/harmony/.hvigor/
+/harmony/**/.cxx/
+/harmony/**/.preview/
+/harmony/local.properties
+/harmony/**/build/
+/harmony/**/oh_modules/
+/harmony/entry/src/main/cpp/rust/

@@ -1,9 +1,5 @@
 {
     "java.configuration.updateBuildConfiguration": "interactive",
     "java.compile.nullAnalysis.mode": "automatic",
-    "[dart]": {
-        "editor.defaultFormatter": "Dart-Code.dart-code",
-        "editor.formatOnSave": true,
-        "editor.formatOnSaveMode": "file"
-    }
+    "rust-analyzer.linkedProjects": ["rust/Cargo.toml", "native/desktop/Cargo.toml"]
 }

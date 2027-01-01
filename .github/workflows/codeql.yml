@@ -2,9 +2,9 @@ name: CodeQL
 
 on:
   push:
-    branches: [dev, main]
+    branches: [future, dev, main]
   pull_request:
-    branches: [main]
+    branches: [future, main]
   workflow_dispatch:
 
 permissions:
