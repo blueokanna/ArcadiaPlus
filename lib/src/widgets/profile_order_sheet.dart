@@ -167,7 +167,9 @@ class _ProfileOrderSheetState extends State<ProfileOrderSheet> {
               child: ReorderableListView.builder(
                 buildDefaultDragHandles: false,
                 itemCount: _items.length,
-                onReorderItem: _move,
+                // Flutter OHOS 3.41 reports the slot before removing the row.
+                // ignore: deprecated_member_use
+                onReorder: (from, to) => _move(from, to > from ? to - 1 : to),
                 itemBuilder: (context, index) {
                   final item = _items[index];
                   return Material(

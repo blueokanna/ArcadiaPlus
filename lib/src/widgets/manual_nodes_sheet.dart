@@ -168,7 +168,9 @@ class _ManualNodesSheetState extends State<ManualNodesSheet> {
               child: ReorderableListView.builder(
                 itemCount: _rows.length,
                 buildDefaultDragHandles: false,
-                onReorderItem: _move,
+                // Flutter OHOS 3.41 reports the slot before removing the row.
+                // ignore: deprecated_member_use
+                onReorder: (from, to) => _move(from, to > from ? to - 1 : to),
                 itemBuilder: (context, i) {
                   final node = _rows[i];
                   return ListTile(

@@ -330,7 +330,9 @@ class _RulesScreenState extends State<_RuleTable> {
       body: RefreshIndicator(
         onRefresh: _refreshTable,
         child: CustomScrollView(
-          scrollCacheExtent: const ScrollCacheExtent.pixels(120),
+          // Flutter OHOS 3.41 exposes the pixel cache extent through this API.
+          // ignore: deprecated_member_use
+          cacheExtent: 120,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(

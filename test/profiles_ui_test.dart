@@ -139,6 +139,19 @@ Widget _app(_Profiles profiles, {double scale = 1}) => MultiProvider(
   ),
 );
 
+Future<void> _dragFirstRowToEnd(WidgetTester tester) async {
+  final handles = find.byType(ReorderableDragStartListener);
+  final first = tester.getCenter(handles.first);
+  final last = tester.getCenter(handles.last);
+  final rowHeight = tester.getCenter(handles.at(1)).dy - first.dy;
+  await tester.timedDragFrom(
+    first,
+    Offset(0, last.dy - first.dy + rowHeight * 1.5),
+    const Duration(milliseconds: 300),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUpAll(loadAppFonts);
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -197,15 +210,20 @@ void main() {
       expect(find.byKey(const ValueKey('custom-raw')), findsNothing);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Node actions').first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Move down'));
-      await tester.pumpAndSettle();
+      await _dragFirstRowToEnd(tester);
       expect(
         tester.getTopLeft(find.text('Two')).dy,
         lessThan(tester.getTopLeft(find.text('One')).dy),
       );
       await tester.tap(find.byTooltip('Node actions').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Move down'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('One')).dy,
+        lessThan(tester.getTopLeft(find.text('Two')).dy),
+      );
+      await tester.tap(find.byTooltip('Node actions').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
@@ -239,7 +257,11 @@ void main() {
     for (final save in [false, true]) {
       await tester.tap(find.byKey(const ValueKey('profile-order')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('下移').first);
+      if (save) {
+        await _dragFirstRowToEnd(tester);
+      } else {
+        await tester.tap(find.byTooltip('下移').first);
+      }
       await tester.pumpAndSettle();
       expect(provider.profiles.first.id, '0');
       expect(provider.order, isNull);
@@ -255,7 +277,7 @@ void main() {
       }
       await tester.pumpAndSettle();
     }
-    expect(provider.order, ['1', '0', '2']);
+    expect(provider.order, ['1', '2', '0']);
     expect(provider.activeProfileId, '0');
   });
 
