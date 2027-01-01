@@ -368,23 +368,63 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('focus loss closes the service client and leaves the card idle', (
+  testWidgets('a system dialog does not truncate a visible service group', (
     tester,
   ) async {
     final pending = Completer<ResponseBody>();
-    final adapter = _ProbeAdapter((_) => pending.future);
+    final adapter = _ProbeAdapter((_) async {
+      if (!pending.isCompleted) await pending.future;
+      return ResponseBody.fromString('', 204);
+    });
     final diagnostics = DashboardDiagnostics(
       probeFactory: (_, _) => Dio()..httpClientAdapter = adapter,
     )..configure(_direct, visible: true);
     addTearDown(diagnostics.dispose);
-    addTearDown(() => AppLifecycle.instance.active.value = true);
+    final lifecycle = AppLifecycle.instance;
+    addTearDown(
+      () => lifecycle.didChangeAppLifecycleState(AppLifecycleState.resumed),
+    );
     await tester.pumpWidget(_checks(diagnostics));
-    await tester.tap(find.byKey(const ValueKey(DashboardService.google)));
-    AppLifecycle.instance.active.value = false;
+    await tester.tap(find.byTooltip('Latency Test'));
+    await tester.pump();
+    lifecycle.didChangeAppLifecycleState(AppLifecycleState.inactive);
+    expect(diagnostics.ready, isFalse);
+    expect(diagnostics.checking, isTrue);
     pending.complete(ResponseBody.fromString('', 204));
     await tester.pumpAndSettle();
     expect(adapter.closed, isTrue);
-    expect(diagnostics.checking, isFalse);
-    expect(diagnostics.observation(DashboardService.google), isNull);
+    for (final service in DashboardServiceGroup.essentials.services) {
+      expect(diagnostics.observation(service)?.status, 204);
+    }
+    await diagnostics.checkServices(DashboardService.google);
+    expect(
+      adapter.requests,
+      hasLength(DashboardServiceGroup.essentials.services.length),
+    );
   });
+
+  testWidgets(
+    'hiding the app closes the service client and leaves the card idle',
+    (tester) async {
+      final pending = Completer<ResponseBody>();
+      final adapter = _ProbeAdapter((_) => pending.future);
+      final diagnostics = DashboardDiagnostics(
+        probeFactory: (_, _) => Dio()..httpClientAdapter = adapter,
+      )..configure(_direct, visible: true);
+      addTearDown(diagnostics.dispose);
+      final lifecycle = AppLifecycle.instance;
+      addTearDown(
+        () => lifecycle.didChangeAppLifecycleState(AppLifecycleState.resumed),
+      );
+      await tester.pumpWidget(_checks(diagnostics));
+      await tester.tap(find.byKey(const ValueKey(DashboardService.google)));
+      lifecycle.didChangeAppLifecycleState(AppLifecycleState.inactive);
+      lifecycle.didChangeAppLifecycleState(AppLifecycleState.hidden);
+      pending.complete(ResponseBody.fromString('', 204));
+      await tester.pumpAndSettle();
+      expect(adapter.closed, isTrue);
+      expect(diagnostics.checking, isFalse);
+      expect(diagnostics.observation(DashboardService.google), isNull);
+    },
+  );
 }

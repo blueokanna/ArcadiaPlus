@@ -38,9 +38,15 @@ class AppStateProvider extends ChangeNotifier {
   ThemeMode _themeMode = ThemeMode.system;
   bool _isServiceRunning = false;
   bool _isInitialized = false;
+  bool _offlineInspection = false;
+  bool _latencyViewActive = false;
+  int _ruleViews = 0;
   ProxyStatus? _proxyStatus;
   TrafficStats? _trafficStats;
   List<ActiveConnection> _activeConnections = [];
+  int _connectionOffset = 0;
+  int _connectionTotal = 0;
+  int? _pendingConnectionOffset;
   bool _isLoading = false;
   String? _serviceError;
   String? _initializationError;
@@ -106,6 +112,8 @@ rules: ["MATCH,DIRECT"]
   BigInt get currentUploadSpeed => _currentUploadSpeed;
   BigInt get currentDownloadSpeed => _currentDownloadSpeed;
   List<ActiveConnection> get activeConnections => _activeConnections;
+  int get connectionOffset => _connectionOffset;
+  int get connectionTotal => _connectionTotal;
   BigInt get totalConnections => _totalConnections;
   BigInt get activeConnectionCount => _activeConnectionCount;
   BigInt get totalUploadBytes => _totalUploadBytes;
@@ -464,15 +472,19 @@ rules: ["MATCH,DIRECT"]
       final local = ConfiguredProxyEngine.instance;
       if (PlatformUtils.isOHOS && startResolver) {
         // Only the extension needs a full rule index to forward traffic.
-        if (local.isReady) await local.stop(stopCorduit);
+        if (local.hasLocalEngine) await local.stop(stopCorduit);
       } else {
         await local.configure(activeProfileId, (engine) async {
+          if (Platform.isAndroid) {
+            await PlatformProxyService.instance.preparePhysicalDns();
+          }
           await initializeCorduit(configJson: jsonConfig);
           if (activeProfileId != null) {
             await ProfileSelections.restore(activeProfileId, engine);
           }
         });
       }
+      _offlineInspection = false;
       _activeProfileId = activeProfileId;
       _appliedConfig = next;
       _appliedDnsSettings = dnsSettings;
@@ -486,13 +498,10 @@ rules: ["MATCH,DIRECT"]
       );
       notifyListeners();
     } catch (e, stackTrace) {
-      final message = switch (e) {
-        FormatException() => e.message,
-        StateError() => e.message,
-        _ => e.toString(),
-      };
+      final message = ServiceDiagnostics.profileFailure(e);
       _initializationError = message;
-      debugPrint('Failed to initialize from active profile: $e');
+      // A native constructor error can include node options or a rule payload.
+      debugPrint('Active profile initialization failed (${e.runtimeType})');
       _configWarnings = List.unmodifiable([..._configWarnings, message]);
       debugPrint('Stack trace: $stackTrace');
       _isInitialized = false;
@@ -505,13 +514,21 @@ rules: ["MATCH,DIRECT"]
 
   Future<void> prepareLatencyEngine(String? profileId) =>
       _operations.run(() async {
+        await _initialization;
+        if (_disposed) return;
         final storage = StorageService.instance;
         if (profileId != await storage.getActiveProfileId()) {
           throw const FormatException(
             'The active profile changed. Refresh the node list.',
           );
         }
-        await _prepareEngine(preferCachedRules: true);
+        if (!_isServiceRunning &&
+            !ConfiguredProxyEngine.instance.supportsProfile(profileId)) {
+          if (profileId == null || !await _prepareOfflineLatency(profileId)) {
+            await _prepareEngine(preferCachedRules: true);
+            _offlineInspection = _isInitialized;
+          }
+        }
         if (!ConfiguredProxyEngine.instance.supportsProfile(profileId) ||
             profileId != await storage.getActiveProfileId()) {
           throw FormatException(
@@ -521,13 +538,103 @@ rules: ["MATCH,DIRECT"]
         }
       });
 
-  Future<void> _prepareEngine({bool preferCachedRules = false}) async {
-    await _initialization;
-    if (_disposed) return;
-    if (_isServiceRunning) {
-      if (PlatformUtils.isOHOS) await _ensureOhosInspectionEngine();
+  Future<bool> _prepareOfflineLatency(String id) async {
+    final storage = StorageService.instance;
+    final stamp = await storage.resolvedFileStamp(id);
+    if (stamp == null) return false;
+    final profile = (await storage.getProfiles())
+        .where((profile) => profile.id == id)
+        .firstOrNull;
+    final general = await storage.getGeneralSettings();
+    final dns = await storage.getDnsSettings();
+    final systemDns = general.appendSystemDns && !dns.requireEncryptedDns
+        ? await SystemDnsService.instance.read()
+        : const <String>[];
+    AppMemoryPolicy.checkHeadroom();
+    final config = await compute(_readLatencyCandidate, (
+      stamp.preview,
+      profile?.ruleOverrides ?? '',
+      general,
+      dns,
+      systemDns,
+      profile?.localListeners ?? false,
+    ));
+    if (config == null) return false;
+    if (_disposed ||
+        id != await storage.getActiveProfileId() ||
+        stamp != await storage.resolvedFileStamp(id)) {
+      throw const FormatException(
+        'The active profile changed. Refresh the node list.',
+      );
+    }
+    await ConfiguredProxyEngine.instance.configure(id, (engine) async {
+      if (Platform.isAndroid) {
+        await PlatformProxyService.instance.preparePhysicalDns();
+      }
+      await initializeCorduit(configJson: config);
+      await ProfileSelections.restore(id, engine);
+    });
+    _activeProfileId = id;
+    _offlineInspection = true;
+    _isInitialized = false;
+    return true;
+  }
+
+  static Future<String?> _readLatencyCandidate(
+    (PreviewRequest, String, GeneralSettings, DnsSettings, List<String>, bool)
+    input,
+  ) async {
+    final (request, overrides, general, dns, systemDns, local) = input;
+    final data = await StorageService.readPreviewData(request);
+    return ConfigConverter.convertLatencyCandidate(
+      (data.source, general, dns, systemDns, local),
+      overrides: overrides,
+      rulesOmitted: data.rulesOmitted,
+    );
+  }
+
+  void setLatencyViewActive(bool active) {
+    _latencyViewActive = active;
+    if (!active) unawaited(_operations.run(_releaseOfflineInspection));
+  }
+
+  void retainRuleView() => _ruleViews++;
+
+  void releaseRuleView() {
+    if (--_ruleViews == 0) {
+      unawaited(_operations.run(_releaseOfflineInspection));
+    }
+  }
+
+  Future<void> _releaseOfflineInspection() async {
+    // A rule view and a latency test may share a fully configured engine.
+    // Recheck both owners after any queued restart or profile change.
+    if (_disposed ||
+        !_offlineInspection ||
+        _isServiceRunning ||
+        _ruleViews != 0 ||
+        _latencyViewActive) {
       return;
     }
+    _offlineInspection = false;
+    _isInitialized = false;
+    _appliedConfig = null;
+    _appliedDnsSettings = null;
+    _appliedGeneralSettings = null;
+    final engine = ConfiguredProxyEngine.instance;
+    if (engine.hasLocalEngine) {
+      try {
+        await engine.stop(stopCorduit);
+      } catch (_) {
+        ServiceDiagnostics.maintenance('Could not release the offline engine.');
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> _prepareEngine({bool preferCachedRules = false}) async {
+    await _initialization;
+    if (_disposed || _isServiceRunning) return;
     final profile = await StorageService.instance.getActiveProfileId();
     if (!_isInitialized ||
         !ConfiguredProxyEngine.instance.supportsProfile(profile)) {
@@ -545,29 +652,18 @@ rules: ["MATCH,DIRECT"]
       }
       return client;
     }
+    final engine = ConfiguredProxyEngine.instance;
+    final wasReady =
+        _isInitialized &&
+        engine.supportsProfile(
+          await StorageService.instance.getActiveProfileId(),
+        );
     await _prepareEngine();
+    if (!wasReady && _isInitialized && !_isServiceRunning) {
+      _offlineInspection = true;
+    }
     return null;
   });
-
-  Future<void> _ensureOhosInspectionEngine() async {
-    final local = ConfiguredProxyEngine.instance;
-    final applied = _appliedConfig;
-    if (applied == null ||
-        _ohosSession == null ||
-        _ohosSession != PlatformProxyService.instance.ohosClient?.session) {
-      throw StateError('Cannot inspect an unverified VPN configuration');
-    }
-    if (local.supportsProfile(_activeProfileId)) return;
-    await local.configure(_activeProfileId, (_) async {
-      AppMemoryPolicy.prepareRuleBuild(_ruleSetReport.entryCount);
-      await _prepareGeoIp(applied);
-      final config = await compute(_readRollback, applied);
-      await initializeCorduit(configJson: config);
-    });
-  }
-
-  static String _readRollback(AppliedConfiguration applied) =>
-      applied.rollbackSource!;
 
   /// Materialises the profile's rule sets and converts the profile into the
   /// engine's JSON document, collecting every conversion warning.
@@ -636,10 +732,9 @@ rules: ["MATCH,DIRECT"]
               ));
     final (jsonConfig, snapshot, messages) = checked ?? await convert(report);
     warnings.addAll(messages);
-    for (final state in report.states) {
-      if (state.error != null) {
-        debugPrint('Rule provider ${state.name}: ${state.error}');
-      }
+    final failures = report.states.where((state) => state.error != null).length;
+    if (failures != 0) {
+      debugPrint('Rule providers with errors: $failures');
     }
     _configWarnings = List.unmodifiable(warnings.toSet());
     return (jsonConfig, snapshot, report);
@@ -776,7 +871,7 @@ rules: ["MATCH,DIRECT"]
       return true;
     } catch (e) {
       _reloadPending = _isServiceRunning;
-      debugPrint('Failed to refresh rule sets: $e');
+      debugPrint('Rule refresh failed (${e.runtimeType})');
       return false;
     } finally {
       _isRefreshingRuleSets = false;
@@ -862,12 +957,11 @@ rules: ["MATCH,DIRECT"]
         !previous.matchesFingerprint(live.fingerprint)) {
       throw StateError('VPN session changed before reload');
     }
-    final wasReady = local.isReady;
     try {
-      if (wasReady) await local.stop(stopCorduit);
       if (!await platform.stopOhosSession(live.session)) {
         throw StateError('Cannot stop VPN for reload');
       }
+      local.bindVpn(null, null);
       _isServiceRunning = false;
       _ohosSession = null;
       _resetTraffic();
@@ -895,13 +989,6 @@ rules: ["MATCH,DIRECT"]
       ProxySelectionEvents.applied('profile-reloaded');
     } finally {
       _syncTimers();
-      if (_isServiceRunning && wasReady && !local.isReady) {
-        try {
-          await _ensureOhosInspectionEngine();
-        } catch (error) {
-          ServiceDiagnostics.maintenance('VPN inspection unavailable: $error');
-        }
-      }
     }
   }
 
@@ -1379,7 +1466,7 @@ rules: ["MATCH,DIRECT"]
     } catch (e, stackTrace) {
       final failure = e is StateError ? e.message : e.toString();
       ServiceDiagnostics.failure(failure);
-      debugPrint('Failed to start service: $e');
+      debugPrint('Service startup failed (${e.runtimeType})');
       debugPrint('Stack trace: $stackTrace');
       if (!PlatformUtils.isOHOS) {
         await _stopService(androidSession: startingSession);
@@ -1554,6 +1641,7 @@ rules: ["MATCH,DIRECT"]
     _vpnStatusUnavailable = false;
     _isServiceRunning = true;
     _isInitialized = true;
+    ConfiguredProxyEngine.instance.bindVpn(client, _activeProfileId);
   }
 
   Future<File> _ohosConfigFile() async {
@@ -1628,7 +1716,8 @@ rules: ["MATCH,DIRECT"]
       _resetTraffic();
       _syncTimers();
       final local = ConfiguredProxyEngine.instance;
-      if (local.isReady) {
+      local.bindVpn(null, null);
+      if (local.hasLocalEngine) {
         try {
           await local.stop(stopCorduit);
         } catch (error) {
@@ -1643,12 +1732,14 @@ rules: ["MATCH,DIRECT"]
     var changed = !_isServiceRunning || _ohosSession != sample.session;
     if (changed) {
       final storage = StorageService.instance;
+      final local = ConfiguredProxyEngine.instance;
       AppliedConfiguration? verified;
       DnsSettings? dns;
       GeneralSettings? general;
       try {
-        final local = ConfiguredProxyEngine.instance;
-        if (local.isReady) await local.stop(stopCorduit);
+        if (local.hasLocalEngine) {
+          await local.stop(stopCorduit);
+        }
         final file = await _ohosConfigFile();
         final candidate = await _rememberApplied(await file.readAsString());
         if (!candidate.matchesFingerprint(sample.fingerprint)) {
@@ -1668,6 +1759,10 @@ rules: ["MATCH,DIRECT"]
       _appliedGeneralSettings = general;
       _isInitialized = verified != null;
       _isServiceRunning = true;
+      local.bindVpn(
+        verified == null ? null : platform.ohosClient,
+        sample.profileId,
+      );
       discardConnectionSnapshot();
       _syncTimers();
     }
@@ -1829,6 +1924,27 @@ rules: ["MATCH,DIRECT"]
   void discardConnectionSnapshot() {
     _connectionSnapshotRevision++;
     _activeConnections = const [];
+    _connectionOffset = _connectionTotal = 0;
+    _pendingConnectionOffset = null;
+  }
+
+  void showConnectionPage(int offset) {
+    if (_disposed || offset < 0 || offset >= _connectionTotal) return;
+    _pendingConnectionOffset = offset;
+    _connectionSnapshotRevision++;
+    unawaited(refreshConnections());
+  }
+
+  void _publishConnections(ConnectionWindowDto page) {
+    if (page.offset == _connectionOffset &&
+        page.total == _connectionTotal &&
+        listEquals(page.rows, _activeConnections)) {
+      return;
+    }
+    _activeConnections = UnmodifiableListView(page.rows);
+    _connectionOffset = page.offset;
+    _connectionTotal = page.total;
+    notifyListeners();
   }
 
   /// Re-read the connection list and the lifetime counters that head it.
@@ -1843,6 +1959,8 @@ rules: ["MATCH,DIRECT"]
     if (!PlatformUtils.isOHOS && !NativeCoreService.instance.isReady) return;
     _isRefreshingConnections = true;
     final revision = _connectionSnapshotRevision;
+    final offset = _pendingConnectionOffset ?? _connectionOffset;
+    _pendingConnectionOffset = null;
     try {
       if (PlatformUtils.isOHOS) {
         if (_liveStatsClaims == 0) await _refreshStatus();
@@ -1858,20 +1976,17 @@ rules: ["MATCH,DIRECT"]
             identical(client, platform.ohosClient) &&
             _ohosSession == client.session;
         if (!current()) return;
-        final connections = await client.connections(isCurrent: current);
-        if (current() && !listEquals(connections, _activeConnections)) {
-          _activeConnections = UnmodifiableListView(connections);
-          notifyListeners();
-        }
+        final window = await client.connectionWindow(
+          offset: offset,
+          isCurrent: current,
+        );
+        if (current()) _publishConnections(window);
         return;
       }
       var changed = false;
-      final connections = await getActiveConnections();
+      final window = await getConnectionWindow(offset: offset);
       if (_disposed || revision != _connectionSnapshotRevision) return;
-      if (!listEquals(connections, _activeConnections)) {
-        _activeConnections = UnmodifiableListView(connections);
-        changed = true;
-      }
+      _publishConnections(window);
 
       final stats = await getConnectionStats();
       if (_disposed || revision != _connectionSnapshotRevision) return;
@@ -1897,6 +2012,9 @@ rules: ["MATCH,DIRECT"]
       debugPrint('Failed to refresh connections: $e');
     } finally {
       _isRefreshingConnections = false;
+      if (!_disposed && _pendingConnectionOffset != null) {
+        unawaited(refreshConnections());
+      }
     }
   }
 
@@ -1989,16 +2107,20 @@ rules: ["MATCH,DIRECT"]
         final closed = await client.close(connectionId);
         if (closed && _ohosSession == client.session) {
           _connectionSnapshotRevision++;
+          final before = _activeConnections.length;
           _activeConnections = List.unmodifiable(
             _activeConnections.where((row) => row.id != connectionId),
           );
+          _connectionTotal -= before - _activeConnections.length;
           notifyListeners();
+          await refreshConnections();
         }
         await _refreshStatus();
         return closed;
       }
       final result = await closeActiveConnection(connectionId: connectionId);
       await _refreshStatus();
+      if (result) await refreshConnections();
       return result;
     } catch (e) {
       debugPrint('Failed to close active connection: $e');
@@ -2021,16 +2143,20 @@ rules: ["MATCH,DIRECT"]
         return;
       }
       await closeAllConnections();
+      discardConnectionSnapshot();
+      notifyListeners();
       await _refreshStatus();
     } catch (e) {
       debugPrint('Failed to close all connections: $e');
       if (PlatformUtils.isOHOS) return;
-      for (final connection in _activeConnections) {
-        try {
-          await closeActiveConnectionById(connection.id);
-        } catch (e) {
-          debugPrint('Failed to close connection ${connection.id}: $e');
-        }
+      // A visible page is only a subset of the sessions. The alternate core
+      // endpoint also closes the whole tracker, including off-screen entries.
+      try {
+        await closeAllConnectionsDto();
+        discardConnectionSnapshot();
+        notifyListeners();
+      } catch (_) {
+        await refreshConnections();
       }
       await _refreshStatus();
     }

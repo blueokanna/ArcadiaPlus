@@ -41,8 +41,6 @@ interface ProtectProcessNetHost {
  * common events, because that is the IPC both processes can see.
  */
 export default class ArcadiaPlusVpnAbility extends VpnExtensionAbility {
-  // The native packet loop and protection callback are process-wide. A
-  // replacement must wait for both, even if the old ability is still opening.
   private static owner: ArcadiaPlusVpnAbility | null = null;
   private static pendingCleanup: ArcadiaPlusVpnAbility | null = null;
   private vpnConnection: vpnExtension.VpnConnection | null = null;
@@ -289,15 +287,15 @@ export default class ArcadiaPlusVpnAbility extends VpnExtensionAbility {
     if (!arcadiaCore.isRunning()) throw new Error('VPN worker exited during startup');
   }
 
-  private async measureSpeed(requestId: string, ticket: string): Promise<void> {
+  private async measure(requestId: string, argument: string, latency: boolean): Promise<void> {
     let reply: string | null = null;
     try {
-      reply = await arcadiaCore.measureSpeed(ticket);
+      reply = latency ? await arcadiaCore.measureLatency(argument) : await arcadiaCore.measureSpeed(argument);
     } catch (error) {
-      hilog.warn(DOMAIN, TAG, 'Cannot schedule a speed test');
+      hilog.warn(DOMAIN, TAG, 'Cannot schedule a proxy measurement');
     }
     if (!this.closing) {
-      this.publishStatus('reply', reply === null ? 'Speed test failed' : '', requestId, reply ?? '');
+      this.publishStatus('reply', reply === null ? 'Proxy measurement failed' : '', requestId, reply ?? '');
     }
   }
 
@@ -357,8 +355,8 @@ export default class ArcadiaPlusVpnAbility extends VpnExtensionAbility {
         this.readRules(requestId, parameters?.argument?.toString() ?? '');
         return;
       }
-      if (command === 'speed-run') {
-        this.measureSpeed(requestId, parameters?.argument?.toString() ?? '');
+      if (command === 'speed-run' || command === 'latency') {
+        this.measure(requestId, parameters?.argument?.toString() ?? '', command === 'latency');
         return;
       }
       let reply: string | null = null;

@@ -1,15 +1,39 @@
 # Changelog
 
+## 1.1.5+4
+
+- Use a floating Material 3 Expressive bar with rounded icons, an adjustable bottom gap and a warm selection in the default theme. Keep glass finishes available in Settings.
+- Use the selected group’s probe URL and timeout. Prepare a smaller engine for offline probes when DNS allows it, and send live HarmonyOS probes to the active VPN session.
+- Include the LAN binding setting when starting the offline probe engine. Classify Android probe socket timeouts separately from other transport failures.
+- Resolve cross-signed HTTPS certificate chains against matching trusted roots in Courierust on Android. Report certificate, DNS, connection and timeout failures without echoing the probe URL.
+- Keep service checks running while Home is visible behind a system dialog. Cancel them when the app is hidden or the route changes.
+- Preserve explicit TLS verification settings on supported outbounds and report how many nodes skip server verification. Keep verification enabled for HTTPS subscription downloads.
+- Import supported sing-box JSON and JSONC profiles and Surge configuration files. Preserve the source text when translating groups, transports and routes for Corduit.
+- Expand Mihomo groups and resolve inline, HTTP and local node providers. Refresh external lists on their own schedules and retain the previous working copy if an update fails.
+- Match Mihomo’s numeric credential handling and preserve quoted strings. Recognize YAML node lists with leading comments and document markers.
+- Preserve named `direct` and `reject` policies in Mihomo and Surge groups and routing rules. Exclude them from node probes and the generated `GLOBAL` selector.
+- Apply format-specific probe intervals and latency tolerances. Honor Mihomo’s default load-balancing strategy and Surge’s `persistent` setting. Report incompatible HTTP status ranges during import and unused probe options on the Rules page.
+- Save profile order by ID and manage manually created nodes separately from subscriptions. Add a WireGuard form with IPv4 and IPv6 tunnel addresses, optional pre-shared keys and tunnel DNS.
+- Serialize profile order and metadata writes. Keep sorting and node drafts open after failed saves and expose node management on local profile cards.
+- Read connections, logs, DNS queries, rules and rule search results in 20-row windows. Filter logs and DNS events and index matching rules in Rust.
+- Stage app-private rule files, verify cache digests and stream simple domain providers on an Android worker. Encode SRS v1 at 32,768 entries. Use verified previews to open large proxy lists without parsing unused rules. Release the offline engine once the last inspection view and its probes have finished.
+- Decode large Base64 subscriptions incrementally and stream UTF-8 to profile files and WebDAV uploads. Omit source lines from YAML syntax errors.
+- Decode QR photos on an Android worker with the existing offline scanner. Bound bitmap dimensions, retry inverted codes and pass only decoded text to Dart.
+- Protect existing profiles from writes when the saved catalog is damaged or contains duplicate or invalid IDs. Keep source text and node credentials out of profile initialization errors.
+
 ## 1.1.5+3
 
 - Migrate the Dart and Rust bindings to Calivene 1.1.0 and pin Corduit 0.5.3. Windows TUN uses Corduit's built-in Wintun backend.
 - Accept local WebAssembly modules for profile transforms. Keep the bounded runtime and the separately reviewed desktop worker. Remove the JavaScript runtime and its assets.
 - Handle encoded subscription install links in the URL field, clipboard and QR scanner. Detect redirect loops and report server access restrictions without disclosing credentials.
+- Enforce certificate verification on imported Clash Hysteria2 nodes that request a bypass. Report the affected count and distinguish node TLS settings from subscription server failures.
+- Decode UTF-8 subscriptions, profiles and text rules incrementally while enforcing byte limits. Keep WASM modules on the binary import path.
 - Show the Rust heap and estimated app memory outside that heap side by side every three seconds while visible. Reduce cache sizes and probe concurrency under load. Keep service startup available when estimated headroom is low.
 - Finish active service checks after a memory warning and run the remaining checks one at a time. Stop bandwidth tests while the warning is active.
 - Compare short downloads from up to three low-latency speed test servers and retry failed transfers within the original data limit. Offer the lowest measured latency in manual proxy groups after a batch test.
 - Stream common YAML domain, CIDR and classical rule lists. Validate logical conditions, port ranges and process paths, and keep provider order across concurrent downloads.
 - Use Home, Proxies, Profiles, Requests and Settings in the bottom bar, sidebar and navigation preview. Open runtime logs from Settings.
+- Keep Aero Glass, Liquid Glass and Gaussian blur active when image caches shrink. Confine refraction to each surface at zero blur and explain solid navigation during high contrast or low memory.
 - Keep all five sidebar destinations accessible to screen readers on HarmonyOS when switching to a wide layout.
 - Limit startup waits for optional appearance settings and load saved font packs off the UI isolate.
 - Pause polling on hidden diagnostics pages. Build DNS history, conversion warnings and rule sets as they enter the viewport. Preserve unchanged log rows and update rule counters without copying the loaded table.

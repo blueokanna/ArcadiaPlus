@@ -17,6 +17,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:arcadiaplus/src/widgets/adaptive_scaffold.dart';
+import 'package:arcadiaplus/src/widgets/navigation_bar.dart';
 
 import 'package:arcadia_expressive/material.dart';
 import 'package:flutter/rendering.dart';
@@ -240,12 +241,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(
-          find.byKey(const ValueKey('floating-navigation')),
-          size.width < 600 ||
-                  (platform != TargetPlatform.windows &&
-                      size.height > size.width)
-              ? findsOneWidget
-              : findsNothing,
+          tester
+              .widget<AppNavigationBar>(find.byType(AppNavigationBar))
+              .vertical,
+          size.width >= 600 &&
+              (platform == TargetPlatform.windows || size.height <= size.width),
         );
         final home = tester.getRect(find.byType(HomeScreen));
         if (size == landscape) {

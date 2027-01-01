@@ -1,0 +1,125 @@
+{
+  "date": "2027-01-01",
+  "baseRevision": "1c3971fe19a6db99657db9192158c0c4bf3cc1f5",
+  "source": "Local development sources with uncommitted changes",
+  "device": {"model": "PLK110", "apiLevel": 37, "abi": "arm64-v8a", "displayPixels": [1272, 2772], "renderer": "Impeller Vulkan"},
+  "package": "com.blueokanna.arcadiaplus.memorybench",
+  "engine": "Corduit v0.5.3",
+  "memory": {
+    "recordedAtUtc": "2026-12-31T20:06:25.037671+00:00",
+    "apkSha256": "5b551549413e749e07f71f0a4a4d7d479169676e3ae8fc13d944e6ce6fc985af",
+    "installedBytesVerified": true,
+    "nativeLibraries16KiBAligned": 10,
+    "budgetBytes": 300000000,
+    "ruleEntries": 150001,
+    "loopbackRequestsPerRun": 16,
+    "arcadiaVpnStarted": false,
+    "otherVpnSessionUnchanged": true,
+    "productionApkPathUnchanged": true,
+    "scope": "Cold Release processes with retained benchmark data and notification permission granted. Each process rendered the usage notice and dashboard, prepared bundled GeoIP and a synthetic local domain provider, and started the loopback listener.",
+    "accounting": "RSS and peak RSS are reported by Dart ProcessInfo. PSS is read from /proc/self/smaps_rollup. Samples are taken separately. Rust heap figures count live allocations tracked by the bridge.",
+    "initialRun": {
+      "peakRssBytes": 323174400,
+      "runningPssBytes": 158899200,
+      "ruleHits": 16,
+      "excludedFromRepeatSeries": "The system notification permission prompt interfered with the following cold launch. The repeat series used a pregranted permission."
+    },
+    "runs": [
+      {
+        "coldLaunchTimeMs": 204,
+        "noticePeakBytes": 279588864,
+        "firstDashboardPeakBytes": 296095744,
+        "dashboardBeforeProviderPeakBytes": 306716672,
+        "providerPeakBytes": 323686400,
+        "initializedPeakBytes": 331087872,
+        "startedPeakBytes": 332042240,
+        "peakRssBytes": 334794752,
+        "dashboard": {"rssBytes": 298663936, "pssBytes": 136635392},
+        "running": {"rssBytes": 335544320, "pssBytes": 174453760},
+        "stopped": {"rssBytes": 335589376, "pssBytes": 174498816},
+        "coreHeapBytes": 2627723,
+        "ruleHits": 16
+      },
+      {
+        "coldLaunchTimeMs": 168,
+        "noticePeakBytes": 275419136,
+        "firstDashboardPeakBytes": 295899136,
+        "dashboardBeforeProviderPeakBytes": 304209920,
+        "providerPeakBytes": 313683968,
+        "initializedPeakBytes": 318812160,
+        "startedPeakBytes": 319074304,
+        "peakRssBytes": 322068480,
+        "dashboard": {"rssBytes": 296091648, "pssBytes": 136796160},
+        "running": {"rssBytes": 322519040, "pssBytes": 162343936},
+        "stopped": {"rssBytes": 322560000, "pssBytes": 162384896},
+        "coreHeapBytes": 2644107,
+        "ruleHits": 16
+      },
+      {
+        "coldLaunchTimeMs": 162,
+        "noticePeakBytes": 274776064,
+        "firstDashboardPeakBytes": 293031936,
+        "dashboardBeforeProviderPeakBytes": 303824896,
+        "providerPeakBytes": 320262144,
+        "initializedPeakBytes": 325881856,
+        "startedPeakBytes": 326406144,
+        "peakRssBytes": 329363456,
+        "dashboard": {"rssBytes": 295899136, "pssBytes": 134239232},
+        "running": {"rssBytes": 330022912, "pssBytes": 169886720},
+        "stopped": {"rssBytes": 330166272, "pssBytes": 170025984},
+        "coreHeapBytes": 2627374,
+        "ruleHits": 16
+      }
+    ]
+  },
+  "latency": {
+    "recordedAtUtc": "2026-12-31T20:39:39.175524+00:00",
+    "apkSha256": "27d8cd36cdd2c42c6c7fc25592d7bb7d5c788c5b5a6fd76ff78d912a234d92f8",
+    "installedBytesVerified": true,
+    "nativeLibraries16KiBAligned": 10,
+    "arcadiaVpnStarted": false,
+    "otherVpnSessionUnchanged": true,
+    "productionApkPathUnchanged": true,
+    "scope": "Three cold ARM64 Release processes with retained benchmark storage. A synthetic HTTP CONNECT node used a local proxy hostname mapping. Each run verified the exact encoded query in a single test and two batch probes, HTTP 503, the probe-only rules, and native rule table release after closing the latency view and the last of two offline rule views. The original subscription route was outside the fixture.",
+    "configuredDeadlineMs": 250,
+    "fixtureDelayMs": 750,
+    "runs": [
+      {
+        "coldLaunchTimeMs": 189,
+        "singleMs": 1,
+        "batchMs": [0, 1],
+        "httpFailure": "HTTP 503",
+        "deadlineFailure": "timeout",
+        "deadlineElapsedMs": 275,
+        "peakRssBytes": 305635328,
+        "memory": {"rssBytes": 305541120, "pssBytes": 143337472},
+        "latencyEngineReleased": true,
+        "ruleEngineReleased": true
+      },
+      {
+        "coldLaunchTimeMs": 169,
+        "singleMs": 2,
+        "batchMs": [1, 1],
+        "httpFailure": "HTTP 503",
+        "deadlineFailure": "timeout",
+        "deadlineElapsedMs": 277,
+        "peakRssBytes": 300814336,
+        "memory": {"rssBytes": 302026752, "pssBytes": 142925824},
+        "latencyEngineReleased": true,
+        "ruleEngineReleased": true
+      },
+      {
+        "coldLaunchTimeMs": 167,
+        "singleMs": 2,
+        "batchMs": [1, 1],
+        "httpFailure": "HTTP 503",
+        "deadlineFailure": "timeout",
+        "deadlineElapsedMs": 251,
+        "peakRssBytes": 299388928,
+        "memory": {"rssBytes": 300548096, "pssBytes": 141084672},
+        "latencyEngineReleased": true,
+        "ruleEngineReleased": true
+      }
+    ]
+  }
+}

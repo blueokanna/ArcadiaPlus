@@ -27,7 +27,6 @@ final class VpnSpeedTest implements CoreSpeedTest {
     final ticket = _ticket;
     _ticket = null;
     if (ticket != null) {
-      // An extension that has already exited no longer has a probe to cancel.
       unawaited(client.cancelSpeed(ticket).catchError((Object _) {}));
     }
   }
@@ -44,7 +43,6 @@ final class VpnSpeedTest implements CoreSpeedTest {
       if (_cancelled) throw StateError('Cancelled VPN speed test');
       return CorduitSpeedTest.reading(result, tag);
     } finally {
-      // Also release a reservation if dispatch failed or its reply timed out.
       if (_ticket != null) cancel();
     }
   }

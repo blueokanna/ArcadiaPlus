@@ -26,27 +26,28 @@ class MainActivity : FlutterActivity() {
         private const val TAG = "ArcadiaPlusMainActivity"
         private const val VPN_REQUEST_CODE = 1001
         private const val NOTIFICATION_PERMISSION_CODE = 1002
-        private const val WALLPAPER_REQUEST_CODE = 1003
+        private const val IMAGE_REQUEST_CODE = 1003
     }
 
     private var pendingConsent: ((Boolean) -> Unit)? = null
-    private var pendingWallpaper: MethodChannel.Result? = null
+    private class ImageRequest(val result: MethodChannel.Result, val scanQr: Boolean)
+    private var pendingImage: ImageRequest? = null
 
-    internal fun pickWallpaper(result: MethodChannel.Result) {
-        if (pendingWallpaper != null || isFinishing || isDestroyed) {
-            result.error("busy", "Wallpaper picker is unavailable", null)
+    internal fun pickImage(result: MethodChannel.Result, scanQr: Boolean) {
+        if (pendingImage != null || isFinishing || isDestroyed) {
+            result.error("busy", "Image picker is unavailable", null)
             return
         }
-        pendingWallpaper = result
+        pendingImage = ImageRequest(result, scanQr)
         try {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "image/*"
             }
-            @Suppress("DEPRECATION") startActivityForResult(intent, WALLPAPER_REQUEST_CODE)
-        } catch (error: RuntimeException) {
-            pendingWallpaper = null
-            result.error("picker", error.message, null)
+            @Suppress("DEPRECATION") startActivityForResult(intent, IMAGE_REQUEST_CODE)
+        } catch (_: RuntimeException) {
+            pendingImage = null
+            result.error("picker", "Cannot open the image picker", null)
         }
     }
 
@@ -281,12 +282,12 @@ class MainActivity : FlutterActivity() {
         super.onActivityResult(requestCode, resultCode, data)
 
         if (requestCode == VPN_REQUEST_CODE) finishVpnConsent(resultCode == Activity.RESULT_OK)
-        if (requestCode == WALLPAPER_REQUEST_CODE) {
-            val result = pendingWallpaper ?: return
-            pendingWallpaper = null
+        if (requestCode == IMAGE_REQUEST_CODE) {
+            val request = pendingImage ?: return
+            pendingImage = null
             val uri = data?.data?.takeIf { resultCode == Activity.RESULT_OK }
-            if (uri == null) result.success(null)
-            else AndroidRuntime.copyWallpaper(applicationContext, uri, result)
+            if (uri == null) request.result.success(null)
+            else AndroidRuntime.readImage(applicationContext, uri, request.scanQr, request.result)
         }
     }
 
@@ -297,8 +298,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         finishVpnConsent(false)
-        pendingWallpaper?.success(null)
-        pendingWallpaper = null
+        pendingImage?.result?.success(null)
+        pendingImage = null
         AndroidRuntime.detach(this)
         super.onDestroy()
     }

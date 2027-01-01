@@ -60,16 +60,54 @@ If an older Windows installer reports `CreateProcess failed; code 740`, open **P
 | Routing | Rule, global and direct modes with domain, IP, port, process and logical rules. Node-only profiles can use default routing data from Loyalsoldier and MetaCubeX |
 | DNS | Fake-IP and real-address modes, encrypted upstreams, domain policies and optional local recursion through RecurseX |
 | Diagnostics | Connection details, rule hits, DNS activity, logs and separate direct/proxy traffic counters |
-| Interface | Material 3 Expressive, [glass navigation and petal backgrounds](#themes-backgrounds-and-navigation), dynamic colours, custom fonts and a responsive dashboard with saved visibility and spacing |
+| Interface | Material 3 Expressive, [navigation finishes and petal backgrounds](#themes-backgrounds-and-navigation), dynamic colours, custom fonts and a responsive dashboard with saved visibility and spacing |
 | Native integration | Android VPN and Quick Settings tile, Windows system proxy and Wintun, Linux and macOS system proxy |
 
 ### Import and back up a profile
 
-HTTP(S) subscriptions refresh automatically every 120 minutes by default. Each subscription has its own editable interval. Files, clipboard text and subscription responses can contain UTF-8 Clash YAML, JSON, newline-separated share links or a Base64 list. The size limit is 16 MiB. On HarmonyOS the app reads the authorized file using the system document picker and stores a local copy. Cancelling the picker leaves the profiles unchanged.
+HTTP(S) subscriptions refresh automatically every 120 minutes by default. Each subscription has its own editable interval. Files, clipboard text and subscription responses can contain UTF-8 Mihomo YAML, sing-box JSON or JSONC, Surge configuration text, newline-separated share links or a Base64 list. The size limit is 16 MiB. On HarmonyOS the app reads the authorized file using the system document picker and stores a local copy.
 
-The URL field, clipboard and QR scanner accept HTTP(S), `clash://install-config` variants and `sing-box://import-remote-profile`. Pass the percent-encoded subscription address in `url`. Import preserves the order of signed parameters and repeated keys. Failed updates retain the saved profile.
+The URL field, clipboard and QR scanner accept HTTP(S) links and installation links such as `clash://install-config`, `mihomo://install-config`, `surge:///install-config` and `sing-box://import-remote-profile`. Pass the percent-encoded subscription address in `url`. Import preserves the order of signed parameters and repeated keys. Failed updates retain the saved profile.
 
-Choose **Profiles → Add Profile → Scan QR code** to import a subscription URL, node share link or supported profile document. Android, iOS, macOS and HarmonyOS NEXT support live camera scanning. Photo and screenshot import is available across all six platforms, including Windows and Linux. Images are decoded on the device. Review and confirm the source before saving a profile or connecting to a subscription server. Photos are limited to 16 MiB and 24 million pixels.
+#### Profile formats and updates
+
+ArcadiaPlus detects the format from the content. It keeps the source text of complete profiles and translates nodes, groups and routes in a working copy. Share links, node lists and OpenVPN client files generate standalone profiles. Compatibility depends on the transport and routing features available in Corduit.
+
+| Source | Supported features and limits |
+| --- | --- |
+| Mihomo / Clash | YAML anchors and merge keys, `use`, `include-all`, `include-all-proxies`, `include-all-providers`, `filter`, `exclude-filter`, `exclude-type` and provider name rewrites. An explicit `empty-fallback` can supply a destination when a group is empty. `dialer-proxy` supports static TCP chains compatible with the engine. |
+| sing-box | Common outbounds, `selector`, `urltest`, static `detour`, `route.final`, logical predicates, private IP matching, binary SRS rule sets, domain-based DNS routing and single-peer WireGuard default routes. Supported transports include WebSocket, HTTPUpgrade, gRPC and HTTP/2 over TLS. Local files can declare `mixed`, `socks` and `http` listeners on loopback. System WireGuard interfaces, multiple peers and arbitrary route actions are unsupported. |
+| Surge | `.conf` files with `[Proxy]`, `[Proxy Group]`, `[Rule]`, `[Host]` and selected `[General]` settings. Group latency cutoffs, per-policy probe settings, scripts, rewrites and MITM are unsupported. |
+
+Mihomo and Surge rules and groups can refer to named `direct` and `reject` policies. ArcadiaPlus excludes these policies from node probes and the automatically generated `GLOBAL` group. Interface bindings and routing marks on these policies are unsupported. [Surge built-in policies and aliases](https://manual.nssurge.com/policies/built-in.html)
+
+`proxy-providers` accepts inline nodes and HTTP(S) lists. HTTP providers support `header`, `size-limit` and `proxy: DIRECT`. Other named download routes and decryption with `age-secret-key` are unsupported. Both `size-limit` (bytes) and `interval` (seconds) accept nonnegative integers or decimal integer strings. Cross-origin redirects strip custom headers. On first import, a timeout, network interruption or transient server error can trigger a fallback to the provider’s own `payload`. Certificate and authentication failures do not trigger this fallback.
+
+A profile picked from disk can use relative paths within its directory tree when the system supplies the source file path. External nodes cannot inherit access to local certificate files.
+
+Importing or manually refreshing a profile fetches all external lists. With automatic updates enabled, each list with a positive `interval` in seconds also refreshes on its own schedule. The app checks once a minute while active and when a mobile device returns to the app. List updates leave the parent subscription’s next refresh time unchanged. A failed validation keeps the previous working copy. The source profile retains its external references.
+
+Quoted usernames and passwords in Mihomo nodes remain strings. Unquoted numbers follow Mihomo’s YAML conversion rules. For example, `"000010"` keeps all six digits, while `000010` is an octal number and becomes `8`. The original profile text is preserved.
+
+Static and provider nodes accept `tfo: false`, `mptcp: false`, `ip-version: dual`, `routing-mark: 0` and empty strings for `interface-name` and `name-cert-verify`. If any of these options still requires unsupported behavior after provider overrides, the import fails and the saved profile remains intact.
+
+Mihomo `load-balance` groups default to `consistent-hashing` and also accept `round-robin` and `sticky-sessions`. Custom `hash-key` values are unsupported. Automatic groups default to a 300-second probe interval. The default `url-test` tolerance is 0 ms.
+
+Corduit treats HTTP status codes 200 through 399 as successful probes. If a group or an enabled provider health check specifies `expected-status`, the importer accepts only ranges equivalent to 200 through 399 and reports incompatible values. The Rules page flags `lazy` and `max-failed-times` settings that do not take effect in automatic groups. Provider probe scheduling and some transport and DNS options differ from Mihomo.
+
+To bound import time, node filters and name rewrites reject patterns with backreferences, nested repetition or excessive backtracking. Replacement strings can still reference capture groups such as `$1`. [Mihomo providers](https://wiki.metacubex.one/en/config/proxy-providers/)
+
+Provider `override-expr` supports literal assignments and deletions on selected node fields, conditional assignments by node type, port or name, and prefixes or suffixes on names. Other expressions are rejected during import.
+
+In sing-box profiles, `urltest` defaults to a three-minute interval and a 50 ms tolerance. The `ip_is_private` and `source_ip_is_private` conditions match destination and source addresses respectively. They include private, loopback, link-local, multicast and unspecified addresses. Evaluating an IP condition does not trigger a DNS lookup. [sing-box routing rules](https://sing-box.sagernet.org/configuration/route/rule/)
+
+Surge imports use the global `proxy-test-url` and `test-timeout` for node probes. Corduit measures a new HTTP connection, while Surge can score a reused connection. With `persistent=true`, a `load-balance` group assigns requests by destination host. For other `load-balance` groups Corduit rotates members in order, while Surge picks a member at random. [Surge testing rules](https://manual.nssurge.com/policy-groups/parameters.html)
+
+With two or more profiles, open **Reorder profiles** in the toolbar. Drag a handle, use the arrow buttons or sort by name, last update or expiry. The order is stored by profile ID, so it survives restarts and retains updates to subscription metadata. A failed save keeps the draft open. Reordering preserves the active profile.
+
+Choose **Profiles → Add Profile → Scan QR code** to import a subscription URL, node share link or supported profile document. Android, iOS, macOS and HarmonyOS NEXT support live camera scanning. All six platforms, including Windows and Linux, decode photos and screenshots on the device. Review and confirm the source before saving a profile or connecting to a subscription server.
+
+Photos are limited to 16 MiB and 24 million pixels, with neither side exceeding 8,192 pixels. An Android worker decodes the image at up to 1,600 pixels on the longer side and uses the camera scanner’s offline library. Only QR text reaches Dart. The worker releases the bitmap and removes the temporary file after scanning.
 
 Copy the complete Clash Meta or VLESS subscription URL from the provider. If the response is a web page, check that the address points to the subscription feed and the token is still valid. Keep subscription URLs and node links private because they may contain credentials.
 
@@ -78,13 +116,23 @@ Copy the complete Clash Meta or VLESS subscription URL from the provider. If the
 
 The address field accepts `ss`, `vmess`, `vless`, `trojan`, `socks`, `socks5`, `anytls`, `hy2`, `hysteria2`, `tuic`, `sudoku`, `naive+https` and `naive+quic` links. ArcadiaPlus creates a `Proxy` selector and a `MATCH,Proxy` rule. If a VLESS node fails validation, the app shows its position and the affected field. You can review the remaining nodes before saving a new profile. A failed refresh keeps the previous profile and its routing rules.
 
-Choose **Profiles → Add Profile → Custom nodes** to enter a server and protocol settings, paste one link per line or import one Clash node, a YAML list or a JSON array. Choose a node from the new selector. Use **Edit** to change a local profile’s name or content. A provider refresh can only replace its own profile.
+Create a local node profile from **Custom nodes** in the Profiles toolbar or the **Add Profile** menu. Enter protocol settings, paste one share link per line or supply Clash YAML, JSON or an OpenVPN client profile. The profile has its own `Proxy` selector. **Manage nodes** on the profile card opens a draft for adding, editing, moving and removing nodes. Drag a handle or use the node’s move commands. Validation and write failures keep the draft open. The raw editor preserves options that the form cannot represent. Use the source editor for profiles with custom groups or routes.
+
+For WireGuard, enter the server, port, local private key, peer public key and at least one tunnel address. You can supply both IPv4 and IPv6 addresses. The pre-shared key, MTU, three reserved bytes and tunnel DNS servers are optional. Protect your backups because the local profile includes the private key and any pre-shared key.
 
 For OpenVPN, import an `.ovpn` or `.conf` file, paste a client document or enter a subscription URL. Each `remote` becomes a selectable TCP or UDP exit. Embed `<ca>`, `<cert>`, `<key>`, `<tls-auth>` and `<tls-crypt>` as needed. Only one control key is allowed. With a bare `auth-user-pass`, check the displayed servers before entering credentials. ArcadiaPlus saves them in the local profile. Manual updates can prompt again. Automatic updates that need a login keep the previous revision. The importer rejects external files, scripts, plugins, unsupported certificate constraints and compression.
 
 **Import from WebDAV** takes an HTTPS file URL. Enter a username and password or leave the username blank for a bearer token. Credentials apply to the current transfer only. **Back up to WebDAV** uploads the stored source profile, which can contain proxy passwords. Replacing a file requires a strong ETag and confirmation. Review the remote document again if it changes during the operation.
 
 On Android, subscription and rule downloads use system name resolution by default. HTTPS connections verify certificates against the original hostname. With strict DNS enabled, the importer identifies encrypted resolution failures. Startup distinguishes profile validation failures, missing rule sets and edits made while rules are being prepared.
+
+**TLS security** — Import and refresh preserve the boolean setting `skip-cert-verify: true` on supported nodes, including Hysteria 2. Manual imports and refreshes report the affected count. Skipping verification prevents server authentication and exposes connections to interception. New nodes verify certificates by default. The setting applies only to the selected transport. HTTPS subscription downloads still verify server certificates. WebDAV downloads preserve node verification settings. WebDAV uploads reject profiles that request a bypass.
+
+The `1.1.5+4` [synthetic subscription test](test/subscription_roundtrip_test.dart) covers file import, a subscription URL from a QR payload, reload and refresh. Corduit on Windows validated a configuration with 48 VLESS REALITY Vision nodes, 33 Hysteria 2 nodes, three source groups and 514 rules. Refresh preserved the source, all 33 bypass settings and leading zeros in passwords. A later update changed one setting and left the file copy intact.
+
+The [private subscription replay](docs/benchmarks/2027-01-01-import-and-glass.json) used the earlier `1.1.5+3` policy, which forced certificate verification on for 33 nodes. It replayed the subscription response over loopback.
+
+An earlier live HTTPS import on Windows x64 accepted 81 nodes from a private subscription. After retries, 79 reached the probe endpoint. The two remaining failures were a timeout and a TLS error, with their causes still undetermined. The mixed listener returned HTTP 204 through both protocols in Global mode. A Rule mode request returned HTTP 204 and matched a configured rule. The [live test summary](docs/benchmarks/2027-01-01-windows-subscription-and-memory.json) contains aggregate counts. Individual node logs are unavailable for independent review.
 
 VLESS links accept `flow=xtls-rprx-vision`, `flow=xtls-rprx-vision-udp443` and `packetEncoding=xudp`. The native bridge checks transport compatibility offline using synthetic endpoints. Subscriptions use inline PEM for tunnel certificates and keys. SSH requires a pinned `host-key`. [Protocols and listeners](#protocols-and-listeners)
 
@@ -291,6 +339,12 @@ The standard Android VPN starts and stops with the proxy and works without root.
 
 A physical network change clears stale DNS entries and cancels pending dials while retaining valid Fake-IP mappings. Existing TCP connections may need to reconnect. Android confirms startup and shutdown per session and waits for the packet worker to exit before closing the tunnel. [Handover test procedure](docs/routing-and-android-validation.md#android-切网与-fake-ip-租约)
 
+Before preparing a stopped-VPN probe, Android refreshes the DNS snapshot of the active physical network. While ArcadiaPlus VPN is running, the VPN service publishes its underlying network’s DNS. HarmonyOS sends live probes to the active VPN extension using its session ID.
+
+Android uses Courierust 1.1.4 to verify HTTPS probe targets. When a server appends a cross-signed CA and the normal path fails, the verifier checks for a trusted local self-signed root with the same subject, algorithm and public key. Signature, validity, CA usage, path length, name constraints and hostname checks remain in effect.
+
+An ARM64 Release diagnostic build on PLK110 (Android API 37) used two local HTTP proxies to probe Google, Cloudflare and Apple. All 12 HTTPS probes across two runs succeeded, with a CONNECT request and upstream connection recorded for each. Two Microsoft endpoints failed certificate verification. Direct checks on the device also reported hostname mismatches. ArcadiaPlus VPN was stopped. Live validation of the private subscription on the phone remains pending. [Device samples and diagnostic APK checksums](docs/benchmarks/2027-01-01-probes-and-previews.json) · [Earlier HTTP loopback tests](docs/benchmarks/2027-01-01-plk110-release.json)
+
 <details>
 <summary>Earlier Android builds, DNS probes and profile latency tests</summary>
 
@@ -300,7 +354,7 @@ To reproduce a preselected latency test, select a subscription or local profile,
 
 An earlier ARM64 Release build on PLK110 (Android API 37) completed single-node and batch tests with Kitty while the VPN was stopped. A Windows native bridge regression verified latency testing with a custom loopback profile and real-address fallback for an invalid Fake-IP pool. [PLK110 results](docs/benchmarks/2026-12-29-plk110-preselected-latency.json) · [Native regression test](test/configured_proxy_engine_test.dart)
 
-The current test build on an Android 15 x86_64 emulator imported a local profile through the system file picker. With the VPN stopped, the Proxies page reported **15 ms** for one request. The local HTTP CONNECT server reached through ADB reverse forwarding confirmed an HTTP 204 response. This reading covers only the loopback path between the emulator and host.
+An earlier Android 15 x86_64 emulator build imported a local profile through the system file picker. With the VPN stopped, the Proxies page reported **15 ms** for an HTTP 204 response from a local CONNECT fixture reached through ADB reverse forwarding.
 
 On the same emulator, the VPN used a profile that omitted `enhanced-mode` with **Override DNS** off. The independent probe started after a two-second delay. Both rounds of UDP and TCP queries returned `198.18.20.107`. The second round reached the expected upstream using the existing lease before querying DNS again. The IPv4, IPv6 and rejection checks passed, and the test released the VPN. The status card showed RecurseX listening on loopback. The physical network stayed unchanged and the test did not trace recursive queries to root servers. On an earlier APK, a probe without a startup delay received `EPERM` on its first UDP send. [Probe results and APK checksums](docs/benchmarks/2026-12-29-navigation-effects.json) · [Default mode test procedure](docs/routing-and-android-validation.md#android-切网与-fake-ip-租约)
 
@@ -416,6 +470,8 @@ For external sing-box SRS v1–5 files, specify `format: srs` or `format: binary
 
 Text and YAML `payload` lists with `behavior: classical` support process names and paths, port ranges, network protocols, hostname types and nested `AND`, `OR` and `NOT` conditions. Specify the outbound in the referring `RULE-SET` rule. The app reads simple lists line by line and uses the full YAML parser for complex documents. Up to three downloads can run concurrently. Decoding and index validation run one at a time, and results retain declaration order.
 
+On Android, a native worker streams simple domain lists of at least 128 KiB. At 32,768 entries it builds an SRS v1 index and returns only the count and SHA-256 digest to Dart. Complex YAML, wildcards and mixed rules go through the full parser from the beginning of the file. Replacement files must pass validation before publication.
+
 For HLS downloads, inspect both playlist and media-segment domains. Fake-IP helps retain domain identity behind shared CDN addresses. It cannot recover names hidden by an application's own DoH or cached real IPs. See the [routing validation notes](docs/routing-and-android-validation.md) for limitations and testing instructions.
 
 </details>
@@ -436,7 +492,7 @@ Android explicitly enables hardware acceleration and Impeller. In Release builds
 
 In **Settings**, choose Automatic, List or Grid independently for **Add Profile layout** and **Node layout**. The compact import panel accepts URLs, files, clipboard contents, QR codes and WebDAV. The sniffer form and **Generate Age key** page adapt to the available width and text size. Menus, selection states and button presses use Material 3 Expressive shapes, colour roles and spring motion with support for reduced motion.
 
-Select a profile to test a group or hold a node to test it individually, even with the VPN off. Up to four probes run concurrently. After a group test, tap **Lowest latency** in a manual selection group to switch to the fastest responding member. Ties follow profile order. Relay groups report end-to-end latency.
+Select a profile to test a group or hold a node to test it individually, even with the VPN off. Probes use the selected group’s URL and timeout. An explicit test URL in the app settings overrides the group URL. Up to four probes run concurrently. Results include failure categories such as timeout, DNS, certificate or HTTP status. Nested groups use their selected route, and relay groups report end-to-end latency. After a group test, tap **Lowest latency** in a manual selector to switch to the fastest responding member. Ties follow profile order.
 
 ### Themes, backgrounds and navigation
 
@@ -456,11 +512,12 @@ Image backgrounds use a palette-aware contrast scrim. Menus and modal surfaces r
 | σ < 8 | 1,536 px | 768 px |
 | σ ≥ 8 | 768 px | 512 px |
 
-**Settings → Navigation effects** includes a draggable live preview. The bottom capsule and side rail support all four finishes, including over a custom wallpaper. Background filters leave text, icons and touch targets unchanged. [Compare all four finishes and blur settings](docs/images/README.md#android-15)
+**Settings → Navigation appearance** includes a draggable live preview. The bottom bar and side rail support five finishes. The default Material 3 Expressive bar floats above the bottom safe area with an adjustable gap. Lists scroll behind the capsule and leave room to reach the last item. All five finishes support custom wallpapers. [Glass and solid finish comparisons](docs/images/README.md#android-15)
 
 | Finish | Backdrop rendering |
 | --- | --- |
-| Liquid Glass (default) | The capsule blurs the live backdrop. Separate fragment shaders add edge refraction, colour dispersion and highlights to the capsule and moving indicator. The indicator refracts the blurred capsule. Local Gaussian blur and highlights remain available while the shader loads or if it is unavailable |
+| Material 3 Expressive (default) | Opaque bar with rounded icons and a pill-shaped indicator in the theme’s tertiary colour, warm by default. Uses no backdrop filter |
+| Liquid Glass | The capsule blurs the live backdrop. Separate fragment shaders add edge refraction, colour dispersion and highlights to the capsule and moving indicator. Local Gaussian blur and highlights remain available while the shader loads or if it is unavailable |
 | Gaussian blur | Samples within the rounded capsule. The selection applies a second pass at half the configured σ. Setting σ to zero disables blur |
 | Aero Glass | Both layers apply Gaussian blur and a saturation matrix, then add gradient reflections |
 | Solid | Uses opaque theme colours and disables backdrop filters |
@@ -471,11 +528,13 @@ The indicator follows the pointer and highlights each destination it passes. Rel
 
 On Android and iOS, presses, selection and active scrolling use system haptic feedback. Traffic statistics keep updating while the app is visible without input focus, including under a picture-in-picture window. UI sampling and animation pause when the window is hidden, and traffic sampling resumes as soon as it becomes visible. The native proxy continues processing traffic. Android notification statistics update independently while the screen is on.
 
-Decoded images use up to 6 MiB and 32 entries on mobile or 12 MiB and 64 entries on desktop. Cache limits halve at 135 MiB RSS. At 240,000,000 bytes the app evicts reclaimable images and limits the cache to 1 MiB and eight entries. Navigation temporarily uses a solid surface and keeps the selected finish. The second limit lifts below 215,000,000 bytes. Large rule builds can trigger early cache reductions.
+Decoded images use up to 6 MiB and 32 entries on mobile or 12 MiB and 64 entries on desktop. Cache limits halve at 135 MiB RSS. At 240,000,000 bytes the app evicts reclaimable images and limits the cache to 1 MiB and eight entries. The navigation capsule keeps the selected finish and the indicator reuses its filtered backdrop. The second limit lifts below 215,000,000 bytes. Large rule builds can trigger early cache reductions.
 
-An OS memory warning pauses petal and globe animations. Address lookups continue for both IP families while the app skips additional risk and ASN requests. Motion can resume after two visible samples without further warnings. Hiding the window releases the wallpaper layer and cached images and suspends sampling.
+An OS memory warning temporarily switches navigation to a solid colour and pauses petal and globe animations. Address lookups continue for both IP families while the app skips additional risk and ASN requests. The selected finish and animations return after two visible samples without further warnings. Hiding the window releases the wallpaper layer and cached images and suspends sampling.
 
-Logs, connections, DNS queries and rules stop polling when another page covers them. DNS history keeps the latest 80 entries. Switching to DNS releases the connection snapshot. The rules page builds warnings and rule sets on demand, reads up to 200 rules per page and keeps up to 5,000 rows for scrolling. Search covers the full table.
+Android reuses one Flutter engine for the UI. Logs, connections, DNS queries and rules stop polling when another page covers them. Rust orders connections, filters logs and DNS queries, and searches rules. The UI reads at most 20 rows per request. The rules page replaces cached rows as you scroll, including beyond row 5,000. DNS searches cover the latest 80 records. A worker reads proxy metadata from disk. Leaving the Proxies page releases that metadata and any probe-only engine. DNS policies that need the rule index still use the full profile for probes.
+
+For indexed profiles, Android verifies the entire file in blocks and omits the rule table from previews for the proxy list and eligible offline probes. VPN startup and routing always use the full profile. On PLK110, parsing 100,000 synthetic rules took 258–314 ms in two runs. Reading the indexed preview took 4.6–9.5 ms in two separate runs. The process RSS high-water mark increased by 42.0–43.6 MB and 0.39–0.79 MB respectively. [Method and individual samples](docs/benchmarks/2027-01-01-probes-and-previews.json)
 
 </details>
 
@@ -488,7 +547,7 @@ Home accounts for the navigation rail, safe areas and text scaling, with a maxim
 
 **Service Status** covers 32 endpoints across Essentials, Streaming & Media, Social & Messaging, and Search & Development. Essentials includes Disney+, Google, GitHub, Gemini, Claude, Muse AI, YouTube and ChatGPT. Select a mark to test one endpoint, use the header button to test the group or choose **Test all services** from the group menu. Each tile shows the brand mark and latency to the first HTTPS response headers. Tooltips provide the service name, HTTP status or connection error. A screen reader reads those details from the same button it activates. [Service endpoints](lib/src/services/dashboard_services.dart) · [Brand sources](assets/service_marks/SOURCES.md)
 
-Service checks include DNS, connection and TLS setup. HTTP 4xx and 5xx responses retain their measured latency. Results describe endpoint reachability on the selected path. Up to three checks run at once with a six-second deadline per request. Under memory pressure, active requests finish and the remaining checks run one at a time. Route changes invalidate previous results.
+Service checks include DNS, connection and TLS setup. HTTP 4xx and 5xx responses retain their measured latency. Results describe endpoint reachability on the selected path. Up to three checks run at once with a six-second deadline per request. Under memory pressure, active requests finish and the remaining checks run one at a time. Checks continue while Home remains visible behind a system dialog. Leaving Home or hiding the app cancels the checks. Changing routes also clears previous results.
 
 **Network speed test** is the last dashboard card. Choose **Test direct** to test the direct path. With the proxy running, choose **Test proxy** and search for a TCP outbound if several are available. Each path keeps its own result and uses a single HTTPS connection for exit metadata, an 8 MiB download and a 2 MiB upload. The card shows the Cloudflare site city and code separately from the exit IP, ISP and city when available. Both paths can share an exit. [Live engine test](test/core_speed_live_test.dart)
 
@@ -511,7 +570,7 @@ Memory updates immediately on becoming visible and every three seconds thereafte
 
 The memory target guides cache sizing and visual effects. Service startup has no fixed RSS cutoff. Hiding the window stops sampling and releases cached images. If a memory warning is active before the app loads an imported font, it uses the system font for that launch and preserves the file and preference.
 
-The display refresh rate sets the frame budget for building and rasterizing the UI. During sustained overruns, petals and exit markers update at 10 Hz while keeping their rotation and pulse periods. Entrance and panel animations take at most 160 ms, and navigation uses at most one low-radius Gaussian blur pass. Stable frame timings restore the usual update rate. Starting or stopping the core pauses the petals. The system’s reduced-motion setting always takes precedence.
+The display refresh rate sets the frame budget for building and rasterizing the UI. During sustained overruns, petals and exit markers update at 10 Hz while keeping their rotation and pulse periods. Entrance and panel animations take at most 160 ms. Navigation uses at most one blur pass capped at σ 8. Liquid Glass keeps highlights and suspends refraction. Stable frame timings restore the usual effects and update rate. Starting or stopping the core pauses the petals. The system’s reduced-motion setting always takes precedence.
 
 Flutter’s platform embedder selects the applicable Vulkan, OpenGL ES or Metal backend. On Android, `VpnService.Builder.establish()` returns a file descriptor for the virtual interface. Corduit reads packets in userspace and forwards them through native sockets. Android’s tethering offload serves traffic between the modem and Wi-Fi or USB. The current VPN interface provides no verifiable NPU offload path. [Impeller](https://docs.flutter.dev/perf/impeller) · [Android VpnService](https://developer.android.com/reference/android/net/VpnService) · [Android tethering offload](https://source.android.com/docs/core/data/tethering-offload)
 
@@ -536,7 +595,7 @@ For this earlier build, the HarmonyOS compatibility project passed static analys
 
 The isolated Android ARM64 and x64 Release APKs passed signature, JNI export and 16 KiB alignment checks. All 41 JVM tests passed. Release Lint reported zero errors and 18 warnings covering resources, platform compatibility, native library loading and API usage.
 
-An earlier isolated ARM64 APK was verified on a PLK110 running Android 17 (API 37). At 1272 × 2772 and 560 dpi, the five bottom navigation buttons had adjacent accessibility bounds with a minimum side of 65.43 dp. A snapshot of Android’s vibration history recorded 27 completed `SEGMENT_FREQUENT_TICK` events, 14 `SEGMENT_TICK` events and one `CONFIRM` event from the test package. These records confirm system execution of haptic requests. The current ARM64 build still requires device checks for refraction by finish, perceived haptic intensity, wallpaper import, local profile latency and DNS routing.
+An earlier isolated ARM64 APK was verified on a PLK110 running Android 17 (API 37). At 1272 × 2772 and 560 dpi, the five bottom navigation buttons had adjacent accessibility bounds with a minimum side of 65.43 dp. A snapshot of Android’s vibration history recorded 27 completed `SEGMENT_FREQUENT_TICK` events, 14 `SEGMENT_TICK` events and one `CONFIRM` event from the test package. These records confirm system execution of haptic requests.
 
 #### Android 15 emulator
 
@@ -564,13 +623,140 @@ The Release build carried a local HTTP CONNECT stream through the mixed proxy po
 
 ### Rule and GeoIP caching
 
-A background isolate stages local rule files and verifies digests using a reusable read buffer of at most 64 KiB. It checks both the initial file size and the running byte count. Text rule providers normalize into a reusable 64 KiB output buffer. Large domain providers compile to SRS in bounded blocks and reuse the key buffer while writing each matcher. On Windows and HarmonyOS, rollback snapshots are hashed and compressed in a single UTF-8 pass.
+An Android worker stages rule files in app-private storage, hashes cached files and streams large, simple domain lists. A background Dart isolate reads other local files. Both paths reuse a read buffer of at most 64 KiB and check the initial file size and running byte count. Complex YAML uses the full parser. Simple domain lists with at least 32,768 entries compile to SRS v1 in bounded blocks. On Windows and HarmonyOS, rollback snapshots are hashed and compressed in a single UTF-8 pass.
 
-A background isolate hashes each incoming MRS or SRS file. On a cache miss, the bridge passes the staged path to a native worker, which reads at most 32 MiB and validates the format, behavior and count. The rule service caches up to 64 validated counts keyed by digest, format and behavior. Cache publication verifies the destination before replacing a damaged copy.
+The cache lookup uses the SHA-256 digest of each incoming MRS or SRS file. On a cache miss, the bridge passes the staged path to a native worker, which reads at most 32 MiB and validates the format, behavior and count. The rule service caches up to 64 validated counts keyed by digest, format and behavior. Cache publication verifies the destination before replacing a damaged copy.
 
 Windows and Linux open the packaged GeoIP database in place. On Android 7.0 (API 24) and later, a background worker uses a 64 KiB buffer to compare the installed file’s length and CRC32 with the APK entry. A matching file stays in place. If content changes or the local copy is damaged, the worker verifies and syncs a temporary file in the same directory, then calls `rename(2)` to replace the database atomically. A failed rename leaves the original file in place. Standard APKs avoid loading the entire file into Dart. When the base APK lacks the entry, the app falls back to the Flutter asset loader. Corduit validates the database format.
 
 ## Performance measurements
+
+### Profile writes
+
+Source files, provider snapshots and WebDAV uploads use UTF-8 blocks of up to 16,384 UTF-16 code units. On Windows x64, each method wrote and flushed a 16 MiB file in six separate Dart AOT processes per input. The table shows median elapsed time and median growth in `ProcessInfo.maxRss` during the write. Each process verified the entire file after sampling. The benchmark excludes parsing and network transfers. [Benchmark](scripts/benchmark_profile_write.dart) · [All 24 samples](docs/benchmarks/2027-01-01-profile-write.json)
+
+| Input | Peak growth, whole file | Peak growth, blocks | Time, whole file | Time, blocks |
+| --- | ---: | ---: | ---: | ---: |
+| ASCII | 16.86 MB | 0.41 MB | 95.7 ms | 166.3 ms |
+| Chinese text and emoji | 37.04 MB | 3.79 MB | 86.9 ms | 117.7 ms |
+
+### Windows x64 Release rule loading and memory pressure
+
+The `1.1.5+4` [benchmark](scripts/verify_memory_budget.dart) loaded 150,001 synthetic domain entries in six separate processes. All 16 concurrent loopback requests matched in each run. Three runs injected a memory warning after the proxy started. The image cache limit dropped to 1 MiB and forwarding continued. Host RAM was unrestricted. Three additional loopback probe runs detected HTTP 503 and returned in 251, 249 and 261 ms for a 250 ms deadline. Each run released the engine after closing the probe and rule views. [Individual readings and build checksums](docs/benchmarks/2027-01-01-dev-release.json)
+
+| Workload | Process peak RSS by run (MB) | Median peak (MB) |
+| --- | --- | ---: |
+| Load rules and forward requests | 205.60 / 184.34 / 184.76 | 184.76 |
+| Load rules, inject a warning and forward requests | 189.07 / 184.71 / 186.40 | 186.40 |
+
+### Android 15 development build validation
+
+The `1.1.5+4` ARM64 and x86_64 splits used Release compilation and an Android Debug test certificate. All ten native libraries in each APK passed 16 KiB alignment checks. Verification covered the VPN JNI interface and 121 Calivene exports. Tests used ADB to install each APK and checked its SHA-256 on the device. [Build checksums and measurements by run](docs/benchmarks/2027-01-01-dev-release.json)
+
+The Windows Flutter suite used the native bridge and an independent sing-box 1.14.11 test peer. All 1,405 tests across 90 files passed with no skips. Rust passed 78 tests, the Courierust certificate checks passed 20 and the Android JVM suite passed 56. Android Release Lint reported 11 warnings and no errors.
+
+#### Installation and profile import
+
+The separate `ArcadiaPlus Dev` package uses application ID `com.blueokanna.arcadiaplus.dev1154`. It installed alongside the standard ARM64 package on the same emulator with a distinct UID. All 339 Flutter assets and ten native libraries matched byte for byte. Only the Dev app imported a profile and ran HTTPS probes over both protocols. After its removal, the original APK checksum was unchanged and the original app had no profile directory. The apps store their data separately. Starting either app’s system VPN can replace the current VPN.
+
+The unmodified ARM64 split reached Home on three cold launches under ARM translation on an x86_64 emulator. The selected state matched each of the five navigation destinations. Process peak RSS before navigation was 211.45, 250.81 and 268.12 MB. A separate fresh install created two local profiles with three SOCKS5 nodes. After moving a node, sorting profiles by name and changing their order manually, a cold restart preserved the IDs, active profile, selector order and proxy list order. Translation results apply only to this emulator.
+
+Both splits decoded standard and inverted QR codes from the system picker and prompted for a single profile when the image contained two codes. The loopback subscription server received zero requests before approval or on cancellation and one request after approval. Both splits removed the staged images. The [synthetic subscription](test/subscription_roundtrip_test.dart) contained 48 VLESS nodes, 33 Hysteria2 nodes, three groups and 514 rules. The saved files matched the response SHA-256 at import (41,430 bytes) and after a cold restart and refresh (41,431 bytes). The update changed one node’s certificate setting, reducing the count of nodes with verification disabled from 33 to 32. This check made no connections to the synthetic nodes.
+
+Three additional fresh installs under ARM64 translation imported Mihomo YAML with an HTTP node provider and name prefix, sing-box JSONC with an explicit default member, and a Surge profile with `proxy-test-url`. All three saved files retained the Chinese comments and CRLF line endings and matched their response SHA-256. Both proxies in each format completed an HTTPS probe to `www.gstatic.com`. Separate [Windows loopback tests](test/profile_compatibility_test.dart) verified selection isolation between profiles with identically named groups, the initial route, manual switching and explicit domain rules.
+
+#### HTTPS latency and certificate verification
+
+Separate installs imported a URL profile with two independent HTTP proxies. With the VPN stopped, each group on the Proxies page tested its own HTTPS target. Each reading corresponded to one CONNECT request and one upstream connection. The test listeners relayed TLS unchanged. Times include emulator and ADB forwarding overhead.
+
+| Target | ARM64 translation, two proxies (ms) | Native x86_64, two proxies (ms) |
+| --- | ---: | ---: |
+| `www.gstatic.com` | 546 / 554 | 113 / 126 |
+| `cp.cloudflare.com` | 621 / 904 | 727 / 554 |
+
+Each split also imported a synthetic subscription with VLESS REALITY Vision and Hysteria2. The host ran sing-box 1.14.11 with ephemeral credentials. Each protocol forwarded HTTPS through a separate listener. All eight probes produced one upstream connection on the expected listener. Timings on the Proxies page include emulator and host forwarding overhead.
+
+| Target | ARM64 translation, Vision / Hysteria2 (ms) | Native x86_64, Vision / Hysteria2 (ms) |
+| --- | ---: | ---: |
+| `www.gstatic.com` | 563 / 587 | 201 / 282 |
+| `cp.cloudflare.com` | 1,058 / 954 | 707 / 702 |
+
+A separate control used two nodes pointing to the same Hysteria2 server with a self-signed certificate. With verification enabled, all four probes reported an invalid certificate and opened no upstream connection. With `skip-cert-verify: true`, all four succeeded. The second target reversed the order of the nodes in the group.
+
+A local HTTPS target then presented the same self-signed certificate as the Hysteria2 peer, with a matching DNS name. Both splits tested it through Vision and Hysteria2. All four probes reached the target and started a TLS handshake. The Proxies page reported an invalid certificate every time, and the target received zero HTTP requests. The proxy exception did not extend to the HTTPS target. These checks used controlled peers without a private subscription.
+
+#### Batch latency tests with 81 nodes
+
+The synthetic profile contained 48 VLESS REALITY Vision and 33 Hysteria2 nodes, three manual groups and 514 rules. One fresh install per split saved all 41,908 bytes of its response unchanged. Each identity had its own local HTTP 204 listener. Both runs produced 81 requests, one per identity. After scrolling through all 81 results, the suggested node matched the minimum latency. Batch time runs from the tap command to the last response, excluding scrolling. Peak RSS includes startup, import and scrolling. Timings describe local batch processing only.
+
+| Environment | Batch (ms) | Median per node (ms) | Range per node (ms) | Peak RSS before import / at end (MB) |
+| --- | ---: | ---: | ---: | ---: |
+| Native x86_64 | 1,146 | 28 | 6–114 | 222.61 / 242.88 |
+| ARM64 translation | 2,717 | 78 | 22–394 | 323.28 / 352.98 |
+
+On a separate emulator with about 1,216 MiB of memory, each split completed four cycles in one process. Each cycle opened Proxies, tested all 81 identities and returned to Profiles. Every identity reached its listener once per cycle. The previous recommendation was absent on re-entry. The table shows process-wide socket descriptor counts and RSS 3.2 seconds after returning to Profiles. ADB requested a memory trim after leaving Proxies in cycles two and four. Delivery was unconfirmed. Descriptor counts returned to baseline on both splits. RSS after leaving Proxies rose in each ARM64 translation cycle.
+
+| Environment | Sockets before / after test / after leaving | RSS after leaving by cycle (MB) | Process peak RSS (MB) |
+| --- | ---: | ---: | ---: |
+| Native x86_64 | 10 / 76 / 10 | 169.94 / 161.14 / 158.83 / 164.04 | 191.85 |
+| ARM64 translation | 11 / 77 / 11 | 158.02 / 188.90 / 203.38 / 222.09 | 260.75 |
+
+Two fresh installs then ran eight consecutive batches without leaving Proxies. Each split received 648 responses. After every batch the socket count was 76 on native x86_64 and 77 under ARM64 translation. Leaving Proxies brought the counts back to 10 and 11. Both processes survived seven seconds in the background and resumed, with peak RSS of 199.47 and 274.87 MB respectively. These runs and the four-cycle runs in the table all reached their peaks before import.
+
+#### VPN and process memory
+
+Each split completed four runs on a dual-core x86_64 emulator with about 1,216 MiB of guest memory. Each run covered cold launch, import, VPN connection, traffic in picture-in-picture and in the background, foreground recovery and shutdown. Launch time is the Activity `TotalTime` from `am start -W`. Peak RSS comes from `VmHWM`. PSS was sampled separately after connection. Each pair follows run order and uses decimal MB.
+
+| Split and import | Cold launch (ms) | Process peak RSS (MB) | Connected PSS (MB) |
+| --- | ---: | ---: | ---: |
+| x86_64, URL | 3,596 / 2,030 | 189.08 / 190.75 | 55.64 / 65.91 |
+| x86_64, rule file | 2,693 / 3,145 | 192.02 / 195.04 | 88.54 / 91.83 |
+| ARM64 translation, URL | 10,680 / 7,640 | 214.59 / 220.02 | 77.98 / 59.11 |
+| ARM64 translation, rule file | 5,558 / 3,232 | 273.97 / 319.68 | 119.36 / 191.11 |
+
+All four file imports compiled the 4,838,932-byte source with 150,001 entries into the same 15,196-byte SRS v1 file. All 16 concurrent requests matched the last domain in each run. Each split completed eight service checks during its first URL run. Six returned HTTP responses and the remaining two reported timeouts or connection failures. One ARM64 attempt lost ADB connectivity during picture-in-picture. The table uses the complete rerun through shutdown.
+
+All eight runs reached their peak before import. The second ARM64 file run exceeded 300 MB at the first-use notice. With saved profiles, separate memory warning and background recovery tests peaked at 203.36 MB on x86_64 and 397.75 MB under ARM64 translation. Both kept the same process and VPN through resume. Separate mapping runs peaked at 206.13 and 347.00 MB respectively. The translated process exceeded the budget in several runs. The short background tests do not measure long-term eviction on vendor devices.
+
+Three further offline cold launches per split stopped at the first-use notice. Each recorded 125 process status samples and two mapping snapshots. Peak RSS ranged from 282.03 to 307.20 MB under ARM64 translation and from 183.15 to 189.57 MB on native x86_64. In the first snapshot after Activity launch returned, `memfd` entries without Dalvik, JIT or `ndk_translation` labels accounted for 91.28–100.23 MB of RSS under translation and zero on x86_64. Neither split had mapped the Rust bridge at that point. Mapping RSS can count the same physical page more than once and cannot establish how much memory the app can reclaim.
+
+#### Android domain rule parsing
+
+The [isolated benchmark](scripts/verify_memory_budget.dart) alternated between Android native parsing and Dart parsing for four runs per parser in each series. A second x86_64 series used the same two APKs in the opposite order. Both paths used the same Rust library for that architecture and 150,001 synthetic entries. The Dart control raised the file size threshold for native parsing and kept native file staging and digest checks. Each run used a fresh install and an offline cold start. Process logs confirmed which parser ran. All 16 parallel loopback requests matched per run. Preparation time excludes fixture generation. Peak RSS covers startup through shutdown. The table reports medians.
+
+| Environment | Parser | Preparation (ms) | Process peak RSS (MB) | Runs over 300 MB |
+| --- | --- | ---: | ---: | ---: |
+| Native x86_64, Dart first | Android | 1,110 | 209.80 | 0 / 4 |
+| Native x86_64, Dart first | Dart | 884 | 206.65 | 0 / 4 |
+| Native x86_64, Android first | Android | 1,085 | 223.13 | 0 / 4 |
+| Native x86_64, Android first | Dart | 1,017 | 204.89 | 0 / 4 |
+| ARM64 translation | Android | 452 | 409.34 | 3 / 4 |
+| ARM64 translation | Dart | 1,088 | 423.68 | 3 / 4 |
+
+The Android parser was faster under ARM64 translation and slower in both native x86_64 series. An ADB package check timed out after the seventh measurement on the first attempt at the second x86_64 series. The table uses the complete eight-run repeat. All six over-budget ARM64 runs exceeded 300 MB before rule preparation, so the difference in peak RSS cannot be attributed to the parser.
+
+Separate checks of the [collector](scripts/benchmark_android_rules.py) used an emulator with about 1,972 MiB of memory. The final two cold launches per split peaked at 244.04 and 241.49 MB on native x86_64 and 456.82 and 464.90 MB under ARM64 translation. Four earlier ARM64 launches peaked at 423.67, 464.53, 418.68 and 466.48 MB. All six ARM64 launches exceeded 300 MB at the first-use notice. The [per-run report](docs/benchmarks/2027-01-01-dev-release.json) includes the digest of each collector version. Current RSS and peak RSS are sampled separately. The budget uses `ProcessInfo.maxRss`.
+
+### PLK110 Release memory
+
+ADB installed the `1.1.5+4` ARM64 parallel build on a PLK110 and verified the APK checksum on the device. The first Activity cold start took 210 ms. All five navigation destinations and a loopback subscription import passed. The Proxies page measured Google and Cloudflare over HTTPS through an HTTP CONNECT relay at 153 and 581 ms. Process peak RSS was 261.17 MB at Home after the cold launch and 317.85 MB after both probes.
+
+A separate rule benchmark used the same Rust bridge as the parallel build. Process logs confirmed the native Android parser in all three runs. Preparing 150,001 domain rules took 75.800, 84.658 and 82.204 ms, with all 16 concurrent requests matching each time. Process peak RSS was 310.71, 302.58 and 312.17 MB. All three exceeded the 300 MB target. The parallel build stayed installed, and the benchmark app was removed. [Physical device results](docs/benchmarks/2027-01-01-plk110-dev1154.json)
+
+On January 1, 2027, three cold starts on a PLK110 running Android API 37 used an isolated ARM64 Release package with Impeller Vulkan. This baseline predates the floating Material bar and native domain index. Each run loaded 150,001 synthetic domain entries and matched all 16 concurrent loopback requests. The device’s existing VPN stayed connected. The test used the ArcadiaPlus loopback listener with its VPN off. [Raw samples and APK checksum](docs/benchmarks/2027-01-01-plk110-release.json)
+
+| Metric | Median | Range |
+| --- | ---: | ---: |
+| Dashboard RSS before provider preparation | 296.1 MB | 295.9–298.7 MB |
+| Dashboard PSS at that stage | 136.6 MB | 134.2–136.8 MB |
+| RSS while the listener was running | 330.0 MB | 322.5–335.5 MB |
+| PSS while the listener was running | 169.9 MB | 162.3–174.5 MB |
+| PSS immediately after stopping the listener | 170.0 MB | 162.4–174.5 MB |
+| Peak RSS reported by `ProcessInfo.maxRss` | 329.4 MB | 322.1–334.8 MB |
+
+All three earlier runs exceeded the 300 MB peak RSS target before provider preparation began. The measured range includes the reported 332 MB reading. One MB is 1,000,000 bytes. RSS counts shared resident pages, and PSS apportions them across processes. The Rust allocator reported about 2.6 MB of live allocations during the running sample. The instantaneous and peak counters were sampled separately.
+
+A [separate device diagnostic](docs/benchmarks/2027-01-01-probes-and-previews.json) covered Home, navigation, profile previews and HTTPS probes. Dashboard RSS measured 278.63 and 262.58 MB, with file-backed pages accounting for 62.95% and 64.82% respectively. Final peaks were 307.68 and 296.11 MB. The native library predates the socket timeout classification fix. The VPN remained off and these runs omitted the 150,001-entry rule workload.
 
 ### Mobile navigation and large rule sets
 
@@ -1132,6 +1318,8 @@ try {
 
 The first three launches measure peak process RSS. The next four measure wallpaper transitions, glass pixels, navigation with animated petals and decoded wallpaper caching, in that order. Renderers without shader filter support report `shaderSupported` as `false` and omit refraction displacement measurements.
 
+Pass `--memory-pressure` to the benchmark executable to exercise cache trimming and loopback forwarding in the same process. A completed check reports `memoryPressureVerified` in the `ARCADIA_MEMORY` record.
+
 The diagnostic build also accepts `--service-status` and `--network-speed --server=aliyun`. Keep the window focused and capture the `ARCADIA_SERVICES` and `ARCADIA_SPEED` records. Both modes test directly first and then through a temporary Corduit listener with a `DIRECT` rule.
 
 To reproduce the separate decoder comparison, run `python scripts/benchmark_wallpaper.py` from a Git checkout containing revision `3cc1285`. The [script](scripts/benchmark_wallpaper.py) generates a deterministic input, writes all 16 samples to `build/wallpaper-memory.json` and rebuilds the application entry point.
@@ -1228,7 +1416,15 @@ flutter build windows --release
 
 Mean host CPU usage was calculated as `100 × (1 − ΔIdle / (ΔKernel + ΔUser))` from Windows `GetSystemTimes` counters sampled before and after each command, including setup and cleanup.
 
-Build the Android RSS workload with `flutter build apk --release --target-platform android-x64 --split-per-abi --target scripts\verify_memory_budget.dart`. Install the x86_64 APK on a dedicated offline emulator. Before each run, clear data for `com.blueokanna.arcadiaplus.memorybench` and grant it notification permission. Run `adb -s <serial> shell am start -S -W -n com.blueokanna.arcadiaplus.memorybench/com.blueokanna.arcadiaplus.MainActivity`. Verify that `LaunchState` is `COLD` and read `ARCADIA_MEMORY` from that process’s logcat output. Check the entry, request and hit counts before comparing `peakRssBytes` with `budgetBytes`.
+Build the Android RSS workload with `flutter build apk --release --target-platform android-arm64 --target scripts/verify_memory_budget.dart`. Use `android-x64` for an x86_64 emulator. Install the isolated benchmark APK on the test device and grant notification permission to `com.blueokanna.arcadiaplus.memorybench`.
+
+```sh
+python scripts/benchmark_android_rules.py --serial <serial> --apk <installed-benchmark-apk> --rounds 3 --output rules.json
+```
+
+The [collector](scripts/benchmark_android_rules.py) checks the installed APK digest before and after the runs and restarts only the isolated benchmark. It pairs `ARCADIA_MEMORY_STAGES` and `ARCADIA_MEMORY` with the same Android process start and checks for a cold launch, 150,001 entries and 16 concurrent hits. `providerMicros` measures rule preparation alone. `peakRssBytes` covers the entire process. The report includes PSS when available and omits device serials, process IDs and raw logs. For a custom `DOMAIN_COUNT`, set `--entries` to that count plus one for the final loopback rule.
+
+To run the stopped-VPN latency fixture instead, add `--dart-define=VERIFY_PROFILE_LATENCY=true` to the same build command. Check the `ARCADIA_LATENCY` record for the single and batch readings, failure categories and engine teardown results. [Fixture source](scripts/verify_memory_budget.dart)
 
 For the historical dashboard PSS comparison, install the x86_64 APK produced by `flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64` and the MetaClash x86_64 release on a dedicated emulator. The local ArcadiaPlus build used the Android debug signing certificate. Disable networking, clear both test applications’ data and grant identical notification permissions. Run `python scripts/benchmark_android_dashboard.py <serial>`. The script alternately starts and force-stops both applications.
 
@@ -1263,6 +1459,27 @@ Each platform requires Flutter's native build tools on the corresponding host sy
 
 Windows builds require Visual Studio’s **Desktop development with C++** workload, the MSVC redistributable files and permission to create Flutter plugin symlinks. Both the Android classifier and CargoKit engine use Rust 1.97.0. Install the `armv7-linux-androideabi`, `aarch64-linux-android` and `x86_64-linux-android` targets.
 
+After building the Windows release, run the same native import tests as CI from the repository root. They use synthetic nodes and loopback servers to check format conversion, subscription refresh, group order, routing and WASM. No private subscription URL is required.
+
+```powershell
+python scripts/check_profile_assets.py build/windows/x64/runner/Release
+python scripts/stage_profile_worker.py build/windows/x64/runner/Release
+flutter test --no-pub --concurrency=1 `
+  --dart-define=RULESET_NATIVE_LIBRARY=build/windows/x64/runner/Release/rust_lib_arcadiaplus.dll `
+  --dart-define=PROFILE_WORKER_TEST=build/windows/x64/runner/Release/arcadia-core.exe `
+  test/ordered_routes_test.dart test/profile_resources_test.dart test/subscription_panels_test.dart `
+  test/profile_compatibility_test.dart test/subscription_roundtrip_test.dart test/mihomo_overrides_test.dart
+```
+
+With sing-box installed locally, run the [protocol interoperability tests](test/proxy_protocol_probe_test.dart). They were verified with version 1.14.11. The certificate test covers default, enabled and disabled verification on a Hysteria2 peer. An HTTPS target presents the same self-signed certificate to check that the proxy exception never extends to the target. The batch test checks that each of 48 VLESS REALITY Vision and 33 Hysteria2 identities reaches its own loopback listener exactly once. Recommending the fastest node leaves the selector unchanged. Only the test processes receive the temporary credentials. The tests require no internet access or VPN.
+
+```powershell
+$peer = (Get-Command sing-box.exe -CommandType Application).Source
+flutter test --no-pub `
+  --dart-define=RULESET_NATIVE_LIBRARY=build/windows/x64/runner/Release/rust_lib_arcadiaplus.dll `
+  "--dart-define=ARCADIA_SING_BOX=$peer" test/proxy_protocol_probe_test.dart
+```
+
 The Android classifier uses `no_std`. [Rule pagination, search and physical DNS filtering](rust/src/portable.rs) compiled as Rust libraries for two bare-metal targets, `thumbv7em-none-eabi` and `aarch64-unknown-none`, using only `core` and `alloc`. Post-release checks also covered configuration fingerprint formatting and HarmonyOS message pagination. Platform bridges, file access and network runtimes require `std`.
 
 Run the following commands from the repository root to reproduce the Android JVM tests and release lint checks in CI. On Windows, use `.\gradlew.bat` in place of `./gradlew`.
@@ -1270,11 +1487,12 @@ Run the following commands from the repository root to reproduce the Android JVM
 ```sh
 flutter build apk --debug --no-pub --split-per-abi --target-platform android-arm,android-arm64,android-x64
 flutter build apk --release --no-pub --split-per-abi --target-platform android-arm,android-arm64,android-x64
+dart --packages=build/rust_lib_arcadiaplus/build/build_tool/.dart_tool/package_config.json rust_builder/cargokit/build_tool/tool/verify_courierust.dart
 cd android
 ./gradlew :app:testDebugUnitTest :app:lintRelease
 ```
 
-Release lint checks the app module against its minimum Android API level. On failure, GitHub Actions uploads available reports as `android-release-lint`. [CI workflow](.github/workflows/ci.yml)
+`verify_courierust.dart` tests the Android [cross-signature fix](rust/patches/courierust_cross_sign.rs) on the host and verifies that Corduit and RecurseX share the same Courierust build. It uses an isolated source copy and lockfile. Release lint checks the app module against its minimum Android API level. On failure, GitHub Actions uploads available reports as `android-release-lint`. [CI workflow](.github/workflows/ci.yml)
 
 ### Engine sources and local development
 

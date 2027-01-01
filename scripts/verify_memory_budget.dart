@@ -7,6 +7,8 @@ import 'dart:ui'
 import 'package:arcadiaplus/main.dart' as app;
 import 'package:arcadiaplus/src/providers/app_state_provider.dart';
 import 'package:arcadiaplus/src/providers/general_settings_provider.dart';
+import 'package:arcadiaplus/src/providers/profiles_provider.dart';
+import 'package:arcadiaplus/src/providers/proxies_provider.dart';
 import 'package:arcadiaplus/src/rust/api.dart' as core;
 import 'package:arcadiaplus/src/screens/usage_notice_screen.dart';
 import 'package:arcadiaplus/src/services/config_converter.dart';
@@ -14,6 +16,7 @@ import 'package:arcadiaplus/src/services/dashboard_diagnostics.dart';
 import 'package:arcadiaplus/src/services/native_core_service.dart';
 import 'package:arcadiaplus/src/services/network_speed_test.dart';
 import 'package:arcadiaplus/src/services/platform_proxy_service.dart';
+import 'package:arcadiaplus/src/services/proxy_engine_service.dart';
 import 'package:arcadiaplus/src/services/profile_selections.dart';
 import 'package:arcadiaplus/src/services/rule_provider_service.dart';
 import 'package:arcadiaplus/src/services/storage_service.dart';
@@ -27,6 +30,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'verify_glass.dart';
@@ -50,8 +54,12 @@ Future<void> main(List<String> arguments) async {
   if (!isolated) {
     throw StateError('Build the workload with isolated app storage');
   }
+  final verifyPressure =
+      const bool.fromEnvironment('VERIFY_MEMORY_PRESSURE') ||
+      arguments.contains('--memory-pressure');
   late final int noticePeak;
   late final int firstDashboardPeak;
+  late final Map<String, int> dashboardMemory;
   final wallpaperFrames = arguments.contains('--wallpaper-frames');
   final prefs = await SharedPreferences.getInstance();
   final savedWallpaper = wallpaperFrames
@@ -156,6 +164,12 @@ Future<void> main(List<String> arguments) async {
     }
     debugPrint('ARCADIA_RENDERER ${jsonEncode(graphics)}');
     if (await core.isProxyRunning()) throw StateError('Engine already active');
+    if (const bool.fromEnvironment('VERIFY_PROFILE_LATENCY') ||
+        arguments.contains('--profile-latency')) {
+      final result = await _verifyProfileLatency();
+      debugPrintSynchronously('ARCADIA_LATENCY ${jsonEncode(result)}');
+      exit(0);
+    }
     if (arguments.contains('--service-status')) {
       final result = await _measureServices();
       debugPrintSynchronously('ARCADIA_SERVICES ${jsonEncode(result)}');
@@ -205,6 +219,7 @@ Future<void> main(List<String> arguments) async {
       exit(peak > 0 && peak <= AppMemoryPolicy.processBudgetBytes ? 0 : 1);
     }
     firstDashboardPeak = ProcessInfo.maxRss;
+    dashboardMemory = await _sampleMemory();
     await NativeCoreService.instance.prepareGeoIp();
     if (NativeCoreService.instance.geoIpDatabasePath == null) {
       throw StateError('GeoIP database unavailable');
@@ -214,7 +229,12 @@ Future<void> main(List<String> arguments) async {
     await restoreWallpaper();
     exit(1);
   }
-  final directory = await Directory.systemTemp.createTemp('arcadia-memory-');
+  // Flutter can point systemTemp at Android's code_cache. The native rule
+  // worker accepts staging directories in the app's data and cache roots.
+  final scratch = Platform.isAndroid
+      ? await getApplicationCacheDirectory()
+      : Directory.systemTemp;
+  final directory = await scratch.createTemp('arcadia-memory-');
   final providers = RuleProviderService(storageRoot: () async => directory);
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -229,6 +249,7 @@ Future<void> main(List<String> arguments) async {
     final port = reservation.port;
     await reservation.close();
     final startupPeak = ProcessInfo.maxRss;
+    final beforeProvider = await _sampleMemory();
     final input = File('${directory.path}/domains.yaml');
     final file = input.openSync(mode: FileMode.write);
     const count = int.fromEnvironment('DOMAIN_COUNT', defaultValue: 150000);
@@ -253,13 +274,16 @@ Future<void> main(List<String> arguments) async {
       },
       'rules': ['RULE-SET,local,DIRECT', 'MATCH,REJECT'],
     });
+    final preparation = Stopwatch()..start();
     final report = await providers.prepare(
       'benchmark',
       profile,
       allowLocalFiles: true,
       allowNetwork: false,
     );
+    preparation.stop();
     final providerPeak = ProcessInfo.maxRss;
+    final afterProvider = await _sampleMemory();
     if (report.entryCount != count + 1) throw StateError('Incomplete provider');
     final config = ConfigConverter.convertClashYamlToJson(
       profile,
@@ -272,6 +296,16 @@ Future<void> main(List<String> arguments) async {
     final initializedPeak = ProcessInfo.maxRss;
     await core.startCorduit();
     final startedPeak = ProcessInfo.maxRss;
+    if (verifyPressure) {
+      WidgetsBinding.instance.handleMemoryPressure();
+      if (!AppMemoryPolicy.underPressure.value ||
+          PaintingBinding.instance.imageCache.maximumSizeBytes > (1 << 20) ||
+          !await core.isProxyRunning()) {
+        throw StateError(
+          'Memory pressure did not trim caches with the proxy running',
+        );
+      }
+    }
     client.findProxy = (_) => 'PROXY 127.0.0.1:$port';
     final url = Uri.parse('http://localhost:${server.port}/');
     await Future.wait(
@@ -289,6 +323,7 @@ Future<void> main(List<String> arguments) async {
         'Unexpected provider hits: ${rules.rules.first.matchedCount}',
       );
     }
+    final runningMemory = await _sampleMemory();
     final live = await core.getSystemInfo();
     await core.stopCorduit();
     initialized = false;
@@ -297,6 +332,13 @@ Future<void> main(List<String> arguments) async {
       'entries': report.entryCount,
       'requests': 16,
       'ruleHits': rules.rules.first.matchedCount.toInt(),
+      if (verifyPressure) 'memoryPressureVerified': true,
+      'dashboardMemory': dashboardMemory,
+      'beforeProviderMemory': beforeProvider,
+      'providerMemory': afterProvider,
+      'providerMicros': preparation.elapsedMicroseconds,
+      'runningMemory': runningMemory,
+      'stoppedMemory': await _sampleMemory(),
       'noticePeakBytes': noticePeak,
       'firstDashboardPeakBytes': firstDashboardPeak,
       'dashboardPeakBytes': startupPeak,
@@ -322,8 +364,280 @@ Future<void> main(List<String> arguments) async {
   measurement['budgetBytes'] = AppMemoryPolicy.processBudgetBytes;
   measurement['withinBudget'] =
       peak > 0 && peak <= AppMemoryPolicy.processBudgetBytes;
-  debugPrint('ARCADIA_MEMORY ${jsonEncode(measurement)}');
+  if (Platform.isAndroid) {
+    // Flutter can truncate a print at 1,023 bytes on Android. Emit complete
+    // JSON records from the same process, with the final summary last.
+    final stages = <String, Object?>{
+      for (final key in const [
+        'dashboardMemory',
+        'beforeProviderMemory',
+        'providerMemory',
+        'runningMemory',
+        'stoppedMemory',
+      ])
+        key: measurement.remove(key),
+    };
+    debugPrintSynchronously('ARCADIA_MEMORY_STAGES ${jsonEncode(stages)}');
+  }
+  debugPrintSynchronously('ARCADIA_MEMORY ${jsonEncode(measurement)}');
   exit(peak > 0 && peak <= AppMemoryPolicy.processBudgetBytes ? 0 : 1);
+}
+
+Future<Map<String, int>> _sampleMemory() async {
+  int? pssBytes;
+  final resident = <String, int>{};
+  if (Platform.isAndroid) {
+    try {
+      final status = await File('/proc/self/status').readAsString();
+      for (final match in RegExp(
+        r'^(RssAnon|RssFile|RssShmem):\s+(\d+) kB$',
+        multiLine: true,
+      ).allMatches(status)) {
+        resident['${match[1]}Bytes'] = int.parse(match[2]!) * 1024;
+      }
+    } on FileSystemException {
+      // The kernel may omit the per-process resident memory breakdown.
+    }
+    try {
+      final rollup = await File('/proc/self/smaps_rollup').readAsString();
+      final pss = RegExp(
+        r'^Pss:\s+(\d+) kB$',
+        multiLine: true,
+      ).firstMatch(rollup);
+      if (pss != null) pssBytes = int.parse(pss[1]!) * 1024;
+    } on FileSystemException {
+      // Some Android kernels restrict access to the smaps counters.
+    }
+  }
+  return {
+    'rssBytes': ProcessInfo.currentRss,
+    'pssBytes': ?pssBytes,
+    ...resident,
+  };
+}
+
+Future<Map<String, Object>> _verifyProfileLatency() async {
+  final context = app.navigatorKey.currentContext!;
+  final appState = context.read<AppStateProvider>();
+  final profiles = context.read<ProfilesProvider>();
+  final proxies = context.read<ProxiesProvider>();
+  final storage = StorageService.instance;
+  final previousId = await storage.getActiveProfileId();
+  final previousUrl = (await storage.getGeneralSettings()).speedTestUrl;
+  String? fixtureId;
+  // A saved global URL takes precedence over the fixture's group URLs. Keep
+  // the probe on loopback even when a previous workload used a custom URL.
+  await storage.updateGeneralSettings(
+    (settings) =>
+        settings.copyWith(speedTestUrl: GeneralSettings.defaultSpeedTestUrl),
+  );
+  try {
+    return await _probeLocalProfile(
+      appState,
+      profiles,
+      proxies,
+      (id) => fixtureId = id,
+    );
+  } finally {
+    try {
+      if (fixtureId case final id?) {
+        await profiles.deleteProfile(id);
+        if (previousId != null) await storage.setActiveProfileId(previousId);
+        final prefs = await SharedPreferences.getInstance();
+        for (final group in (await ProfileSelections.saved(id)).keys) {
+          await prefs.remove(ProfileSelections.key(id, group));
+        }
+        await prefs.remove(ProfileSelections.groupKey(id));
+      }
+    } finally {
+      await storage.updateGeneralSettings(
+        (settings) => settings.copyWith(speedTestUrl: previousUrl),
+      );
+    }
+  }
+}
+
+Future<Map<String, Object>> _probeLocalProfile(
+  AppStateProvider appState,
+  ProfilesProvider profiles,
+  ProxiesProvider proxies,
+  ValueChanged<String> recordFixture,
+) async {
+  final peer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  const authority = 'latency.fixture.invalid';
+  const success = 'GET /check?ticket=a%2Fb&ticket=2 HTTP/1.1';
+  const unavailable = 'GET /unavailable HTTP/1.1';
+  const slow = 'GET /slow HTTP/1.1';
+  final requests = <String>[];
+  peer.listen((request) async {
+    if (request.method != 'CONNECT' ||
+        request.uri.toString() != '$authority:80') {
+      request.response.statusCode = HttpStatus.badRequest;
+      await request.response.close();
+      return;
+    }
+    final tunnel = await request.response.detachSocket(writeHeaders: false);
+    try {
+      tunnel.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      await tunnel.flush();
+      await for (final line
+          in tunnel
+              .cast<List<int>>()
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())) {
+        requests.add(line);
+        if (line == slow) {
+          await Future<void>.delayed(const Duration(milliseconds: 750));
+          break;
+        }
+        final status = line == success
+            ? '204 No Content'
+            : '503 Service Unavailable';
+        tunnel.write('HTTP/1.1 $status\r\nConnection: close\r\n\r\n');
+        await tunnel.flush();
+        break;
+      }
+    } finally {
+      tunnel.destroy();
+    }
+  });
+  proxies.retainView();
+  late final Map<String, Object> sample;
+  try {
+    final source =
+        '''
+dns:
+  enable: false
+  proxy-server-hosts: {edge.fixture.invalid: '127.0.0.1'}
+proxies:
+  - {name: edge, type: http, server: edge.fixture.invalid, port: ${peer.port}}
+proxy-groups:
+  - {name: Pool, type: select, proxies: [edge, Nested], url: 'http://$authority/check?ticket=a%2Fb&ticket=2', timeout: 2500}
+  - {name: Nested, type: select, proxies: [edge]}
+  - {name: Status, type: select, proxies: [edge], url: 'http://$authority/unavailable'}
+  - {name: Deadline, type: select, proxies: [edge], url: 'http://$authority/slow', timeout: 250}
+rules: ['MATCH,Pool']
+''';
+    if (!await profiles.addProfileFromFile(
+      'Probe fixture',
+      'fixture.yaml',
+      source,
+    )) {
+      throw StateError('Could not import the latency fixture');
+    }
+    final id = profiles.profiles.last.id;
+    recordFixture(id);
+    if (!await profiles.selectProfile(id)) {
+      throw StateError('Could not select the latency fixture');
+    }
+    await proxies.loadFromActiveProfile();
+    if (proxies.canTestLatency) {
+      throw StateError('Engine initialized before the probe');
+    }
+    proxies.selectGroup('Pool');
+    await proxies.testLatency('edge');
+    final single = proxies.getLatency('edge')?.latencyMs;
+    await proxies.testAllLatencies();
+    final batch = [
+      for (final name in ['edge', 'Nested'])
+        proxies.getLatency(name)?.latencyMs,
+    ];
+    if (single == null ||
+        batch.contains(null) ||
+        requests.where((line) => line == success).length != 3) {
+      throw StateError(
+        'Loopback probe failed: ${proxies.error ?? proxies.getLatency('edge')?.error}',
+      );
+    }
+    proxies.selectGroup('Status');
+    await proxies.testLatency('edge');
+    final status = proxies.getLatency('edge')?.error;
+    proxies.selectGroup('Deadline');
+    final timer = Stopwatch()..start();
+    await proxies.testLatency('edge');
+    final elapsed = timer.elapsedMilliseconds;
+    final deadline = proxies.getLatency('edge')?.error;
+    if (status != 'HTTP 503' ||
+        deadline != 'timeout' ||
+        elapsed >= 750 ||
+        !requests.contains(unavailable) ||
+        !requests.contains(slow)) {
+      throw StateError(
+        'Unexpected latency failures: $status, $deadline ($elapsed ms)',
+      );
+    }
+    final rules = await core.getRulesWindow(offset: 0, limit: 2, refresh: true);
+    if (await core.isProxyRunning() ||
+        rules.rules.single.outbound != 'REJECT') {
+      throw StateError('Probe unexpectedly initialized the forwarding profile');
+    }
+    sample = {
+      'singleMs': single,
+      'batchMs': batch,
+      'httpFailure': status!,
+      'deadlineFailure': deadline!,
+      'deadlineElapsedMs': elapsed,
+      'peakRssBytes': ProcessInfo.maxRss,
+      'memory': await _sampleMemory(),
+    };
+  } finally {
+    try {
+      await _closeInspectionView(appState, proxies.releaseView);
+    } finally {
+      await peer.close(force: true);
+    }
+  }
+
+  appState.retainRuleView();
+  try {
+    appState.retainRuleView();
+    try {
+      await appState.prepareRuleSource();
+    } finally {
+      appState.releaseRuleView();
+    }
+    final rules = await core.getRulesWindow(offset: 0, limit: 2, refresh: true);
+    if (!rules.rules.any((rule) => rule.outbound == 'Pool')) {
+      throw StateError('The remaining rule view lost the forwarding rules');
+    }
+  } finally {
+    await _closeInspectionView(appState, appState.releaseRuleView);
+  }
+  return {...sample, 'latencyEngineReleased': true, 'ruleEngineReleased': true};
+}
+
+Future<void> _closeInspectionView(
+  AppStateProvider appState,
+  VoidCallback release,
+) async {
+  // AppState notifies after the native stop has completed.
+  final stopped = Completer<void>();
+  void observeStop() {
+    if (!ConfiguredProxyEngine.instance.hasLocalEngine &&
+        !stopped.isCompleted) {
+      stopped.complete();
+    }
+  }
+
+  appState.addListener(observeStop);
+  try {
+    release();
+    observeStop();
+    await stopped.future.timeout(
+      const Duration(seconds: 10),
+      onTimeout: () => throw StateError('The offline engine did not release'),
+    );
+  } finally {
+    appState.removeListener(observeStop);
+  }
+  await ConfiguredProxyEngine.instance.transaction((_) async {});
+  try {
+    await core.getRulesWindow(offset: 0, limit: 1, refresh: true);
+  } catch (error) {
+    if (error == 'Proxy not initialized') return;
+    rethrow;
+  }
+  throw StateError('Corduit retained its offline rule table');
 }
 
 Future<Map<String, Object?>> _measureNetwork(

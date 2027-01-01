@@ -1,0 +1,5721 @@
+{
+  "date": "2027-01-01",
+  "baseRevision": "1c3971fe19a6db99657db9192158c0c4bf3cc1f5",
+  "scope": "Local dev worktree, 1.1.5+4. Android packages use a development certificate. Physical PLK110 measurements in the separate probes-and-previews report used an earlier native library. The 300,000,000 byte target applies to the whole process.",
+  "packages": [
+    {
+      "abi": "arm64-v8a",
+      "version": "1.1.5+4",
+      "versionCode": 101050004,
+      "type": "Release",
+      "signature": "APK Signature Scheme v2, Android Debug test key",
+      "certificateSha256": "1f54ecbddea968ab3ed61a918a0e91030858cbe3c5e1fc287097eb94d63f00e7",
+      "apkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+      "apkBytes": 107586691,
+      "bridgeSha256": "752e788c432c076ddedeb83e88e5b0663428e164f0f2675cbfd9197450767aa1",
+      "dartAotSha256": "26a8708d84e49ccf10204cde6f588c578afc612a89a167276f951b3dc4c8b81b",
+      "libraries16KiBAligned": 10,
+      "caliveneExports": 121,
+      "vpnJniVerified": true,
+      "sdkMavenArtifacts": 134,
+      "sdkDependencyReportSha256": "6d451fdb045d7b4f85cc65c190f47bca47d8f3f6e34850e55eff9674de1a3524",
+      "flutterAssets": 339,
+      "sourceFilesCompared": 335
+    },
+    {
+      "abi": "x86_64",
+      "version": "1.1.5+4",
+      "versionCode": 101050004,
+      "type": "Release",
+      "signature": "APK Signature Scheme v2, Android Debug test key",
+      "certificateSha256": "1f54ecbddea968ab3ed61a918a0e91030858cbe3c5e1fc287097eb94d63f00e7",
+      "apkSha256": "0a1d53089158fbac06a2e855db2bb44401badd74b27fb50e67a105e8e24653cc",
+      "apkBytes": 113124469,
+      "bridgeSha256": "58b62ed147a2ac1799068cd3ff287c47ecfb853c92100327d5ce951c446b57f0",
+      "dartAotSha256": "454336c5a66abe5159859875fdb5736efda8aaffaea4b7f9f84ac33eacf7bd67",
+      "libraries16KiBAligned": 10,
+      "caliveneExports": 121,
+      "vpnJniVerified": true,
+      "sdkMavenArtifacts": 134,
+      "sdkDependencyReportSha256": "271abb533de629dc9376c384ff53bb117817ce62c8ad63a76e55c422f2b53d32",
+      "flutterAssets": 339,
+      "sourceFilesCompared": 335
+    }
+  ],
+  "android": {
+    "scope": "Android API 35 x86_64 emulator, Impeller OpenGL ES. ADB installation verified by SHA-256. Tests used fresh app storage for each of the four URL and file imports and saved data for the two follow-up launches. All used synthetic profiles. A process peak is the maximum sampled VmHWM. RSS comes from /proc/<pid>/status. PSS comes from smaps_rollup at a separate instant. No long-term eviction test.",
+    "execution": "native x86_64",
+    "apkSha256": "0a1d53089158fbac06a2e855db2bb44401badd74b27fb50e67a105e8e24653cc",
+    "guestMemoryKiB": 1245420,
+    "guestCpus": 2,
+    "workloads": [
+      {
+        "import": "url",
+        "round": 1,
+        "memTotalKiB": 1245420,
+        "startTotalTimeMs": 3596,
+        "trims": [
+          "RUNNING_LOW",
+          "RUNNING_CRITICAL"
+        ],
+        "peakRssBytes": 189083648,
+        "withinBudget": true,
+        "vpnActiveWhileHidden": true,
+        "pictureInPictureTotals": [
+          "Total: 3.1 MB",
+          "Total: 5.5 MB"
+        ],
+        "backgroundTunnelTotals": [
+          "4.0 kB",
+          "21 kB"
+        ],
+        "sampleRowsKiB": {
+          "notice": [
+            184652,
+            184268,
+            64204,
+            119424,
+            640,
+            108375
+          ],
+          "dashboard": [
+            184652,
+            77160,
+            28648,
+            48128,
+            384,
+            26122
+          ],
+          "beforeStart": [
+            184652,
+            86240,
+            34784,
+            50816,
+            640,
+            45389
+          ],
+          "vpnConnected": [
+            184652,
+            103520,
+            37984,
+            64768,
+            768,
+            54338
+          ],
+          "pictureInPictureTraffic": [
+            184652,
+            74568,
+            30536,
+            43520,
+            512,
+            null
+          ],
+          "foregroundResume": [
+            184652,
+            88344,
+            46104,
+            41728,
+            512,
+            50174
+          ],
+          "afterStop": [
+            184652,
+            87704,
+            35992,
+            51072,
+            640,
+            50499
+          ]
+        }
+      },
+      {
+        "import": "url",
+        "round": 2,
+        "memTotalKiB": 1245420,
+        "startTotalTimeMs": 2030,
+        "trims": [],
+        "peakRssBytes": 190754816,
+        "withinBudget": true,
+        "vpnActiveWhileHidden": true,
+        "pictureInPictureTotals": [
+          "Total: 2.3 MB",
+          "Total: 3.5 MB"
+        ],
+        "backgroundTunnelTotals": [
+          "1.1 kB",
+          "18 kB"
+        ],
+        "sampleRowsKiB": {
+          "notice": [
+            180700,
+            180400,
+            60464,
+            119296,
+            640,
+            108405
+          ],
+          "dashboard": [
+            186284,
+            100624,
+            39056,
+            60928,
+            640,
+            42959
+          ],
+          "beforeStart": [
+            186284,
+            106988,
+            42012,
+            64208,
+            768,
+            50297
+          ],
+          "vpnConnected": [
+            186284,
+            115600,
+            48192,
+            66640,
+            768,
+            64363
+          ],
+          "pictureInPictureTraffic": [
+            186284,
+            117628,
+            54572,
+            62288,
+            768,
+            null
+          ],
+          "foregroundResume": [
+            186284,
+            89164,
+            35964,
+            52688,
+            512,
+            41313
+          ],
+          "afterStop": [
+            186284,
+            103448,
+            41288,
+            61520,
+            640,
+            55427
+          ]
+        }
+      },
+      {
+        "import": "file",
+        "round": 1,
+        "memTotalKiB": 1245420,
+        "startTotalTimeMs": 2693,
+        "trims": [
+          "RUNNING_LOW",
+          "RUNNING_CRITICAL"
+        ],
+        "peakRssBytes": 192020480,
+        "withinBudget": true,
+        "vpnActiveWhileHidden": true,
+        "pictureInPictureTotals": [
+          "Total: 2.4 MB",
+          "Total: 3.5 MB"
+        ],
+        "backgroundTunnelTotals": [
+          "450 B",
+          "18 kB"
+        ],
+        "sampleRowsKiB": {
+          "notice": [
+            187520,
+            184840,
+            59912,
+            124416,
+            512,
+            109643
+          ],
+          "dashboard": [
+            187520,
+            132876,
+            51896,
+            80212,
+            768,
+            62239
+          ],
+          "beforeStart": [
+            187520,
+            130448,
+            49596,
+            80084,
+            768,
+            61571
+          ],
+          "vpnConnected": [
+            187520,
+            156556,
+            66232,
+            89428,
+            896,
+            86468
+          ],
+          "completedParallelEchoes": [
+            187520,
+            157964,
+            66872,
+            90196,
+            896,
+            null
+          ],
+          "pictureInPictureTraffic": [
+            187520,
+            146568,
+            60852,
+            84692,
+            1024,
+            null
+          ],
+          "foregroundResume": [
+            187520,
+            99672,
+            46980,
+            52052,
+            640,
+            48161
+          ],
+          "afterStop": [
+            187520,
+            109376,
+            45932,
+            62804,
+            640,
+            59836
+          ]
+        }
+      },
+      {
+        "import": "file",
+        "round": 2,
+        "memTotalKiB": 1245420,
+        "startTotalTimeMs": 3145,
+        "trims": [],
+        "peakRssBytes": 195035136,
+        "withinBudget": true,
+        "vpnActiveWhileHidden": true,
+        "pictureInPictureTotals": [
+          "Total: 2.7 MB",
+          "Total: 3.8 MB"
+        ],
+        "backgroundTunnelTotals": [
+          "3.0 kB",
+          "20 kB"
+        ],
+        "sampleRowsKiB": {
+          "notice": [
+            190464,
+            187180,
+            61740,
+            124800,
+            640,
+            111585
+          ],
+          "dashboard": [
+            190464,
+            149552,
+            60488,
+            88040,
+            1024,
+            75941
+          ],
+          "beforeStart": [
+            190464,
+            154532,
+            63676,
+            89704,
+            1152,
+            76994
+          ],
+          "vpnConnected": [
+            190464,
+            171132,
+            72724,
+            97128,
+            1280,
+            89676
+          ],
+          "completedParallelEchoes": [
+            190464,
+            136828,
+            49940,
+            85608,
+            1280,
+            null
+          ],
+          "pictureInPictureTraffic": [
+            190464,
+            128868,
+            52732,
+            75368,
+            768,
+            null
+          ],
+          "foregroundResume": [
+            190464,
+            107816,
+            49216,
+            57832,
+            768,
+            53280
+          ],
+          "afterStop": [
+            190464,
+            120404,
+            50540,
+            69096,
+            768,
+            64970
+          ]
+        }
+      }
+    ],
+    "sampleColumnsKiB": [
+      "VmHWM",
+      "VmRSS",
+      "RssAnon",
+      "RssFile",
+      "RssShmem",
+      "Pss"
+    ],
+    "serviceChecksAfterRunningLow": {
+      "observedSerialNotice": false,
+      "retriesBeforeStart": 0,
+      "results": [
+        [
+          "1415 ms · HTTP 302",
+          "Disney+"
+        ],
+        [
+          "672 ms · HTTP 204",
+          "Google"
+        ],
+        [
+          "764 ms · HTTP 200",
+          "GitHub"
+        ],
+        [
+          "623 ms · HTTP 200",
+          "Gemini"
+        ],
+        [
+          "376 ms · HTTP 302",
+          "Claude"
+        ],
+        [
+          "759 ms · HTTP 200",
+          "Muse AI"
+        ],
+        [
+          "Connection failed",
+          "YouTube"
+        ],
+        [
+          "Timed out",
+          "ChatGPT"
+        ]
+      ]
+    },
+    "ruleProvider": {
+      "sourceBytes": 4838932,
+      "providerYamlSha256": "d9f314ba80abe8a6dcfc831956659b208e5f8e72c2c4cb3c5b203e1827ea5653",
+      "entries": 150001,
+      "srsVersion": 1,
+      "srsBytes": 15196,
+      "srsSha256": "2157b3a716eeb5077cb204965be77b027636dd81a8a1c273882f97dfaa05d709",
+      "parallelEchoes": 16,
+      "matchedLastDomain": true
+    },
+    "trim": {
+      "script": "scripts/benchmark_android_vpn.py",
+      "coldLaunchMs": 2063,
+      "peakRssBytes": 203362304,
+      "withinBudget": true,
+      "trimLevels": [
+        "RUNNING_LOW",
+        "RUNNING_CRITICAL"
+      ],
+      "sameProcessAndVpnOnResume": true,
+      "stagesKiB": {
+        "dashboard": {
+          "VmHWM": 198596,
+          "VmRSS": 155396
+        },
+        "connected": {
+          "VmHWM": 198596,
+          "VmRSS": 156368
+        },
+        "hidden": {
+          "VmHWM": 198596,
+          "VmRSS": 149316
+        },
+        "resumed": {
+          "VmHWM": 198596,
+          "VmRSS": 148576
+        },
+        "disconnected": {
+          "VmHWM": 198596,
+          "VmRSS": 145424
+        }
+      }
+    },
+    "smaps": {
+      "script": "scripts/benchmark_android_vpn.py",
+      "coldLaunchMs": 2622,
+      "peakRssBytes": 206131200,
+      "withinBudget": true,
+      "stagesKiB": {
+        "dashboard": {
+          "VmHWM": 201300,
+          "VmRSS": 153532
+        },
+        "connected": {
+          "VmHWM": 201300,
+          "VmRSS": 164308
+        },
+        "disconnected": {
+          "VmHWM": 201300,
+          "VmRSS": 152452
+        }
+      },
+      "mappingSamplesKiB": {
+        "dashboard": {
+          "fields": {
+            "Rss": 153688,
+            "Pss": 77999,
+            "Shared_Clean": 81892,
+            "Shared_Dirty": 8428,
+            "Private_Clean": 18808,
+            "Private_Dirty": 44560,
+            "Anonymous": 61180
+          },
+          "rssByMapping": {
+            "dalvik": 18636,
+            "other_anonymous": 23440,
+            "other": 3856,
+            "system_files": 76880,
+            "native_heap": 16840,
+            "thread_stack": 652,
+            "librust_lib_arcadiaplus.so": 1880,
+            "libapp.so": 5192,
+            "libflutter.so": 5832,
+            "other_apk": 480
+          },
+          "privateByMapping": {
+            "dalvik": 4496,
+            "other_anonymous": 23028,
+            "other": 2248,
+            "system_files": 3884,
+            "native_heap": 16036,
+            "thread_stack": 644,
+            "librust_lib_arcadiaplus.so": 1880,
+            "libapp.so": 5192,
+            "libflutter.so": 5832,
+            "other_apk": 128
+          }
+        },
+        "connected": {
+          "fields": {
+            "Rss": 164348,
+            "Pss": 92129,
+            "Shared_Clean": 77004,
+            "Shared_Dirty": 8096,
+            "Private_Clean": 28112,
+            "Private_Dirty": 51136,
+            "Anonymous": 67076
+          },
+          "rssByMapping": {
+            "dalvik": 21416,
+            "other_anonymous": 24744,
+            "other": 3712,
+            "system_files": 72748,
+            "native_heap": 18656,
+            "thread_stack": 816,
+            "librust_lib_arcadiaplus.so": 12420,
+            "libapp.so": 5228,
+            "libflutter.so": 4348,
+            "other_apk": 260
+          },
+          "privateByMapping": {
+            "dalvik": 7856,
+            "other_anonymous": 24436,
+            "other": 2408,
+            "system_files": 3308,
+            "native_heap": 18352,
+            "thread_stack": 812,
+            "librust_lib_arcadiaplus.so": 12420,
+            "libapp.so": 5228,
+            "libflutter.so": 4348,
+            "other_apk": 80
+          }
+        },
+        "disconnected": {
+          "fields": {
+            "Rss": 152512,
+            "Pss": 80756,
+            "Shared_Clean": 76116,
+            "Shared_Dirty": 8184,
+            "Private_Clean": 17844,
+            "Private_Dirty": 50368,
+            "Anonymous": 66368
+          },
+          "rssByMapping": {
+            "dalvik": 21976,
+            "other_anonymous": 26284,
+            "other": 3564,
+            "system_files": 71884,
+            "native_heap": 15972,
+            "thread_stack": 688,
+            "librust_lib_arcadiaplus.so": 4876,
+            "libapp.so": 3680,
+            "libflutter.so": 3364,
+            "other_apk": 224
+          },
+          "privateByMapping": {
+            "dalvik": 8392,
+            "other_anonymous": 25976,
+            "other": 2396,
+            "system_files": 3128,
+            "native_heap": 15668,
+            "thread_stack": 684,
+            "librust_lib_arcadiaplus.so": 4876,
+            "libapp.so": 3680,
+            "libflutter.so": 3364,
+            "other_apk": 48
+          }
+        }
+      }
+    },
+    "qrPhoto": {
+      "scope": "System image picker, offline recognition. Saved file SHA-256 matched the generated CRLF response after import and after a cold restart and update. The two HTTP requests served synthetic nodes. No connections to those nodes were tested.",
+      "sourceGenerator": "test/subscription_roundtrip_test.dart",
+      "generatorSha256": "7a399bf561446523ed1cd710f48e98b345a13d9fdccce37477e1a36cd00a853b",
+      "apkSha256": "0a1d53089158fbac06a2e855db2bb44401badd74b27fb50e67a105e8e24653cc",
+      "offlineUntilConfirmed": true,
+      "requestsAfterApproval": 1,
+      "imported": true,
+      "stagedImagesRemaining": 0,
+      "multipleCodePrompt": true,
+      "invertedPromptCancelled": true,
+      "photos": {
+        "ArcadiaInverse.png": {
+          "sha256": "bb6b6cf4267146a8541b90ad6362e7bed60d170fd0920fcc3a964a055d6ab30b",
+          "width": 3168,
+          "height": 3168
+        },
+        "ArcadiaPair.png": {
+          "sha256": "442665fa5652f602558ca33ad39453b45d4b2fabda66df622c519deae9976b27",
+          "width": 1188,
+          "height": 594
+        },
+        "ArcadiaQR.png": {
+          "sha256": "d2c45fb3f660bac2f3fd71435e2586fadafda0d08753751cd963280bf618eb25",
+          "width": 528,
+          "height": 528
+        }
+      },
+      "mixedSubscription": {
+        "vless": 48,
+        "hysteria2": 33,
+        "rules": 514,
+        "groups": 3,
+        "sourceBytes": 41430,
+        "afterRefreshBytes": 41431,
+        "preservedAfterImport": true,
+        "preservedAfterColdRestartAndRefresh": true,
+        "explicitBypassInSavedSource": [
+          33,
+          32
+        ],
+        "sourceSha256": "5c35fd4dc8c30baf42b6fc567ad3c7d600e8220328e488493f34e337ebf2d4d4",
+        "afterRefreshSha256": "d36af8df36dc773e7ff05456bb4bbcad41c0a6cf80000cef090c6ddce738a2cc",
+        "crlfLines": 1232
+      }
+    },
+    "https": {
+      "scope": "Fresh installation for a separate URL profile selected on the Proxies page with the VPN stopped. Each group tested two distinct loopback HTTP CONNECT proxies. ADB reverse connected each proxy to a test listener on the host. Each listener forwarded TLS bytes unchanged to the specified public host. These times include emulator and host forwarding costs.",
+      "abi": "x86_64",
+      "apkSha256": "0a1d53089158fbac06a2e855db2bb44401badd74b27fb50e67a105e8e24653cc",
+      "installedBytesVerified": true,
+      "removed": true,
+      "arcadiaVpnStarted": false,
+      "urlSourceExact": true,
+      "batches": [
+        {
+          "host": "www.gstatic.com",
+          "uiLatencyMs": [
+            113,
+            126
+          ],
+          "connectPerOutbound": [
+            1,
+            1
+          ],
+          "upstreamPerOutbound": [
+            1,
+            1
+          ]
+        },
+        {
+          "host": "cp.cloudflare.com",
+          "uiLatencyMs": [
+            727,
+            554
+          ],
+          "connectPerOutbound": [
+            1,
+            1
+          ],
+          "upstreamPerOutbound": [
+            1,
+            1
+          ]
+        }
+      ]
+    }
+  },
+  "armTranslation": {
+    "scope": "Unmodified ARM64 split installed in an API 35 x86_64 emulator with ARM translation. Dashboard and peak readings were taken before navigating to each of the five tabs. The first cold launch included the usage notice. PSS was read separately from smaps_rollup. No VPN active during these launches.",
+    "retries": "The first navigation driver scrolled past the dashboard heading on one launch. The three samples use a corrected scroll check. Both photo workflows finished importing and refreshing before a subsequent attempt to open another URL form failed. An extra ARM64 photo run was interrupted by System UI dialogs. The public HTTPS batches used fresh installs.",
+    "abi": "arm64-v8a",
+    "guest": "x86_64",
+    "apkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+    "apiLevel": 35,
+    "installedBytesVerified": true,
+    "samples": [
+      {
+        "launchOk": true,
+        "cold": true,
+        "notice": true,
+        "dashboard": true,
+        "activityMs": 8526,
+        "samplesKiB": {
+          "VmHWM": 206492,
+          "VmRSS": 123340,
+          "RssAnon": 63028,
+          "RssFile": 44744,
+          "RssShmem": 15568
+        },
+        "pssKiB": 71925,
+        "navigationVerified": true
+      },
+      {
+        "launchOk": true,
+        "cold": true,
+        "notice": false,
+        "dashboard": true,
+        "activityMs": 5146,
+        "samplesKiB": {
+          "VmHWM": 244936,
+          "VmRSS": 132136,
+          "RssAnon": 65004,
+          "RssFile": 47084,
+          "RssShmem": 20048
+        },
+        "pssKiB": 85777,
+        "navigationVerified": true
+      },
+      {
+        "launchOk": true,
+        "cold": true,
+        "notice": false,
+        "dashboard": true,
+        "activityMs": 4133,
+        "samplesKiB": {
+          "VmHWM": 261832,
+          "VmRSS": 236840,
+          "RssAnon": 112260,
+          "RssFile": 68344,
+          "RssShmem": 56236
+        },
+        "pssKiB": 173178,
+        "navigationVerified": true
+      }
+    ],
+    "removed": true,
+    "qrPhoto": {
+      "scope": "System image picker, offline recognition. Saved file SHA-256 matched the generated CRLF response after import and after a cold restart and update. The two HTTP requests served synthetic nodes. No connections to those nodes were tested.",
+      "sourceGenerator": "test/subscription_roundtrip_test.dart",
+      "generatorSha256": "7a399bf561446523ed1cd710f48e98b345a13d9fdccce37477e1a36cd00a853b",
+      "apkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+      "offlineUntilConfirmed": true,
+      "requestsAfterApproval": 1,
+      "imported": true,
+      "stagedImagesRemaining": 0,
+      "multipleCodePrompt": true,
+      "invertedPromptCancelled": true,
+      "photos": {
+        "ArcadiaInverse.png": {
+          "sha256": "bb6b6cf4267146a8541b90ad6362e7bed60d170fd0920fcc3a964a055d6ab30b",
+          "width": 3168,
+          "height": 3168
+        },
+        "ArcadiaPair.png": {
+          "sha256": "442665fa5652f602558ca33ad39453b45d4b2fabda66df622c519deae9976b27",
+          "width": 1188,
+          "height": 594
+        },
+        "ArcadiaQR.png": {
+          "sha256": "d2c45fb3f660bac2f3fd71435e2586fadafda0d08753751cd963280bf618eb25",
+          "width": 528,
+          "height": 528
+        }
+      },
+      "mixedSubscription": {
+        "vless": 48,
+        "hysteria2": 33,
+        "rules": 514,
+        "groups": 3,
+        "sourceBytes": 41430,
+        "afterRefreshBytes": 41431,
+        "preservedAfterImport": true,
+        "preservedAfterColdRestartAndRefresh": true,
+        "explicitBypassInSavedSource": [
+          33,
+          32
+        ],
+        "sourceSha256": "5c35fd4dc8c30baf42b6fc567ad3c7d600e8220328e488493f34e337ebf2d4d4",
+        "afterRefreshSha256": "d36af8df36dc773e7ff05456bb4bbcad41c0a6cf80000cef090c6ddce738a2cc",
+        "crlfLines": 1232
+      }
+    },
+    "https": {
+      "scope": "Fresh installation for a separate URL profile selected on the Proxies page with the VPN stopped. Each group tested two distinct loopback HTTP CONNECT proxies. ADB reverse connected each proxy to a test listener on the host. Each listener forwarded TLS bytes unchanged to the specified public host. These times include emulator and host forwarding costs.",
+      "abi": "arm64-v8a",
+      "apkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+      "installedBytesVerified": true,
+      "removed": true,
+      "arcadiaVpnStarted": false,
+      "urlSourceExact": true,
+      "batches": [
+        {
+          "host": "www.gstatic.com",
+          "uiLatencyMs": [
+            546,
+            554
+          ],
+          "connectPerOutbound": [
+            1,
+            1
+          ],
+          "upstreamPerOutbound": [
+            1,
+            1
+          ]
+        },
+        {
+          "host": "cp.cloudflare.com",
+          "uiLatencyMs": [
+            621,
+            904
+          ],
+          "connectPerOutbound": [
+            1,
+            1
+          ],
+          "upstreamPerOutbound": [
+            1,
+            1
+          ]
+        }
+      ]
+    },
+    "manual": {
+      "scope": "Separate install. The test added three SOCKS5 links, moved a node, sorted and moved profiles, compared IDs and checked the active selector on a cold restart.",
+      "apkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+      "manualProfiles": 2,
+      "nodes": 3,
+      "movedNode": true,
+      "selectorOrderMatched": true,
+      "nameSort": true,
+      "movedProfile": true,
+      "activeProfileUnchanged": true,
+      "coldRestartPreservedOrderAndMetadata": true,
+      "proxyListMatched": true,
+      "arcadiaVpnStarted": false
+    },
+    "formatProbes": {
+      "scope": "Three additional clean installs of the ARM64 split on Android 15 x86_64 with translation. Each synthetic URL profile used UTF-8 with Chinese comments and CRLF. The Mihomo source referenced an HTTP provider with a YAML merge and a node name prefix. The sing-box JSONC selector had an explicit default. Surge used the [General] probe URL. Each run checked the saved bytes and used a manual group with two HTTP CONNECT proxies. The listeners forwarded TLS without termination. The VPN stayed off.",
+      "guestMemoryKiB": 2019564,
+      "runs": [
+        {
+          "abi": "arm64-v8a",
+          "apkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+          "installedBytesVerified": true,
+          "removed": true,
+          "arcadiaVpnStarted": false,
+          "urlSourceExact": true,
+          "format": "mihomo",
+          "sourceBytes": 329,
+          "sourceSha256": "47ee95d4a37935e204e8a2fb93462e9e79a6241470977d846307b405a087681b",
+          "nodeProviderGets": 1,
+          "batches": [
+            {
+              "host": "www.gstatic.com",
+              "uiLatencyMs": [
+                791,
+                794
+              ],
+              "connectPerOutbound": [
+                1,
+                1
+              ],
+              "upstreamPerOutbound": [
+                1,
+                1
+              ]
+            }
+          ]
+        },
+        {
+          "abi": "arm64-v8a",
+          "apkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+          "installedBytesVerified": true,
+          "removed": true,
+          "arcadiaVpnStarted": false,
+          "urlSourceExact": true,
+          "format": "sing-box",
+          "sourceBytes": 354,
+          "sourceSha256": "3039025db2573333ef0789fec3f7a4b72fb6566d84162df9f627b672a6726040",
+          "nodeProviderGets": 0,
+          "batches": [
+            {
+              "host": "www.gstatic.com",
+              "uiLatencyMs": [
+                331,
+                364
+              ],
+              "connectPerOutbound": [
+                1,
+                1
+              ],
+              "upstreamPerOutbound": [
+                1,
+                1
+              ]
+            }
+          ]
+        },
+        {
+          "abi": "arm64-v8a",
+          "apkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+          "installedBytesVerified": true,
+          "removed": true,
+          "arcadiaVpnStarted": false,
+          "urlSourceExact": true,
+          "format": "surge",
+          "sourceBytes": 241,
+          "sourceSha256": "e50773a877cf5ed3a50ff996e60a817eec023356d4477f9c98bf2d04a8db949b",
+          "nodeProviderGets": 0,
+          "batches": [
+            {
+              "host": "www.gstatic.com",
+              "uiLatencyMs": [
+                339,
+                324
+              ],
+              "connectPerOutbound": [
+                1,
+                1
+              ],
+              "upstreamPerOutbound": [
+                1,
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "vpn": {
+      "scope": "Android API 35 x86_64 emulator, Impeller OpenGL ES. ADB installation verified by SHA-256. Tests used fresh app storage for each of the four URL and file imports and saved data for the two follow-up launches. All used synthetic profiles. A process peak is the maximum sampled VmHWM. RSS comes from /proc/<pid>/status. PSS comes from smaps_rollup at a separate instant. No long-term eviction test.",
+      "execution": "ARM64 translation",
+      "apkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+      "guestMemoryKiB": 1245420,
+      "guestCpus": 2,
+      "workloads": [
+        {
+          "import": "url",
+          "round": 1,
+          "memTotalKiB": 1245420,
+          "startTotalTimeMs": 10680,
+          "trims": [
+            "RUNNING_LOW",
+            "RUNNING_CRITICAL"
+          ],
+          "peakRssBytes": 214589440,
+          "withinBudget": true,
+          "vpnActiveWhileHidden": true,
+          "pictureInPictureTotals": [
+            "Total: 6.2 MB",
+            "Total: 10.1 MB"
+          ],
+          "backgroundTunnelTotals": [
+            "5.2 kB",
+            "90 kB"
+          ],
+          "sampleRowsKiB": {
+            "notice": [
+              209560,
+              199620,
+              73552,
+              82812,
+              43256,
+              124340
+            ],
+            "dashboard": [
+              209560,
+              94972,
+              52612,
+              28028,
+              14332,
+              61004
+            ],
+            "beforeStart": [
+              209560,
+              123884,
+              65112,
+              33788,
+              24984,
+              84854
+            ],
+            "vpnConnected": [
+              209560,
+              130680,
+              60676,
+              49020,
+              20984,
+              76151
+            ],
+            "pictureInPictureTraffic": [
+              209560,
+              107384,
+              56660,
+              31740,
+              18984,
+              null
+            ],
+            "foregroundResume": [
+              209560,
+              116984,
+              62676,
+              33532,
+              20776,
+              85729
+            ],
+            "afterStop": [
+              209560,
+              156536,
+              80852,
+              44668,
+              31016,
+              118738
+            ]
+          }
+        },
+        {
+          "import": "url",
+          "round": 2,
+          "memTotalKiB": 1245420,
+          "startTotalTimeMs": 7640,
+          "trims": [],
+          "peakRssBytes": 220020736,
+          "withinBudget": true,
+          "vpnActiveWhileHidden": true,
+          "pictureInPictureTotals": [
+            "Total: 2.3 MB",
+            "Total: 4.7 MB"
+          ],
+          "backgroundTunnelTotals": [
+            "866 B",
+            "36 kB"
+          ],
+          "sampleRowsKiB": {
+            "notice": [
+              214864,
+              195628,
+              75012,
+              79616,
+              41000,
+              123823
+            ],
+            "dashboard": [
+              214864,
+              90452,
+              43208,
+              31872,
+              15372,
+              49478
+            ],
+            "beforeStart": [
+              214864,
+              139928,
+              78136,
+              34048,
+              27744,
+              110475
+            ],
+            "vpnConnected": [
+              214864,
+              103996,
+              43376,
+              44800,
+              15820,
+              57721
+            ],
+            "pictureInPictureTraffic": [
+              214864,
+              116116,
+              59336,
+              35200,
+              21580,
+              null
+            ],
+            "foregroundResume": [
+              214864,
+              105228,
+              55232,
+              31744,
+              18252,
+              69954
+            ],
+            "afterStop": [
+              214864,
+              158820,
+              82296,
+              46464,
+              30060,
+              118300
+            ]
+          }
+        },
+        {
+          "import": "file",
+          "round": 1,
+          "memTotalKiB": 1245420,
+          "startTotalTimeMs": 5558,
+          "trims": [
+            "RUNNING_LOW",
+            "RUNNING_CRITICAL"
+          ],
+          "peakRssBytes": 273973248,
+          "withinBudget": true,
+          "vpnActiveWhileHidden": true,
+          "pictureInPictureTotals": [
+            "Total: 3.5 MB",
+            "Total: 5.8 MB"
+          ],
+          "backgroundTunnelTotals": [
+            "3.4 kB",
+            "20 kB"
+          ],
+          "sampleRowsKiB": {
+            "notice": [
+              250352,
+              248376,
+              102880,
+              83952,
+              61544,
+              172827
+            ],
+            "dashboard": [
+              267552,
+              142248,
+              61892,
+              52592,
+              27764,
+              97264
+            ],
+            "beforeStart": [
+              267552,
+              202976,
+              103328,
+              63344,
+              36304,
+              148276
+            ],
+            "vpnConnected": [
+              267552,
+              176428,
+              82296,
+              62704,
+              31428,
+              116559
+            ],
+            "completedParallelEchoes": [
+              267552,
+              162344,
+              76660,
+              61680,
+              24004,
+              null
+            ],
+            "pictureInPictureTraffic": [
+              267552,
+              123660,
+              61204,
+              43504,
+              18952,
+              null
+            ],
+            "foregroundResume": [
+              267552,
+              122780,
+              66724,
+              35184,
+              20872,
+              87487
+            ],
+            "afterStop": [
+              267552,
+              175400,
+              95536,
+              48752,
+              31112,
+              135585
+            ]
+          }
+        },
+        {
+          "import": "file",
+          "round": 2,
+          "memTotalKiB": 1245420,
+          "startTotalTimeMs": 3232,
+          "trims": [],
+          "peakRssBytes": 319684608,
+          "withinBudget": false,
+          "vpnActiveWhileHidden": true,
+          "pictureInPictureTotals": [
+            "Total: 2.5 MB",
+            "Total: 3.7 MB"
+          ],
+          "backgroundTunnelTotals": [
+            "1.0 kB",
+            "35 kB"
+          ],
+          "sampleRowsKiB": {
+            "notice": [
+              312192,
+              298496,
+              114828,
+              110720,
+              72948,
+              203685
+            ],
+            "dashboard": [
+              312192,
+              236092,
+              121556,
+              59776,
+              54760,
+              180085
+            ],
+            "beforeStart": [
+              312192,
+              211384,
+              108524,
+              63872,
+              38988,
+              158375
+            ],
+            "vpnConnected": [
+              312192,
+              244944,
+              118956,
+              76416,
+              49572,
+              186628
+            ],
+            "completedParallelEchoes": [
+              312192,
+              248520,
+              122396,
+              76160,
+              49964,
+              null
+            ],
+            "pictureInPictureTraffic": [
+              312192,
+              193996,
+              105376,
+              54272,
+              34348,
+              null
+            ],
+            "foregroundResume": [
+              312192,
+              126796,
+              64928,
+              42752,
+              19116,
+              84759
+            ],
+            "afterStop": [
+              312192,
+              178144,
+              92852,
+              53504,
+              31788,
+              132558
+            ]
+          }
+        }
+      ],
+      "retries": "An earlier attempt at the second URL run lost the ADB connection during picture-in-picture playback. Only fresh runs that reached shutdown are included. The first URL run was retained across an emulator restart.",
+      "sampleColumnsKiB": [
+        "VmHWM",
+        "VmRSS",
+        "RssAnon",
+        "RssFile",
+        "RssShmem",
+        "Pss"
+      ],
+      "serviceChecksAfterRunningLow": {
+        "observedSerialNotice": false,
+        "retriesBeforeStart": 0,
+        "results": [
+          [
+            "1843 ms · HTTP 302",
+            "Disney+"
+          ],
+          [
+            "522 ms · HTTP 204",
+            "Google"
+          ],
+          [
+            "892 ms · HTTP 200",
+            "GitHub"
+          ],
+          [
+            "711 ms · HTTP 200",
+            "Gemini"
+          ],
+          [
+            "436 ms · HTTP 302",
+            "Claude"
+          ],
+          [
+            "839 ms · HTTP 200",
+            "Muse AI"
+          ],
+          [
+            "Timed out",
+            "YouTube"
+          ],
+          [
+            "Timed out",
+            "ChatGPT"
+          ]
+        ]
+      },
+      "ruleProvider": {
+        "sourceBytes": 4838932,
+        "providerYamlSha256": "d9f314ba80abe8a6dcfc831956659b208e5f8e72c2c4cb3c5b203e1827ea5653",
+        "entries": 150001,
+        "srsVersion": 1,
+        "srsBytes": 15196,
+        "srsSha256": "2157b3a716eeb5077cb204965be77b027636dd81a8a1c273882f97dfaa05d709",
+        "parallelEchoes": 16,
+        "matchedLastDomain": true
+      },
+      "trim": {
+        "script": "scripts/benchmark_android_vpn.py",
+        "coldLaunchMs": 1608,
+        "peakRssBytes": 397754368,
+        "withinBudget": false,
+        "trimLevels": [
+          "RUNNING_LOW",
+          "RUNNING_CRITICAL"
+        ],
+        "sameProcessAndVpnOnResume": true,
+        "stagesKiB": {
+          "dashboard": {
+            "VmHWM": 388432,
+            "VmRSS": 150996
+          },
+          "connected": {
+            "VmHWM": 388432,
+            "VmRSS": 172212
+          },
+          "hidden": {
+            "VmHWM": 388432,
+            "VmRSS": 182100
+          },
+          "resumed": {
+            "VmHWM": 388432,
+            "VmRSS": 188740
+          },
+          "disconnected": {
+            "VmHWM": 388432,
+            "VmRSS": 214280
+          }
+        }
+      },
+      "smaps": {
+        "script": "scripts/benchmark_android_vpn.py",
+        "coldLaunchMs": 2533,
+        "peakRssBytes": 347004928,
+        "withinBudget": false,
+        "stagesKiB": {
+          "dashboard": {
+            "VmHWM": 338872,
+            "VmRSS": 210116
+          },
+          "connected": {
+            "VmHWM": 338872,
+            "VmRSS": 181380
+          },
+          "disconnected": {
+            "VmHWM": 338872,
+            "VmRSS": 187252
+          }
+        },
+        "mappingSamplesKiB": {
+          "dashboard": {
+            "fields": {
+              "Rss": 210620,
+              "Pss": 146765,
+              "Shared_Clean": 55200,
+              "Shared_Dirty": 22456,
+              "Private_Clean": 12856,
+              "Private_Dirty": 120108,
+              "Anonymous": 100900
+            },
+            "rssByMapping": {
+              "dalvik": 17436,
+              "other_anonymous": 45588,
+              "other": 77176,
+              "system_files": 51672,
+              "thread_stack": 440,
+              "native_heap": 12880,
+              "librust_lib_arcadiaplus.so": 532,
+              "libapp.so": 1860,
+              "libflutter.so": 2916,
+              "other_apk": 120
+            },
+            "privateByMapping": {
+              "dalvik": 4820,
+              "other_anonymous": 45548,
+              "other": 59484,
+              "system_files": 4652,
+              "thread_stack": 436,
+              "native_heap": 12596,
+              "librust_lib_arcadiaplus.so": 532,
+              "libapp.so": 1860,
+              "libflutter.so": 2916,
+              "other_apk": 120
+            }
+          },
+          "connected": {
+            "fields": {
+              "Rss": 181628,
+              "Pss": 135032,
+              "Shared_Clean": 44268,
+              "Shared_Dirty": 10972,
+              "Private_Clean": 20176,
+              "Private_Dirty": 106212,
+              "Anonymous": 99196
+            },
+            "rssByMapping": {
+              "dalvik": 18372,
+              "other_anonymous": 43004,
+              "other": 58216,
+              "system_files": 40940,
+              "thread_stack": 524,
+              "native_heap": 12480,
+              "librust_lib_arcadiaplus.so": 1752,
+              "libapp.so": 2772,
+              "libflutter.so": 3544,
+              "other_apk": 24
+            },
+            "privateByMapping": {
+              "dalvik": 6444,
+              "other_anonymous": 42964,
+              "other": 51976,
+              "system_files": 4212,
+              "thread_stack": 520,
+              "native_heap": 12200,
+              "librust_lib_arcadiaplus.so": 1752,
+              "libapp.so": 2772,
+              "libflutter.so": 3544,
+              "other_apk": 4
+            }
+          },
+          "disconnected": {
+            "fields": {
+              "Rss": 187528,
+              "Pss": 140057,
+              "Shared_Clean": 45568,
+              "Shared_Dirty": 11540,
+              "Private_Clean": 29712,
+              "Private_Dirty": 100708,
+              "Anonymous": 100860
+            },
+            "rssByMapping": {
+              "dalvik": 16864,
+              "other_anonymous": 44120,
+              "other": 64384,
+              "system_files": 42696,
+              "thread_stack": 384,
+              "native_heap": 9464,
+              "librust_lib_arcadiaplus.so": 4828,
+              "libapp.so": 2740,
+              "libflutter.so": 1964,
+              "other_apk": 84
+            },
+            "privateByMapping": {
+              "dalvik": 4948,
+              "other_anonymous": 44080,
+              "other": 57572,
+              "system_files": 4652,
+              "thread_stack": 380,
+              "native_heap": 9192,
+              "librust_lib_arcadiaplus.so": 4828,
+              "libapp.so": 2740,
+              "libflutter.so": 1964,
+              "other_apk": 64
+            }
+          }
+        }
+      }
+    }
+  },
+  "transportProbes": {
+    "scope": "Four clean installs on Android 15 x86_64, native x86_64 and translated ARM64. Each imported one synthetic CRLF URL profile from loopback, compared the response and stored file by SHA-256 and used the Proxies page with the VPN stopped. A local sing-box peer on the host accepted VLESS REALITY Vision over TCP and Hysteria2 over QUIC using ephemeral identities. Each authenticated inbound had a separate HTTP CONNECT listener restricted to the two HTTPS targets. Each listener forwarded the original target TLS session without decryption. The Hysteria2 peer used a self-signed certificate. Only the Hysteria2 node with an explicit verification bypass could use that certificate. The separate control used the same peer address and identity for two Hysteria2 nodes. Their order in the selector was reversed for the second target. All times include emulator, peer and host forwarding overhead.",
+    "peer": "sing-box version 1.14.11",
+    "peerSha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6",
+    "runs": [
+      {
+        "guestMemoryKiB": 2019564,
+        "abi": "arm64-v8a",
+        "apkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+        "installedBytesVerified": true,
+        "removed": true,
+        "arcadiaVpnStarted": false,
+        "urlSourceExact": true,
+        "authenticatedTypes": [
+          "VLESS REALITY Vision",
+          "Hysteria2"
+        ],
+        "selfSignedQuicCertificate": true,
+        "peerSha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6",
+        "peerVersion": "1.14.11",
+        "sourceBytes": 800,
+        "profileGets": 1,
+        "batches": [
+          {
+            "host": "www.gstatic.com",
+            "uiLatencyMs": [
+              563,
+              587
+            ],
+            "connectPerOutbound": [
+              1,
+              1
+            ],
+            "upstreamPerOutbound": [
+              1,
+              1
+            ]
+          },
+          {
+            "host": "cp.cloudflare.com",
+            "uiLatencyMs": [
+              1058,
+              954
+            ],
+            "connectPerOutbound": [
+              1,
+              1
+            ],
+            "upstreamPerOutbound": [
+              1,
+              1
+            ]
+          }
+        ]
+      },
+      {
+        "guestMemoryKiB": 2019564,
+        "abi": "x86_64",
+        "apkSha256": "0a1d53089158fbac06a2e855db2bb44401badd74b27fb50e67a105e8e24653cc",
+        "installedBytesVerified": true,
+        "removed": true,
+        "arcadiaVpnStarted": false,
+        "urlSourceExact": true,
+        "authenticatedTypes": [
+          "VLESS REALITY Vision",
+          "Hysteria2"
+        ],
+        "selfSignedQuicCertificate": true,
+        "peerSha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6",
+        "peerVersion": "1.14.11",
+        "sourceBytes": 800,
+        "profileGets": 1,
+        "batches": [
+          {
+            "host": "www.gstatic.com",
+            "uiLatencyMs": [
+              201,
+              282
+            ],
+            "connectPerOutbound": [
+              1,
+              1
+            ],
+            "upstreamPerOutbound": [
+              1,
+              1
+            ]
+          },
+          {
+            "host": "cp.cloudflare.com",
+            "uiLatencyMs": [
+              707,
+              702
+            ],
+            "connectPerOutbound": [
+              1,
+              1
+            ],
+            "upstreamPerOutbound": [
+              1,
+              1
+            ]
+          }
+        ]
+      },
+      {
+        "guestMemoryKiB": 2019564,
+        "abi": "arm64-v8a",
+        "apkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+        "installedBytesVerified": true,
+        "removed": true,
+        "arcadiaVpnStarted": false,
+        "urlSourceExact": true,
+        "sameHysteriaEndpoint": true,
+        "verificationBypass": [
+          false,
+          true
+        ],
+        "selfSignedQuicCertificate": true,
+        "peerSha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6",
+        "peerVersion": "1.14.11",
+        "sourceBytes": 651,
+        "profileGets": 1,
+        "batches": [
+          {
+            "host": "www.gstatic.com",
+            "verifiedError": "Invalid certificate",
+            "explicitBypassMs": 464,
+            "connectPerOutbound": [
+              0,
+              1
+            ],
+            "upstreamPerOutbound": [
+              0,
+              1
+            ]
+          },
+          {
+            "host": "cp.cloudflare.com",
+            "verifiedError": "Invalid certificate",
+            "explicitBypassMs": 774,
+            "connectPerOutbound": [
+              0,
+              1
+            ],
+            "upstreamPerOutbound": [
+              0,
+              1
+            ]
+          }
+        ]
+      },
+      {
+        "guestMemoryKiB": 2019564,
+        "abi": "x86_64",
+        "apkSha256": "0a1d53089158fbac06a2e855db2bb44401badd74b27fb50e67a105e8e24653cc",
+        "installedBytesVerified": true,
+        "removed": true,
+        "arcadiaVpnStarted": false,
+        "urlSourceExact": true,
+        "sameHysteriaEndpoint": true,
+        "verificationBypass": [
+          false,
+          true
+        ],
+        "selfSignedQuicCertificate": true,
+        "peerSha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6",
+        "peerVersion": "1.14.11",
+        "sourceBytes": 651,
+        "profileGets": 1,
+        "batches": [
+          {
+            "host": "www.gstatic.com",
+            "verifiedError": "Invalid certificate",
+            "explicitBypassMs": 255,
+            "connectPerOutbound": [
+              0,
+              1
+            ],
+            "upstreamPerOutbound": [
+              0,
+              1
+            ]
+          },
+          {
+            "host": "cp.cloudflare.com",
+            "verifiedError": "Invalid certificate",
+            "explicitBypassMs": 1019,
+            "connectPerOutbound": [
+              0,
+              1
+            ],
+            "upstreamPerOutbound": [
+              0,
+              1
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "parallelInstall": {
+    "scope": "Both ARM64 packages were installed together on a clean Android 15 x86_64 emulator with ARM translation and different application UIDs. Only the parallel build was opened. The synthetic profile was saved under its ID. The other installation had no profile directory and its APK digest was unchanged after removal of the parallel build. Both test installs were removed. No VPN was started. Forwarding and target order follow transportProbes.",
+    "guestMemoryKiB": 2019564,
+    "build": {
+      "package": "com.blueokanna.arcadiaplus.dev1154",
+      "applicationLabel": "ArcadiaPlus Dev",
+      "abi": "arm64-v8a",
+      "version": "1.1.5+4",
+      "versionCode": 101050004,
+      "apkSha256": "be156c4601ee61b826538ee3c500bee4b15e8cd67878031936c43c0c14adb83a",
+      "certificateSha256": "1f54ecbddea968ab3ed61a918a0e91030858cbe3c5e1fc287097eb94d63f00e7",
+      "apkBytes": 107700998,
+      "originalApkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+      "sameFlutterAssetsAndNativeLibraries": 349,
+      "reusedFromStock": [
+        "lib/arm64-v8a/libapp.so",
+        "lib/arm64-v8a/libdartjni.so"
+      ]
+    },
+    "checks": {
+      "stockSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+      "differentUids": true,
+      "noProfilesInStock": true,
+      "stockPreserved": true,
+      "removedBoth": true
+    },
+    "probes": {
+      "abi": "arm64-v8a",
+      "apkSha256": "be156c4601ee61b826538ee3c500bee4b15e8cd67878031936c43c0c14adb83a",
+      "installedBytesVerified": true,
+      "removed": true,
+      "arcadiaVpnStarted": false,
+      "urlSourceExact": true,
+      "authenticatedTypes": [
+        "VLESS REALITY Vision",
+        "Hysteria2"
+      ],
+      "selfSignedQuicCertificate": true,
+      "peerSha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6",
+      "peerVersion": "1.14.11",
+      "sourceBytes": 800,
+      "profileGets": 1,
+      "batches": [
+        {
+          "host": "www.gstatic.com",
+          "uiLatencyMs": [
+            903,
+            947
+          ],
+          "connectPerOutbound": [
+            1,
+            1
+          ],
+          "upstreamPerOutbound": [
+            1,
+            1
+          ]
+        },
+        {
+          "host": "cp.cloudflare.com",
+          "uiLatencyMs": [
+            1210,
+            959
+          ],
+          "connectPerOutbound": [
+            1,
+            1
+          ],
+          "upstreamPerOutbound": [
+            1,
+            1
+          ]
+        }
+      ]
+    }
+  },
+  "mixedBatch": {
+    "scope": "Two fresh installs on Android 15 x86_64, one translated ARM64 and one native x86_64. Each imported a synthetic CRLF URL profile into the unmodified app. A sing-box peer on the host had 48 VLESS REALITY Vision identities and 33 Hysteria2 identities. Each authenticated user was mapped to a distinct HTTP 204 loopback listener. The self-signed QUIC server used explicit verification bypass on its 33 nodes. A single manual group contained all 81 nodes. Probes used its HTTP URL with a 10-second deadline per node and the VPN stopped. UI measurements follow declaration order. The test scrolled through the results and compared the suggested best node to the first entry sharing the minimum time. Tap-to-response timing covers the host input command through the last HTTP response, excluding scrolling. Status snapshots and lifetime high-water marks are in KiB. No private subscription or public latency server was involved.",
+    "guestMemoryKiB": 2019564,
+    "runs": [
+      {
+        "abi": "arm64-v8a",
+        "apkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+        "installedBytesVerified": true,
+        "removed": true,
+        "arcadiaVpnStarted": false,
+        "sameProcess": true,
+        "urlSourceExact": true,
+        "sourceBytes": 41908,
+        "crlfCount": 1232,
+        "profileGets": 1,
+        "groups": 3,
+        "rules": 514,
+        "peerSha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6",
+        "peerVersion": "1.14.11",
+        "protocols": [
+          "VLESS REALITY Vision",
+          "Hysteria2"
+        ],
+        "nodes": [
+          48,
+          33
+        ],
+        "uniqueHttp204ByProtocol": [
+          48,
+          33
+        ],
+        "duplicateRequests": 0,
+        "uiLatencyMs": [
+          394,
+          345,
+          357,
+          353,
+          62,
+          61,
+          54,
+          127,
+          125,
+          128,
+          122,
+          38,
+          59,
+          57,
+          61,
+          44,
+          34,
+          28,
+          51,
+          52,
+          29,
+          47,
+          39,
+          47,
+          45,
+          43,
+          34,
+          26,
+          41,
+          39,
+          42,
+          29,
+          41,
+          40,
+          41,
+          47,
+          73,
+          54,
+          42,
+          22,
+          54,
+          50,
+          56,
+          44,
+          34,
+          44,
+          37,
+          58,
+          251,
+          237,
+          230,
+          186,
+          111,
+          145,
+          107,
+          91,
+          112,
+          142,
+          86,
+          121,
+          133,
+          127,
+          134,
+          123,
+          110,
+          133,
+          121,
+          115,
+          111,
+          119,
+          115,
+          130,
+          118,
+          131,
+          137,
+          143,
+          135,
+          106,
+          102,
+          95,
+          78
+        ],
+        "minimumLatencyMs": 22,
+        "lowestLatencySelectionMatches": true,
+        "visibleResults": 81,
+        "tapToLastResponseMs": 2717,
+        "samplesKiB": {
+          "beforeImport": {
+            "VmHWM": 315700,
+            "VmRSS": 233140,
+            "RssAnon": 110560,
+            "RssFile": 76156,
+            "RssShmem": 46424
+          },
+          "beforeBatch": {
+            "VmHWM": 315700,
+            "VmRSS": 294852,
+            "RssAnon": 143624,
+            "RssFile": 94836,
+            "RssShmem": 56392
+          },
+          "afterBatch": {
+            "VmHWM": 332528,
+            "VmRSS": 332396,
+            "RssAnon": 160640,
+            "RssFile": 99316,
+            "RssShmem": 72440
+          },
+          "afterScroll": {
+            "VmHWM": 344704,
+            "VmRSS": 341348,
+            "RssAnon": 166508,
+            "RssFile": 99700,
+            "RssShmem": 75140
+          },
+          "afterLeave": {
+            "VmHWM": 344704,
+            "VmRSS": 340524,
+            "RssAnon": 164404,
+            "RssFile": 99700,
+            "RssShmem": 76420
+          }
+        }
+      },
+      {
+        "abi": "x86_64",
+        "apkSha256": "0a1d53089158fbac06a2e855db2bb44401badd74b27fb50e67a105e8e24653cc",
+        "installedBytesVerified": true,
+        "removed": true,
+        "arcadiaVpnStarted": false,
+        "sameProcess": true,
+        "urlSourceExact": true,
+        "sourceBytes": 41908,
+        "crlfCount": 1232,
+        "profileGets": 1,
+        "groups": 3,
+        "rules": 514,
+        "peerSha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6",
+        "peerVersion": "1.14.11",
+        "protocols": [
+          "VLESS REALITY Vision",
+          "Hysteria2"
+        ],
+        "nodes": [
+          48,
+          33
+        ],
+        "uniqueHttp204ByProtocol": [
+          48,
+          33
+        ],
+        "duplicateRequests": 0,
+        "uiLatencyMs": [
+          52,
+          51,
+          51,
+          52,
+          20,
+          25,
+          16,
+          18,
+          14,
+          34,
+          21,
+          23,
+          8,
+          8,
+          7,
+          14,
+          15,
+          40,
+          8,
+          14,
+          25,
+          6,
+          14,
+          14,
+          13,
+          28,
+          15,
+          42,
+          11,
+          11,
+          21,
+          17,
+          26,
+          22,
+          21,
+          19,
+          17,
+          18,
+          17,
+          16,
+          13,
+          17,
+          20,
+          21,
+          12,
+          19,
+          26,
+          24,
+          114,
+          102,
+          97,
+          69,
+          86,
+          88,
+          66,
+          58,
+          62,
+          88,
+          64,
+          85,
+          62,
+          88,
+          84,
+          62,
+          86,
+          84,
+          63,
+          86,
+          84,
+          63,
+          61,
+          89,
+          85,
+          90,
+          84,
+          86,
+          90,
+          84,
+          84,
+          83,
+          87
+        ],
+        "minimumLatencyMs": 6,
+        "lowestLatencySelectionMatches": true,
+        "visibleResults": 81,
+        "tapToLastResponseMs": 1146,
+        "samplesKiB": {
+          "beforeImport": {
+            "VmHWM": 217396,
+            "VmRSS": 206708,
+            "RssAnon": 78072,
+            "RssFile": 127612,
+            "RssShmem": 1024
+          },
+          "beforeBatch": {
+            "VmHWM": 227660,
+            "VmRSS": 227660,
+            "RssAnon": 83976,
+            "RssFile": 142404,
+            "RssShmem": 1280
+          },
+          "afterBatch": {
+            "VmHWM": 234668,
+            "VmRSS": 234668,
+            "RssAnon": 87656,
+            "RssFile": 145732,
+            "RssShmem": 1280
+          },
+          "afterScroll": {
+            "VmHWM": 237188,
+            "VmRSS": 228988,
+            "RssAnon": 90292,
+            "RssFile": 137416,
+            "RssShmem": 1280
+          },
+          "afterLeave": {
+            "VmHWM": 237188,
+            "VmRSS": 226576,
+            "RssAnon": 87880,
+            "RssFile": 137416,
+            "RssShmem": 1280
+          }
+        }
+      }
+    ],
+    "earlierAttempts": "An earlier ARM64 run reached all 81 authenticated loopback targets. Its test driver incorrectly treated an Android accessibility button without child elements as absent and timed out before reading the complete list. That run is excluded."
+  },
+  "repeatBatches": {
+    "scope": "A separate fresh install per split on a dual-core Android 15 x86_64 emulator with ARM64 translation for the ARM64 split. Each app process imported one synthetic URL profile and ran four batches of 81 identities on the same local HTTP 204 setup as mixedBatch. No scrolling or per-tile readings. Each cycle checked for a clean Proxies page at entry, the return of the recommendation after all 81 unique requests, and a byte-exact saved file on return to Profiles. The test requested an Android memory trim on exit from cycles two and four. A successful ADB command does not confirm that the OS delivered the trim. Each left sample followed 3.2 seconds on Profiles. The before, done and left samples contain separate process-wide readings of status, smaps_rollup and socket descriptor count. They do not identify individual sockets or isolate the effect of trimming. Process and file-descriptor identifiers are excluded.",
+    "guestMemoryKiB": 1245416,
+    "runs": [
+      {
+        "abi": "arm64-v8a",
+        "apkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+        "installedBytesVerified": true,
+        "removed": true,
+        "arcadiaVpnStarted": false,
+        "sameProcess": true,
+        "urlSourceExact": true,
+        "sourceBytes": 41908,
+        "profileGets": 1,
+        "groups": 3,
+        "rules": 514,
+        "peerSha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6",
+        "nodes": [
+          48,
+          33
+        ],
+        "httpResponses": 324,
+        "cycles": [
+          {
+            "round": 1,
+            "identityHits": 81,
+            "uiCompleted": true,
+            "staleRecommendationOnEntry": false,
+            "trimCommand": null
+          },
+          {
+            "round": 2,
+            "identityHits": 81,
+            "uiCompleted": true,
+            "staleRecommendationOnEntry": false,
+            "trimCommand": "RUNNING_LOW"
+          },
+          {
+            "round": 3,
+            "identityHits": 81,
+            "uiCompleted": true,
+            "staleRecommendationOnEntry": false,
+            "trimCommand": null
+          },
+          {
+            "round": 4,
+            "identityHits": 81,
+            "uiCompleted": true,
+            "staleRecommendationOnEntry": false,
+            "trimCommand": "RUNNING_CRITICAL"
+          }
+        ],
+        "samplesKiB": {
+          "beforeImport": {
+            "VmHWM": 254640,
+            "VmRSS": 73388,
+            "RssAnon": 30228,
+            "RssFile": 34812,
+            "RssShmem": 8348,
+            "Pss": 33147
+          },
+          "before1": {
+            "VmHWM": 254640,
+            "VmRSS": 76728,
+            "RssAnon": 38292,
+            "RssFile": 27772,
+            "RssShmem": 10664,
+            "Pss": 46948
+          },
+          "done1": {
+            "VmHWM": 254640,
+            "VmRSS": 102472,
+            "RssAnon": 52488,
+            "RssFile": 32380,
+            "RssShmem": 17604,
+            "Pss": 71096
+          },
+          "left1": {
+            "VmHWM": 254640,
+            "VmRSS": 154312,
+            "RssAnon": 85000,
+            "RssFile": 39292,
+            "RssShmem": 30020,
+            "Pss": 121228
+          },
+          "before2": {
+            "VmHWM": 254640,
+            "VmRSS": 176456,
+            "RssAnon": 100232,
+            "RssFile": 43132,
+            "RssShmem": 33092,
+            "Pss": 145581
+          },
+          "done2": {
+            "VmHWM": 254640,
+            "VmRSS": 217928,
+            "RssAnon": 123400,
+            "RssFile": 50940,
+            "RssShmem": 43588,
+            "Pss": 185998
+          },
+          "left2": {
+            "VmHWM": 254640,
+            "VmRSS": 184468,
+            "RssAnon": 100436,
+            "RssFile": 52732,
+            "RssShmem": 31300,
+            "Pss": 151152
+          },
+          "before3": {
+            "VmHWM": 254640,
+            "VmRSS": 189460,
+            "RssAnon": 120660,
+            "RssFile": 32508,
+            "RssShmem": 36292,
+            "Pss": 157367
+          },
+          "done3": {
+            "VmHWM": 254640,
+            "VmRSS": 208960,
+            "RssAnon": 124884,
+            "RssFile": 41852,
+            "RssShmem": 42224,
+            "Pss": 176830
+          },
+          "left3": {
+            "VmHWM": 254640,
+            "VmRSS": 198616,
+            "RssAnon": 121964,
+            "RssFile": 34812,
+            "RssShmem": 41840,
+            "Pss": 166194
+          },
+          "before4": {
+            "VmHWM": 254640,
+            "VmRSS": 182488,
+            "RssAnon": 103916,
+            "RssFile": 37628,
+            "RssShmem": 40944,
+            "Pss": 150234
+          },
+          "done4": {
+            "VmHWM": 254640,
+            "VmRSS": 218092,
+            "RssAnon": 129920,
+            "RssFile": 43900,
+            "RssShmem": 44272,
+            "Pss": 183750
+          },
+          "left4": {
+            "VmHWM": 254640,
+            "VmRSS": 216888,
+            "RssAnon": 128076,
+            "RssFile": 44156,
+            "RssShmem": 44656,
+            "Pss": 181735
+          }
+        },
+        "resources": {
+          "beforeImport": {
+            "sockets": 12,
+            "threads": 39
+          },
+          "before1": {
+            "sockets": 11,
+            "threads": 41
+          },
+          "done1": {
+            "sockets": 77,
+            "threads": 76
+          },
+          "left1": {
+            "sockets": 11,
+            "threads": 39
+          },
+          "before2": {
+            "sockets": 11,
+            "threads": 41
+          },
+          "done2": {
+            "sockets": 77,
+            "threads": 77
+          },
+          "left2": {
+            "sockets": 11,
+            "threads": 38
+          },
+          "before3": {
+            "sockets": 11,
+            "threads": 41
+          },
+          "done3": {
+            "sockets": 77,
+            "threads": 76
+          },
+          "left3": {
+            "sockets": 11,
+            "threads": 39
+          },
+          "before4": {
+            "sockets": 11,
+            "threads": 41
+          },
+          "done4": {
+            "sockets": 77,
+            "threads": 79
+          },
+          "left4": {
+            "sockets": 11,
+            "threads": 36
+          }
+        }
+      },
+      {
+        "abi": "x86_64",
+        "apkSha256": "0a1d53089158fbac06a2e855db2bb44401badd74b27fb50e67a105e8e24653cc",
+        "installedBytesVerified": true,
+        "removed": true,
+        "arcadiaVpnStarted": false,
+        "sameProcess": true,
+        "urlSourceExact": true,
+        "sourceBytes": 41908,
+        "profileGets": 1,
+        "groups": 3,
+        "rules": 514,
+        "peerSha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6",
+        "nodes": [
+          48,
+          33
+        ],
+        "httpResponses": 324,
+        "cycles": [
+          {
+            "round": 1,
+            "identityHits": 81,
+            "uiCompleted": true,
+            "staleRecommendationOnEntry": false,
+            "trimCommand": null
+          },
+          {
+            "round": 2,
+            "identityHits": 81,
+            "uiCompleted": true,
+            "staleRecommendationOnEntry": false,
+            "trimCommand": "RUNNING_LOW"
+          },
+          {
+            "round": 3,
+            "identityHits": 81,
+            "uiCompleted": true,
+            "staleRecommendationOnEntry": false,
+            "trimCommand": null
+          },
+          {
+            "round": 4,
+            "identityHits": 81,
+            "uiCompleted": true,
+            "staleRecommendationOnEntry": false,
+            "trimCommand": "RUNNING_CRITICAL"
+          }
+        ],
+        "samplesKiB": {
+          "beforeImport": {
+            "VmHWM": 187352,
+            "VmRSS": 154780,
+            "RssAnon": 70044,
+            "RssFile": 83968,
+            "RssShmem": 768,
+            "Pss": 85640
+          },
+          "before1": {
+            "VmHWM": 187352,
+            "VmRSS": 162116,
+            "RssAnon": 62844,
+            "RssFile": 98376,
+            "RssShmem": 896,
+            "Pss": 91720
+          },
+          "done1": {
+            "VmHWM": 187352,
+            "VmRSS": 168580,
+            "RssAnon": 67004,
+            "RssFile": 100680,
+            "RssShmem": 896,
+            "Pss": 98673
+          },
+          "left1": {
+            "VmHWM": 187352,
+            "VmRSS": 165956,
+            "RssAnon": 64380,
+            "RssFile": 100680,
+            "RssShmem": 896,
+            "Pss": 95692
+          },
+          "before2": {
+            "VmHWM": 187352,
+            "VmRSS": 155872,
+            "RssAnon": 62616,
+            "RssFile": 92360,
+            "RssShmem": 896,
+            "Pss": 86984
+          },
+          "done2": {
+            "VmHWM": 187352,
+            "VmRSS": 159200,
+            "RssAnon": 65816,
+            "RssFile": 92488,
+            "RssShmem": 896,
+            "Pss": 90350
+          },
+          "left2": {
+            "VmHWM": 187352,
+            "VmRSS": 157360,
+            "RssAnon": 63592,
+            "RssFile": 92872,
+            "RssShmem": 896,
+            "Pss": 88189
+          },
+          "before3": {
+            "VmHWM": 187352,
+            "VmRSS": 160840,
+            "RssAnon": 69120,
+            "RssFile": 90824,
+            "RssShmem": 896,
+            "Pss": 93405
+          },
+          "done3": {
+            "VmHWM": 187352,
+            "VmRSS": 154572,
+            "RssAnon": 71584,
+            "RssFile": 82092,
+            "RssShmem": 896,
+            "Pss": 87621
+          },
+          "left3": {
+            "VmHWM": 187352,
+            "VmRSS": 155108,
+            "RssAnon": 72120,
+            "RssFile": 82092,
+            "RssShmem": 896,
+            "Pss": 87930
+          },
+          "before4": {
+            "VmHWM": 187352,
+            "VmRSS": 160904,
+            "RssAnon": 70236,
+            "RssFile": 89772,
+            "RssShmem": 896,
+            "Pss": 94546
+          },
+          "done4": {
+            "VmHWM": 187352,
+            "VmRSS": 162964,
+            "RssAnon": 72296,
+            "RssFile": 89772,
+            "RssShmem": 896,
+            "Pss": 96623
+          },
+          "left4": {
+            "VmHWM": 187352,
+            "VmRSS": 160192,
+            "RssAnon": 69524,
+            "RssFile": 89772,
+            "RssShmem": 896,
+            "Pss": 93611
+          }
+        },
+        "resources": {
+          "beforeImport": {
+            "sockets": 11,
+            "threads": 39
+          },
+          "before1": {
+            "sockets": 10,
+            "threads": 44
+          },
+          "done1": {
+            "sockets": 76,
+            "threads": 82
+          },
+          "left1": {
+            "sockets": 10,
+            "threads": 40
+          },
+          "before2": {
+            "sockets": 10,
+            "threads": 44
+          },
+          "done2": {
+            "sockets": 76,
+            "threads": 77
+          },
+          "left2": {
+            "sockets": 10,
+            "threads": 38
+          },
+          "before3": {
+            "sockets": 10,
+            "threads": 41
+          },
+          "done3": {
+            "sockets": 76,
+            "threads": 80
+          },
+          "left3": {
+            "sockets": 10,
+            "threads": 37
+          },
+          "before4": {
+            "sockets": 10,
+            "threads": 40
+          },
+          "done4": {
+            "sockets": 76,
+            "threads": 80
+          },
+          "left4": {
+            "sockets": 10,
+            "threads": 36
+          }
+        }
+      }
+    ]
+  },
+  "sameViewBatches": {
+    "scope": "Two independent fresh installs on a two-core Android 15 x86_64 emulator with ARM translation for ARM64. Each process used mixedBatch’s local 81-identity HTTP 204 fixture. Eight batches ran without leaving Proxies. Each reached every local target once, produced a recommendation and re-enabled the test button. No scrolling, timing comparison, trim commands or per-tile checks. Idle means five seconds on Proxies after the last batch. Left means 3.2 seconds after opening Profiles. Background followed the Home key and a seven-second pause. The same process returned to Profiles. RSS components, PSS and socket descriptor counts are separate process-wide samples. Counts alone cannot identify individual connections.",
+    "guestMemoryKiB": 1245416,
+    "runs": [
+      {
+        "abi": "arm64-v8a",
+        "apkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+        "installedBytesVerified": true,
+        "removed": true,
+        "arcadiaVpnStarted": false,
+        "sameProcess": true,
+        "urlSourceExact": true,
+        "sourceBytes": 41908,
+        "profileGets": 1,
+        "groups": 3,
+        "rules": 514,
+        "peerSha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6",
+        "nodes": [
+          48,
+          33
+        ],
+        "httpResponses": 648,
+        "uniquePerRun": [
+          81,
+          81,
+          81,
+          81,
+          81,
+          81,
+          81,
+          81
+        ],
+        "samplesKiB": {
+          "beforeImport": {
+            "VmHWM": 268424,
+            "VmRSS": 79712,
+            "RssAnon": 35208,
+            "RssFile": 33904,
+            "RssShmem": 10600,
+            "Pss": 41049
+          },
+          "beforeBatch": {
+            "VmHWM": 268424,
+            "VmRSS": 79832,
+            "RssAnon": 39836,
+            "RssFile": 28144,
+            "RssShmem": 11852,
+            "Pss": 50103
+          },
+          "done1": {
+            "VmHWM": 268424,
+            "VmRSS": 86840,
+            "RssAnon": 43144,
+            "RssFile": 31728,
+            "RssShmem": 11968,
+            "Pss": 58351
+          },
+          "done2": {
+            "VmHWM": 268424,
+            "VmRSS": 135668,
+            "RssAnon": 74820,
+            "RssFile": 32496,
+            "RssShmem": 28352,
+            "Pss": 107637
+          },
+          "done3": {
+            "VmHWM": 268424,
+            "VmRSS": 136564,
+            "RssAnon": 75716,
+            "RssFile": 34032,
+            "RssShmem": 26816,
+            "Pss": 105818
+          },
+          "done4": {
+            "VmHWM": 268424,
+            "VmRSS": 148212,
+            "RssAnon": 81348,
+            "RssFile": 37232,
+            "RssShmem": 29632,
+            "Pss": 117120
+          },
+          "done5": {
+            "VmHWM": 268424,
+            "VmRSS": 147700,
+            "RssAnon": 82500,
+            "RssFile": 35184,
+            "RssShmem": 30016,
+            "Pss": 116042
+          },
+          "done6": {
+            "VmHWM": 268424,
+            "VmRSS": 151536,
+            "RssAnon": 85184,
+            "RssFile": 36080,
+            "RssShmem": 30272,
+            "Pss": 119693
+          },
+          "done7": {
+            "VmHWM": 268424,
+            "VmRSS": 149384,
+            "RssAnon": 85080,
+            "RssFile": 33392,
+            "RssShmem": 30912,
+            "Pss": 117014
+          },
+          "done8": {
+            "VmHWM": 268424,
+            "VmRSS": 139608,
+            "RssAnon": 80472,
+            "RssFile": 31728,
+            "RssShmem": 27408,
+            "Pss": 108980
+          },
+          "idle": {
+            "VmHWM": 268424,
+            "VmRSS": 140376,
+            "RssAnon": 81240,
+            "RssFile": 31728,
+            "RssShmem": 27408,
+            "Pss": 109946
+          },
+          "left": {
+            "VmHWM": 268424,
+            "VmRSS": 165356,
+            "RssAnon": 97772,
+            "RssFile": 36208,
+            "RssShmem": 31376,
+            "Pss": 135370
+          },
+          "background": {
+            "VmHWM": 268424,
+            "VmRSS": 59964,
+            "RssAnon": 21820,
+            "RssFile": 34160,
+            "RssShmem": 3984,
+            "Pss": 20305
+          },
+          "resumed": {
+            "VmHWM": 268424,
+            "VmRSS": 106032,
+            "RssAnon": 47536,
+            "RssFile": 44144,
+            "RssShmem": 14352,
+            "Pss": 61476
+          }
+        },
+        "resources": {
+          "beforeImport": {
+            "sockets": 12,
+            "threads": 40
+          },
+          "beforeBatch": {
+            "sockets": 11,
+            "threads": 41
+          },
+          "done1": {
+            "sockets": 77,
+            "threads": 77
+          },
+          "done2": {
+            "sockets": 77,
+            "threads": 77
+          },
+          "done3": {
+            "sockets": 77,
+            "threads": 77
+          },
+          "done4": {
+            "sockets": 77,
+            "threads": 77
+          },
+          "done5": {
+            "sockets": 77,
+            "threads": 77
+          },
+          "done6": {
+            "sockets": 77,
+            "threads": 76
+          },
+          "done7": {
+            "sockets": 77,
+            "threads": 76
+          },
+          "done8": {
+            "sockets": 77,
+            "threads": 76
+          },
+          "idle": {
+            "sockets": 77,
+            "threads": 75
+          },
+          "left": {
+            "sockets": 11,
+            "threads": 38
+          },
+          "background": {
+            "sockets": 10,
+            "threads": 37
+          },
+          "resumed": {
+            "sockets": 11,
+            "threads": 37
+          }
+        }
+      },
+      {
+        "abi": "x86_64",
+        "apkSha256": "0a1d53089158fbac06a2e855db2bb44401badd74b27fb50e67a105e8e24653cc",
+        "installedBytesVerified": true,
+        "removed": true,
+        "arcadiaVpnStarted": false,
+        "sameProcess": true,
+        "urlSourceExact": true,
+        "sourceBytes": 41908,
+        "profileGets": 1,
+        "groups": 3,
+        "rules": 514,
+        "peerSha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6",
+        "nodes": [
+          48,
+          33
+        ],
+        "httpResponses": 648,
+        "uniquePerRun": [
+          81,
+          81,
+          81,
+          81,
+          81,
+          81,
+          81,
+          81
+        ],
+        "samplesKiB": {
+          "beforeImport": {
+            "VmHWM": 194796,
+            "VmRSS": 162160,
+            "RssAnon": 72228,
+            "RssFile": 89036,
+            "RssShmem": 896,
+            "Pss": 94085
+          },
+          "beforeBatch": {
+            "VmHWM": 194796,
+            "VmRSS": 162528,
+            "RssAnon": 61244,
+            "RssFile": 100516,
+            "RssShmem": 768,
+            "Pss": 92057
+          },
+          "done1": {
+            "VmHWM": 194796,
+            "VmRSS": 168416,
+            "RssAnon": 70716,
+            "RssFile": 96932,
+            "RssShmem": 768,
+            "Pss": 97380
+          },
+          "done2": {
+            "VmHWM": 194796,
+            "VmRSS": 152464,
+            "RssAnon": 54892,
+            "RssFile": 96932,
+            "RssShmem": 640,
+            "Pss": 82078
+          },
+          "done3": {
+            "VmHWM": 194796,
+            "VmRSS": 150324,
+            "RssAnon": 53904,
+            "RssFile": 95780,
+            "RssShmem": 640,
+            "Pss": 80011
+          },
+          "done4": {
+            "VmHWM": 194796,
+            "VmRSS": 149524,
+            "RssAnon": 54640,
+            "RssFile": 94244,
+            "RssShmem": 640,
+            "Pss": 79563
+          },
+          "done5": {
+            "VmHWM": 194796,
+            "VmRSS": 149012,
+            "RssAnon": 56048,
+            "RssFile": 92324,
+            "RssShmem": 640,
+            "Pss": 79166
+          },
+          "done6": {
+            "VmHWM": 194796,
+            "VmRSS": 149496,
+            "RssAnon": 56916,
+            "RssFile": 91940,
+            "RssShmem": 640,
+            "Pss": 79540
+          },
+          "done7": {
+            "VmHWM": 194796,
+            "VmRSS": 142200,
+            "RssAnon": 57428,
+            "RssFile": 84132,
+            "RssShmem": 640,
+            "Pss": 73344
+          },
+          "done8": {
+            "VmHWM": 194796,
+            "VmRSS": 141900,
+            "RssAnon": 56616,
+            "RssFile": 84516,
+            "RssShmem": 768,
+            "Pss": 73059
+          },
+          "idle": {
+            "VmHWM": 194796,
+            "VmRSS": 142156,
+            "RssAnon": 56872,
+            "RssFile": 84516,
+            "RssShmem": 768,
+            "Pss": 73186
+          },
+          "left": {
+            "VmHWM": 194796,
+            "VmRSS": 148924,
+            "RssAnon": 57368,
+            "RssFile": 90788,
+            "RssShmem": 768,
+            "Pss": 80339
+          },
+          "background": {
+            "VmHWM": 194796,
+            "VmRSS": 147648,
+            "RssAnon": 58268,
+            "RssFile": 88612,
+            "RssShmem": 768,
+            "Pss": 77774
+          },
+          "resumed": {
+            "VmHWM": 194796,
+            "VmRSS": 148432,
+            "RssAnon": 63404,
+            "RssFile": 84260,
+            "RssShmem": 768,
+            "Pss": 78447
+          }
+        },
+        "resources": {
+          "beforeImport": {
+            "sockets": 11,
+            "threads": 40
+          },
+          "beforeBatch": {
+            "sockets": 10,
+            "threads": 44
+          },
+          "done1": {
+            "sockets": 76,
+            "threads": 81
+          },
+          "done2": {
+            "sockets": 76,
+            "threads": 79
+          },
+          "done3": {
+            "sockets": 76,
+            "threads": 79
+          },
+          "done4": {
+            "sockets": 76,
+            "threads": 79
+          },
+          "done5": {
+            "sockets": 76,
+            "threads": 79
+          },
+          "done6": {
+            "sockets": 76,
+            "threads": 78
+          },
+          "done7": {
+            "sockets": 76,
+            "threads": 78
+          },
+          "done8": {
+            "sockets": 76,
+            "threads": 78
+          },
+          "idle": {
+            "sockets": 76,
+            "threads": 77
+          },
+          "left": {
+            "sockets": 10,
+            "threads": 40
+          },
+          "background": {
+            "sockets": 9,
+            "threads": 38
+          },
+          "resumed": {
+            "sockets": 10,
+            "threads": 38
+          }
+        }
+      }
+    ]
+  },
+  "targetCertificateControl": {
+    "scope": "Two separate installations on Android 15 x86_64, with ARM64 translation and native x86_64 respectively. An isolated HTTPS target on the host presented the Hysteria2 peer’s self-signed certificate with a matching DNS name. The QUIC hop had an explicit verification exception. Each node connected through a dedicated listener on the test peer and sent a TLS ClientHello to the target. The Proxies page reported a certificate error for both nodes on each build. The listener received no HTTP traffic after TLS. No public destination, private subscription or VPN was used.",
+    "guestMemoryKiB": 2019560,
+    "runs": [
+      {
+        "abi": "arm64-v8a",
+        "apkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+        "installedBytesVerified": true,
+        "removed": true,
+        "arcadiaVpnStarted": false,
+        "urlSourceExact": true,
+        "authenticatedTypes": [
+          "VLESS REALITY Vision",
+          "Hysteria2"
+        ],
+        "selfSignedQuicCertificate": true,
+        "peerSha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6",
+        "peerVersion": "1.14.11",
+        "sourceBytes": 670,
+        "profileGets": 1,
+        "batches": [
+          {
+            "sameCertificateAsQuicPeer": true,
+            "targetHostMatchesCertificate": true,
+            "targetTlsErrors": [
+              "certificate",
+              "certificate"
+            ],
+            "connectPerOutbound": [
+              1,
+              1
+            ],
+            "clientHelloPerOutbound": [
+              1,
+              1
+            ],
+            "httpRequests": 0
+          }
+        ]
+      },
+      {
+        "abi": "x86_64",
+        "apkSha256": "0a1d53089158fbac06a2e855db2bb44401badd74b27fb50e67a105e8e24653cc",
+        "installedBytesVerified": true,
+        "removed": true,
+        "arcadiaVpnStarted": false,
+        "urlSourceExact": true,
+        "authenticatedTypes": [
+          "VLESS REALITY Vision",
+          "Hysteria2"
+        ],
+        "selfSignedQuicCertificate": true,
+        "peerSha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6",
+        "peerVersion": "1.14.11",
+        "sourceBytes": 670,
+        "profileGets": 1,
+        "batches": [
+          {
+            "sameCertificateAsQuicPeer": true,
+            "targetHostMatchesCertificate": true,
+            "targetTlsErrors": [
+              "certificate",
+              "certificate"
+            ],
+            "connectPerOutbound": [
+              1,
+              1
+            ],
+            "clientHelloPerOutbound": [
+              1,
+              1
+            ],
+            "httpRequests": 0
+          }
+        ]
+      }
+    ]
+  },
+  "startup": {
+    "scope": "Separate offline runs on a two-core Android 15 x86_64 emulator. Three cold launches per split stopped at the first-use notice. No profiles, imports, consent, VPN or active probes. The first mappings follow the return of am start -W. A second snapshot follows 125 in-guest status samples and confirmation of the notice in the accessibility tree. The sample clock uses /proc/uptime relative to the first reading. The mappings and VmHWM are sampled separately. other_memfd counts memfd mappings without a Dalvik, JIT or ndk_translation label. Mapping RSS can include aliases of the same physical pages.",
+    "guestMemoryKiB": 1245420,
+    "splits": [
+      {
+        "abi": "arm64-v8a",
+        "apkSha256": "af7e88e7cb53ef2330fa19a6d83a2c0bc2a7834cd9061b71c2ae82782b93dab7",
+        "removed": true,
+        "runs": [
+          {
+            "activityMs": 5577,
+            "samplingMedianMs": 100.0,
+            "highestStatusSampleMs": 3950,
+            "highestStatusSampleKiB": {
+              "VmHWM": 298976,
+              "VmRSS": 298976,
+              "RssAnon": 110044,
+              "RssFile": 119936,
+              "RssShmem": 68996
+            },
+            "noticePeakRssBytes": 307200000,
+            "firstMappingKiB": {
+              "fields": {
+                "Rss": 296616,
+                "Pss": 194212,
+                "Shared_Clean": 73060,
+                "Shared_Dirty": 51664,
+                "Private_Clean": 51544,
+                "Private_Dirty": 120348,
+                "Anonymous": 108992
+              },
+              "rssByMapping": {
+                "dalvik": 20188,
+                "other_anonymous": 33340,
+                "jit_memfd": 68,
+                "other": 1084,
+                "system_files": 83932,
+                "other_memfd": 97876,
+                "native_heap": 20808,
+                "thread_stack": 436,
+                "system_fonts": 14504,
+                "libapp.so": 10380,
+                "libflutter.so": 7688,
+                "app_oat": 2788,
+                "ndk_translation": 2528,
+                "other_apk": 508,
+                "shared_buffers": 416,
+                "dart_named": 72
+              },
+              "privateByMapping": {
+                "dalvik": 5076,
+                "other_anonymous": 32936,
+                "jit_memfd": 12,
+                "other": 320,
+                "system_files": 13808,
+                "other_memfd": 61488,
+                "native_heap": 19992,
+                "thread_stack": 428,
+                "system_fonts": 14196,
+                "libapp.so": 10380,
+                "libflutter.so": 7688,
+                "app_oat": 2788,
+                "ndk_translation": 2528,
+                "other_apk": 180,
+                "shared_buffers": 0,
+                "dart_named": 72
+              }
+            },
+            "noticeMappingKiB": {
+              "fields": {
+                "Rss": 106640,
+                "Pss": 50395,
+                "Shared_Clean": 46924,
+                "Shared_Dirty": 15736,
+                "Private_Clean": 19484,
+                "Private_Dirty": 24496,
+                "Anonymous": 40380
+              },
+              "rssByMapping": {
+                "dalvik": 13504,
+                "other_anonymous": 11276,
+                "jit_memfd": 80,
+                "other": 360,
+                "system_files": 47492,
+                "other_memfd": 19252,
+                "native_heap": 5564,
+                "thread_stack": 156,
+                "system_fonts": 0,
+                "libapp.so": 2564,
+                "libflutter.so": 2332,
+                "app_oat": 1752,
+                "ndk_translation": 1888,
+                "other_apk": 0,
+                "shared_buffers": 416,
+                "dart_named": 4
+              },
+              "privateByMapping": {
+                "dalvik": 1320,
+                "other_anonymous": 10908,
+                "jit_memfd": 24,
+                "other": 0,
+                "system_files": 1112,
+                "other_memfd": 16876,
+                "native_heap": 5048,
+                "thread_stack": 148,
+                "system_fonts": 0,
+                "libapp.so": 2564,
+                "libflutter.so": 2332,
+                "app_oat": 1752,
+                "ndk_translation": 1888,
+                "other_apk": 0,
+                "shared_buffers": 4,
+                "dart_named": 4
+              }
+            }
+          },
+          {
+            "activityMs": 6362,
+            "samplingMedianMs": 100.0,
+            "highestStatusSampleMs": 5200,
+            "highestStatusSampleKiB": {
+              "VmHWM": 275416,
+              "VmRSS": 274004,
+              "RssAnon": 101540,
+              "RssFile": 111984,
+              "RssShmem": 60480
+            },
+            "noticePeakRssBytes": 282025984,
+            "firstMappingKiB": {
+              "fields": {
+                "Rss": 263428,
+                "Pss": 184625,
+                "Shared_Clean": 58660,
+                "Shared_Dirty": 41060,
+                "Private_Clean": 47076,
+                "Private_Dirty": 116632,
+                "Anonymous": 103944
+              },
+              "rssByMapping": {
+                "dalvik": 16592,
+                "other_anonymous": 33924,
+                "jit_memfd": 68,
+                "other": 1056,
+                "system_files": 66756,
+                "other_memfd": 89144,
+                "native_heap": 19668,
+                "thread_stack": 344,
+                "system_fonts": 12860,
+                "libapp.so": 10704,
+                "libflutter.so": 7204,
+                "app_oat": 2556,
+                "other_apk": 160,
+                "ndk_translation": 2076,
+                "shared_buffers": 244,
+                "dart_named": 72
+              },
+              "privateByMapping": {
+                "dalvik": 3088,
+                "other_anonymous": 33564,
+                "jit_memfd": 8,
+                "other": 304,
+                "system_files": 13060,
+                "other_memfd": 60508,
+                "native_heap": 18956,
+                "thread_stack": 336,
+                "system_fonts": 12532,
+                "libapp.so": 10704,
+                "libflutter.so": 7204,
+                "app_oat": 2556,
+                "other_apk": 144,
+                "ndk_translation": 476,
+                "shared_buffers": 196,
+                "dart_named": 72
+              }
+            },
+            "noticeMappingKiB": {
+              "fields": {
+                "Rss": 105200,
+                "Pss": 50352,
+                "Shared_Clean": 45684,
+                "Shared_Dirty": 14724,
+                "Private_Clean": 19684,
+                "Private_Dirty": 25108,
+                "Anonymous": 41032
+              },
+              "rssByMapping": {
+                "dalvik": 13548,
+                "other_anonymous": 11568,
+                "jit_memfd": 84,
+                "other": 368,
+                "system_files": 44756,
+                "other_memfd": 19252,
+                "native_heap": 5912,
+                "thread_stack": 140,
+                "system_fonts": 228,
+                "libapp.so": 2644,
+                "libflutter.so": 2576,
+                "app_oat": 1768,
+                "other_apk": 0,
+                "ndk_translation": 2108,
+                "shared_buffers": 244,
+                "dart_named": 4
+              },
+              "privateByMapping": {
+                "dalvik": 1136,
+                "other_anonymous": 11248,
+                "jit_memfd": 16,
+                "other": 8,
+                "system_files": 1132,
+                "other_memfd": 16796,
+                "native_heap": 5220,
+                "thread_stack": 132,
+                "system_fonts": 0,
+                "libapp.so": 2644,
+                "libflutter.so": 2576,
+                "app_oat": 1768,
+                "other_apk": 0,
+                "ndk_translation": 2108,
+                "shared_buffers": 4,
+                "dart_named": 4
+              }
+            }
+          },
+          {
+            "activityMs": 6136,
+            "samplingMedianMs": 110.0,
+            "highestStatusSampleMs": 4770,
+            "highestStatusSampleKiB": {
+              "VmHWM": 279788,
+              "VmRSS": 279788,
+              "RssAnon": 105040,
+              "RssFile": 109940,
+              "RssShmem": 64808
+            },
+            "noticePeakRssBytes": 287682560,
+            "firstMappingKiB": {
+              "fields": {
+                "Rss": 274592,
+                "Pss": 188119,
+                "Shared_Clean": 59864,
+                "Shared_Dirty": 50576,
+                "Private_Clean": 48652,
+                "Private_Dirty": 115500,
+                "Anonymous": 106152
+              },
+              "rssByMapping": {
+                "dalvik": 17932,
+                "other_anonymous": 34508,
+                "jit_memfd": 44,
+                "other": 408,
+                "system_files": 72508,
+                "other_memfd": 95528,
+                "thread_stack": 424,
+                "native_heap": 19892,
+                "libapp.so": 10344,
+                "system_fonts": 11680,
+                "other_apk": 468,
+                "libflutter.so": 6040,
+                "ndk_translation": 2344,
+                "app_oat": 2036,
+                "shared_buffers": 364,
+                "dart_named": 72
+              },
+              "privateByMapping": {
+                "dalvik": 5168,
+                "other_anonymous": 34116,
+                "jit_memfd": 28,
+                "other": 40,
+                "system_files": 15664,
+                "other_memfd": 57088,
+                "thread_stack": 416,
+                "native_heap": 19128,
+                "libapp.so": 10344,
+                "system_fonts": 11520,
+                "other_apk": 148,
+                "libflutter.so": 6040,
+                "ndk_translation": 2344,
+                "app_oat": 2036,
+                "shared_buffers": 0,
+                "dart_named": 72
+              }
+            },
+            "noticeMappingKiB": {
+              "fields": {
+                "Rss": 109204,
+                "Pss": 54633,
+                "Shared_Clean": 47256,
+                "Shared_Dirty": 14272,
+                "Private_Clean": 22588,
+                "Private_Dirty": 25088,
+                "Anonymous": 41144
+              },
+              "rssByMapping": {
+                "dalvik": 13604,
+                "other_anonymous": 11652,
+                "jit_memfd": 76,
+                "other": 364,
+                "system_files": 49008,
+                "other_memfd": 19208,
+                "native_heap": 5888,
+                "thread_stack": 160,
+                "libapp.so": 2532,
+                "system_fonts": 0,
+                "other_apk": 0,
+                "libflutter.so": 2464,
+                "ndk_translation": 2064,
+                "app_oat": 1764,
+                "shared_buffers": 416,
+                "dart_named": 4
+              },
+              "privateByMapping": {
+                "dalvik": 1300,
+                "other_anonymous": 11288,
+                "jit_memfd": 20,
+                "other": 8,
+                "system_files": 4132,
+                "other_memfd": 16752,
+                "native_heap": 5192,
+                "thread_stack": 152,
+                "libapp.so": 2532,
+                "system_fonts": 0,
+                "other_apk": 0,
+                "libflutter.so": 2464,
+                "ndk_translation": 2064,
+                "app_oat": 1764,
+                "shared_buffers": 4,
+                "dart_named": 4
+              }
+            }
+          }
+        ]
+      },
+      {
+        "abi": "x86_64",
+        "apkSha256": "0a1d53089158fbac06a2e855db2bb44401badd74b27fb50e67a105e8e24653cc",
+        "removed": true,
+        "runs": [
+          {
+            "activityMs": 4631,
+            "samplingMedianMs": 120.0,
+            "highestStatusSampleMs": 4050,
+            "highestStatusSampleKiB": {
+              "VmHWM": 178700,
+              "VmRSS": 178700,
+              "RssAnon": 61452,
+              "RssFile": 116736,
+              "RssShmem": 512
+            },
+            "noticePeakRssBytes": 183377920,
+            "firstMappingKiB": {
+              "fields": {
+                "Rss": 178092,
+                "Pss": 100961,
+                "Shared_Clean": 79812,
+                "Shared_Dirty": 11540,
+                "Private_Clean": 42908,
+                "Private_Dirty": 43832,
+                "Anonymous": 60436
+              },
+              "rssByMapping": {
+                "dalvik": 19244,
+                "other_anonymous": 15744,
+                "jit_memfd": 72,
+                "other": 948,
+                "system_files": 80944,
+                "native_heap": 23220,
+                "thread_stack": 528,
+                "libapp.so": 10568,
+                "system_fonts": 14724,
+                "libflutter.so": 8100,
+                "other_apk": 528,
+                "app_oat": 2984,
+                "shared_buffers": 416,
+                "ndk_translation": 0,
+                "dart_named": 72
+              },
+              "privateByMapping": {
+                "dalvik": 5316,
+                "other_anonymous": 15348,
+                "jit_memfd": 32,
+                "other": 320,
+                "system_files": 6184,
+                "native_heap": 22408,
+                "thread_stack": 520,
+                "libapp.so": 10568,
+                "system_fonts": 14724,
+                "libflutter.so": 8100,
+                "other_apk": 164,
+                "app_oat": 2984,
+                "shared_buffers": 0,
+                "ndk_translation": 0,
+                "dart_named": 72
+              }
+            },
+            "noticeMappingKiB": {
+              "fields": {
+                "Rss": 76912,
+                "Pss": 27451,
+                "Shared_Clean": 43876,
+                "Shared_Dirty": 10960,
+                "Private_Clean": 15808,
+                "Private_Dirty": 6268,
+                "Anonymous": 23428
+              },
+              "rssByMapping": {
+                "dalvik": 13764,
+                "other_anonymous": 2532,
+                "jit_memfd": 80,
+                "other": 232,
+                "system_files": 43112,
+                "native_heap": 5876,
+                "thread_stack": 188,
+                "libapp.so": 4960,
+                "system_fonts": 316,
+                "libflutter.so": 4036,
+                "other_apk": 0,
+                "app_oat": 1764,
+                "shared_buffers": 48,
+                "ndk_translation": 0,
+                "dart_named": 4
+              },
+              "privateByMapping": {
+                "dalvik": 1336,
+                "other_anonymous": 2196,
+                "jit_memfd": 48,
+                "other": 8,
+                "system_files": 2360,
+                "native_heap": 5180,
+                "thread_stack": 180,
+                "libapp.so": 4960,
+                "system_fonts": 0,
+                "libflutter.so": 4036,
+                "other_apk": 0,
+                "app_oat": 1764,
+                "shared_buffers": 4,
+                "ndk_translation": 0,
+                "dart_named": 4
+              }
+            }
+          },
+          {
+            "activityMs": 2994,
+            "samplingMedianMs": 100.0,
+            "highestStatusSampleMs": 4280,
+            "highestStatusSampleKiB": {
+              "VmHWM": 178860,
+              "VmRSS": 178860,
+              "RssAnon": 58668,
+              "RssFile": 119552,
+              "RssShmem": 640
+            },
+            "noticePeakRssBytes": 183152640,
+            "firstMappingKiB": {
+              "fields": {
+                "Rss": 175320,
+                "Pss": 100829,
+                "Shared_Clean": 79904,
+                "Shared_Dirty": 11300,
+                "Private_Clean": 44212,
+                "Private_Dirty": 39904,
+                "Anonymous": 56120
+              },
+              "rssByMapping": {
+                "dalvik": 16644,
+                "other_anonymous": 16216,
+                "jit_memfd": 16,
+                "other": 960,
+                "system_files": 82652,
+                "thread_stack": 532,
+                "native_heap": 21016,
+                "system_fonts": 14508,
+                "libapp.so": 10760,
+                "libflutter.so": 8012,
+                "app_oat": 2988,
+                "shared_buffers": 416,
+                "ndk_translation": 0,
+                "other_apk": 528,
+                "dart_named": 72
+              },
+              "privateByMapping": {
+                "dalvik": 2912,
+                "other_anonymous": 15820,
+                "jit_memfd": 16,
+                "other": 332,
+                "system_files": 7720,
+                "thread_stack": 524,
+                "native_heap": 20232,
+                "system_fonts": 14476,
+                "libapp.so": 10760,
+                "libflutter.so": 8012,
+                "app_oat": 2988,
+                "shared_buffers": 52,
+                "ndk_translation": 0,
+                "other_apk": 200,
+                "dart_named": 72
+              }
+            },
+            "noticeMappingKiB": {
+              "fields": {
+                "Rss": 108476,
+                "Pss": 64575,
+                "Shared_Clean": 39460,
+                "Shared_Dirty": 10788,
+                "Private_Clean": 21084,
+                "Private_Dirty": 37144,
+                "Anonymous": 52392
+              },
+              "rssByMapping": {
+                "dalvik": 14168,
+                "other_anonymous": 15512,
+                "jit_memfd": 72,
+                "other": 368,
+                "system_files": 45612,
+                "native_heap": 21332,
+                "thread_stack": 292,
+                "system_fonts": 0,
+                "libapp.so": 5016,
+                "libflutter.so": 4032,
+                "app_oat": 1824,
+                "shared_buffers": 244,
+                "ndk_translation": 0,
+                "other_apk": 0,
+                "dart_named": 4
+              },
+              "privateByMapping": {
+                "dalvik": 1744,
+                "other_anonymous": 15452,
+                "jit_memfd": 40,
+                "other": 12,
+                "system_files": 9204,
+                "native_heap": 20612,
+                "thread_stack": 284,
+                "system_fonts": 0,
+                "libapp.so": 5016,
+                "libflutter.so": 4032,
+                "app_oat": 1824,
+                "shared_buffers": 4,
+                "ndk_translation": 0,
+                "other_apk": 0,
+                "dart_named": 4
+              }
+            }
+          },
+          {
+            "activityMs": 2565,
+            "samplingMedianMs": 80.0,
+            "highestStatusSampleMs": 2110,
+            "highestStatusSampleKiB": {
+              "VmHWM": 183864,
+              "VmRSS": 183864,
+              "RssAnon": 61112,
+              "RssFile": 122240,
+              "RssShmem": 512
+            },
+            "noticePeakRssBytes": 189571072,
+            "firstMappingKiB": {
+              "fields": {
+                "Rss": 178112,
+                "Pss": 116741,
+                "Shared_Clean": 65864,
+                "Shared_Dirty": 10780,
+                "Private_Clean": 58136,
+                "Private_Dirty": 43332,
+                "Anonymous": 59288
+              },
+              "rssByMapping": {
+                "dalvik": 16624,
+                "other_anonymous": 16212,
+                "jit_memfd": 16,
+                "other": 768,
+                "system_files": 82188,
+                "native_heap": 24192,
+                "thread_stack": 548,
+                "system_fonts": 14964,
+                "libapp.so": 10548,
+                "libflutter.so": 8060,
+                "app_oat": 2980,
+                "shared_buffers": 416,
+                "ndk_translation": 0,
+                "other_apk": 524,
+                "dart_named": 72
+              },
+              "privateByMapping": {
+                "dalvik": 3460,
+                "other_anonymous": 16044,
+                "jit_memfd": 16,
+                "other": 264,
+                "system_files": 21032,
+                "native_heap": 23472,
+                "thread_stack": 540,
+                "system_fonts": 14596,
+                "libapp.so": 10548,
+                "libflutter.so": 8060,
+                "app_oat": 2980,
+                "shared_buffers": 168,
+                "ndk_translation": 0,
+                "other_apk": 216,
+                "dart_named": 72
+              }
+            },
+            "noticeMappingKiB": {
+              "fields": {
+                "Rss": 181168,
+                "Pss": 118735,
+                "Shared_Clean": 66716,
+                "Shared_Dirty": 10828,
+                "Private_Clean": 58276,
+                "Private_Dirty": 45348,
+                "Anonymous": 61464
+              },
+              "rssByMapping": {
+                "dalvik": 17124,
+                "other_anonymous": 16472,
+                "jit_memfd": 120,
+                "other": 948,
+                "system_files": 84152,
+                "native_heap": 25636,
+                "thread_stack": 520,
+                "system_fonts": 14768,
+                "libapp.so": 10548,
+                "libflutter.so": 7200,
+                "app_oat": 2980,
+                "shared_buffers": 416,
+                "ndk_translation": 0,
+                "other_apk": 212,
+                "dart_named": 72
+              },
+              "privateByMapping": {
+                "dalvik": 3836,
+                "other_anonymous": 16304,
+                "jit_memfd": 64,
+                "other": 324,
+                "system_files": 22096,
+                "native_heap": 24908,
+                "thread_stack": 512,
+                "system_fonts": 14400,
+                "libapp.so": 10548,
+                "libflutter.so": 7200,
+                "app_oat": 2980,
+                "shared_buffers": 168,
+                "ndk_translation": 0,
+                "other_apk": 212,
+                "dart_named": 72
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "domainComparison": {
+    "execution": "ARM64 translation",
+    "scope": "Two instrumented Release builds of scripts/verify_memory_budget.dart on Android 15 x86_64 with Impeller OpenGL ES. Each process used fresh storage with Wi-Fi and mobile data disabled. Both builds shared the same Rust binary and benchmark source. The portable control raised the threshold for native domain preparation above the input limit, leaving file staging and cache checks intact. Per-process markers identified the parser used. Both test paths served 16 parallel loopback requests through the local proxy with the VPN off. Memory deltas include fixture generation. Preparation time starts after fixture generation. RSS, its component readings and PSS are sampled at different instants.",
+    "earlierAttempts": "Earlier benchmarks with truncated single-line output, missing startup records or unverified parser selection were excluded. A diagnostic run observed code_cache as the working directory with no native preparation marker. These builds use the Android app cache and two process-matched log records.",
+    "entrySha256": "afb051cd8828af5f5598c7835c42d4ae7660efb19a28a16308c7f7af2a1dc511",
+    "guestMemoryKiB": 1245420,
+    "abi": "arm64-v8a",
+    "guest": "x86_64",
+    "apiLevel": 35,
+    "bridgeSha256": "752e788c432c076ddedeb83e88e5b0663428e164f0f2675cbfd9197450767aa1",
+    "apks": {
+      "native": {
+        "apkSha256": "1e1f0a91d38e98777367e5a50f85f3eaa31dffbfd201c90f3c010a2e2f35ace2",
+        "aotSha256": "794c8bdb48ba063e947bf3b58e2d5b7743c32553491301cc3cd46cf011f6eb01"
+      },
+      "portable": {
+        "apkSha256": "c9eb7643394ee30df8a82a9afb89308ef8095afe9aab196189d5634778f0c272",
+        "aotSha256": "41f5dc4f87e5f2d7acfca23e124ba6b14c4e692c87fe0e8eac21df83777dbb85"
+      }
+    },
+    "runs": [
+      {
+        "noticePeakBytes": 208891904,
+        "firstDashboardPeakBytes": 252026880,
+        "dashboardPeakBytes": 252026880,
+        "providerPeakBytes": 252026880,
+        "initializedPeakBytes": 252026880,
+        "startedPeakBytes": 252026880,
+        "peakRssBytes": 252026880,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 4455228,
+        "coreHeapBytes": 2699774,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 216391680,
+          "pssBytes": 151223296,
+          "RssAnonBytes": 92008448,
+          "RssFileBytes": 80076800,
+          "RssShmemBytes": 41553920
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 206323712,
+          "pssBytes": 145055744,
+          "RssAnonBytes": 99373056,
+          "RssFileBytes": 61595648,
+          "RssShmemBytes": 45617152
+        },
+        "providerMemory": {
+          "rssBytes": 125202432,
+          "pssBytes": 66213888,
+          "RssAnonBytes": 52826112,
+          "RssFileBytes": 44687360,
+          "RssShmemBytes": 16023552
+        },
+        "runningMemory": {
+          "rssBytes": 185937920,
+          "pssBytes": 136882176,
+          "RssAnonBytes": 96694272,
+          "RssFileBytes": 51765248,
+          "RssShmemBytes": 37478400
+        },
+        "stoppedMemory": {
+          "rssBytes": 185294848,
+          "pssBytes": 140185600,
+          "RssAnonBytes": 98267136,
+          "RssFileBytes": 52158464,
+          "RssShmemBytes": 35655680
+        },
+        "renderer": "OpenGLES",
+        "path": "portable",
+        "pathVerified": true,
+        "coldLaunchMs": 6241
+      },
+      {
+        "noticePeakBytes": 275054592,
+        "firstDashboardPeakBytes": 294490112,
+        "dashboardPeakBytes": 294490112,
+        "providerPeakBytes": 294490112,
+        "initializedPeakBytes": 294490112,
+        "startedPeakBytes": 294490112,
+        "peakRssBytes": 294490112,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 1594480,
+        "coreHeapBytes": 2675434,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 240275456,
+          "pssBytes": 169092096,
+          "RssAnonBytes": 104484864,
+          "RssFileBytes": 80982016,
+          "RssShmemBytes": 52580352
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 219021312,
+          "pssBytes": 155740160,
+          "RssAnonBytes": 105512960,
+          "RssFileBytes": 62369792,
+          "RssShmemBytes": 54153216
+        },
+        "providerMemory": {
+          "rssBytes": 168116224,
+          "pssBytes": 123877376,
+          "RssAnonBytes": 97476608,
+          "RssFileBytes": 44150784,
+          "RssShmemBytes": 26226688
+        },
+        "runningMemory": {
+          "rssBytes": 136564736,
+          "pssBytes": 94229504,
+          "RssAnonBytes": 66392064,
+          "RssFileBytes": 44544000,
+          "RssShmemBytes": 29298688
+        },
+        "stoppedMemory": {
+          "rssBytes": 133287936,
+          "pssBytes": 93775872,
+          "RssAnonBytes": 64294912,
+          "RssFileBytes": 45199360,
+          "RssShmemBytes": 29036544
+        },
+        "renderer": "OpenGLES",
+        "path": "native",
+        "pathVerified": true,
+        "coldLaunchMs": 3877
+      },
+      {
+        "noticePeakBytes": 263122944,
+        "firstDashboardPeakBytes": 310759424,
+        "dashboardPeakBytes": 326447104,
+        "providerPeakBytes": 345657344,
+        "initializedPeakBytes": 371163136,
+        "startedPeakBytes": 373522432,
+        "peakRssBytes": 393441280,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 461361,
+        "coreHeapBytes": 2605838,
+        "budgetBytes": 300000000,
+        "withinBudget": false,
+        "dashboardMemory": {
+          "rssBytes": 313401344,
+          "pssBytes": 233361408,
+          "RssAnonBytes": 138858496,
+          "RssFileBytes": 89649152,
+          "RssShmemBytes": 83890176
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 320307200,
+          "pssBytes": 238013440,
+          "RssAnonBytes": 141918208,
+          "RssFileBytes": 91222016,
+          "RssShmemBytes": 87035904
+        },
+        "providerMemory": {
+          "rssBytes": 340701184,
+          "pssBytes": 258862080,
+          "RssAnonBytes": 160047104,
+          "RssFileBytes": 92401664,
+          "RssShmemBytes": 88252416
+        },
+        "runningMemory": {
+          "rssBytes": 389525504,
+          "pssBytes": 290481152,
+          "RssAnonBytes": 177401856,
+          "RssFileBytes": 99610624,
+          "RssShmemBytes": 112381952
+        },
+        "stoppedMemory": {
+          "rssBytes": 393179136,
+          "pssBytes": 292635648,
+          "RssAnonBytes": 178302976,
+          "RssFileBytes": 99741696,
+          "RssShmemBytes": 115134464
+        },
+        "renderer": "OpenGLES",
+        "path": "native",
+        "pathVerified": true,
+        "coldLaunchMs": 3337
+      },
+      {
+        "noticePeakBytes": 299159552,
+        "firstDashboardPeakBytes": 343318528,
+        "dashboardPeakBytes": 358756352,
+        "providerPeakBytes": 375574528,
+        "initializedPeakBytes": 401633280,
+        "startedPeakBytes": 403730432,
+        "peakRssBytes": 419065856,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 1114095,
+        "coreHeapBytes": 2691474,
+        "budgetBytes": 300000000,
+        "withinBudget": false,
+        "dashboardMemory": {
+          "rssBytes": 343826432,
+          "pssBytes": 246675456,
+          "RssAnonBytes": 142888960,
+          "RssFileBytes": 109314048,
+          "RssShmemBytes": 91164672
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 354381824,
+          "pssBytes": 254282752,
+          "RssAnonBytes": 147218432,
+          "RssFileBytes": 110755840,
+          "RssShmemBytes": 96014336
+        },
+        "providerMemory": {
+          "rssBytes": 375050240,
+          "pssBytes": 276297728,
+          "RssAnonBytes": 168271872,
+          "RssFileBytes": 106692608,
+          "RssShmemBytes": 99954688
+        },
+        "runningMemory": {
+          "rssBytes": 417538048,
+          "pssBytes": 302077952,
+          "RssAnonBytes": 180920320,
+          "RssFileBytes": 112984064,
+          "RssShmemBytes": 123895808
+        },
+        "stoppedMemory": {
+          "rssBytes": 417132544,
+          "pssBytes": 304368640,
+          "RssAnonBytes": 181968896,
+          "RssFileBytes": 113246208,
+          "RssShmemBytes": 121917440
+        },
+        "renderer": "OpenGLES",
+        "path": "portable",
+        "pathVerified": true,
+        "coldLaunchMs": 2166
+      },
+      {
+        "noticePeakBytes": 300785664,
+        "firstDashboardPeakBytes": 370487296,
+        "dashboardPeakBytes": 380698624,
+        "providerPeakBytes": 396644352,
+        "initializedPeakBytes": 415031296,
+        "startedPeakBytes": 417128448,
+        "peakRssBytes": 431415296,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 1039449,
+        "coreHeapBytes": 2617918,
+        "budgetBytes": 300000000,
+        "withinBudget": false,
+        "dashboardMemory": {
+          "rssBytes": 369545216,
+          "pssBytes": 263425024,
+          "RssAnonBytes": 147075072,
+          "RssFileBytes": 130805760,
+          "RssShmemBytes": 92336128
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 377790464,
+          "pssBytes": 267395072,
+          "RssAnonBytes": 149405696,
+          "RssFileBytes": 130019328,
+          "RssShmemBytes": 97185792
+        },
+        "providerMemory": {
+          "rssBytes": 388485120,
+          "pssBytes": 288793600,
+          "RssAnonBytes": 170291200,
+          "RssFileBytes": 117567488,
+          "RssShmemBytes": 100495360
+        },
+        "runningMemory": {
+          "rssBytes": 428662784,
+          "pssBytes": 314988544,
+          "RssAnonBytes": 187092992,
+          "RssFileBytes": 116387840,
+          "RssShmemBytes": 125181952
+        },
+        "stoppedMemory": {
+          "rssBytes": 427888640,
+          "pssBytes": 316988416,
+          "RssAnonBytes": 188010496,
+          "RssFileBytes": 116518912,
+          "RssShmemBytes": 123228160
+        },
+        "renderer": "OpenGLES",
+        "path": "portable",
+        "pathVerified": true,
+        "coldLaunchMs": 2134
+      },
+      {
+        "noticePeakBytes": 298696704,
+        "firstDashboardPeakBytes": 359501824,
+        "dashboardPeakBytes": 374669312,
+        "providerPeakBytes": 385773568,
+        "initializedPeakBytes": 404758528,
+        "startedPeakBytes": 404758528,
+        "peakRssBytes": 425234432,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 257844,
+        "coreHeapBytes": 2683186,
+        "budgetBytes": 300000000,
+        "withinBudget": false,
+        "dashboardMemory": {
+          "rssBytes": 363110400,
+          "pssBytes": 266077184,
+          "RssAnonBytes": 148762624,
+          "RssFileBytes": 117833728,
+          "RssShmemBytes": 93433856
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 368472064,
+          "pssBytes": 268592128,
+          "RssAnonBytes": 151044096,
+          "RssFileBytes": 119013376,
+          "RssShmemBytes": 98283520
+        },
+        "providerMemory": {
+          "rssBytes": 379797504,
+          "pssBytes": 281812992,
+          "RssAnonBytes": 168030208,
+          "RssFileBytes": 113508352,
+          "RssShmemBytes": 98258944
+        },
+        "runningMemory": {
+          "rssBytes": 421302272,
+          "pssBytes": 307801088,
+          "RssAnonBytes": 185122816,
+          "RssFileBytes": 112984064,
+          "RssShmemBytes": 123195392
+        },
+        "stoppedMemory": {
+          "rssBytes": 425103360,
+          "pssBytes": 310221824,
+          "RssAnonBytes": 186433536,
+          "RssFileBytes": 113246208,
+          "RssShmemBytes": 125423616
+        },
+        "renderer": "OpenGLES",
+        "path": "native",
+        "pathVerified": true,
+        "coldLaunchMs": 2236
+      },
+      {
+        "noticePeakBytes": 290828288,
+        "firstDashboardPeakBytes": 379367424,
+        "dashboardPeakBytes": 388235264,
+        "providerPeakBytes": 404656128,
+        "initializedPeakBytes": 427061248,
+        "startedPeakBytes": 429158400,
+        "peakRssBytes": 447361024,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 443473,
+        "coreHeapBytes": 2642594,
+        "budgetBytes": 300000000,
+        "withinBudget": false,
+        "dashboardMemory": {
+          "rssBytes": 377094144,
+          "pssBytes": 264883200,
+          "RssAnonBytes": 143138816,
+          "RssFileBytes": 136577024,
+          "RssShmemBytes": 98996224
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 381476864,
+          "pssBytes": 267936768,
+          "RssAnonBytes": 145219584,
+          "RssFileBytes": 137625600,
+          "RssShmemBytes": 98951168
+        },
+        "providerMemory": {
+          "rssBytes": 396185600,
+          "pssBytes": 289742848,
+          "RssAnonBytes": 166465536,
+          "RssFileBytes": 128057344,
+          "RssShmemBytes": 101662720
+        },
+        "runningMemory": {
+          "rssBytes": 443691008,
+          "pssBytes": 318947328,
+          "RssAnonBytes": 182919168,
+          "RssFileBytes": 133824512,
+          "RssShmemBytes": 126947328
+        },
+        "stoppedMemory": {
+          "rssBytes": 447098880,
+          "pssBytes": 321274880,
+          "RssAnonBytes": 184229888,
+          "RssFileBytes": 133955584,
+          "RssShmemBytes": 128913408
+        },
+        "renderer": "OpenGLES",
+        "path": "native",
+        "pathVerified": true,
+        "coldLaunchMs": 1996
+      },
+      {
+        "noticePeakBytes": 296853504,
+        "firstDashboardPeakBytes": 352518144,
+        "dashboardPeakBytes": 367034368,
+        "providerPeakBytes": 383868928,
+        "initializedPeakBytes": 410066944,
+        "startedPeakBytes": 412426240,
+        "peakRssBytes": 428285952,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 1061715,
+        "coreHeapBytes": 2577734,
+        "budgetBytes": 300000000,
+        "withinBudget": false,
+        "dashboardMemory": {
+          "rssBytes": 356188160,
+          "pssBytes": 264526848,
+          "RssAnonBytes": 145477632,
+          "RssFileBytes": 112848896,
+          "RssShmemBytes": 95109120
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 360755200,
+          "pssBytes": 266977280,
+          "RssAnonBytes": 148209664,
+          "RssFileBytes": 113635328,
+          "RssShmemBytes": 98779136
+        },
+        "providerMemory": {
+          "rssBytes": 383291392,
+          "pssBytes": 290415616,
+          "RssAnonBytes": 168185856,
+          "RssFileBytes": 113635328,
+          "RssShmemBytes": 101339136
+        },
+        "runningMemory": {
+          "rssBytes": 417488896,
+          "pssBytes": 315151360,
+          "RssAnonBytes": 184868864,
+          "RssFileBytes": 111144960,
+          "RssShmemBytes": 121999360
+        },
+        "stoppedMemory": {
+          "rssBytes": 420896768,
+          "pssBytes": 317536256,
+          "RssAnonBytes": 186179584,
+          "RssFileBytes": 110751744,
+          "RssShmemBytes": 123965440
+        },
+        "renderer": "OpenGLES",
+        "path": "portable",
+        "pathVerified": true,
+        "coldLaunchMs": 2426
+      }
+    ],
+    "installationsVerified": true,
+    "removed": true,
+    "collectorSha256": "5a2769f72bc355cc649e649479cfb843df801b79bd6494323be3ba58d4d696aa",
+    "validatedWithSha256": "283a8494fbfd8a74dd5949d04b702cd2f8a8b3b6bac2340a6348d989c3f242f8"
+  },
+  "nativeX64DomainComparison": {
+    "execution": "native x86_64",
+    "scope": "Two instrumented Release builds of scripts/verify_memory_budget.dart on Android 15 x86_64 with Impeller OpenGL ES. Each process used fresh storage with Wi-Fi and mobile data disabled. Both builds shared the same Rust binary and benchmark source. The portable control raised the threshold for native domain preparation above the input limit, leaving file staging and cache checks intact. Per-process markers identified the parser used. Both test paths served 16 parallel loopback requests through the local proxy with the VPN off. Memory deltas include fixture generation. Preparation time starts after fixture generation. RSS, its component readings and PSS are sampled at different instants.",
+    "entrySha256": "afb051cd8828af5f5598c7835c42d4ae7660efb19a28a16308c7f7af2a1dc511",
+    "guestMemoryKiB": 1245420,
+    "abi": "x86_64",
+    "guest": "x86_64",
+    "apiLevel": 35,
+    "bridgeSha256": "58b62ed147a2ac1799068cd3ff287c47ecfb853c92100327d5ce951c446b57f0",
+    "apks": {
+      "native": {
+        "apkSha256": "a97ba34c2b959b9562dfee704cc8b6f80a90314784b9286472a58546f02fae31",
+        "aotSha256": "9b83792489a297550bcd57f229dfc9a406625829c1d6ea987abe54c68ead18d0"
+      },
+      "portable": {
+        "apkSha256": "80f55441e9e4cd85192e4db3e9d550e5151e134be2c081a5e6bc94489af60593",
+        "aotSha256": "954770aefc6d68e6b6a36ae1b1cd2bb9c6c00f36a762553d47b20068d2fe1e86"
+      }
+    },
+    "runs": [
+      {
+        "noticePeakBytes": 172507136,
+        "firstDashboardPeakBytes": 202186752,
+        "dashboardPeakBytes": 204021760,
+        "providerPeakBytes": 204021760,
+        "initializedPeakBytes": 204021760,
+        "startedPeakBytes": 204021760,
+        "peakRssBytes": 204021760,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 1522798,
+        "coreHeapBytes": 2597894,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 202448896,
+          "pssBytes": 117296128,
+          "RssAnonBytes": 74260480,
+          "RssFileBytes": 127401984,
+          "RssShmemBytes": 655360
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 191664128,
+          "pssBytes": 110543872,
+          "RssAnonBytes": 72650752,
+          "RssFileBytes": 119406592,
+          "RssShmemBytes": 917504
+        },
+        "providerMemory": {
+          "rssBytes": 140316672,
+          "pssBytes": 79919104,
+          "RssAnonBytes": 72028160,
+          "RssFileBytes": 67371008,
+          "RssShmemBytes": 917504
+        },
+        "runningMemory": {
+          "rssBytes": 143654912,
+          "pssBytes": 84981760,
+          "RssAnonBytes": 70909952,
+          "RssFileBytes": 71827456,
+          "RssShmemBytes": 917504
+        },
+        "stoppedMemory": {
+          "rssBytes": 143785984,
+          "pssBytes": 85284864,
+          "RssAnonBytes": 70778880,
+          "RssFileBytes": 72089600,
+          "RssShmemBytes": 917504
+        },
+        "renderer": "OpenGLES",
+        "path": "portable",
+        "pathVerified": true,
+        "coldLaunchMs": 2381
+      },
+      {
+        "noticePeakBytes": 170397696,
+        "firstDashboardPeakBytes": 203243520,
+        "dashboardPeakBytes": 213729280,
+        "providerPeakBytes": 220794880,
+        "initializedPeakBytes": 220794880,
+        "startedPeakBytes": 220794880,
+        "peakRssBytes": 220794880,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 1234618,
+        "coreHeapBytes": 2597639,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 203374592,
+          "pssBytes": 124473344,
+          "RssAnonBytes": 73089024,
+          "RssFileBytes": 129630208,
+          "RssShmemBytes": 655360
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 205852672,
+          "pssBytes": 126696448,
+          "RssAnonBytes": 74518528,
+          "RssFileBytes": 130678784,
+          "RssShmemBytes": 655360
+        },
+        "providerMemory": {
+          "rssBytes": 183832576,
+          "pssBytes": 113976320,
+          "RssAnonBytes": 89067520,
+          "RssFileBytes": 93716480,
+          "RssShmemBytes": 1048576
+        },
+        "runningMemory": {
+          "rssBytes": 190648320,
+          "pssBytes": 122250240,
+          "RssAnonBytes": 92606464,
+          "RssFileBytes": 98828288,
+          "RssShmemBytes": 1048576
+        },
+        "stoppedMemory": {
+          "rssBytes": 190255104,
+          "pssBytes": 121506816,
+          "RssAnonBytes": 90771456,
+          "RssFileBytes": 99221504,
+          "RssShmemBytes": 1048576
+        },
+        "renderer": "OpenGLES",
+        "path": "native",
+        "pathVerified": true,
+        "coldLaunchMs": 2406
+      },
+      {
+        "noticePeakBytes": 165302272,
+        "firstDashboardPeakBytes": 196182016,
+        "dashboardPeakBytes": 198803456,
+        "providerPeakBytes": 198803456,
+        "initializedPeakBytes": 198803456,
+        "startedPeakBytes": 198803456,
+        "peakRssBytes": 198803456,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 1472220,
+        "coreHeapBytes": 2597807,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 192512000,
+          "pssBytes": 116811776,
+          "RssAnonBytes": 74547200,
+          "RssFileBytes": 120324096,
+          "RssShmemBytes": 655360
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 176066560,
+          "pssBytes": 115536896,
+          "RssAnonBytes": 76845056,
+          "RssFileBytes": 109969408,
+          "RssShmemBytes": 655360
+        },
+        "providerMemory": {
+          "rssBytes": 164192256,
+          "pssBytes": 105218048,
+          "RssAnonBytes": 82141184,
+          "RssFileBytes": 83623936,
+          "RssShmemBytes": 917504
+        },
+        "runningMemory": {
+          "rssBytes": 159051776,
+          "pssBytes": 107655168,
+          "RssAnonBytes": 86962176,
+          "RssFileBytes": 76939264,
+          "RssShmemBytes": 917504
+        },
+        "stoppedMemory": {
+          "rssBytes": 158527488,
+          "pssBytes": 103889920,
+          "RssAnonBytes": 87093248,
+          "RssFileBytes": 70516736,
+          "RssShmemBytes": 917504
+        },
+        "renderer": "OpenGLES",
+        "path": "native",
+        "pathVerified": true,
+        "coldLaunchMs": 2461
+      },
+      {
+        "noticePeakBytes": 164409344,
+        "firstDashboardPeakBytes": 201154560,
+        "dashboardPeakBytes": 209281024,
+        "providerPeakBytes": 209281024,
+        "initializedPeakBytes": 209281024,
+        "startedPeakBytes": 209281024,
+        "peakRssBytes": 209281024,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 933735,
+        "coreHeapBytes": 2581047,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 200368128,
+          "pssBytes": 136481792,
+          "RssAnonBytes": 72704000,
+          "RssFileBytes": 127795200,
+          "RssShmemBytes": 393216
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 199467008,
+          "pssBytes": 136487936,
+          "RssAnonBytes": 77672448,
+          "RssFileBytes": 123076608,
+          "RssShmemBytes": 655360
+        },
+        "providerMemory": {
+          "rssBytes": 197042176,
+          "pssBytes": 139368448,
+          "RssAnonBytes": 88383488,
+          "RssFileBytes": 110755840,
+          "RssShmemBytes": 655360
+        },
+        "runningMemory": {
+          "rssBytes": 194887680,
+          "pssBytes": 141612032,
+          "RssAnonBytes": 93290496,
+          "RssFileBytes": 102367232,
+          "RssShmemBytes": 655360
+        },
+        "stoppedMemory": {
+          "rssBytes": 191590400,
+          "pssBytes": 139403264,
+          "RssAnonBytes": 90796032,
+          "RssFileBytes": 100794368,
+          "RssShmemBytes": 655360
+        },
+        "renderer": "OpenGLES",
+        "path": "portable",
+        "pathVerified": true,
+        "coldLaunchMs": 1655
+      },
+      {
+        "noticePeakBytes": 157437952,
+        "firstDashboardPeakBytes": 189075456,
+        "dashboardPeakBytes": 193593344,
+        "providerPeakBytes": 198926336,
+        "initializedPeakBytes": 198926336,
+        "startedPeakBytes": 198926336,
+        "peakRssBytes": 198926336,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 672892,
+        "coreHeapBytes": 2601606,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 189075456,
+          "pssBytes": 131663872,
+          "RssAnonBytes": 71766016,
+          "RssFileBytes": 116785152,
+          "RssShmemBytes": 524288
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 185556992,
+          "pssBytes": 128435200,
+          "RssAnonBytes": 73228288,
+          "RssFileBytes": 111804416,
+          "RssShmemBytes": 655360
+        },
+        "providerMemory": {
+          "rssBytes": 179830784,
+          "pssBytes": 130619392,
+          "RssAnonBytes": 87949312,
+          "RssFileBytes": 91226112,
+          "RssShmemBytes": 655360
+        },
+        "runningMemory": {
+          "rssBytes": 192180224,
+          "pssBytes": 142723072,
+          "RssAnonBytes": 92696576,
+          "RssFileBytes": 98828288,
+          "RssShmemBytes": 655360
+        },
+        "stoppedMemory": {
+          "rssBytes": 192311296,
+          "pssBytes": 142915584,
+          "RssAnonBytes": 92696576,
+          "RssFileBytes": 98959360,
+          "RssShmemBytes": 655360
+        },
+        "renderer": "OpenGLES",
+        "path": "portable",
+        "pathVerified": true,
+        "coldLaunchMs": 1988
+      },
+      {
+        "noticePeakBytes": 173776896,
+        "firstDashboardPeakBytes": 185470976,
+        "dashboardPeakBytes": 191995904,
+        "providerPeakBytes": 191995904,
+        "initializedPeakBytes": 191995904,
+        "startedPeakBytes": 191995904,
+        "peakRssBytes": 191995904,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 986027,
+        "coreHeapBytes": 2597603,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 183635968,
+          "pssBytes": 122825728,
+          "RssAnonBytes": 76681216,
+          "RssFileBytes": 105119744,
+          "RssShmemBytes": 786432
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 183894016,
+          "pssBytes": 123085824,
+          "RssAnonBytes": 76161024,
+          "RssFileBytes": 107085824,
+          "RssShmemBytes": 917504
+        },
+        "providerMemory": {
+          "rssBytes": 175869952,
+          "pssBytes": 114039808,
+          "RssAnonBytes": 74027008,
+          "RssFileBytes": 101318656,
+          "RssShmemBytes": 917504
+        },
+        "runningMemory": {
+          "rssBytes": 183971840,
+          "pssBytes": 122571776,
+          "RssAnonBytes": 75968512,
+          "RssFileBytes": 107085824,
+          "RssShmemBytes": 917504
+        },
+        "stoppedMemory": {
+          "rssBytes": 184233984,
+          "pssBytes": 122858496,
+          "RssAnonBytes": 75968512,
+          "RssFileBytes": 107347968,
+          "RssShmemBytes": 917504
+        },
+        "renderer": "OpenGLES",
+        "path": "native",
+        "pathVerified": true,
+        "coldLaunchMs": 1539
+      },
+      {
+        "noticePeakBytes": 177451008,
+        "firstDashboardPeakBytes": 206151680,
+        "dashboardPeakBytes": 217362432,
+        "providerPeakBytes": 225427456,
+        "initializedPeakBytes": 230653952,
+        "startedPeakBytes": 230653952,
+        "peakRssBytes": 234270720,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 386824,
+        "coreHeapBytes": 2601831,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 206807040,
+          "pssBytes": 126208000,
+          "RssAnonBytes": 74686464,
+          "RssFileBytes": 131334144,
+          "RssShmemBytes": 786432
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 208805888,
+          "pssBytes": 127800320,
+          "RssAnonBytes": 74850304,
+          "RssFileBytes": 133038080,
+          "RssShmemBytes": 917504
+        },
+        "providerMemory": {
+          "rssBytes": 221872128,
+          "pssBytes": 141057024,
+          "RssAnonBytes": 87523328,
+          "RssFileBytes": 133300224,
+          "RssShmemBytes": 1048576
+        },
+        "runningMemory": {
+          "rssBytes": 234008576,
+          "pssBytes": 152982528,
+          "RssAnonBytes": 92188672,
+          "RssFileBytes": 140771328,
+          "RssShmemBytes": 1048576
+        },
+        "stoppedMemory": {
+          "rssBytes": 234270720,
+          "pssBytes": 153244672,
+          "RssAnonBytes": 92188672,
+          "RssFileBytes": 141033472,
+          "RssShmemBytes": 1048576
+        },
+        "renderer": "OpenGLES",
+        "path": "native",
+        "pathVerified": true,
+        "coldLaunchMs": 1299
+      },
+      {
+        "noticePeakBytes": 169541632,
+        "firstDashboardPeakBytes": 199217152,
+        "dashboardPeakBytes": 215597056,
+        "providerPeakBytes": 221245440,
+        "initializedPeakBytes": 221245440,
+        "startedPeakBytes": 221245440,
+        "peakRssBytes": 221245440,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 833859,
+        "coreHeapBytes": 2597846,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 200265728,
+          "pssBytes": 132518912,
+          "RssAnonBytes": 71684096,
+          "RssFileBytes": 127795200,
+          "RssShmemBytes": 655360
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 207745024,
+          "pssBytes": 136348672,
+          "RssAnonBytes": 76410880,
+          "RssFileBytes": 130678784,
+          "RssShmemBytes": 655360
+        },
+        "providerMemory": {
+          "rssBytes": 205717504,
+          "pssBytes": 131861504,
+          "RssAnonBytes": 88014848,
+          "RssFileBytes": 116785152,
+          "RssShmemBytes": 917504
+        },
+        "runningMemory": {
+          "rssBytes": 207335424,
+          "pssBytes": 139240448,
+          "RssAnonBytes": 92909568,
+          "RssFileBytes": 113639424,
+          "RssShmemBytes": 917504
+        },
+        "stoppedMemory": {
+          "rssBytes": 207597568,
+          "pssBytes": 139514880,
+          "RssAnonBytes": 92909568,
+          "RssFileBytes": 113770496,
+          "RssShmemBytes": 917504
+        },
+        "renderer": "OpenGLES",
+        "path": "portable",
+        "pathVerified": true,
+        "coldLaunchMs": 1513
+      }
+    ],
+    "installationsVerified": true,
+    "removed": true,
+    "collectorSha256": "5a2769f72bc355cc649e649479cfb843df801b79bd6494323be3ba58d4d696aa",
+    "validatedWithSha256": "283a8494fbfd8a74dd5949d04b702cd2f8a8b3b6bac2340a6348d989c3f242f8"
+  },
+  "nativeX64ReverseOrder": {
+    "execution": "native x86_64",
+    "scope": "Two instrumented Release builds of scripts/verify_memory_budget.dart on Android 15 x86_64 with Impeller OpenGL ES. Each process used fresh storage with Wi-Fi and mobile data disabled. Both builds shared the same Rust binary and benchmark source. The portable control raised the threshold for native domain preparation above the input limit, leaving file staging and cache checks intact. Per-process markers identified the parser used. Both test paths served 16 parallel loopback requests through the local proxy with the VPN off. Memory deltas include fixture generation. Preparation time starts after fixture generation. RSS, its component readings and PSS are sampled at different instants.",
+    "entrySha256": "afb051cd8828af5f5598c7835c42d4ae7660efb19a28a16308c7f7af2a1dc511",
+    "guestMemoryKiB": 1245416,
+    "abi": "x86_64",
+    "guest": "x86_64",
+    "apiLevel": 35,
+    "bridgeSha256": "58b62ed147a2ac1799068cd3ff287c47ecfb853c92100327d5ce951c446b57f0",
+    "apks": {
+      "native": {
+        "apkSha256": "a97ba34c2b959b9562dfee704cc8b6f80a90314784b9286472a58546f02fae31",
+        "aotSha256": "9b83792489a297550bcd57f229dfc9a406625829c1d6ea987abe54c68ead18d0"
+      },
+      "portable": {
+        "apkSha256": "80f55441e9e4cd85192e4db3e9d550e5151e134be2c081a5e6bc94489af60593",
+        "aotSha256": "954770aefc6d68e6b6a36ae1b1cd2bb9c6c00f36a762553d47b20068d2fe1e86"
+      }
+    },
+    "runs": [
+      {
+        "noticePeakBytes": 167686144,
+        "firstDashboardPeakBytes": 205701120,
+        "dashboardPeakBytes": 210964480,
+        "providerPeakBytes": 214138880,
+        "initializedPeakBytes": 214138880,
+        "startedPeakBytes": 214138880,
+        "peakRssBytes": 214138880,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 1445403,
+        "coreHeapBytes": 2597703,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 205680640,
+          "pssBytes": 125442048,
+          "RssAnonBytes": 78540800,
+          "RssFileBytes": 126222336,
+          "RssShmemBytes": 786432
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 201785344,
+          "pssBytes": 121008128,
+          "RssAnonBytes": 75563008,
+          "RssFileBytes": 125304832,
+          "RssShmemBytes": 917504
+        },
+        "providerMemory": {
+          "rssBytes": 204775424,
+          "pssBytes": 126328832,
+          "RssAnonBytes": 83927040,
+          "RssFileBytes": 119799808,
+          "RssShmemBytes": 1179648
+        },
+        "runningMemory": {
+          "rssBytes": 209600512,
+          "pssBytes": 134419456,
+          "RssAnonBytes": 88752128,
+          "RssFileBytes": 119668736,
+          "RssShmemBytes": 1179648
+        },
+        "stoppedMemory": {
+          "rssBytes": 209731584,
+          "pssBytes": 134555648,
+          "RssAnonBytes": 88752128,
+          "RssFileBytes": 119799808,
+          "RssShmemBytes": 1179648
+        },
+        "renderer": "OpenGLES",
+        "path": "native",
+        "pathVerified": true,
+        "coldLaunchMs": 1884
+      },
+      {
+        "noticePeakBytes": 164851712,
+        "firstDashboardPeakBytes": 199892992,
+        "dashboardPeakBytes": 205152256,
+        "providerPeakBytes": 205152256,
+        "initializedPeakBytes": 205152256,
+        "startedPeakBytes": 205152256,
+        "peakRssBytes": 205152256,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 975393,
+        "coreHeapBytes": 2597491,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 200286208,
+          "pssBytes": 121648128,
+          "RssAnonBytes": 71966720,
+          "RssFileBytes": 127139840,
+          "RssShmemBytes": 655360
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 197435392,
+          "pssBytes": 121415680,
+          "RssAnonBytes": 76718080,
+          "RssFileBytes": 119930880,
+          "RssShmemBytes": 786432
+        },
+        "providerMemory": {
+          "rssBytes": 192524288,
+          "pssBytes": 119285760,
+          "RssAnonBytes": 80588800,
+          "RssFileBytes": 111149056,
+          "RssShmemBytes": 786432
+        },
+        "runningMemory": {
+          "rssBytes": 197234688,
+          "pssBytes": 126605312,
+          "RssAnonBytes": 85430272,
+          "RssFileBytes": 110886912,
+          "RssShmemBytes": 917504
+        },
+        "stoppedMemory": {
+          "rssBytes": 197496832,
+          "pssBytes": 126856192,
+          "RssAnonBytes": 85430272,
+          "RssFileBytes": 111149056,
+          "RssShmemBytes": 917504
+        },
+        "renderer": "OpenGLES",
+        "path": "portable",
+        "pathVerified": true,
+        "coldLaunchMs": 2989
+      },
+      {
+        "noticePeakBytes": 167960576,
+        "firstDashboardPeakBytes": 194560000,
+        "dashboardPeakBytes": 195477504,
+        "providerPeakBytes": 201474048,
+        "initializedPeakBytes": 201543680,
+        "startedPeakBytes": 201543680,
+        "peakRssBytes": 204619776,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 1286730,
+        "coreHeapBytes": 2581315,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 188923904,
+          "pssBytes": 110781440,
+          "RssAnonBytes": 72663040,
+          "RssFileBytes": 120324096,
+          "RssShmemBytes": 655360
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 187711488,
+          "pssBytes": 110619648,
+          "RssAnonBytes": 76038144,
+          "RssFileBytes": 111017984,
+          "RssShmemBytes": 655360
+        },
+        "providerMemory": {
+          "rssBytes": 192761856,
+          "pssBytes": 115525632,
+          "RssAnonBytes": 87642112,
+          "RssFileBytes": 104333312,
+          "RssShmemBytes": 786432
+        },
+        "runningMemory": {
+          "rssBytes": 204619776,
+          "pssBytes": 127215616,
+          "RssAnonBytes": 92028928,
+          "RssFileBytes": 111804416,
+          "RssShmemBytes": 786432
+        },
+        "stoppedMemory": {
+          "rssBytes": 204095488,
+          "pssBytes": 126830592,
+          "RssAnonBytes": 91373568,
+          "RssFileBytes": 111935488,
+          "RssShmemBytes": 786432
+        },
+        "renderer": "OpenGLES",
+        "path": "portable",
+        "pathVerified": true,
+        "coldLaunchMs": 3579
+      },
+      {
+        "noticePeakBytes": 164888576,
+        "firstDashboardPeakBytes": 206852096,
+        "dashboardPeakBytes": 211214336,
+        "providerPeakBytes": 219643904,
+        "initializedPeakBytes": 224026624,
+        "startedPeakBytes": 224026624,
+        "peakRssBytes": 226902016,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 746260,
+        "coreHeapBytes": 2597639,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 207101952,
+          "pssBytes": 137908224,
+          "RssAnonBytes": 76042240,
+          "RssFileBytes": 130023424,
+          "RssShmemBytes": 786432
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 203390976,
+          "pssBytes": 136705024,
+          "RssAnonBytes": 75071488,
+          "RssFileBytes": 127533056,
+          "RssShmemBytes": 786432
+        },
+        "providerMemory": {
+          "rssBytes": 215638016,
+          "pssBytes": 150156288,
+          "RssAnonBytes": 88891392,
+          "RssFileBytes": 125698048,
+          "RssShmemBytes": 1048576
+        },
+        "runningMemory": {
+          "rssBytes": 226484224,
+          "pssBytes": 161226752,
+          "RssAnonBytes": 92921856,
+          "RssFileBytes": 132644864,
+          "RssShmemBytes": 917504
+        },
+        "stoppedMemory": {
+          "rssBytes": 223862784,
+          "pssBytes": 161265664,
+          "RssAnonBytes": 92921856,
+          "RssFileBytes": 132907008,
+          "RssShmemBytes": 917504
+        },
+        "renderer": "OpenGLES",
+        "path": "native",
+        "pathVerified": true,
+        "coldLaunchMs": 1824
+      },
+      {
+        "noticePeakBytes": 173977600,
+        "firstDashboardPeakBytes": 204824576,
+        "dashboardPeakBytes": 218124288,
+        "providerPeakBytes": 227459072,
+        "initializedPeakBytes": 227459072,
+        "startedPeakBytes": 227459072,
+        "peakRssBytes": 227459072,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 902601,
+        "coreHeapBytes": 2597919,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 204824576,
+          "pssBytes": 127800320,
+          "RssAnonBytes": 74145792,
+          "RssFileBytes": 130285568,
+          "RssShmemBytes": 524288
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 210026496,
+          "pssBytes": 131897344,
+          "RssAnonBytes": 75153408,
+          "RssFileBytes": 134086656,
+          "RssShmemBytes": 786432
+        },
+        "providerMemory": {
+          "rssBytes": 213008384,
+          "pssBytes": 144700416,
+          "RssAnonBytes": 88883200,
+          "RssFileBytes": 122945536,
+          "RssShmemBytes": 1048576
+        },
+        "runningMemory": {
+          "rssBytes": 215609344,
+          "pssBytes": 152001536,
+          "RssAnonBytes": 93712384,
+          "RssFileBytes": 120848384,
+          "RssShmemBytes": 1048576
+        },
+        "stoppedMemory": {
+          "rssBytes": 214822912,
+          "pssBytes": 151949312,
+          "RssAnonBytes": 93712384,
+          "RssFileBytes": 120061952,
+          "RssShmemBytes": 1048576
+        },
+        "renderer": "OpenGLES",
+        "path": "native",
+        "pathVerified": true,
+        "coldLaunchMs": 1647
+      },
+      {
+        "noticePeakBytes": 172843008,
+        "firstDashboardPeakBytes": 204849152,
+        "dashboardPeakBytes": 216715264,
+        "providerPeakBytes": 223752192,
+        "initializedPeakBytes": 223752192,
+        "startedPeakBytes": 223752192,
+        "peakRssBytes": 223752192,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 944999,
+        "coreHeapBytes": 2597550,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 207294464,
+          "pssBytes": 132506624,
+          "RssAnonBytes": 73469952,
+          "RssFileBytes": 130940928,
+          "RssShmemBytes": 786432
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 208687104,
+          "pssBytes": 134099968,
+          "RssAnonBytes": 75386880,
+          "RssFileBytes": 132513792,
+          "RssShmemBytes": 786432
+        },
+        "providerMemory": {
+          "rssBytes": 198197248,
+          "pssBytes": 132791296,
+          "RssAnonBytes": 89800704,
+          "RssFileBytes": 107610112,
+          "RssShmemBytes": 786432
+        },
+        "runningMemory": {
+          "rssBytes": 205361152,
+          "pssBytes": 138544128,
+          "RssAnonBytes": 89755648,
+          "RssFileBytes": 114819072,
+          "RssShmemBytes": 786432
+        },
+        "stoppedMemory": {
+          "rssBytes": 202346496,
+          "pssBytes": 135985152,
+          "RssAnonBytes": 89755648,
+          "RssFileBytes": 114819072,
+          "RssShmemBytes": 786432
+        },
+        "renderer": "OpenGLES",
+        "path": "portable",
+        "pathVerified": true,
+        "coldLaunchMs": 1696
+      },
+      {
+        "noticePeakBytes": 164364288,
+        "firstDashboardPeakBytes": 188432384,
+        "dashboardPeakBytes": 188432384,
+        "providerPeakBytes": 188432384,
+        "initializedPeakBytes": 188432384,
+        "startedPeakBytes": 188432384,
+        "peakRssBytes": 188432384,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 1058775,
+        "coreHeapBytes": 2597703,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 179548160,
+          "pssBytes": 119611392,
+          "RssAnonBytes": 72855552,
+          "RssFileBytes": 105775104,
+          "RssShmemBytes": 655360
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 180101120,
+          "pssBytes": 121305088,
+          "RssAnonBytes": 70393856,
+          "RssFileBytes": 109051904,
+          "RssShmemBytes": 655360
+        },
+        "providerMemory": {
+          "rssBytes": 170033152,
+          "pssBytes": 110072832,
+          "RssAnonBytes": 74219520,
+          "RssFileBytes": 95027200,
+          "RssShmemBytes": 786432
+        },
+        "runningMemory": {
+          "rssBytes": 181235712,
+          "pssBytes": 121072640,
+          "RssAnonBytes": 78082048,
+          "RssFileBytes": 102367232,
+          "RssShmemBytes": 786432
+        },
+        "stoppedMemory": {
+          "rssBytes": 181497856,
+          "pssBytes": 121293824,
+          "RssAnonBytes": 78082048,
+          "RssFileBytes": 102629376,
+          "RssShmemBytes": 786432
+        },
+        "renderer": "OpenGLES",
+        "path": "portable",
+        "pathVerified": true,
+        "coldLaunchMs": 4674
+      },
+      {
+        "noticePeakBytes": 169811968,
+        "firstDashboardPeakBytes": 201302016,
+        "dashboardPeakBytes": 212697088,
+        "providerPeakBytes": 219348992,
+        "initializedPeakBytes": 219348992,
+        "startedPeakBytes": 219348992,
+        "peakRssBytes": 219348992,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 1267806,
+        "coreHeapBytes": 2597819,
+        "budgetBytes": 300000000,
+        "withinBudget": true,
+        "dashboardMemory": {
+          "rssBytes": 200777728,
+          "pssBytes": 125611008,
+          "RssAnonBytes": 73244672,
+          "RssFileBytes": 125960192,
+          "RssShmemBytes": 655360
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 204800000,
+          "pssBytes": 129511424,
+          "RssAnonBytes": 75825152,
+          "RssFileBytes": 128188416,
+          "RssShmemBytes": 786432
+        },
+        "providerMemory": {
+          "rssBytes": 200536064,
+          "pssBytes": 133408768,
+          "RssAnonBytes": 87158784,
+          "RssFileBytes": 112197632,
+          "RssShmemBytes": 1048576
+        },
+        "runningMemory": {
+          "rssBytes": 206155776,
+          "pssBytes": 143609856,
+          "RssAnonBytes": 91992064,
+          "RssFileBytes": 113115136,
+          "RssShmemBytes": 1048576
+        },
+        "stoppedMemory": {
+          "rssBytes": 206286848,
+          "pssBytes": 143904768,
+          "RssAnonBytes": 91992064,
+          "RssFileBytes": 113246208,
+          "RssShmemBytes": 1048576
+        },
+        "renderer": "OpenGLES",
+        "path": "native",
+        "pathVerified": true,
+        "coldLaunchMs": 2327
+      }
+    ],
+    "installationsVerified": true,
+    "removed": true,
+    "orderNote": "A separate emulator boot started with the native path. It used the same packages in the opposite order. Each boot requested 1280 MiB on two CPUs. Guest MemTotal differed by 4 KiB. Both complete eight-run series are retained separately. A first attempt at this order timed out during the ADB package check after measurement seven. That incomplete series was discarded and all eight runs were repeated.",
+    "collectorSha256": "5a2769f72bc355cc649e649479cfb843df801b79bd6494323be3ba58d4d696aa",
+    "validatedWithSha256": "283a8494fbfd8a74dd5949d04b702cd2f8a8b3b6bac2340a6348d989c3f242f8"
+  },
+  "androidRuleCollector": {
+    "scope": "Collector validation under ARM64 translation on a separate Android 15 x86_64 emulator. Two cold starts of the same installed isolated rule benchmark, with the first-use state reset by the workload. Excluded from the alternating fresh-install comparison.",
+    "script": "scripts/benchmark_android_rules.py",
+    "scriptSha256": "5a2769f72bc355cc649e649479cfb843df801b79bd6494323be3ba58d4d696aa",
+    "validatedWithSha256": "283a8494fbfd8a74dd5949d04b702cd2f8a8b3b6bac2340a6348d989c3f242f8",
+    "guestMemoryKiB": 2019564,
+    "utc": "2026-12-31T22:50:52.163092+00:00",
+    "apkSha256": "1e1f0a91d38e98777367e5a50f85f3eaa31dffbfd201c90f3c010a2e2f35ace2",
+    "runs": [
+      {
+        "coldLaunchMs": 4289,
+        "noticePeakBytes": 319774720,
+        "firstDashboardPeakBytes": 381198336,
+        "dashboardPeakBytes": 382914560,
+        "providerPeakBytes": 384352256,
+        "initializedPeakBytes": 407851008,
+        "startedPeakBytes": 410210304,
+        "peakRssBytes": 423669760,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 1160454,
+        "coreHeapBytes": 2613782,
+        "budgetBytes": 300000000,
+        "withinBudget": false,
+        "dashboardMemory": {
+          "rssBytes": 371249152,
+          "pssBytes": 230063104,
+          "RssAnonBytes": 141418496,
+          "RssFileBytes": 138936320,
+          "RssShmemBytes": 92991488
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 368525312,
+          "pssBytes": 226765824,
+          "RssAnonBytes": 139743232,
+          "RssFileBytes": 136708096,
+          "RssShmemBytes": 96530432
+        },
+        "providerMemory": {
+          "rssBytes": 377749504,
+          "pssBytes": 237634560,
+          "RssAnonBytes": 161890304,
+          "RssFileBytes": 117571584,
+          "RssShmemBytes": 98287616
+        },
+        "runningMemory": {
+          "rssBytes": 419213312,
+          "pssBytes": 261859328,
+          "RssAnonBytes": 178360320,
+          "RssFileBytes": 118489088,
+          "RssShmemBytes": 122363904
+        },
+        "stoppedMemory": {
+          "rssBytes": 423014400,
+          "pssBytes": 265772032,
+          "RssAnonBytes": 179802112,
+          "RssFileBytes": 118489088,
+          "RssShmemBytes": 124723200
+        },
+        "renderer": "OpenGLES"
+      },
+      {
+        "coldLaunchMs": 3023,
+        "noticePeakBytes": 318132224,
+        "firstDashboardPeakBytes": 383021056,
+        "dashboardPeakBytes": 400728064,
+        "providerPeakBytes": 417685504,
+        "initializedPeakBytes": 443871232,
+        "startedPeakBytes": 446230528,
+        "peakRssBytes": 464531456,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 691087,
+        "coreHeapBytes": 2601534,
+        "budgetBytes": 300000000,
+        "withinBudget": false,
+        "dashboardMemory": {
+          "rssBytes": 388538368,
+          "pssBytes": 251753472,
+          "RssAnonBytes": 147132416,
+          "RssFileBytes": 136421376,
+          "RssShmemBytes": 99991552
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 394838016,
+          "pssBytes": 258430976,
+          "RssAnonBytes": 153825280,
+          "RssFileBytes": 138256384,
+          "RssShmemBytes": 102494208
+        },
+        "providerMemory": {
+          "rssBytes": 413249536,
+          "pssBytes": 278109184,
+          "RssAnonBytes": 170905600,
+          "RssFileBytes": 138649600,
+          "RssShmemBytes": 103694336
+        },
+        "runningMemory": {
+          "rssBytes": 460468224,
+          "pssBytes": 306968576,
+          "RssAnonBytes": 187080704,
+          "RssFileBytes": 144941056,
+          "RssShmemBytes": 128446464
+        },
+        "stoppedMemory": {
+          "rssBytes": 464269312,
+          "pssBytes": 309421056,
+          "RssAnonBytes": 188391424,
+          "RssFileBytes": 145072128,
+          "RssShmemBytes": 130805760
+        },
+        "renderer": "OpenGLES"
+      }
+    ]
+  },
+  "androidRuleCollectorRepeat": {
+    "scope": "Collector validation under ARM64 translation on a separate Android 15 x86_64 emulator. Two cold starts of the same installed isolated rule benchmark, with the first-use state reset by the workload. Excluded from the alternating fresh-install comparison.",
+    "script": "scripts/benchmark_android_rules.py",
+    "scriptSha256": "fc902ea8f05d04ca964adde1b363bbe5b1f5bd96e003051be99f1d917bdae0f0",
+    "validatedWithSha256": "283a8494fbfd8a74dd5949d04b702cd2f8a8b3b6bac2340a6348d989c3f242f8",
+    "guestMemoryKiB": 2019564,
+    "utc": "2026-12-31T23:35:26.622476+00:00",
+    "apkSha256": "1e1f0a91d38e98777367e5a50f85f3eaa31dffbfd201c90f3c010a2e2f35ace2",
+    "runs": [
+      {
+        "coldLaunchMs": 5928,
+        "noticePeakBytes": 318775296,
+        "firstDashboardPeakBytes": 389840896,
+        "dashboardPeakBytes": 408330240,
+        "providerPeakBytes": 418680832,
+        "initializedPeakBytes": 418680832,
+        "startedPeakBytes": 418680832,
+        "peakRssBytes": 418680832,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 2512435,
+        "coreHeapBytes": 2601534,
+        "budgetBytes": 300000000,
+        "withinBudget": false,
+        "dashboardMemory": {
+          "rssBytes": 390635520,
+          "pssBytes": 245846016,
+          "RssAnonBytes": 151482368,
+          "RssFileBytes": 139825152,
+          "RssShmemBytes": 96182272
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 400723968,
+          "pssBytes": 253690880,
+          "RssAnonBytes": 158715904,
+          "RssFileBytes": 141266944,
+          "RssShmemBytes": 102211584
+        },
+        "providerMemory": {
+          "rssBytes": 378974208,
+          "pssBytes": 234505216,
+          "RssAnonBytes": 157933568,
+          "RssFileBytes": 121344000,
+          "RssShmemBytes": 99565568
+        },
+        "runningMemory": {
+          "rssBytes": 412143616,
+          "pssBytes": 256055296,
+          "RssAnonBytes": 173510656,
+          "RssFileBytes": 114954240,
+          "RssShmemBytes": 123678720
+        },
+        "stoppedMemory": {
+          "rssBytes": 416075776,
+          "pssBytes": 258030592,
+          "RssAnonBytes": 174690304,
+          "RssFileBytes": 115216384,
+          "RssShmemBytes": 126169088
+        },
+        "renderer": "OpenGLES"
+      },
+      {
+        "coldLaunchMs": 2883,
+        "noticePeakBytes": 317124608,
+        "firstDashboardPeakBytes": 384774144,
+        "dashboardPeakBytes": 401596416,
+        "providerPeakBytes": 418631680,
+        "initializedPeakBytes": 445714432,
+        "startedPeakBytes": 448073728,
+        "peakRssBytes": 466481152,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 925850,
+        "coreHeapBytes": 2601674,
+        "budgetBytes": 300000000,
+        "withinBudget": false,
+        "dashboardMemory": {
+          "rssBytes": 389632000,
+          "pssBytes": 244944896,
+          "RssAnonBytes": 149078016,
+          "RssFileBytes": 136577024,
+          "RssShmemBytes": 97030144
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 395243520,
+          "pssBytes": 251916288,
+          "RssAnonBytes": 154427392,
+          "RssFileBytes": 138280960,
+          "RssShmemBytes": 102535168
+        },
+        "providerMemory": {
+          "rssBytes": 414945280,
+          "pssBytes": 272601088,
+          "RssAnonBytes": 172625920,
+          "RssFileBytes": 138674176,
+          "RssShmemBytes": 103514112
+        },
+        "runningMemory": {
+          "rssBytes": 462024704,
+          "pssBytes": 301707264,
+          "RssAnonBytes": 188977152,
+          "RssFileBytes": 144965632,
+          "RssShmemBytes": 128081920
+        },
+        "stoppedMemory": {
+          "rssBytes": 466087936,
+          "pssBytes": 304149504,
+          "RssAnonBytes": 190418944,
+          "RssFileBytes": 145096704,
+          "RssShmemBytes": 130441216
+        },
+        "renderer": "OpenGLES"
+      }
+    ]
+  },
+  "androidRuleCollectorFinal": {
+    "scope": "Final host collector, two cold launches of each isolated rule benchmark on one offline Android 15 x86_64 emulator. The native x86_64 split ran first, then the ARM64 split through translation. Both were removed. Both use the native-parser benchmark APKs from the alternating comparison. No A/B timing comparison. Only successive readings of ProcessInfo.maxRss are checked for monotonicity. Independent currentRss and PSS samples are retained unchanged. On the earlier physical PLK110 the observed currentRss sometimes exceeded maxRss.",
+    "guestMemoryKiB": 2019560,
+    "script": "scripts/benchmark_android_rules.py",
+    "scriptSha256": "283a8494fbfd8a74dd5949d04b702cd2f8a8b3b6bac2340a6348d989c3f242f8",
+    "splits": [
+      {
+        "abi": "x86_64",
+        "utc": "2026-12-31T23:41:33.200734+00:00",
+        "apkSha256": "a97ba34c2b959b9562dfee704cc8b6f80a90314784b9286472a58546f02fae31",
+        "runs": [
+          {
+            "coldLaunchMs": 1732,
+            "noticePeakBytes": 183828480,
+            "firstDashboardPeakBytes": 212340736,
+            "dashboardPeakBytes": 223367168,
+            "providerPeakBytes": 234508288,
+            "initializedPeakBytes": 239710208,
+            "startedPeakBytes": 240140288,
+            "peakRssBytes": 244043776,
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "providerMicros": 1098085,
+            "coreHeapBytes": 2597639,
+            "budgetBytes": 300000000,
+            "withinBudget": true,
+            "dashboardMemory": {
+              "rssBytes": 213438464,
+              "pssBytes": 106724352,
+              "RssAnonBytes": 78516224,
+              "RssFileBytes": 133038080,
+              "RssShmemBytes": 786432
+            },
+            "beforeProviderMemory": {
+              "rssBytes": 215502848,
+              "pssBytes": 107126784,
+              "RssAnonBytes": 80498688,
+              "RssFileBytes": 134086656,
+              "RssShmemBytes": 917504
+            },
+            "providerMemory": {
+              "rssBytes": 229748736,
+              "pssBytes": 122637312,
+              "RssAnonBytes": 94220288,
+              "RssFileBytes": 134348800,
+              "RssShmemBytes": 1179648
+            },
+            "runningMemory": {
+              "rssBytes": 243781632,
+              "pssBytes": 136657920,
+              "RssAnonBytes": 98947072,
+              "RssFileBytes": 143654912,
+              "RssShmemBytes": 1179648
+            },
+            "stoppedMemory": {
+              "rssBytes": 244043776,
+              "pssBytes": 136864768,
+              "RssAnonBytes": 98947072,
+              "RssFileBytes": 143917056,
+              "RssShmemBytes": 1179648
+            },
+            "renderer": "OpenGLES"
+          },
+          {
+            "coldLaunchMs": 1078,
+            "noticePeakBytes": 187326464,
+            "firstDashboardPeakBytes": 208863232,
+            "dashboardPeakBytes": 219308032,
+            "providerPeakBytes": 230215680,
+            "initializedPeakBytes": 237547520,
+            "startedPeakBytes": 237690880,
+            "peakRssBytes": 241491968,
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "providerMicros": 578190,
+            "coreHeapBytes": 2601963,
+            "budgetBytes": 300000000,
+            "withinBudget": true,
+            "dashboardMemory": {
+              "rssBytes": 209387520,
+              "pssBytes": 102151168,
+              "RssAnonBytes": 74252288,
+              "RssFileBytes": 134086656,
+              "RssShmemBytes": 917504
+            },
+            "beforeProviderMemory": {
+              "rssBytes": 213827584,
+              "pssBytes": 106188800,
+              "RssAnonBytes": 76726272,
+              "RssFileBytes": 135135232,
+              "RssShmemBytes": 1048576
+            },
+            "providerMemory": {
+              "rssBytes": 228372480,
+              "pssBytes": 121222144,
+              "RssAnonBytes": 91664384,
+              "RssFileBytes": 135397376,
+              "RssShmemBytes": 1310720
+            },
+            "runningMemory": {
+              "rssBytes": 241356800,
+              "pssBytes": 134150144,
+              "RssAnonBytes": 95997952,
+              "RssFileBytes": 144048128,
+              "RssShmemBytes": 1310720
+            },
+            "stoppedMemory": {
+              "rssBytes": 241487872,
+              "pssBytes": 134391808,
+              "RssAnonBytes": 95997952,
+              "RssFileBytes": 144179200,
+              "RssShmemBytes": 1310720
+            },
+            "renderer": "OpenGLES"
+          }
+        ]
+      },
+      {
+        "abi": "arm64-v8a",
+        "utc": "2026-12-31T23:41:49.634759+00:00",
+        "apkSha256": "1e1f0a91d38e98777367e5a50f85f3eaa31dffbfd201c90f3c010a2e2f35ace2",
+        "runs": [
+          {
+            "coldLaunchMs": 2690,
+            "noticePeakBytes": 317190144,
+            "firstDashboardPeakBytes": 389144576,
+            "dashboardPeakBytes": 404774912,
+            "providerPeakBytes": 421707776,
+            "initializedPeakBytes": 437248000,
+            "startedPeakBytes": 439476224,
+            "peakRssBytes": 456822784,
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "providerMicros": 778062,
+            "coreHeapBytes": 2733730,
+            "budgetBytes": 300000000,
+            "withinBudget": false,
+            "dashboardMemory": {
+              "rssBytes": 393166848,
+              "pssBytes": 254281728,
+              "RssAnonBytes": 153571328,
+              "RssFileBytes": 139460608,
+              "RssShmemBytes": 99028992
+            },
+            "beforeProviderMemory": {
+              "rssBytes": 398901248,
+              "pssBytes": 257512448,
+              "RssAnonBytes": 155824128,
+              "RssFileBytes": 140247040,
+              "RssShmemBytes": 102830080
+            },
+            "providerMemory": {
+              "rssBytes": 406872064,
+              "pssBytes": 268794880,
+              "RssAnonBytes": 172478464,
+              "RssFileBytes": 130678784,
+              "RssShmemBytes": 103714816
+            },
+            "runningMemory": {
+              "rssBytes": 452628480,
+              "pssBytes": 295048192,
+              "RssAnonBytes": 187650048,
+              "RssFileBytes": 136708096,
+              "RssShmemBytes": 128270336
+            },
+            "stoppedMemory": {
+              "rssBytes": 456429568,
+              "pssBytes": 297407488,
+              "RssAnonBytes": 188960768,
+              "RssFileBytes": 136839168,
+              "RssShmemBytes": 130629632
+            },
+            "renderer": "OpenGLES"
+          },
+          {
+            "coldLaunchMs": 1842,
+            "noticePeakBytes": 318242816,
+            "firstDashboardPeakBytes": 388349952,
+            "dashboardPeakBytes": 398782464,
+            "providerPeakBytes": 418553856,
+            "initializedPeakBytes": 444854272,
+            "startedPeakBytes": 446951424,
+            "peakRssBytes": 464896000,
+            "entries": 150001,
+            "requests": 16,
+            "ruleHits": 16,
+            "providerMicros": 239238,
+            "coreHeapBytes": 2609562,
+            "budgetBytes": 300000000,
+            "withinBudget": false,
+            "dashboardMemory": {
+              "rssBytes": 385687552,
+              "pssBytes": 247497728,
+              "RssAnonBytes": 150372352,
+              "RssFileBytes": 138534912,
+              "RssShmemBytes": 97681408
+            },
+            "beforeProviderMemory": {
+              "rssBytes": 396009472,
+              "pssBytes": 254953472,
+              "RssAnonBytes": 152453120,
+              "RssFileBytes": 139583488,
+              "RssShmemBytes": 102531072
+            },
+            "providerMemory": {
+              "rssBytes": 417591296,
+              "pssBytes": 274059264,
+              "RssAnonBytes": 170627072,
+              "RssFileBytes": 139845632,
+              "RssShmemBytes": 107118592
+            },
+            "runningMemory": {
+              "rssBytes": 460832768,
+              "pssBytes": 303212544,
+              "RssAnonBytes": 187265024,
+              "RssFileBytes": 146006016,
+              "RssShmemBytes": 127561728
+            },
+            "stoppedMemory": {
+              "rssBytes": 464764928,
+              "pssBytes": 305625088,
+              "RssAnonBytes": 188575744,
+              "RssFileBytes": 146137088,
+              "RssShmemBytes": 130052096
+            },
+            "renderer": "OpenGLES"
+          }
+        ]
+      }
+    ]
+  },
+  "windows": {
+    "scope": "Windows x64 Release benchmark runner. Separate processes launched in the order latency, rules, pressure, repeated three times. Memory pressure was injected. Values in bytes are process working set measurements unless marked coreHeapBytes, which counts live Rust allocations.",
+    "entry": "scripts/verify_memory_budget.dart",
+    "entrySha256": "afb051cd8828af5f5598c7835c42d4ae7660efb19a28a16308c7f7af2a1dc511",
+    "coreExecutableSha256": "ed9ef4e572b4a7a871246aa2a349876919cfca1e0be432ebb8c729bb693b495e",
+    "runnerSha256": "310aa57795460bdfeda77f1bb28570678a29e16d3bb39088c8f2113f83cebc75",
+    "aotSha256": "90267c24a3898abbbce701f3ea94795f0c44e6dfd16678b978453770016ebd0d",
+    "bridgeSha256": "42f819869a798d46c2c6341a784475f5379fcbbe93eec961d95c2bab6ad8ca10",
+    "rules": {
+      "entries": 150001,
+      "parallelRequestsPerRun": 16,
+      "hitsPerRun": 16,
+      "pressureVerified": false,
+      "runs": [
+        {
+          "noticePeakBytes": 113586176,
+          "firstDashboardPeakBytes": 147058688,
+          "dashboardPeakBytes": 157208576,
+          "providerPeakBytes": 194568192,
+          "initializedPeakBytes": 197525504,
+          "startedPeakBytes": 197525504,
+          "coreHeapBytes": 2659030,
+          "providerMicros": 415760,
+          "peakRssBytes": 205598720,
+          "beforeProviderRssBytes": 150380544,
+          "providerRssBytes": 191639552,
+          "runningRssBytes": 202059776,
+          "stoppedRssBytes": 202186752
+        },
+        {
+          "noticePeakBytes": 114286592,
+          "firstDashboardPeakBytes": 146866176,
+          "dashboardPeakBytes": 155140096,
+          "providerPeakBytes": 184336384,
+          "initializedPeakBytes": 184336384,
+          "startedPeakBytes": 184336384,
+          "coreHeapBytes": 2642426,
+          "providerMicros": 411308,
+          "peakRssBytes": 184336384,
+          "beforeProviderRssBytes": 147324928,
+          "providerRssBytes": 165933056,
+          "runningRssBytes": 179064832,
+          "stoppedRssBytes": 180183040
+        },
+        {
+          "noticePeakBytes": 113692672,
+          "firstDashboardPeakBytes": 147116032,
+          "dashboardPeakBytes": 154279936,
+          "providerPeakBytes": 181612544,
+          "initializedPeakBytes": 181612544,
+          "startedPeakBytes": 181612544,
+          "coreHeapBytes": 2695962,
+          "providerMicros": 425495,
+          "peakRssBytes": 184758272,
+          "beforeProviderRssBytes": 147156992,
+          "providerRssBytes": 171614208,
+          "runningRssBytes": 184295424,
+          "stoppedRssBytes": 184619008
+        }
+      ]
+    },
+    "pressure": {
+      "entries": 150001,
+      "parallelRequestsPerRun": 16,
+      "hitsPerRun": 16,
+      "pressureVerified": true,
+      "runs": [
+        {
+          "noticePeakBytes": 112484352,
+          "firstDashboardPeakBytes": 149721088,
+          "dashboardPeakBytes": 158089216,
+          "providerPeakBytes": 187518976,
+          "initializedPeakBytes": 189071360,
+          "startedPeakBytes": 189071360,
+          "coreHeapBytes": 2695962,
+          "providerMicros": 401187,
+          "peakRssBytes": 189071360,
+          "beforeProviderRssBytes": 150355968,
+          "providerRssBytes": 183853056,
+          "runningRssBytes": 182358016,
+          "stoppedRssBytes": 182669312
+        },
+        {
+          "noticePeakBytes": 113664000,
+          "firstDashboardPeakBytes": 144908288,
+          "dashboardPeakBytes": 154112000,
+          "providerPeakBytes": 182878208,
+          "initializedPeakBytes": 182878208,
+          "startedPeakBytes": 182878208,
+          "coreHeapBytes": 2630022,
+          "providerMicros": 436257,
+          "peakRssBytes": 184705024,
+          "beforeProviderRssBytes": 146804736,
+          "providerRssBytes": 171294720,
+          "runningRssBytes": 183529472,
+          "stoppedRssBytes": 184381440
+        },
+        {
+          "noticePeakBytes": 113623040,
+          "firstDashboardPeakBytes": 147406848,
+          "dashboardPeakBytes": 157282304,
+          "providerPeakBytes": 186396672,
+          "initializedPeakBytes": 186396672,
+          "startedPeakBytes": 186396672,
+          "coreHeapBytes": 2692066,
+          "providerMicros": 406485,
+          "peakRssBytes": 186396672,
+          "beforeProviderRssBytes": 148643840,
+          "providerRssBytes": 168714240,
+          "runningRssBytes": 181370880,
+          "stoppedRssBytes": 181522432
+        }
+      ]
+    },
+    "latency": {
+      "scope": "Offline single and batch probes to a local HTTP fixture, followed by HTTP 503 and a 250 ms timeout. The latency and rule views released the engine after the last use.",
+      "runs": [
+        {
+          "singleMs": 8,
+          "batchMs": [
+            1,
+            2
+          ],
+          "httpFailure": "HTTP 503",
+          "deadlineFailure": "timeout",
+          "deadlineElapsedMs": 251,
+          "latencyEngineReleased": true,
+          "ruleEngineReleased": true,
+          "peakRssBytes": 176132096
+        },
+        {
+          "singleMs": 41,
+          "batchMs": [
+            1,
+            1
+          ],
+          "httpFailure": "HTTP 503",
+          "deadlineFailure": "timeout",
+          "deadlineElapsedMs": 249,
+          "latencyEngineReleased": true,
+          "ruleEngineReleased": true,
+          "peakRssBytes": 171950080
+        },
+        {
+          "singleMs": 47,
+          "batchMs": [
+            1,
+            1
+          ],
+          "httpFailure": "HTTP 503",
+          "deadlineFailure": "timeout",
+          "deadlineElapsedMs": 261,
+          "latencyEngineReleased": true,
+          "ruleEngineReleased": true,
+          "peakRssBytes": 176680960
+        }
+      ]
+    }
+  },
+  "regressions": {
+    "scope": "Local Windows workspace. The Flutter suite used the native Windows bridge and an external sing-box 1.14.11 test peer. The additional serial subset confirms test files that were not individually named by concurrent progress output. Its count is excluded from the suite total. Android JVM tests and Lint used an isolated copy with identical Android application sources and tests. The Courierust tests ran against the Android build patch on the host. The HarmonyOS network and lifecycle tests ran in Node.js.",
+    "flutter": {
+      "files": 90,
+      "passed": 1405,
+      "skipped": 0,
+      "serialSubsetFiles": 16,
+      "serialSubsetPassed": 133
+    },
+    "protocolTest": "test/proxy_protocol_probe_test.dart",
+    "protocolTestSha256": "fd73a5eb0d8ca5addb74ce5086599f5f2bc8c8fcca7a48a3a6caa7cea81fbf5c",
+    "rust": {
+      "passed": 78,
+      "ignored": 0
+    },
+    "courierustTests": {
+      "courierust": "1.1.4",
+      "crossSignTests": 2,
+      "x509Tests": 18,
+      "host": "Windows x64",
+      "sourcesSha256": {
+        "rust_builder/cargokit/build_tool/lib/src/courierust.dart": "2ae7dced0e1c7af340fd34dc8a36115061c0cbe0a079dc7b462198735c173390",
+        "rust_builder/cargokit/build_tool/tool/verify_courierust.dart": "db21366df78082b04f9ae3e4219a3539b1548b597aed62e7de8641cbba4ffb2c",
+        "rust/patches/courierust_cross_sign.rs": "1968b25f963092783531163bdeee532a859b4d892a79c687a63016e2fdfa4891",
+        "rust/patches/tests/cross_signed.rs": "6f3fc1fb01ad210aa5156b726b0d45edeff56de18e4e0b26162656bd31b40117",
+        "rust/patches/tests/cross_signed.pem": "c578c582b3e0d76a5eaa87f5a638af84a2599d9e151d32df7747914cf2b3ea4a",
+        "rust/Cargo.lock": "e8ec46d8c21bdab20f2873edac65b189582729536f157beb44036067af99556a"
+      }
+    },
+    "androidJvm": {
+      "tests": 56,
+      "failures": 0,
+      "skipped": 0,
+      "errors": 0
+    },
+    "androidReleaseLint": {
+      "errors": 0,
+      "warnings": 11
+    },
+    "python": {
+      "tests": 151,
+      "passed": 150,
+      "skipped": [
+        "test_ios_release_signing.IosReleaseSigningTest.test_macos_security_reports_paired_hashes_for_system_certificates"
+      ]
+    },
+    "ohosNode": {
+      "tests": 19,
+      "pass": 19,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    }
+  }
+}

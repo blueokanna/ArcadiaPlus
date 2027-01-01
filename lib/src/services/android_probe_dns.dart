@@ -9,9 +9,23 @@ import 'config_converter.dart';
 import 'native_core_service.dart';
 import 'storage_service.dart';
 
-(String, bool) _policy((String?, DnsSettings) input) {
-  final dns = ConfigConverter.effectiveDns(input.$1, input.$2);
+(String, bool) _policy(Map<String, dynamic> dns) {
   return (jsonEncode(dns), ConfigConverter.dnsNeedsGeoIp(dns));
+}
+
+Future<(String, bool)> _readPolicy(
+  (PreviewRequest, String, DnsSettings) input,
+) async {
+  final (request, overrides, settings) = input;
+  final data = await StorageService.readPreviewData(request);
+  return _policy(
+    ConfigConverter.effectiveDns(
+      data.source,
+      settings,
+      overrides: overrides,
+      rulesOmitted: data.rulesOmitted,
+    ),
+  );
 }
 
 Future<String> _preparePolicy((String, bool) policy) async {
@@ -39,29 +53,47 @@ final class AndroidProbeDns {
   final _addresses = <String, Future<List<InternetAddress>>>{};
   late final _settings = StorageService.instance.getDnsSettings();
   late final _dns = _readDns();
-  static ({String yaml, String settings, Future<String> result})? _parsing;
+  static ({ProfileFileStamp file, String settings, Future<String> result})?
+  _parsing;
 
   Future<String> _readDns() async {
     final storage = StorageService.instance;
     final id = await storage.getActiveProfileId();
     // Without a profile there is no YAML to parse or send to a worker.
     if (id == null) {
-      return _preparePolicy(_policy((null, await _settings)));
+      return _preparePolicy(
+        _policy(ConfigConverter.effectiveDns(null, await _settings)),
+      );
     }
-    // Custom rule overlays cannot contain DNS settings.
-    final yaml = await storage.getProfileConfig(id);
-    if (yaml == null) throw const SocketException('Missing DNS profile');
+    final file = await storage.resolvedFileStamp(id);
+    if (file == null) throw const SocketException('Missing DNS profile');
     // A cold start can request an update and a dashboard lookup together.
     // Only coalesce identical in-flight work. Re-read committed settings on
     // every new maintenance connection, including redirects.
     final settings = await _settings;
     final key = jsonEncode(settings.toJson());
     final pending = _parsing;
-    if (pending != null && pending.settings == key && pending.yaml == yaml) {
+    if (pending != null && pending.settings == key && pending.file == file) {
       return pending.result;
     }
-    final result = compute(_policy, (yaml, settings)).then(_preparePolicy);
-    _parsing = (yaml: yaml, settings: key, result: result);
+    Future<String> load() async {
+      final profile = (await storage.getProfiles())
+          .where((p) => p.id == id)
+          .firstOrNull;
+      final policy = await compute(_readPolicy, (
+        file.preview,
+        profile?.ruleOverrides ?? '',
+        settings,
+      ));
+      if (await storage.getActiveProfileId() != id ||
+          await storage.resolvedFileStamp(id) != file) {
+        throw const SocketException('DNS profile changed');
+      }
+      return _preparePolicy(policy);
+    }
+
+    final result = load();
+    _parsing = (file: file, settings: key, result: result);
     try {
       return await result;
     } finally {

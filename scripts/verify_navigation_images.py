@@ -3,12 +3,14 @@
 import hashlib
 import json
 from pathlib import Path
+from statistics import median
 import struct
 import subprocess
 
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORD = ROOT / 'docs/benchmarks/2026-12-29-navigation-effects.json'
+PHONE_RECORD = ROOT / 'docs/benchmarks/2027-01-01-import-and-glass.json'
 IMAGES = ROOT / 'docs/images/navigation'
 
 
@@ -124,6 +126,60 @@ def changed_pixels(first, second):
     return sum(first[i:i + 3] != second[i:i + 3] for i in range(0, len(first), 3))
 
 
+def measure_phone(crops):
+    labels = ['solid', 'gaussian', 'aeroGlass', 'liquidGlass', 'sharp',
+              'aeroSharp', 'lens', 'pressure', 'resumed']
+    region = crops['barXYWH']
+    _, _, width, height = region
+    bars = dict(zip(labels, strip_regions(region, crops['finishes'], labels), strict=True))
+    differences = {name: changed_pixels(bars['solid'], bars[name]) for name in labels[1:4]}
+    check(len(set(bars[name] for name in labels[:4])), 4, 'Distinct phone finishes')
+    check(bars['pressure'] == bars['solid'], True, 'Low memory fallback')
+    # A few pixels on the antialiased rim may vary across frames. Check the
+    # exact recorded difference as well as the match across the whole crop.
+    recovered = changed_pixels(bars['resumed'], bars['liquidGlass'])
+    check(recovered * 1000 < width * height, True, 'Restored Liquid Glass')
+
+    def chroma(rgb, x, y, stride):
+        start = 3 * (y * stride + x)
+        return rgb[start] - rgb[start + 2]
+
+    # The vertical boundary is at 40% width, between two button labels.
+    def edge_delta(name):
+        x = width * 2 // 5
+        return median(abs(chroma(bars[name], x - 4, y, width) - chroma(bars[name], x + 4, y, width))
+                      for y in range(height // 2 - 18, height // 2 + 19))
+
+    blur = {}
+    for finish, control in zip(labels[1:4], labels[4:7], strict=True):
+        sharp, blurred = edge_delta(control), edge_delta(finish)
+        check(0 < blurred < sharp * 0.6, True, f'{finish} background blur')
+        blur[finish] = {'sigma0': sharp, 'sigma12': blurred}
+
+    # Swap the two background colours and subtract, cancelling fixed highlights.
+    chart = crops['refraction']
+    names = ['edge', 'bend', 'middle', 'centre', 'bottom', 'lower']
+    order = [name + suffix for name in names for suffix in ('', 'Rev')]
+    strips = strip_regions(chart['regionXYWH'], chart, order)
+    stride, rows = chart['regionXYWH'][2:]
+    check(rows, height, 'Refraction crop height')
+    edges = []
+    for forward, reverse in zip(strips[::2], strips[1::2], strict=True):
+        delta = [chroma(forward, stride // 2, y, stride) - chroma(reverse, stride // 2, y, stride)
+                 for y in range(3, rows - 3)]
+        check(delta[0] > 0 > delta[-1], True, 'Correct orientation of the backdrop')
+        crossings = [y + 3 for y in range(1, len(delta)) if delta[y - 1] >= 0 > delta[y]]
+        check(len(crossings), 1, 'Single horizontal boundary')
+        edges.append(crossings[0])
+    straight, bent = edges[::2], edges[1::2]
+    check(straight, [round(height * f) for f in (.18, .5, .82)], 'Unfiltered positions')
+    check(bent[0] < straight[0] and bent[2] > straight[2] and abs(bent[1] - straight[1]) <= 1,
+          True, 'Outward refraction at both rims')
+    return {'changedFromSolid': differences, 'changedAfterRecovery': recovered,
+            'redMinusBlueEdgeDelta': blur,
+            'straightRows': straight, 'refractedRows': bent}
+
+
 def verify_scroll(emulator, bars):
     scroll = emulator['scrollAndTrim']
     check(scroll['regionXYWH'], emulator['pixelChecks']['navigationBarRegionXYWH'], 'Bar region')
@@ -166,3 +222,6 @@ if __name__ == '__main__':
     pair = strip_regions(earlier['regionXYWH'], earlier['publishedCrops'], ['picker-return', 'imported'])
     check(changed_pixels(*pair), earlier['navigationChangedAfter11Seconds'], 'Previous picker return')
     print('Verified file picker comparison across both Release builds')
+    phone = json.loads(PHONE_RECORD.read_bytes())['phone']
+    check(measure_phone(phone['crops']), phone['measurements'], 'PLK110 navigation')
+    print('Verified PLK110 blur, refraction, memory warning and recovery')

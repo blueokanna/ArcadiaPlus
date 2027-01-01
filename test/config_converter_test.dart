@@ -515,6 +515,7 @@ rules:
       'outbounds': ['ss-1'],
       'url': 'http://www.gstatic.com/generate_204',
       'interval': 300,
+      'tolerance': 0,
     });
   });
 
@@ -579,7 +580,7 @@ proxies: []
 proxy-groups:
   - name: AUTO
     type: url-test
-    timeout: "4000"
+    timeout: "4s"
     proxies: [DIRECT]
 rules:
   - MATCH,AUTO
@@ -1094,7 +1095,7 @@ rules: ["MATCH,ike"]
       ConfigConverter.validateSubscription(yaml, allowLocalListeners: true);
       expect(
         () => ConfigConverter.validateSubscription(
-          yaml.replaceFirst('rules:', '''  - {name: extra, type: trojan, server: test.example, port: 443, password: test, skip-cert-verify: true}
+          yaml.replaceFirst('rules:', '''  - {name: extra, type: trojan, server: test.example, port: 443, password: test, tls-insecure: true}
 rules:'''),
           allowLocalListeners: true,
         ),

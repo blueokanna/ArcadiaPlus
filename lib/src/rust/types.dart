@@ -195,6 +195,35 @@ class ConnectionInfo {
           chains == other.chains;
 }
 
+/// An offset and count taken from the same tracker read as the returned rows.
+class ConnectionWindowDto {
+  final int total;
+  final int offset;
+  final List<ActiveConnection> rows;
+
+  const ConnectionWindowDto({
+    required this.total,
+    required this.offset,
+    required this.rows,
+  });
+
+  @override
+  String toString() =>
+      'ConnectionWindowDto(total: $total, offset: $offset, rows: $rows)';
+
+  @override
+  int get hashCode => total.hashCode ^ offset.hashCode ^ rows.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ConnectionWindowDto &&
+          runtimeType == other.runtimeType &&
+          total == other.total &&
+          offset == other.offset &&
+          rows == other.rows;
+}
+
 /// DNS config DTO.
 class DnsConfigDto {
   final bool enable;
@@ -386,21 +415,30 @@ class DnsQueryEvent {
 /// Completed resolver calls. This is not a count of intercepted DNS packets.
 class DnsQuerySnapshot {
   final List<DnsQueryEvent> events;
+  final int offset;
+  final int matched;
   final BigInt total;
   final BigInt dropped;
 
   const DnsQuerySnapshot({
     required this.events,
+    required this.offset,
+    required this.matched,
     required this.total,
     required this.dropped,
   });
 
   @override
   String toString() =>
-      'DnsQuerySnapshot(events: $events, total: $total, dropped: $dropped)';
+      'DnsQuerySnapshot(events: $events, offset: $offset, matched: $matched, total: $total, dropped: $dropped)';
 
   @override
-  int get hashCode => events.hashCode ^ total.hashCode ^ dropped.hashCode;
+  int get hashCode =>
+      events.hashCode ^
+      offset.hashCode ^
+      matched.hashCode ^
+      total.hashCode ^
+      dropped.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -408,6 +446,8 @@ class DnsQuerySnapshot {
       other is DnsQuerySnapshot &&
           runtimeType == other.runtimeType &&
           events == other.events &&
+          offset == other.offset &&
+          matched == other.matched &&
           total == other.total &&
           dropped == other.dropped;
 }
@@ -554,6 +594,35 @@ class LatencyTestResult {
           latencyMs == other.latencyMs &&
           success == other.success &&
           error == other.error;
+}
+
+/// Offset counts backwards from the newest matching log line.
+class LogWindowDto {
+  final int total;
+  final int offset;
+  final List<String> lines;
+
+  const LogWindowDto({
+    required this.total,
+    required this.offset,
+    required this.lines,
+  });
+
+  @override
+  String toString() =>
+      'LogWindowDto(total: $total, offset: $offset, lines: $lines)';
+
+  @override
+  int get hashCode => total.hashCode ^ offset.hashCode ^ lines.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LogWindowDto &&
+          runtimeType == other.runtimeType &&
+          total == other.total &&
+          offset == other.offset &&
+          lines == other.lines;
 }
 
 /// Proxy group DTO.

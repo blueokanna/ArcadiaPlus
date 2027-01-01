@@ -2,7 +2,9 @@ package com.blueokanna.arcadiaplus
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.net.IpPrefix
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -26,7 +28,6 @@ class ArcadiaPlusVpnService : VpnService() {
     private external fun nativeStartPackets(fd: Int, mode: Int): Boolean
     private external fun nativeForgetSession()
     private external fun nativeTrafficTotals(): LongArray?
-    private external fun nativeNetworkChanged(addresses: String): Boolean
 
     companion object {
         private const val TAG = "ArcadiaPlusVpnService"
@@ -97,6 +98,7 @@ class ArcadiaPlusVpnService : VpnService() {
         @JvmStatic external fun nativeConfigFingerprint(): String?
         @JvmStatic external fun nativeStopProxy(): Boolean
         @JvmStatic external fun nativeResolveProbeHost(host: String, dns: String): String?
+        @JvmStatic private external fun nativeNetworkChanged(addresses: String): Boolean
 
         private var _libraryLoadError: String? = null
         val libraryLoadError: String?
@@ -111,6 +113,24 @@ class ArcadiaPlusVpnService : VpnService() {
         @Volatile private var instance: ArcadiaPlusVpnService? = null
         // A previous service can still be shutting down on a worker thread.
         private val routes = PhysicalRoutePublisher()
+
+        internal fun updateUncapturedNetwork(context: Context) {
+            if (!isLibraryLoaded || transitioning || isRunning) return
+            val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
+            routes.updateWhileIdle({
+                val network = manager.activeNetwork
+                val capabilities = network?.let { manager.getNetworkCapabilities(it) }
+                val addresses = if (network != null &&
+                    capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true
+                ) {
+                    manager.getLinkProperties(network)?.dnsServers.orEmpty()
+                        .mapNotNull { it.hostAddress }.take(16)
+                } else emptyList()
+                if (network == manager.activeNetwork) {
+                    network?.networkHandle to addresses.joinToString(",")
+                } else null to ""
+            }, ::nativeNetworkChanged)
+        }
 
         private val _isStarting = AtomicBoolean(false)
 
@@ -133,9 +153,6 @@ class ArcadiaPlusVpnService : VpnService() {
             val latch = synchronized(this) {
                 if (isRunning && _vpnFd >= 0) return true
                 if (!_isStarting.get()) {
-                    // Some devices defer sticky-service restarts. An Activity
-                    // returning to the foreground can resume the saved session,
-                    // but must never undo an explicit stop or take VPN consent.
                     val prefs = context.getSharedPreferences(SESSION_PREFS, MODE_PRIVATE)
                     if (AndroidRuntime.hasOtherVpn(context) || !prefs.getBoolean("requested", false) ||
                         !prefs.contains("protectDns") ||
@@ -294,8 +311,6 @@ class ArcadiaPlusVpnService : VpnService() {
                 if (instance !== service || service.start?.session != session) return false
                 service.stopVpnInternal(stopProxy)
             } else {
-                // Consent cancellation, failed startup or a previous incomplete
-                // teardown. Recheck the session *inside* the bridge lock.
                 fun idle() = synchronized(serviceState) {
                     instance == null && session == lastConfirmed && !_isStarting.get()
                 }
@@ -344,7 +359,6 @@ class ArcadiaPlusVpnService : VpnService() {
     @Volatile private var stopped = false
     private val networkToken = Any()
     private val main = Handler(Looper.getMainLooper())
-    // A Flutter engine can disappear between establish() and confirmStarted().
     private val confirmationTimeout = Runnable {
         Thread({
             synchronized(this) {

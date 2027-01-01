@@ -198,23 +198,34 @@ class _ProfileQrScreenState extends State<ProfileQrScreen>
     try {
       await _syncCamera();
       if (!mounted || _finished) return;
-      final photo = await LocalImportFile.pickPhoto();
-      if (photo == null) return;
-      if (!mounted || _finished) {
-        photo.dispose();
+      final Set<String> codes;
+      if (PlatformUtils.isAndroid) {
+        final result = await ProfileQrPhoto.pickAndroid();
+        if (result == null) return;
+        codes = result;
+      } else {
+        final photo = await LocalImportFile.pickPhoto();
+        if (photo == null) return;
+        if (!mounted || _finished) {
+          photo.dispose();
+          return;
+        }
+        codes = {?await ProfileQrPhoto.readBuffer(photo)};
+      }
+      if (!mounted || _finished) return;
+      if (codes.isEmpty || codes.length > 8) {
+        setState(
+          () => _issue = codes.isEmpty ? _Issue.noCode : _Issue.multiple,
+        );
         return;
       }
-      final code = await ProfileQrPhoto.readBuffer(photo);
+      final valid = await compute(_validPayloads, codes);
       if (!mounted || _finished) return;
-      final payload = code == null
-          ? null
-          : await compute(ProfileQrPayload.parse, code);
-      if (!mounted || _finished) return;
-      if (payload != null) {
-        await _complete(payload);
+      if (valid.length == 1) {
+        await _complete(valid.single);
       } else {
         setState(
-          () => _issue = code == null ? _Issue.noCode : _Issue.unsupported,
+          () => _issue = valid.isEmpty ? _Issue.unsupported : _Issue.multiple,
         );
       }
     } on PlatformException catch (error) {
@@ -250,7 +261,7 @@ class _ProfileQrScreenState extends State<ProfileQrScreen>
     _Issue.unsupported => _zh ? '该二维码不含受支持的订阅地址、节点或配置。' : 'This QR code does not contain a supported subscription, node or profile.',
     _Issue.multiple =>
       _zh
-          ? '取景框内检测到多个配置，请一次扫描一个。'
+          ? '检测到多个配置，请一次扫描一个。'
           : 'Multiple profiles detected. Scan one QR code at a time.',
     _Issue.noCode =>
       _zh

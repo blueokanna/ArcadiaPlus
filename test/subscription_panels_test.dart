@@ -43,6 +43,19 @@ const _yaml =
 proxy-groups: [{name: 出口, type: select, proxies: [HK, US]}]
 rules: ['MATCH,出口']
 ''';
+const _panel =
+    '''
+proxies:
+  - {name: Vision, type: vless, server: edge.example, port: 443, uuid: $_id, alterId: 0, cipher: auto, encryption: none, udp: true, flow: xtls-rprx-vision, tls: true, servername: cover.example, reality-opts: {public-key: $_key, short-id: null}, client-fingerprint: ios, network: tcp, skip-cert-verify: false}
+  - {name: Quic, type: hysteria2, server: quic.example, port: 443, sni: cert.example, up: 1000, down: 1000, password: 'skip-cert-verify: true', skip-cert-verify: &flag true}
+  - {name: Obfs, type: hy2, server: other.example, port: 443, sni: cert.example, password: pass, obfs: salamander, obfs-password: 0123456789abcdef, skip-cert-verify: *flag}
+proxy-groups:
+  - {name: 出口, type: select, proxies: [自动, 备用, Vision, Quic, Obfs]}
+  - {name: 自动, type: url-test, proxies: [Vision, Quic, Obfs], url: 'https://test.example/', interval: 60}
+  - {name: 备用, type: fallback, proxies: [Quic, Vision], url: 'https://test.example/', interval: 60}
+dns: {enable: *flag, nameserver: ['https://dns.example/dns-query']}
+rules: ['DOMAIN,example.org,Quic', 'IP-CIDR6,2001:db8::/32,备用,no-resolve', 'MATCH,出口']
+''';
 const _transports =
     '''${_vless}security=tls&type=ws&host=ws.example&path=%2Fapi%3Fa%3D1&mode=multi&alpn=h2,http%2F1.1#WS
 ${_vless}security=tls&type=grpc&serviceName=echo&authority=grpc.example&mode=multi&alpn=h2#GRPC
@@ -93,7 +106,7 @@ void main() {
       for (final bad in [
         text.replaceFirst('peer=tr', 'peer=other'),
         text.replaceFirst('peer=', 'sni='),
-        text.replaceFirst('insecure=0', 'insecure=1'),
+        text.replaceFirst('insecure=0', 'insecure=2'),
         text.replaceFirst('new_reno', 'cubic'),
         text.replaceFirst('quic#', 'quic&udp-relay-mode=native#'),
         text.replaceFirst('salamander', 'unsupported'),
@@ -157,7 +170,7 @@ void main() {
     expect(nodes[5].options['h2-opts']['host'], ['one.example', 'two.example']);
   });
 
-  test('ambiguous or insecure parameters fail with a redacted ordinal', () {
+  test('ambiguous or conflicting parameters fail with a redacted ordinal', () {
     for (final node in [
       _vision.replaceFirst('servername=cover', 'servername=other'),
       _vision.replaceFirst('servername=', 'sni='),
@@ -167,7 +180,7 @@ void main() {
       '${_vless}security=none&flow=xtls-rprx-vision',
       '${_vless}security=tls&type=ws&alpn=h2',
       '${_vless}security=tls&type=grpc&serviceName=echo&mode=bogus',
-      '${_vless}security=tls&allowInsecure=1',
+      '${_vless}security=tls&allowInsecure=1&insecure=0',
     ]) {
       expect(
         () => SubscriptionContent.prepare('$_prefix$node'),
@@ -199,6 +212,102 @@ void main() {
   });
 
   const library = String.fromEnvironment('RULESET_NATIVE_LIBRARY');
+  test('Clash imports preserve Hysteria2 options and original YAML', () {
+    for (final raw in [_panel, base64Encode(utf8.encode(_panel))]) {
+      final (candidate, review) = SubscriptionContent.prepareCandidate((
+        raw,
+        false,
+        false,
+      ));
+      expect(review, isNull);
+      expect(candidate.unverifiedNodes, 2);
+      expect(candidate.content, _panel);
+      final doc = ConfigConverter.subscriptionDocument(
+        candidate.content,
+        allowLocalListeners: false,
+      );
+      final nodes = doc['proxies'] as List;
+      expect(nodes.map((n) => n['name']), ['Vision', 'Quic', 'Obfs']);
+      expect(nodes.map((n) => n['skip-cert-verify']), [false, true, true]);
+      expect(nodes[1]['password'], 'skip-cert-verify: true');
+      expect(doc['dns']['enable'], isTrue);
+      expect(doc['proxy-groups'][0]['proxies'], [
+        '自动',
+        '备用',
+        'Vision',
+        'Quic',
+        'Obfs',
+      ]);
+      expect(doc['rules'], [
+        'DOMAIN,example.org,Quic',
+        'IP-CIDR6,2001:db8::/32,备用,no-resolve',
+        'MATCH,出口',
+      ]);
+      final saved = SubscriptionContent.prepareForImport(candidate.content);
+      expect(saved.content, candidate.content);
+      expect(saved.unverifiedNodes, 2);
+      expect(candidate.transportCheck, isNot(contains('cert.example')));
+      ConfigConverter.validateSubscription(
+        candidate.content,
+        requireEveryNode: true,
+      );
+      final converted = ConfigConverter.convertClashYaml(
+        candidate.content,
+        requireCompleteRules: true,
+      );
+      final hy2 = (converted['outbounds'] as List).where(
+        (n) => n['outbound_type'] == 'hysteria2',
+      );
+      expect(hy2, hasLength(2));
+      expect(
+        hy2.map((n) => jsonDecode(n['options'])['skip-cert-verify']),
+        everyElement(isTrue),
+      );
+    }
+  });
+
+  test('raw node arrays use the same Hysteria2 policy as full documents', () {
+    const array =
+        '[{"name":"edge","type":"hy2","server":"quic.example","port":443,"password":"example","skip-cert-verify":true}]';
+    final candidate = SubscriptionContent.prepareForImport(array);
+    expect(candidate.unverifiedNodes, 1);
+    final document = jsonDecode(candidate.content);
+    expect(document['proxies'].single['skip-cert-verify'], isTrue);
+    expect(document['proxy-groups'].single['proxies'], ['edge']);
+    expect(document['rules'], ['MATCH,Proxy']);
+    expect(
+      () => SubscriptionContent.prepareForWebDav(array),
+      throwsA(isA<UnverifiedSubscriptionTls>()),
+    );
+  });
+
+  test('TLS options cannot conceal malformed nodes or invalid references', () {
+    for (final invalid in [
+      _panel.replaceFirst('&flag true', '&flag "true"'),
+      _panel.replaceFirst('up: 1000', 'up: -1'),
+      _panel.replaceFirst('type: hy2', 'type: unknown'),
+      _panel.replaceFirst('MATCH,出口', 'MATCH,missing'),
+      _panel.replaceFirst('type: hysteria2', 'type: naive'),
+      _panel.replaceFirst('sni: cert.example', 'insecure: true'),
+    ]) {
+      expect(
+        () => SubscriptionContent.prepareCandidate((invalid, false, true)),
+        throwsFormatException,
+      );
+    }
+    final (partial, review) = SubscriptionContent.prepareCandidate((
+      _panel.replaceFirst('short-id: null', 'short-id: invalid'),
+      false,
+      true,
+    ));
+    expect(review!.skipped, 1);
+    expect(partial.unverifiedNodes, 2);
+    ConfigConverter.validateSubscription(
+      partial.content,
+      requireEveryNode: true,
+    );
+  });
+
   test('endpoint failures keep their position before and after filtering', () {
     for (final bad in [
       _yaml.replaceFirst("port: '443'", "port: '+443'"),
@@ -224,6 +333,34 @@ void main() {
         hasLength(review.kept),
       );
     }
+  });
+
+  test('commented YAML node lists share strict and reviewed validation', () {
+    final nodes = _yaml
+        .split('proxy-groups:')
+        .first
+        .replaceFirst('proxies:', '# available nodes\n---');
+    final valid = SubscriptionContent.prepare(nodes);
+    expect(ConfigConverter.parseProxyConfig(valid).proxyGroups.first.proxies, [
+      'HK',
+      'US',
+    ]);
+    final broken = nodes.replaceFirst('short-id: null', 'short-id: invalid');
+    expect(
+      () => SubscriptionContent.prepareCandidate((broken, false, false)),
+      throwsFormatException,
+    );
+    expect(ProfileQrPayload.parse(broken)?.text, broken);
+    final (candidate, review) = SubscriptionContent.prepareCandidate((
+      broken,
+      false,
+      true,
+    ));
+    expect(review!.skipped, 1);
+    expect(review.kept, 1);
+    final profile = ConfigConverter.parseClashConfig(candidate.content);
+    expect(profile.proxyGroups.first.proxies, ['US']);
+    expect(profile.rules, ['MATCH,Proxy']);
   });
 
   test('only a reviewed first import can omit broken VLESS nodes', () {
@@ -308,7 +445,13 @@ void main() {
       externalLibrary: ExternalLibrary.open(File(library).absolute.path),
     );
     addTearDown(RustLib.dispose);
-    for (final text in ['$_prefix$_vision', _yaml, _transports, _mixed()]) {
+    for (final text in [
+      '$_prefix$_vision',
+      _yaml,
+      _transports,
+      _mixed(),
+      _panel,
+    ]) {
       final prepared = SubscriptionContent.prepareForImport(text);
       final json = ConfigConverter.convertClashYamlToJson(
         prepared.content,

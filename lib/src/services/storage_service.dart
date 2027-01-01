@@ -1,20 +1,44 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show RootIsolateToken;
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/serial_task_queue.dart';
+import '../utils/bounded_bytes.dart';
+import 'profile_download.dart';
 import 'dashboard_layout.dart';
 import 'domain_filter_settings.dart';
 import 'encrypted_dns_policy.dart';
+import 'profile_files.dart';
 import 'profile_metadata_migration.dart';
+import 'profile_preview.dart';
 import 'profile_rule_overrides.dart';
 import 'sniffer_settings.dart';
 import 'string_preference.dart';
 
 enum TunDnsMode { auto, disabled, native, hijack }
+
+typedef ProfileFileStamp = ({
+  String path,
+  String previewIndex,
+  int revision,
+  int size,
+  DateTime modified,
+});
+
+typedef PreviewRequest = (ProfileFileStamp, RootIsolateToken?);
+
+extension ProfileReadRequest on ProfileFileStamp {
+  PreviewRequest get preview => (
+    this,
+    Platform.isAndroid && previewIndex.isNotEmpty
+        ? RootIsolateToken.instance
+        : null,
+  );
+}
 
 /// DNS settings model.
 ///
@@ -424,6 +448,11 @@ class ProfileConfig {
   final int autoUpdateInterval; // in minutes
   final String ruleOverrides;
   final bool localListeners;
+  final int providerRevision;
+  final String previewIndex;
+
+  /// Millisecond deadlines in source order. Zero means manual refresh only.
+  final List<int> providerRefreshAt;
 
   ProfileConfig({
     required this.id,
@@ -438,7 +467,11 @@ class ProfileConfig {
     this.autoUpdateInterval = defaultUpdateInterval,
     this.ruleOverrides = '',
     this.localListeners = false,
-  }) : autoUpdate = autoUpdate ?? type == 'url';
+    this.providerRevision = 0,
+    this.previewIndex = '',
+    this.providerRefreshAt = const [],
+  }) : autoUpdate =
+           autoUpdate ?? (type == 'url' || providerRefreshAt.isNotEmpty);
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -453,6 +486,9 @@ class ProfileConfig {
     'autoUpdateInterval': autoUpdateInterval,
     if (ruleOverrides.isNotEmpty) 'ruleOverrides': ruleOverrides,
     if (localListeners) 'localListeners': true,
+    if (providerRevision != 0) 'providerRevision': providerRevision,
+    if (previewIndex.isNotEmpty) 'previewIndex': previewIndex,
+    if (providerRefreshAt.isNotEmpty) 'providerRefreshAt': providerRefreshAt,
   };
 
   factory ProfileConfig.fromJson(Map<String, dynamic> json) => ProfileConfig(
@@ -473,6 +509,11 @@ class ProfileConfig {
         json['autoUpdateInterval'] as int? ?? defaultUpdateInterval,
     ruleOverrides: json['ruleOverrides'] as String? ?? '',
     localListeners: json['type'] == 'file' && json['localListeners'] == true,
+    providerRevision: json['providerRevision'] as int? ?? 0,
+    previewIndex: json['previewIndex'] as String? ?? '',
+    providerRefreshAt: List<int>.unmodifiable(
+      json['providerRefreshAt'] as List? ?? const [],
+    ),
   );
 
   ProfileConfig copyWith({
@@ -487,6 +528,9 @@ class ProfileConfig {
     bool? autoUpdate,
     int? autoUpdateInterval,
     String? ruleOverrides,
+    int? providerRevision,
+    String? previewIndex,
+    List<int>? providerRefreshAt,
   }) {
     return ProfileConfig(
       id: id ?? this.id,
@@ -501,6 +545,9 @@ class ProfileConfig {
       autoUpdateInterval: autoUpdateInterval ?? this.autoUpdateInterval,
       ruleOverrides: ruleOverrides ?? this.ruleOverrides,
       localListeners: (type ?? this.type) == 'file' && localListeners,
+      providerRevision: providerRevision ?? this.providerRevision,
+      previewIndex: previewIndex ?? this.previewIndex,
+      providerRefreshAt: providerRefreshAt ?? this.providerRefreshAt,
     );
   }
 }
@@ -795,9 +842,9 @@ class StorageService {
     await Directory('$_dataDir/config').create(recursive: true);
     try {
       await migrateProfileMetadata(_prefs!, Directory('$_dataDir/profiles'));
-    } catch (error) {
-      // Keep the legacy preference on failure; the next startup can retry.
-      debugPrint('Profile metadata migration deferred: $error');
+    } catch (_) {
+      // The legacy preference can contain a complete subscription.
+      debugPrint('Profile metadata migration deferred');
     }
   }
 
@@ -811,17 +858,34 @@ class StorageService {
   // ==================== Profile Management ====================
 
   Future<List<ProfileConfig>> getProfiles() async {
-    final profilesJson = _prefs?.getString('profiles');
-    if (profilesJson == null) return [];
-
     try {
-      final List<dynamic> decoded = jsonDecode(profilesJson);
-      return decoded
-          .map((e) => ProfileConfig.fromJson(e as Map<String, dynamic>))
-          .toList();
-    } catch (e) {
-      debugPrint('Failed to load profiles: $e');
+      return _readProfiles();
+    } on FormatException {
+      debugPrint('Could not read profile metadata');
       return [];
+    }
+  }
+
+  // Only the list view can fall back to an empty list. Treating a damaged
+  // catalog as empty during an import would overwrite every existing entry.
+  List<ProfileConfig> _readProfiles() {
+    try {
+      final profilesJson = _prefs?.getString('profiles');
+      if (profilesJson == null) return [];
+      final List<dynamic> decoded = jsonDecode(profilesJson);
+      final ids = <String>{};
+      final profiles = <ProfileConfig>[];
+      for (final record in decoded) {
+        final profile = ProfileConfig.fromJson(record as Map<String, dynamic>);
+        if (!ids.add(checkedProfileId(profile.id))) {
+          throw const FormatException('Duplicate profile ID');
+        }
+        profiles.add(profile);
+      }
+      return profiles;
+    } catch (_) {
+      // JSON decoder errors may quote the URL and its access token.
+      throw const FormatException('Invalid profile metadata');
     }
   }
 
@@ -835,6 +899,21 @@ class StorageService {
     List<ProfileConfig> profiles, {
     Future<void> Function()? afterWrite,
   }) => _profileChanges.run(() async {
+    _readProfiles();
+    if (profiles
+            .map((profile) => checkedProfileId(profile.id))
+            .toSet()
+            .length !=
+        profiles.length) {
+      throw const FormatException('Duplicate profile ID');
+    }
+    await _saveProfiles(profiles, afterWrite: afterWrite);
+  });
+
+  Future<void> _saveProfiles(
+    List<ProfileConfig> profiles, {
+    Future<void> Function()? afterWrite,
+  }) async {
     final preferences = _prefs;
     final directory = _dataDir;
     if (preferences == null || directory == null) {
@@ -850,45 +929,112 @@ class StorageService {
       afterWrite: afterWrite,
     );
     _profileRevision++;
-  });
+  }
 
-  Future<void> addProfile(ProfileConfig profile, {String? content}) async {
-    final profiles = await getProfiles();
+  /// Resolve the order against the catalog at commit time. Refresh and reorder
+  /// share the same lock so an order change cannot replace newer metadata.
+  Future<List<ProfileConfig>?> reorderProfiles(List<String> ids) {
+    final order = List<String>.of(ids, growable: false);
+    return _profileChanges.run(() async {
+      final current = _readProfiles();
+      if (order.isEmpty || order.length != current.length) return null;
+      final remaining = {for (final profile in current) profile.id: profile};
+      final sorted = <ProfileConfig>[];
+      for (final id in order) {
+        final profile = remaining.remove(id);
+        if (profile == null) return null;
+        sorted.add(profile);
+      }
+      await _saveProfiles(sorted);
+      return sorted;
+    });
+  }
+
+  File _profileFile(String id) =>
+      File('$_dataDir/profiles/${checkedProfileId(id)}.yaml');
+
+  File _snapshot(ProfileConfig profile) => File(
+    '$_dataDir/profiles/${checkedProfileId(profile.id)}.${profile.providerRevision}.nodes',
+  );
+
+  Future<void> _discardSnapshot(ProfileConfig? profile) async {
+    if (profile == null || profile.providerRevision == 0) return;
+    try {
+      await _snapshot(profile).delete();
+    } on FileSystemException {
+      // A retired snapshot cannot roll back a completed metadata commit.
+    }
+  }
+
+  Future<void> _commitProfile(
+    List<ProfileConfig> profiles,
+    ProfileConfig profile,
+    ProfileConfig? previous,
+    String? content,
+    String? snapshot,
+  ) async {
+    checkedProfileId(profile.id);
+    final replacing =
+        (previous?.providerRevision ?? 0) != profile.providerRevision;
+    if ((replacing && profile.providerRevision != 0) != (snapshot != null)) {
+      throw StateError('Missing or stale provider snapshot');
+    }
+    // Stage the new generation before publishing its pointer. The source is
+    // still replaced atomically by saveProfileConfig, with preference rollback.
+    try {
+      if (snapshot != null) {
+        await _replaceProfileText(_snapshot(profile), snapshot);
+      }
+      await _saveProfiles(
+        profiles,
+        afterWrite: content == null
+            ? null
+            : () => saveProfileConfig(profile.id, content),
+      );
+    } catch (_) {
+      if (snapshot != null) await _discardSnapshot(profile);
+      rethrow;
+    }
+    if (replacing) await _discardSnapshot(previous);
+  }
+
+  Future<void> addProfile(
+    ProfileConfig profile, {
+    String? content,
+    String? snapshot,
+  }) => _profileChanges.run(() async {
+    final profiles = _readProfiles();
     if (profiles.any((p) => p.id == profile.id)) {
       throw StateError('Profile already exists');
     }
     profiles.add(profile);
-    await saveProfiles(
-      profiles,
-      afterWrite: content == null
-          ? null
-          : () => saveProfileConfig(profile.id, content),
-    );
-  }
+    await _commitProfile(profiles, profile, null, content, snapshot);
+  });
 
-  Future<void> updateProfile(ProfileConfig profile, {String? content}) async {
-    final profiles = await getProfiles();
+  Future<void> updateProfile(
+    ProfileConfig profile, {
+    String? content,
+    String? snapshot,
+  }) => _profileChanges.run(() async {
+    final profiles = _readProfiles();
     final index = profiles.indexWhere((p) => p.id == profile.id);
     if (index == -1) throw StateError('Profile not found');
+    final previous = profiles[index];
     profiles[index] = profile;
-    await saveProfiles(
-      profiles,
-      afterWrite: content == null
-          ? null
-          : () => saveProfileConfig(profile.id, content),
-    );
-  }
+    await _commitProfile(profiles, profile, previous, content, snapshot);
+  });
 
-  Future<void> deleteProfile(String id) async {
-    final profiles = await getProfiles();
+  Future<void> deleteProfile(String id) => _profileChanges.run(() async {
+    final profiles = _readProfiles();
+    final configFile = _profileFile(id);
+    final previous = profiles.where((p) => p.id == id).firstOrNull;
     profiles.removeWhere((p) => p.id == id);
     Future<void> deleteConfig() async {
-      final configFile = File('$_dataDir/profiles/$id.yaml');
       if (await configFile.exists()) await configFile.delete();
     }
 
     final active = await getActiveProfileId() == id;
-    await saveProfiles(
+    await _saveProfiles(
       profiles,
       afterWrite: active
           ? () => _savePreference(
@@ -898,16 +1044,23 @@ class StorageService {
             )
           : deleteConfig,
     );
-  }
+    await _discardSnapshot(previous);
+  });
 
   Future<void> saveProfileConfig(String profileId, String configContent) async {
-    final configFile = File('$_dataDir/profiles/$profileId.yaml');
+    await _replaceProfileText(_profileFile(profileId), configContent);
+    _profileRevision++;
+  }
+
+  static Future<void> _replaceProfileText(
+    File configFile,
+    String configContent,
+  ) async {
     final staging = await configFile.parent.createTemp('.profile-');
     try {
       final candidate = File('${staging.path}/profile.yaml');
-      await candidate.writeAsString(configContent, flush: true);
+      await writeProfileText(candidate, configContent);
       await candidate.rename(configFile.path);
-      _profileRevision++;
     } finally {
       try {
         await staging.delete(recursive: true);
@@ -918,17 +1071,60 @@ class StorageService {
   }
 
   Future<int?> getProfileConfigSize(String profileId) async {
-    final stat = await File('$_dataDir/profiles/$profileId.yaml').stat();
+    final stat = await _profileFile(profileId).stat();
     return stat.type == FileSystemEntityType.file ? stat.size : null;
   }
 
   Future<String?> getProfileConfig(String profileId) async {
-    final configFile = File('$_dataDir/profiles/$profileId.yaml');
+    final configFile = _profileFile(profileId);
     if (await configFile.exists()) {
-      return configFile.readAsString();
+      return readProfileText(configFile.path);
     }
     return null;
   }
+
+  static Future<String> readProfileText(String path) => boundedBytes(
+    File(path).openRead(),
+    ProfileDownload.maxBytes,
+    overflow: const SubscriptionTooLarge(),
+  ).transform(utf8.decoder).join();
+
+  static Future<String> readPreview(PreviewRequest request) async =>
+      (await readPreviewData(request)).source;
+
+  /// A verified cut is always a nonempty rules list. An invalid index falls
+  /// back to the full file, which can legitimately have an empty list.
+  static Future<({String source, bool rulesOmitted})> readPreviewData(
+    PreviewRequest request,
+  ) async {
+    final (stamp, root) = request;
+    final preview = await ProfilePreview.read(
+      stamp.path,
+      stamp.previewIndex,
+      root,
+    );
+    return (
+      source: preview ?? await readProfileText(stamp.path),
+      rulesOmitted: preview != null,
+    );
+  }
+
+  Future<ProfileFileStamp?> resolvedFileStamp(String id) =>
+      _profileChanges.run(() async {
+        final profile = _readProfiles().where((p) => p.id == id).firstOrNull;
+        final file = profile != null && profile.providerRevision != 0
+            ? _snapshot(profile)
+            : _profileFile(id);
+        final stat = await file.stat();
+        if (stat.type != FileSystemEntityType.file) return null;
+        return (
+          path: file.path,
+          previewIndex: profile?.previewIndex ?? '',
+          revision: _profileRevision,
+          size: stat.size,
+          modified: stat.modified,
+        );
+      });
 
   /// Runtime and validation share the same effective document. The raw file is
   /// kept available for subscription comparison and source editing.
@@ -944,16 +1140,28 @@ class StorageService {
             await _effectiveProfile(id) == source,
       );
 
+  Future<String?> _profileSource(String id, ProfileConfig? profile) async {
+    if (profile != null && profile.providerRevision != 0) {
+      return readProfileText(_snapshot(profile).path);
+    }
+    return getProfileConfig(id);
+  }
+
+  Future<String?> getResolvedProfileConfig(String id) => _profileChanges.run(
+    () async {
+      final profiles = _readProfiles();
+      return _profileSource(id, profiles.where((p) => p.id == id).firstOrNull);
+    },
+  );
+
   Future<String?> _effectiveProfile(String profileId) async {
-    final source = await getProfileConfig(profileId);
+    final profiles = _readProfiles();
+    final profile = profiles
+        .where((profile) => profile.id == profileId)
+        .firstOrNull;
+    final source = await _profileSource(profileId, profile);
     if (source == null) return null;
-    final profiles = await getProfiles();
-    final overrides =
-        profiles
-            .where((profile) => profile.id == profileId)
-            .firstOrNull
-            ?.ruleOverrides ??
-        '';
+    final overrides = profile?.ruleOverrides ?? '';
     return overrides.isEmpty
         ? source
         : compute(ProfileRuleOverrides.compose, (source, overrides));
@@ -965,8 +1173,21 @@ class StorageService {
     return _prefs?.getString('activeProfileId');
   }
 
-  Future<void> setActiveProfileId(String? id) =>
-      _savePreference('activeProfileId', id);
+  Future<void> setActiveProfileId(String? id) => _profileChanges.run(
+    () => _savePreference(
+      'activeProfileId',
+      id == null ? null : checkedProfileId(id),
+    ),
+  );
+
+  Future<void> activateProfile(String id) => _profileChanges.run(() async {
+    final profiles = _readProfiles();
+    if (!profiles.any((profile) => profile.id == id) ||
+        (await getProfileConfigSize(id) ?? 0) == 0) {
+      throw StateError('Profile config not found');
+    }
+    await _savePreference('activeProfileId', id);
+  });
 
   // ==================== Network Settings ====================
 

@@ -31,6 +31,7 @@ class _ProxiesScreenState extends State<ProxiesScreen> {
   void initState() {
     super.initState();
     _pageState = context.read<ProxiesProvider>();
+    _pageState!.retainView();
     _searchController.text = _pageState!.searchQuery;
     _openGroup();
   }
@@ -55,7 +56,9 @@ class _ProxiesScreenState extends State<ProxiesScreen> {
 
   @override
   void dispose() {
-    _pageState?.searchQuery = _searchController.text;
+    _pageState
+      ?..searchQuery = _searchController.text
+      ..releaseView();
     _searchController.dispose();
     super.dispose();
   }
@@ -286,6 +289,21 @@ IconData _groupIcon(String type) => switch (type.toLowerCase()) {
   _ => Icons.layers_outlined,
 };
 
+String _failureLabel(BuildContext context, LatencyResult result) {
+  final zh = Localizations.localeOf(context).languageCode == 'zh';
+  return switch (result.error) {
+    'timeout' => AppLocalizations.of(context)?.timeout ?? 'Timeout',
+    'certificate' => zh ? '证书验证失败' : 'Invalid certificate',
+    'tls' => zh ? 'TLS 握手失败' : 'TLS handshake',
+    'dns' => zh ? 'DNS 解析失败' : 'DNS lookup',
+    'authentication' => zh ? '认证失败' : 'Authentication',
+    'refused' => zh ? '连接被拒绝' : 'Refused',
+    'unreachable' => zh ? '网络不可达' : 'Unreachable',
+    final String s when RegExp(r'^HTTP [1-5]\d\d$').hasMatch(s) => s,
+    _ => AppLocalizations.of(context)?.failed ?? 'Failed',
+  };
+}
+
 class _RelayResult extends StatelessWidget {
   const _RelayResult({required this.group});
   final ParsedProxyGroup group;
@@ -309,7 +327,7 @@ class _RelayResult extends StatelessWidget {
             LatencyBadge(
               text: result.isSuccess
                   ? '${result.latencyMs} ms'
-                  : (zh ? '失败' : 'Failed'),
+                  : _failureLabel(context, result),
               milliseconds: result.latencyMs,
               failed: !result.isSuccess,
             ),
@@ -464,7 +482,7 @@ class _NodeGrid extends StatelessWidget {
               );
             }
             return MotionSection(
-              key: ValueKey((group.name, name)),
+              key: ValueKey((group.name, name, index)),
               index: index,
               child: _NodeItem(
                 group: group.name,
@@ -576,7 +594,7 @@ class _NodeItem extends StatelessWidget {
           ? l10n?.notTested ?? 'Not tested'
           : latency.isSuccess
           ? '${latency.latencyMs} ms'
-          : l10n?.failed ?? 'Failed',
+          : _failureLabel(context, latency),
     );
   }
 }

@@ -1,8 +1,9 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../utils/bounded_bytes.dart';
 import 'maintenance_http.dart';
 
 final class SubscriptionStatus extends http.ClientException {
@@ -15,13 +16,17 @@ final class SubscriptionTooLarge extends FormatException {
   const SubscriptionTooLarge() : super('Subscription exceeds the size limit');
 }
 
+final class SubscriptionEncoding extends FormatException {
+  const SubscriptionEncoding() : super('Expected UTF-8 subscription content');
+}
+
 /// Bounds decoded response bytes, including chunked/compressed subscriptions.
 /// Closing the owned client also cancels a timed-out request or response stream.
 abstract final class ProfileDownload {
   static const maxBytes = 16 * 1024 * 1024;
   static const timeout = Duration(seconds: 30);
   static final _install = RegExp(
-    r'^(?:(?:clash|clash-meta|clash-verge|mihomo)://install-config|sing-box://import-remote-profile)/?\?',
+    r'^(?:(?:clash|clash-meta|clash-verge|mihomo|surge)://install-config|surge:///install-config|sing-box://import-remote-profile)/?\?',
     caseSensitive: false,
   );
   static final _invalid = RegExp(r'[\x00-\x1f\x7f\\]|%(?![0-9a-fA-F]{2})');
@@ -80,12 +85,14 @@ abstract final class ProfileDownload {
     return address;
   }
 
-  static Future<http.Response> get(
+  static Future<({String body, Map<String, String> headers})> get(
     Uri uri, {
     http.Client Function()? clientFactory,
     Future<void>? abortTrigger,
     int byteLimit = maxBytes,
     Duration deadline = timeout,
+    Map<String, String> providerHeaders = const {},
+    void Function(int bytes)? onBytes,
   }) async {
     if (!_validUrl(uri)) {
       throw const FormatException(
@@ -100,14 +107,14 @@ abstract final class ProfileDownload {
           client,
           uri.removeFragment(),
           abortTrigger,
+          providerHeaders,
         );
         if (response.statusCode != 200) {
           await response.stream.listen((_) {}).cancel();
           throw SubscriptionStatus(response.statusCode);
         }
-        return http.Response.bytes(
-          await readBody(response, byteLimit),
-          response.statusCode,
+        return (
+          body: await readText(response, byteLimit, onBytes: onBytes),
           headers: response.headers,
         );
       })().timeout(deadline);
@@ -116,21 +123,30 @@ abstract final class ProfileDownload {
     }
   }
 
-  static Future<Uint8List> readBody(
+  /// Decode across chunk boundaries without retaining the input chunks or
+  /// allocating a second contiguous byte array for the complete response.
+  static Future<String> readText(
     http.StreamedResponse response,
-    int limit,
-  ) async {
+    int limit, {
+    void Function(int bytes)? onBytes,
+  }) async {
     if ((response.contentLength ?? 0) > limit) {
       throw const SubscriptionTooLarge();
     }
-    final bytes = BytesBuilder(copy: false);
-    await for (final chunk in response.stream) {
-      if (chunk.length > limit - bytes.length) {
-        throw const SubscriptionTooLarge();
-      }
-      bytes.add(chunk);
+    final bounded = boundedBytes(
+      response.stream,
+      limit,
+      overflow: const SubscriptionTooLarge(),
+      onBytes: onBytes,
+    );
+    try {
+      return await bounded.transform(utf8.decoder).join();
+    } on SubscriptionTooLarge {
+      rethrow;
+    } on FormatException {
+      // A decoder exception can include the bytes surrounding the error.
+      throw const SubscriptionEncoding();
     }
-    return bytes.takeBytes();
   }
 
   static bool _validUrl(Uri uri) =>
@@ -145,6 +161,7 @@ abstract final class ProfileDownload {
     http.Client client,
     Uri uri,
     Future<void>? abortTrigger,
+    Map<String, String> providerHeaders,
   ) async {
     final visited = <Uri>{};
     for (var redirects = 0; redirects <= 5; redirects++) {
@@ -155,7 +172,8 @@ abstract final class ProfileDownload {
             ..headers.addAll({
               'User-Agent': 'ArcadiaPlus/1.1 (Clash.Meta compatible)',
               'Accept': 'application/yaml, text/yaml, application/json, text/plain, */*;q=0.5',
-            });
+            })
+            ..headers.addAll(providerHeaders);
       final response = await client.send(request);
       if (!const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
         return response;
@@ -178,6 +196,9 @@ abstract final class ProfileDownload {
           (uri.scheme == 'https' && next.scheme != 'https')) {
         throw const FormatException('Subscription redirect is unsafe');
       }
+      // A redirect to a CDN must never carry credentials or private headers
+      // from the provider, even if a later redirect goes back to its origin.
+      if (next.origin != uri.origin) providerHeaders = const {};
       uri = next;
     }
     throw const FormatException('Subscription redirect could not be resolved');

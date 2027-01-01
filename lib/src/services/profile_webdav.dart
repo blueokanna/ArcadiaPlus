@@ -3,10 +3,26 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:http/http.dart' as http;
 
+import '../utils/bounded_bytes.dart';
 import '../utils/serial_task_queue.dart';
 import 'maintenance_http.dart';
 import 'profile_download.dart';
 import 'subscription_content.dart';
+
+final class _ProfileUpload extends http.BaseRequest {
+  _ProfileUpload(Uri resource, this._source, int length)
+    : super('PUT', resource) {
+    contentLength = length;
+  }
+
+  final String _source;
+
+  @override
+  http.ByteStream finalize() {
+    super.finalize();
+    return http.ByteStream(utf8Blocks(_source));
+  }
+}
 
 /// One HTTPS document. Authentication and the revision stay in this session.
 /// Preserve the original configuration dialect for the local profile editor.
@@ -51,7 +67,7 @@ final class ProfileWebDav {
   }
 
   Future<T> _exchange<T>(
-    http.Request request,
+    http.BaseRequest request,
     Future<T> Function(http.StreamedResponse) received,
   ) async {
     request.followRedirects = false;
@@ -80,18 +96,25 @@ final class ProfileWebDav {
     final (source, tag) = await _exchange(http.Request('GET', _resource), (
       response,
     ) async {
-      final bytes = await ProfileDownload.readBody(
+      final text = await ProfileDownload.readText(
         response,
         ProfileDownload.maxBytes,
       );
-      return (utf8.decode(bytes), response.headers['etag']);
+      return (text, response.headers['etag']);
     });
+    // The import screen reports the affected nodes after validation. Only
+    // uploads use the stricter policy for sharing a profile with another host.
     final profile = await compute(SubscriptionContent.prepare, source);
     if (tag != null && RegExp(r'^"[\x21\x23-\x7e]*"$').hasMatch(tag)) {
       _revision = tag;
     }
     return profile;
   });
+
+  static (String, int) _prepareUpload(String document) {
+    final source = SubscriptionContent.prepareForWebDav(document);
+    return (source, utf8Length(source));
+  }
 
   Future<void> store(String document, {bool replace = false}) {
     final revision = _revision;
@@ -100,8 +123,8 @@ final class ProfileWebDav {
         throw StateError('Missing or superseded strong ETag');
       }
       _revision = null;
-      final profile = await compute(SubscriptionContent.prepare, document);
-      final request = http.Request('PUT', _resource);
+      final (profile, length) = await compute(_prepareUpload, document);
+      final request = _ProfileUpload(_resource, profile, length);
       if (replace) {
         request.headers['If-Match'] = revision!;
       } else {
@@ -110,7 +133,6 @@ final class ProfileWebDav {
       request.headers['Content-Type'] = profile.trimLeft().startsWith('{')
           ? 'application/json'
           : 'application/yaml';
-      request.bodyBytes = utf8.encode(profile);
       await _exchange(
         request,
         (response) => response.stream.listen(null).cancel(),

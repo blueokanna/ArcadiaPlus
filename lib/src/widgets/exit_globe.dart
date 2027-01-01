@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import '../providers/app_state_provider.dart';
 import '../services/exit_ip_service.dart';
 import '../theme/app_motion.dart';
+import '../utils/app_lifecycle.dart';
 import '../utils/app_memory_policy.dart';
 import '../utils/app_render_policy.dart';
 import 'exit_globe_land.dart';
@@ -42,6 +43,7 @@ class _ExitGlobeState extends State<ExitGlobe> {
   @override
   void initState() {
     super.initState();
+    AppLifecycle.instance.visible.addListener(_syncClock);
     AppMemoryPolicy.underPressure.addListener(_syncClock);
     AppRenderPolicy.limited.addListener(_syncClock);
   }
@@ -57,6 +59,7 @@ class _ExitGlobeState extends State<ExitGlobe> {
   void _syncClock() {
     final interval =
         !_animate ||
+            !AppLifecycle.instance.isVisible ||
             widget.coordinates == null ||
             AppMemoryPolicy.underPressure.value
         ? null
@@ -93,6 +96,7 @@ class _ExitGlobeState extends State<ExitGlobe> {
   @override
   void dispose() {
     _clock?.cancel();
+    AppLifecycle.instance.visible.removeListener(_syncClock);
     AppMemoryPolicy.underPressure.removeListener(_syncClock);
     AppRenderPolicy.limited.removeListener(_syncClock);
     _phase.dispose();

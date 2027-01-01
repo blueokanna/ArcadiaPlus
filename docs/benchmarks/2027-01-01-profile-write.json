@@ -1,0 +1,189 @@
+{
+  "date": "2027-01-01",
+  "baseRevision": "1c3971fe19a6db99657db9192158c0c4bf3cc1f5",
+  "platform": "Windows x64",
+  "dart": "Dart SDK version: 3.14.4 (stable) (Tue Dec 15 00:00:34 2026 -0800) on \"windows_x64\"",
+  "scope": "Local development sources on a shared host. Six fresh AOT processes per input and method, alternating order. Each writes and flushes one 16 MiB file to the same local volume. Timings include open, write, flush and close. Every run verified length and full decoded content after sampling. No network or mobile device is involved.",
+  "metric": "ProcessInfo.maxRss before opening the file and after closing it. Peak growth measures the change in process high-water mark, including runtime allocations. Elapsed times are wall clock microseconds.",
+  "methods": {
+    "whole": "File.writeAsString with flush enabled",
+    "blocks": "writeProfileText using blocks of at most 16,384 UTF-16 code units and a final flush"
+  },
+  "script": "scripts/benchmark_profile_write.dart",
+  "sourcesSha256": {
+    "scripts/benchmark_profile_write.dart": "3f79da7013d70e14726ea03537b2aeeb8009c9b8805bd40f7194c37eefa18613",
+    "lib/src/services/profile_files.dart": "15205effc52421fabfb86e251c02980a9d1d0925ce59edebc6d0269fec8aad23",
+    "lib/src/utils/bounded_bytes.dart": "c4d0487fc3580d4f3d2484edfc61b804df343509f7d20dfad9eb9aa71b087086"
+  },
+  "inputBytes": 16777216,
+  "samples": [
+    {
+      "mode": "whole",
+      "input": "ascii",
+      "elapsedUs": 92714,
+      "beforeBytes": 47226880,
+      "peakBytes": 64073728
+    },
+    {
+      "mode": "blocks",
+      "input": "ascii",
+      "elapsedUs": 164657,
+      "beforeBytes": 47284224,
+      "peakBytes": 47636480
+    },
+    {
+      "mode": "whole",
+      "input": "unicode",
+      "elapsedUs": 86413,
+      "beforeBytes": 40513536,
+      "peakBytes": 77516800
+    },
+    {
+      "mode": "blocks",
+      "input": "unicode",
+      "elapsedUs": 123355,
+      "beforeBytes": 40480768,
+      "peakBytes": 44265472
+    },
+    {
+      "mode": "blocks",
+      "input": "ascii",
+      "elapsedUs": 180462,
+      "beforeBytes": 47210496,
+      "peakBytes": 47738880
+    },
+    {
+      "mode": "whole",
+      "input": "ascii",
+      "elapsedUs": 91044,
+      "beforeBytes": 47239168,
+      "peakBytes": 64077824
+    },
+    {
+      "mode": "blocks",
+      "input": "unicode",
+      "elapsedUs": 116613,
+      "beforeBytes": 40509440,
+      "peakBytes": 44290048
+    },
+    {
+      "mode": "whole",
+      "input": "unicode",
+      "elapsedUs": 77596,
+      "beforeBytes": 40566784,
+      "peakBytes": 77553664
+    },
+    {
+      "mode": "whole",
+      "input": "ascii",
+      "elapsedUs": 107680,
+      "beforeBytes": 47230976,
+      "peakBytes": 64114688
+    },
+    {
+      "mode": "blocks",
+      "input": "ascii",
+      "elapsedUs": 183196,
+      "beforeBytes": 47226880,
+      "peakBytes": 47677440
+    },
+    {
+      "mode": "whole",
+      "input": "unicode",
+      "elapsedUs": 84366,
+      "beforeBytes": 40497152,
+      "peakBytes": 77574144
+    },
+    {
+      "mode": "blocks",
+      "input": "unicode",
+      "elapsedUs": 113222,
+      "beforeBytes": 40513536,
+      "peakBytes": 44290048
+    },
+    {
+      "mode": "blocks",
+      "input": "ascii",
+      "elapsedUs": 137518,
+      "beforeBytes": 47218688,
+      "peakBytes": 47591424
+    },
+    {
+      "mode": "whole",
+      "input": "ascii",
+      "elapsedUs": 85185,
+      "beforeBytes": 47222784,
+      "peakBytes": 64086016
+    },
+    {
+      "mode": "blocks",
+      "input": "unicode",
+      "elapsedUs": 123235,
+      "beforeBytes": 40493056,
+      "peakBytes": 44290048
+    },
+    {
+      "mode": "whole",
+      "input": "unicode",
+      "elapsedUs": 97784,
+      "beforeBytes": 40509440,
+      "peakBytes": 91029504
+    },
+    {
+      "mode": "whole",
+      "input": "ascii",
+      "elapsedUs": 98671,
+      "beforeBytes": 47235072,
+      "peakBytes": 64131072
+    },
+    {
+      "mode": "blocks",
+      "input": "ascii",
+      "elapsedUs": 167947,
+      "beforeBytes": 47222784,
+      "peakBytes": 47595520
+    },
+    {
+      "mode": "whole",
+      "input": "unicode",
+      "elapsedUs": 103658,
+      "beforeBytes": 40517632,
+      "peakBytes": 77553664
+    },
+    {
+      "mode": "blocks",
+      "input": "unicode",
+      "elapsedUs": 118780,
+      "beforeBytes": 40497152,
+      "peakBytes": 44290048
+    },
+    {
+      "mode": "blocks",
+      "input": "ascii",
+      "elapsedUs": 160509,
+      "beforeBytes": 47222784,
+      "peakBytes": 49938432
+    },
+    {
+      "mode": "whole",
+      "input": "ascii",
+      "elapsedUs": 117869,
+      "beforeBytes": 47218688,
+      "peakBytes": 64045056
+    },
+    {
+      "mode": "blocks",
+      "input": "unicode",
+      "elapsedUs": 116582,
+      "beforeBytes": 40505344,
+      "peakBytes": 44310528
+    },
+    {
+      "mode": "whole",
+      "input": "unicode",
+      "elapsedUs": 87301,
+      "beforeBytes": 40513536,
+      "peakBytes": 77565952
+    }
+  ]
+}

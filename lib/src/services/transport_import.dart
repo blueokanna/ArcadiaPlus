@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-import 'package:yaml/yaml.dart';
-
 import 'profile_yaml.dart';
 
 /// Link formats that carry protocol configuration outside URI query fields.
@@ -51,6 +49,102 @@ abstract final class TransportImport {
   static const _invalid = FormatException('Invalid transport parameters');
   static final _controls = RegExp(r'[\x00-\x1f\x7f]');
 
+  // Mihomo uses decimal units and distinguishes bits from bytes. Corduit
+  // stores whole Mbps. Reject fractional or overflowing rates before rounding
+  // could turn a bandwidth cap into an unlimited connection.
+  static final _bandwidth = RegExp(r'^(\d{1,16})(?:[ \t]*([KMGT]?)([bB])ps)?$');
+
+  static int megabits(Object? value) {
+    if (value is int && value >= 0 && value <= 0xffffffff) return value;
+    if (value is! String || value.length > 64) throw _invalid;
+    final m = _bandwidth.firstMatch(value);
+    if (m == null) throw _invalid;
+    final amount = int.parse(m[1]!, radix: 10);
+    final scale =
+        switch (m[2]) {
+          '' => 1,
+          'K' => 1000,
+          'G' => 1000000000,
+          'T' => 1000000000000,
+          _ => 1000000,
+        } *
+        (m[3] == 'B' ? 8 : 1);
+    if (amount > 0xffffffff * 1000000 ~/ scale) throw _invalid;
+    final bits = amount * scale;
+    if (bits % 1000000 != 0) throw _invalid;
+    return bits ~/ 1000000;
+  }
+
+  /// SIP003 names an in-process transport. Never interpret a plugin value as
+  /// an executable or a command line. URI decoding happens at the link boundary.
+  static Map<String, dynamic> sip003(String plugin, String arguments) {
+    final obfs = const {'obfs', 'simple-obfs', 'obfs-local'}.contains(plugin);
+    if (!obfs && plugin != 'v2ray-plugin' && plugin != 'shadow-tls' ||
+        arguments.length > 8192 ||
+        _controls.hasMatch(arguments)) {
+      throw _invalid;
+    }
+    final fields = <String, dynamic>{};
+    final token = StringBuffer();
+    var escaped = false;
+    void accept() {
+      final part = token.toString();
+      token.clear();
+      if (part.isEmpty) return;
+      final split = part.indexOf('=');
+      var key = split < 0 ? part : part.substring(0, split);
+      final value = split < 0 ? null : part.substring(split + 1);
+      if (obfs) {
+        key = switch (key) {
+          'obfs' => 'mode',
+          'obfs-host' => 'host',
+          'obfs-uri' => 'uri',
+          _ => key,
+        };
+      }
+      if (fields.containsKey(key)) throw _invalid;
+      if (plugin == 'v2ray-plugin' &&
+          const {'tls', 'mux', 'skip-cert-verify'}.contains(key)) {
+        fields[key] = switch (value?.toLowerCase()) {
+          null || '1' || 'true' => true,
+          '0' || 'false' => false,
+          _ => throw _invalid,
+        };
+      } else if (plugin == 'shadow-tls' && key == 'version') {
+        fields[key] = int.tryParse(value ?? '', radix: 10) ?? (throw _invalid);
+      } else {
+        final allowed = obfs
+            ? const {'mode', 'host', 'uri', 'path', 'method'}
+            : plugin == 'v2ray-plugin'
+            ? const {'mode', 'host', 'path', 'sni'}
+            : const {'host', 'password'};
+        if (!allowed.contains(key) || value == null || value.isEmpty) {
+          throw _invalid;
+        }
+        fields[key] = value;
+      }
+    }
+
+    for (var i = 0; i < arguments.length; i++) {
+      final c = arguments[i];
+      if (escaped) {
+        if (!r'\;=:'.contains(c)) throw _invalid;
+        token.write(c);
+        escaped = false;
+      } else if (c == r'\') {
+        escaped = true;
+      } else if (c == ';') {
+        accept();
+      } else {
+        token.write(c);
+      }
+    }
+    if (escaped) throw _invalid;
+    accept();
+    if (fields.containsKey('path') && fields.containsKey('uri')) throw _invalid;
+    return {'plugin': plugin, 'plugin-opts': fields};
+  }
+
   static Map<String, dynamic> sudoku(String raw) {
     if (raw.length > 16384 || !RegExp(r'^[\w-]+$').hasMatch(raw)) {
       throw _invalid;
@@ -59,7 +153,7 @@ abstract final class TransportImport {
     // Check JSON grammar and reject duplicate fields before selecting any key.
     if (jsonDecode(text) is! Map) throw _invalid;
     final data = profileYamlValue(
-      loadYaml(text),
+      loadProfileYaml(text),
       maxItems: 256,
       maxText: 16384,
     ) as Map<String, dynamic>;

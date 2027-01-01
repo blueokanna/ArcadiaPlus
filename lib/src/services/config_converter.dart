@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io' show InternetAddress, InternetAddressType, Platform;
 
-import 'package:yaml/yaml.dart';
 import 'package:arcadiaplus/src/services/domain_filter_settings.dart';
 import 'package:arcadiaplus/src/services/external_controller.dart';
 import 'package:arcadiaplus/src/services/encrypted_dns_policy.dart';
@@ -16,6 +15,15 @@ import 'package:arcadiaplus/src/services/subscription_transports.dart';
 import 'package:arcadiaplus/src/services/transport_import.dart';
 
 import '../utils/platform_utils.dart';
+import 'dialer_routes.dart';
+import 'mihomo_groups.dart';
+import 'profile_format.dart';
+import 'profile_rule_overrides.dart';
+
+final class UnverifiedSubscriptionTls extends FormatException {
+  const UnverifiedSubscriptionTls()
+    : super('Subscriptions require verified TLS');
+}
 
 /// Parsed proxy information for UI display
 class ParsedProxy {
@@ -40,6 +48,8 @@ class ParsedProxy {
   bool get supportsHttpProbe =>
       (engineType == 'shadowtls' && options['ss-opts'] is Map) ||
       !const {
+        'direct',
+        'reject',
         'masque',
         'rematch',
         'shadowtls',
@@ -48,6 +58,10 @@ class ParsedProxy {
 
   String get displayType {
     switch (engineType) {
+      case 'direct':
+        return 'DIRECT';
+      case 'reject':
+        return 'REJECT';
       case 'shadowsocks':
         return 'Shadowsocks';
       case 'vmess':
@@ -131,7 +145,9 @@ class ParsedProxyGroup {
   final List<String> proxies;
   final String? url;
   final int? interval;
+  final int? timeoutMs;
   final String? icon;
+  final bool hidden;
 
   ParsedProxyGroup({
     required this.name,
@@ -139,7 +155,9 @@ class ParsedProxyGroup {
     required this.proxies,
     this.url,
     this.interval,
+    this.timeoutMs,
     this.icon,
+    this.hidden = false,
   });
 
   String get displayType {
@@ -276,31 +294,47 @@ class ConfigConverter {
 
   static void validateSubscription(
     String yamlContent, {
+    void Function(String)? onPreview,
     bool requireEveryNode = false,
     bool allowLocalListeners = false,
     void Function(String)? onRouteCheck,
     void Function(String)? onTransportCheck,
     void Function(String)? onVpnCheck,
   }) {
-    final document = loadYaml(yamlContent);
-    if (document is! Map ||
-        (!const ['proxies', 'proxy-groups', 'rules'].any(
-              (key) =>
-                  document[key] is List && (document[key] as List).isNotEmpty,
-            ) &&
-            !(allowLocalListeners && ProfileListeners.declared(document)))) {
-      throw const FormatException(
-        'Subscription did not return a Clash profile',
-      );
-    }
     validateSubscriptionDocument(
-      profileYamlValue(document) as Map<String, dynamic>,
+      subscriptionDocument(
+        yamlContent,
+        onPreview: onPreview,
+        allowLocalListeners: allowLocalListeners,
+      ),
       requireEveryNode: requireEveryNode,
       allowLocalListeners: allowLocalListeners,
       onRouteCheck: onRouteCheck,
       onTransportCheck: onTransportCheck,
       onVpnCheck: onVpnCheck,
     );
+  }
+
+  static Map<String, dynamic> subscriptionDocument(
+    String yamlContent, {
+    required bool allowLocalListeners,
+    void Function(String)? onPreview,
+    Map<String, dynamic> Function(List)? onNodeList,
+  }) {
+    final document = ProfileFormat.document(
+      yamlContent,
+      onPreview: onPreview,
+      onNodeList: onNodeList,
+    );
+    if (!const ['proxies', 'proxy-groups', 'rules'].any(
+          (key) => document[key] is List && (document[key] as List).isNotEmpty,
+        ) &&
+        !(allowLocalListeners && ProfileListeners.declared(document))) {
+      throw const FormatException(
+        'Subscription did not return a Clash profile',
+      );
+    }
+    return document;
   }
 
   /// Share links already have a checked JSON representation. Keep them on
@@ -445,13 +479,25 @@ class ConfigConverter {
     }
   }
 
+  /// A node supplied by another file or server never inherits the file
+  /// authority granted to the parent document by the system picker.
+  static void checkProviderIdentity(Map<String, dynamic> node) {
+    final type = node['type'];
+    if (type is! String) throw const FormatException('Invalid provider node');
+    _checkSubscriptionIdentity(
+      _mapProxyType(type.toLowerCase()) ?? type.toLowerCase(),
+      node,
+      allowLocalIkeFiles: false,
+    );
+  }
+
   static void _checkSubscriptionIdentity(
     String type,
     Map<String, dynamic> options, {
     required bool allowLocalIkeFiles,
   }) {
-    // YAML and JSON must enforce the same TLS policy as share links. A
-    // Shadowsocks plugin can negotiate its own, independent TLS connection.
+    // Only pass through a typed flag that the selected native transport
+    // actually consumes. A plugin negotiates its own independent connection.
     void requireVerification(Map fields) {
       for (final field in const [
         'skip-cert-verify',
@@ -460,6 +506,18 @@ class ConfigConverter {
       ]) {
         if (!fields.containsKey(field)) continue;
         final value = fields[field];
+        if (field == 'skip-cert-verify' &&
+            value == true &&
+            identical(fields, options) &&
+            switch (type) {
+              'hysteria2' || 'tuic' || 'anytls' || 'trojan' => true,
+              'vless' ||
+              'vmess' ||
+              'http' => options['tls'] == true || options['security'] == 'tls',
+              _ => false,
+            }) {
+          continue;
+        }
         if (value == false ||
             value is String &&
                 const {
@@ -470,7 +528,7 @@ class ConfigConverter {
                 }.contains(value.trim().toLowerCase())) {
           continue;
         }
-        throw const FormatException('Subscriptions require verified TLS');
+        throw const UnverifiedSubscriptionTls();
       }
     }
 
@@ -532,7 +590,7 @@ class ConfigConverter {
 
   static Map<String, dynamic> _nodeConfig(Map document) => {
     for (final key in ['proxies', 'proxy-groups'])
-      key: profileYamlValue(document[key]),
+      key: profileYamlValue(document[key], proxyNodes: key == 'proxies'),
   };
 
   /// Checks only DNS, using the same boundary as runtime conversion. This can
@@ -545,17 +603,39 @@ class ConfigConverter {
   /// the engine, binding ports, or downloading rules from the profile.
   static Map<String, dynamic> effectiveDns(
     String? yamlContent,
-    DnsSettings settings,
-  ) {
+    DnsSettings settings, {
+    String overrides = '',
+    bool rulesOmitted = false,
+  }) {
     final parsed = yamlContent == null
         ? const <String, dynamic>{}
-        : loadYaml(yamlContent);
-    if (parsed is! Map) {
+        : _probeDocument(yamlContent, overrides, rulesOmitted);
+    return _extractDnsConfig(
+      parsed,
+      strict: true,
+      dnsSettings: settings,
+      rulesOmitted: rulesOmitted,
+    );
+  }
+
+  // Keep the parsed document on the worker. In particular, avoid serializing
+  // credentials and rules to JSON and parsing them again for DNS overrides.
+  static Map _probeDocument(
+    String source,
+    String overrides,
+    bool rulesOmitted,
+  ) {
+    final profile = overrides.isEmpty
+        ? ProfileFormat.load(source)
+        : ProfileRuleOverrides.document(
+            source,
+            overrides,
+            rulesOmitted: rulesOmitted,
+          );
+    if (profile is! Map) {
       throw const FormatException('The profile must contain a YAML mapping.');
     }
-    // Avoid materializing a second copy of the rule table and all credentials
-    // when a stopped dashboard or a download needs only the resolver policy.
-    return _extractDnsConfig(parsed, strict: true, dnsSettings: settings);
+    return profile;
   }
 
   /// Match EngineResolver's default country filter on explicit fallback DNS.
@@ -577,7 +657,7 @@ class ConfigConverter {
     required bool nodesOnly,
   }) {
     try {
-      final yamlMap = loadYaml(yamlContent);
+      final yamlMap = ProfileFormat.load(yamlContent);
       if (yamlMap is! Map) {
         throw const FormatException('The profile must contain a YAML mapping.');
       }
@@ -588,6 +668,7 @@ class ConfigConverter {
         config,
         strict: true,
         checkRematchTables: false,
+        preview: true,
       );
       final metadata = <String, Map>{
         for (final key in ['proxies', 'proxy-groups'])
@@ -614,7 +695,9 @@ class ConfigConverter {
               proxies: options['outbounds'] as List<String>,
               url: options['url']?.toString(),
               interval: options['interval'] as int?,
+              timeoutMs: options['timeout'] as int?,
               icon: raw?['icon']?.toString(),
+              hidden: raw?['hidden'] == true,
             ),
           );
         } else {
@@ -675,8 +758,11 @@ class ConfigConverter {
                   .map(RuleCatalog.routingLine)
                   .toList(),
       );
-    } catch (e) {
-      throw Exception('Failed to parse config: $e');
+    } on UnsupportedProbeStatus {
+      rethrow;
+    } catch (_) {
+      // Parser errors may quote a whole YAML row, including its credentials.
+      throw const FormatException('Could not read the proxy configuration');
     }
   }
 
@@ -691,6 +777,67 @@ class ConfigConverter {
     requireCompleteRules: true,
     allowLocalListeners: input.$5,
   );
+
+  /// A named outbound probe needs the dial policy and selectors. DNS policies
+  /// that consult routing or a rule set still need the full engine snapshot.
+  static String? convertLatencyCandidate(
+    (String, GeneralSettings, DnsSettings, List<String>, bool) input, {
+    String overrides = '',
+    bool rulesOmitted = false,
+  }) {
+    final (source, general, dnsSettings, systemDns, local) = input;
+    final profile = _probeDocument(source, overrides, rulesOmitted);
+    final dnsProfile = {
+      ...profile,
+      if (profile.containsKey('rule_providers'))
+        'rule-providers': profile['rule_providers'],
+    };
+    final dns = _extractDnsConfig(
+      dnsProfile,
+      rulesOmitted: rulesOmitted,
+      dnsSettings: dnsSettings,
+      systemDnsServers: systemDns,
+      strict: true,
+    );
+    final dnsSource = jsonEncode(dns);
+    if (dns['encrypted_dns_follow_outbound_mode'] == true ||
+        dnsNeedsGeoIp(dns) ||
+        dnsSource.contains('rule-set:') ||
+        dnsSource.contains('geosite:')) {
+      return null;
+    }
+    final (outbounds, _) = _extractOutbounds(
+      _nodeConfig(profile),
+      strict: true,
+      portable: !local,
+      allowLocalIkeFiles: local,
+      checkRematchTables: false,
+    );
+    final settings = _extractGeneralConfig({
+      'mode': 'rule',
+      'log-level': general.logLevel,
+      'bind-address': '127.0.0.1',
+      'ipv6': general.ipv6,
+      'tcp-concurrent': general.tcpConcurrent,
+    });
+    return jsonEncode({
+      'general': settings,
+      'dns': dns,
+      'inbounds': _extractInbounds(
+        const {},
+        settings,
+        allowLocalListeners: false,
+      ),
+      'outbounds': [
+        for (final node in outbounds)
+          if (node['outbound_type'] != 'rematch')
+            {...node, 'options': jsonEncode(node['options'])},
+      ],
+      'rules': [
+        {'rule_type': 'match', 'payload': '', 'outbound': 'REJECT'},
+      ],
+    });
+  }
 
   /// Convert Clash YAML config to ArcadiaPlus JSON config
   /// If generalSettings is provided, it will override the port settings from YAML
@@ -742,13 +889,8 @@ class ConfigConverter {
     void Function(String message)? onWarning,
   }) {
     try {
-      final yamlMap = loadYaml(yamlContent);
-      if (yamlMap == null) {
-        throw Exception('Empty YAML content');
-      }
-
-      final parsed = profileYamlValue(yamlMap);
-      _checkProfileDialect(parsed as Map);
+      final parsed = ProfileFormat.document(yamlContent);
+      _checkProfileDialect(parsed);
       final config = RuleCatalog.expand(parsed);
       return _convertClashToArcadiaPlus(
         config,
@@ -765,8 +907,8 @@ class ConfigConverter {
       );
     } on FormatException {
       rethrow;
-    } catch (e) {
-      throw Exception('Failed to convert config: $e');
+    } catch (_) {
+      throw const FormatException('Could not convert the profile');
     }
   }
 
@@ -1202,6 +1344,7 @@ class ConfigConverter {
   static Map<String, dynamic> _extractDnsConfig(
     Map clash, {
     bool strict = false,
+    bool rulesOmitted = false,
     DnsSettings? dnsSettings,
     String? recursiveDnsAddress,
     List<String> systemDnsServers = const [],
@@ -1332,7 +1475,7 @@ class ConfigConverter {
     if (profileDns.isEmpty &&
         !override &&
         !recursive &&
-        RuleCatalog.usesDefaultProviders(clash)) {
+        RuleCatalog.usesDefaultProviders(clash, rulesOmitted: rulesOmitted)) {
       const publicResolvers = [
         'https://1.1.1.1/dns-query',
         'https://8.8.8.8/dns-query',
@@ -1890,14 +2033,18 @@ class ConfigConverter {
     bool portable = false,
     bool allowLocalIkeFiles = false,
     bool checkRematchTables = true,
+    bool preview = false,
     SubscriptionTransports? variants,
     Set<String>? rejectedVless,
     void Function(String message)? onWarning,
   }) {
     final outbounds = <Map<String, dynamic>>[];
     final names = <String>{'DIRECT', 'REJECT'};
-    final proxies = clash['proxies'] as List? ?? [];
-    final proxyGroups = clash['proxy-groups'] as List? ?? [];
+    final inputNodes = clash['proxies'] as List? ?? const [];
+    final inputGroups = clash['proxy-groups'] as List? ?? const [];
+    final paths = DialerRoutes.resolve(inputNodes, inputGroups);
+    final proxies = paths?.nodes ?? inputNodes;
+    final proxyGroups = paths?.groups ?? inputGroups;
 
     // Add DIRECT and REJECT first
     outbounds.add({
@@ -1919,7 +2066,7 @@ class ConfigConverter {
     // Convert proxies
     for (final (index, proxy) in proxies.indexed) {
       if (proxy is Map<String, dynamic>) {
-        var proxyMap = proxy;
+        var proxyMap = MihomoGroups.normalizeSocketOptions(proxy);
         final proxyType =
             proxyMap['type']?.toString().toLowerCase() ?? 'unknown';
         final name = _outboundName(proxyMap);
@@ -1941,6 +2088,25 @@ class ConfigConverter {
           onWarning?.call(
             'Proxy "$name" was excluded because "$proxyType" is unsupported.',
           );
+          continue;
+        }
+        if (mappedType == 'direct' || mappedType == 'reject') {
+          // Preserve the named action in groups and rules. A device binding
+          // or a routing mark cannot be discarded on a direct route.
+          if (proxyMap.keys.any(
+            (key) => !const {'name', 'type', 'icon'}.contains(key),
+          )) {
+            throw const FormatException(
+              'Unsupported named routing action options',
+            );
+          }
+          outbounds.add({
+            'outbound_type': mappedType,
+            'tag': name,
+            'server': null,
+            'port': null,
+            'options': const <String, dynamic>{},
+          });
           continue;
         }
         if (mappedType == 'shadowsocks') {
@@ -1972,13 +2138,6 @@ class ConfigConverter {
           }
         }
 
-        if (proxyMap.containsKey('dialer-proxy') ||
-            proxyMap.containsKey('dialer_proxy') ||
-            proxyMap.containsKey('detour')) {
-          throw FormatException(
-            'Proxy "$name" needs an explicit relay group for ordered hops',
-          );
-        }
         if (mappedType == 'socks4') {
           const allowed = {
             'type',
@@ -2212,7 +2371,7 @@ class ConfigConverter {
               item['outbound_type'] != 'reject' &&
               item['outbound_type'] != 'rematch',
         )
-        .map((item) => item['tag'] as String)
+        .map((item) => paths?.publicNames[item['tag']] ?? item['tag'] as String)
         .toList(growable: false);
     for (final group in proxyGroups) {
       if (group is! Map) {
@@ -2245,6 +2404,11 @@ class ConfigConverter {
           final type => type,
         };
         final name = groupMap['name'] as String;
+        if (groupMap.containsKey('hidden') && groupMap['hidden'] is! bool) {
+          throw const FormatException(
+            'Expected a boolean group visibility flag',
+          );
+        }
         final use = groupMap['use'];
         if (use != null && (use is! List || use.isNotEmpty)) {
           // This converter supplies static outbounds only. Dropping `use`
@@ -2306,7 +2470,8 @@ class ConfigConverter {
         if (strict &&
             members.length != rawMembers.length &&
             (outboundType == 'relay-chain' ||
-                (members.first == 'DIRECT' && rawMembers.first != 'DIRECT'))) {
+                (leaves[members.first]?['outbound_type'] == 'direct' &&
+                    rawMembers.first != members.first))) {
           throw FormatException(
             'Missing members would change the route of proxy group "$name"',
           );
@@ -2423,41 +2588,68 @@ class ConfigConverter {
           }
           optionsMap['disable-udp'] = disabled;
         }
-        if (groupMap['url'] != null) {
-          optionsMap['url'] = groupMap['url'];
+        final automatic = const {
+          'urltest',
+          'fallback',
+          'loadbalance',
+        }.contains(outboundType);
+        if (groupMap['url'] case final String url when url.isNotEmpty) {
+          optionsMap['url'] = GeneralSettings.checkedSpeedTestUrl(url);
+        } else if (groupMap['url'] != null && groupMap['url'] != '') {
+          throw const FormatException('Expected a proxy group HTTP probe URL');
+        } else if (automatic) {
+          // Both Mihomo and sing-box default to HTTPS. The native fallback
+          // for a missing URL uses HTTP.
+          optionsMap['url'] = GeneralSettings.defaultSpeedTestUrl;
         }
-        // corduit reads exactly these probe options, with the units the profile
-        // already uses: `interval` in seconds, `timeout` and `tolerance` in
-        // milliseconds, `strategy` as one of the supported names below. Dropping
-        // them is not neutral — a `url-test` without its tolerance flaps between
-        // two nodes a millisecond apart, and every switch costs the client a
-        // fresh handshake.
-        _forwardIntegerOption(
-          name,
-          groupMap,
-          optionsMap,
-          'interval',
-          onWarning,
-        );
-        if (outboundType == 'urltest' ||
-            outboundType == 'fallback' ||
-            outboundType == 'loadbalance') {
-          _forwardIntegerOption(
-            name,
-            groupMap,
-            optionsMap,
-            'timeout',
-            onWarning,
-          );
+        // Mihomo uses seconds for intervals and milliseconds for timeout
+        // and tolerance. A zero interval selects the normal 300 s period.
+        for (final (key, maximum) in [
+          ('interval', 0x7fffffff),
+          ('timeout', 60000),
+          if (outboundType == 'urltest') ('tolerance', 65535),
+        ]) {
+          final raw = groupMap[key];
+          if (raw == null) continue;
+          final value = raw is String ? int.tryParse(raw, radix: 10) : raw;
+          if (value is! int || value < 0 || value > maximum) {
+            if (strict) throw FormatException('Invalid proxy group $key');
+            onWarning?.call(
+              'Proxy group "$name" uses the default $key because the configured value is invalid.',
+            );
+            continue;
+          }
+          if (value != 0 || key == 'tolerance') optionsMap[key] = value;
         }
         if (outboundType == 'urltest') {
-          _forwardIntegerOption(
-            name,
-            groupMap,
-            optionsMap,
-            'tolerance',
-            onWarning,
-          );
+          // sing-box and Surge set their respective defaults when translating.
+          optionsMap['tolerance'] ??= 0;
+        }
+        if (groupMap.containsKey('passive')) {
+          if (outboundType != 'fallback' || groupMap['passive'] is! bool) {
+            throw const FormatException('Invalid fallback probe mode');
+          }
+          optionsMap['passive'] = groupMap['passive'];
+        }
+        MihomoGroups.checkExpectedStatus(groupMap['expected-status']);
+        if (groupMap.containsKey('lazy') && groupMap['lazy'] is! bool) {
+          throw const FormatException('Expected a boolean lazy flag');
+        }
+        if (groupMap['max-failed-times'] case final raw?) {
+          final limit = raw is String ? int.tryParse(raw, radix: 10) : raw;
+          if (limit is! int || limit < 0 || limit > 0x7fffffff) {
+            throw const FormatException('Invalid group failure limit');
+          }
+        }
+        if (automatic) {
+          optionsMap['interval'] ??= 300;
+          for (final key in ['lazy', 'max-failed-times']) {
+            if (groupMap.containsKey(key)) {
+              onWarning?.call(
+                'Proxy group "$name" uses Corduit probe behavior. The $key option is not applied.',
+              );
+            }
+          }
         }
         if (outboundType == 'loadbalance') {
           if (groupType == 'smart' && groupMap.containsKey('strategy')) {
@@ -2465,20 +2657,38 @@ class ConfigConverter {
               'Smart group "$name" already selects a strategy',
             );
           }
+          if ((groupMap['hash-key'] ?? '') != '') {
+            throw const FormatException('Unsupported load-balance hash key');
+          }
           final strategy = groupType == 'smart'
               ? 'smart'
+              : (groupMap['strategy'] ?? '') == ''
+              ? 'consistent-hashing'
               : groupMap['strategy'];
           if (strategy is String &&
               _loadBalanceStrategies.contains(strategy.trim().toLowerCase())) {
             optionsMap['strategy'] = strategy.trim().toLowerCase();
             if (optionsMap['strategy'] == 'smart' && groupMap['urls'] != null) {
-              optionsMap['urls'] = groupMap['urls'];
+              final urls = groupMap['urls'];
+              if (urls is! List ||
+                  urls.isEmpty ||
+                  urls.length > 8 ||
+                  urls.any((u) => u is! String)) {
+                throw const FormatException(
+                  'Expected one to eight smart group probe URLs',
+                );
+              }
+              optionsMap['urls'] = urls
+                  .cast<String>()
+                  .map(GeneralSettings.checkedSpeedTestUrl)
+                  .toList();
             }
-          } else if (strategy != null) {
+          } else {
+            if (strict) {
+              throw const FormatException('Unsupported load-balance strategy');
+            }
             onWarning?.call(
-              'Proxy group "$name" asks for load-balance strategy "$strategy", '
-              'which corduit cannot read; the group rotates round-robin. '
-              'Supported: ${_loadBalanceStrategies.join(', ')}.',
+              'Proxy group "$name" uses round-robin because its load-balance strategy is unsupported.',
             );
           }
         }
@@ -2507,6 +2717,18 @@ class ConfigConverter {
           'outbounds': globalMembers.isEmpty ? const ['REJECT'] : globalMembers,
         },
       });
+    }
+    if (paths != null) {
+      declared.removeAll(paths.publicNames.keys);
+      if (preview) {
+        final generated = paths.publicNames.values.toSet();
+        outbounds.removeWhere((node) => generated.contains(node['tag']));
+        for (final node in outbounds) {
+          if (paths.publicNames[node['tag']] case final name?) {
+            node['tag'] = name;
+          }
+        }
+      }
     }
     return (outbounds, declared);
   }
@@ -3401,6 +3623,8 @@ class ConfigConverter {
         }
       case 'hysteria2':
         alias('password', ['auth']);
+        alias('up', ['up-mbps', 'up_mbps']);
+        alias('down', ['down-mbps', 'down_mbps']);
         checkKeys(
           {
             'password',
@@ -3424,10 +3648,8 @@ class ConfigConverter {
           },
         );
         for (final key in ['up', 'down']) {
-          final value = options[key];
-          if (options.containsKey(key) &&
-              (value is! int || value < 0 || value > 0xffffffff)) {
-            invalid();
+          if (options.containsKey(key)) {
+            options[key] = TransportImport.megabits(options[key]);
           }
         }
         if (!options.containsKey('password') ||
@@ -3594,10 +3816,9 @@ class ConfigConverter {
         );
         if (!options.containsKey('auth-str')) return false;
         for (final key in ['up', 'down']) {
-          final value = options[key];
-          if (options.containsKey(key) &&
-              (value is! int || value <= 0 || value > 0xffffffff)) {
-            invalid();
+          if (options.containsKey(key)) {
+            options[key] = TransportImport.megabits(options[key]);
+            if (options[key] == 0) invalid();
           }
         }
         if (utf8.encode(options['auth-str'] as String).length > 65535 ||
@@ -3734,6 +3955,8 @@ class ConfigConverter {
 
   /// Map subscription spellings onto Corduit's outbound types.
   static const Map<String, String> proxyTypeMapping = {
+    'direct': 'direct',
+    'reject': 'reject',
     'ss': 'shadowsocks',
     'shadowsocks': 'shadowsocks',
     'vmess': 'vmess',
@@ -3966,31 +4189,6 @@ class ConfigConverter {
 
   /// The modes a `PROXY-MODE` guard may name, in the engine's spelling.
   static const Set<String> _proxyModes = {'rule', 'global', 'direct'};
-
-  /// Forwards a probe option the engine reads as an unsigned integer.
-  ///
-  /// The value is passed through only when the profile wrote an integer: a
-  /// string or a float would be discarded by the engine anyway, and the one
-  /// useful thing left to do is say so. A silently ignored `tolerance: "150"`
-  /// is a probe policy the operator believes is in effect.
-  static void _forwardIntegerOption(
-    String name,
-    Map<String, dynamic> group,
-    Map<String, dynamic> options,
-    String key,
-    void Function(String message)? onWarning,
-  ) {
-    final value = group[key];
-    if (value == null) return;
-    if (value is int && value >= 0) {
-      options[key] = value;
-      return;
-    }
-    onWarning?.call(
-      'Proxy group "$name" has a non-integer "$key" ($value); corduit ignores '
-      'it and the built-in default applies.',
-    );
-  }
 
   // SIP003 plugins establish their own connection and cannot reuse a hop.
   static bool _shadowsocksHop(Map options) {

@@ -184,7 +184,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ],
                       Selector<NavigationPreferences?, NavigationEffect>(
                         selector: (_, prefs) =>
-                            prefs?.value.effect ?? NavigationEffect.liquidGlass,
+                            prefs?.value.effect ?? NavigationEffect.material,
                         builder: (context, effect, _) => AdaptiveListTile(
                           leading: const Icon(Icons.blur_circular_rounded),
                           title: Text(appearance.navigation),

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../rust/types.dart'
     show
         ActiveConnection,
+        ConnectionWindowDto,
         RuleDto,
         RuleSearchResultDto,
         RuleWindowDto,
@@ -111,6 +112,23 @@ final class OhosVpnClient {
   Future<bool> setMode(String mode) async =>
       await _request('set-mode', {'mode': mode}) == mode;
 
+  Future<int> measureLatency(String tag, String url, int timeoutMs) async {
+    final result = jsonDecode(
+      await _request('latency', {
+        'argument': jsonEncode({
+          'tag': tag,
+          'url': url,
+          'timeout_ms': timeoutMs,
+        }),
+      }),
+    ) as Map;
+    if (result['ms'] case final int ms when ms >= 0 && ms <= timeoutMs) {
+      return ms;
+    }
+    // Native returns a fixed diagnostic code or an HTTP status number.
+    throw StateError(result['error'] as String? ?? 'unavailable');
+  }
+
   Future<List<String>> speedProxyTags() async {
     final tags = <String>[];
     String? cursor;
@@ -179,6 +197,18 @@ final class OhosVpnClient {
     required int limit,
     required bool refresh,
   }) => _readRules(offset: offset, limit: limit, refresh: refresh);
+
+  Future<RuleWindowDto> ruleMatches({
+    required String needle,
+    required int offset,
+    required int limit,
+    required bool refresh,
+  }) => _readRules(
+    offset: offset,
+    limit: limit,
+    refresh: refresh,
+    needle: needle,
+  );
 
   Future<RuleSearchResultDto> searchRules({
     required String needle,
@@ -265,15 +295,40 @@ final class OhosVpnClient {
 
   Future<List<ActiveConnection>> connections({
     required bool Function() isCurrent,
+  }) async => (await _readConnections(isCurrent)).rows;
+
+  Future<ConnectionWindowDto> connectionWindow({
+    required int offset,
+    required bool Function() isCurrent,
+  }) => _readConnections(isCurrent, offset: offset);
+
+  Future<ConnectionWindowDto> _readConnections(
+    bool Function() isCurrent, {
+    int? offset,
   }) async {
     final rows = <ActiveConnection>[];
-    String? cursor;
+    int? total, first;
+    String? cursor = offset == null ? null : 'window:$offset';
     do {
       final reply = await _request('connections', {'argument': ?cursor});
-      if (!isCurrent()) return const [];
+      if (!isCurrent()) {
+        return const ConnectionWindowDto(total: 0, offset: 0, rows: []);
+      }
       final page = jsonDecode(reply) as Map;
       final next = page['next'] as String?;
       final entries = page['rows'] as List;
+      if (offset != null) {
+        total ??= page['total'] as int;
+        first ??= page['offset'] as int;
+        if (first < 0 ||
+            first > total ||
+            first > offset ||
+            first % 20 != 0 ||
+            rows.length + entries.length > 20 ||
+            first + rows.length + entries.length > total) {
+          throw const FormatException('Invalid VPN connection window');
+        }
+      }
       if (next != null && (entries.isEmpty || next == cursor || next.isEmpty)) {
         throw const FormatException('Invalid VPN connection cursor');
       }
@@ -299,6 +354,13 @@ final class OhosVpnClient {
       }
       cursor = next;
     } while (cursor != null);
-    return rows;
+    if (total != null && rows.length != (total - first!).clamp(0, 20)) {
+      throw const FormatException('Incomplete VPN connection window');
+    }
+    return ConnectionWindowDto(
+      total: total ?? rows.length,
+      offset: first ?? 0,
+      rows: rows,
+    );
   }
 }

@@ -12,6 +12,12 @@ class ConnectionState extends ChangeNotifier implements AppStateProvider {
   @override
   List<ActiveConnection> activeConnections = [connection('a'), connection('b')];
   @override
+  int get connectionTotal => activeConnections.length;
+  @override
+  int get connectionOffset => 0;
+  @override
+  void showConnectionPage(int offset) {}
+  @override
   BigInt totalUploadBytes = BigInt.zero;
   @override
   BigInt get totalDownloadBytes => BigInt.zero;

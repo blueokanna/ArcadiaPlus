@@ -19,7 +19,13 @@ import '../services/profile_worker.dart';
 import '../services/native_core_service.dart';
 import '../widgets/profile_webdav_dialog.dart';
 import '../widgets/profile_import_sheet.dart';
+import '../widgets/profile_order_sheet.dart';
 import '../widgets/custom_node_editor.dart';
+import '../widgets/manual_nodes_sheet.dart';
+import '../services/custom_node.dart';
+
+import 'package:flutter/foundation.dart' show compute;
+
 import '../providers/layout_preferences.dart';
 import '../widgets/profile_copy_dialog.dart';
 import '../widgets/rule_import_menu.dart';
@@ -59,6 +65,21 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
           appBar: AppBar(
             title: Text(l10n?.profiles ?? 'Profiles'),
             actions: [
+              if (profilesProvider.profiles.length > 1)
+                IconButton(
+                  key: const ValueKey('profile-order'),
+                  icon: const Icon(Icons.sort_rounded),
+                  tooltip: _zh ? '配置排序' : 'Reorder profiles',
+                  onPressed: () => showAppBottomSheet<bool>(
+                    context: context,
+                    enableDrag: false,
+                    builder: (_) => ProfileOrderSheet(
+                      profiles: profilesProvider.profiles,
+                      activeId: profilesProvider.activeProfileId,
+                      save: profilesProvider.saveProfileOrder,
+                    ),
+                  ),
+                ),
               if (profilesProvider.isLoading)
                 const Padding(
                   padding: EdgeInsets.all(16),
@@ -67,17 +88,18 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                     height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
-                )
-              else
-                IconButton(
-                  icon: const Icon(Icons.add),
-                  tooltip: l10n?.addProfile ?? 'Add Profile',
-                  onPressed: () => _showAddProfileDialog(context),
                 ),
+              IconButton(
+                icon: const Icon(Icons.tune_rounded),
+                tooltip: _zh ? '自定义节点' : 'Custom nodes',
+                onPressed: profilesProvider.isLoading
+                    ? null
+                    : () => _addCustomNodes(context),
+              ),
             ],
           ),
           body: profilesProvider.profiles.isEmpty
-              ? _buildEmptyState(context, l10n)
+              ? _buildEmptyState(context, l10n, profilesProvider.isLoading)
               : Align(
                   alignment: Alignment.topCenter,
                   child: ConstrainedBox(
@@ -134,7 +156,9 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
           floatingActionButton: Padding(
             padding: EdgeInsets.only(bottom: PageInsets.bottomOf(context)),
             child: FloatingActionButton.extended(
-              onPressed: () => _showAddProfileDialog(context),
+              onPressed: profilesProvider.isLoading
+                  ? null
+                  : () => _showAddProfileDialog(context),
               icon: const Icon(Icons.add),
               label: Text(l10n?.addProfile ?? 'Add Profile'),
             ),
@@ -144,11 +168,20 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     );
   }
 
-  Widget _buildEmptyState(BuildContext context, AppLocalizations? l10n) {
+  Widget _buildEmptyState(
+    BuildContext context,
+    AppLocalizations? l10n,
+    bool loading,
+  ) {
     return FluidEmptyState(
       icon: Icons.folder_off_outlined,
       title: l10n?.noProfiles ?? 'No profiles',
       message: l10n?.addProfileHint ?? 'Tap + to add a configuration profile',
+      action: OutlinedButton.icon(
+        onPressed: loading ? null : () => _addCustomNodes(context),
+        icon: const Icon(Icons.hub_outlined),
+        label: Text(_zh ? '新建本地节点配置' : 'Create local node profile'),
+      ),
     );
   }
 
@@ -161,8 +194,10 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final isActive = profile.id == provider.activeProfileId;
+    final isManual = profile.type == 'file' && profile.source == 'manual';
 
     return Card(
+      key: ValueKey(profile.id),
       elevation: 0,
       color: isActive
           ? colorScheme.primaryContainer
@@ -274,11 +309,13 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                     ),
                     items: [
                       for (final (action, icon, label) in [
-                        (
-                          'update',
-                          Icons.refresh,
-                          l10n?.updateProfile ?? 'Update',
-                        ),
+                        if (profile.type == 'url' ||
+                            profile.providerRevision != 0)
+                          (
+                            'update',
+                            Icons.refresh,
+                            l10n?.updateProfile ?? 'Update',
+                          ),
                         ('edit', Icons.edit, l10n?.editProfile ?? 'Edit'),
                         (
                           'local-rules',
@@ -319,20 +356,40 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                 ],
               ),
 
-              if (isActive) ...[
+              if (isActive || isManual) ...[
                 const SizedBox(height: 12),
-                Chip(
-                  avatar: Icon(
-                    Icons.check_rounded,
-                    size: 18,
-                    color: colorScheme.onPrimary,
-                  ),
-                  label: Text(l10n?.inUse ?? 'In Use'),
-                  labelStyle: textTheme.labelMedium?.copyWith(
-                    color: colorScheme.onPrimary,
-                  ),
-                  backgroundColor: colorScheme.primary,
-                  side: BorderSide.none,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (isActive)
+                      Chip(
+                        avatar: Icon(
+                          Icons.check_rounded,
+                          size: 18,
+                          color: colorScheme.onPrimary,
+                        ),
+                        label: Text(l10n?.inUse ?? 'In Use'),
+                        labelStyle: textTheme.labelMedium?.copyWith(
+                          color: colorScheme.onPrimary,
+                        ),
+                        backgroundColor: colorScheme.primary,
+                        side: BorderSide.none,
+                      ),
+                    if (isManual)
+                      TextButton.icon(
+                        onPressed: provider.isLoading
+                            ? null
+                            : () => _handleProfileAction(
+                                profile,
+                                'nodes',
+                                provider,
+                              ),
+                        icon: const Icon(Icons.hub_outlined),
+                        label: Text(_zh ? '管理节点' : 'Manage nodes'),
+                      ),
+                  ],
                 ),
               ],
 
@@ -444,20 +501,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
       case ProfileImportMethod.url:
         await _showUrlInputDialog(context);
       case ProfileImportMethod.custom:
-        final provider = context.read<ProfilesProvider>();
-        final entry = await AdaptiveDialog.show<LocalNodeInput>(
-          context: context,
-          builder: (_) => const CustomNodeEditor(),
-        );
-        if (!mounted || entry == null) return;
-        final saved = await provider.addProfileFromFile(
-          entry.title,
-          'manual',
-          entry.text,
-          review: _reviewPartial,
-          login: _vpnLogin,
-        );
-        if (mounted) _importResult(provider, saved);
+        await _addCustomNodes(context);
       case ProfileImportMethod.file:
         _handleFileImport();
       case ProfileImportMethod.clipboard:
@@ -467,6 +511,27 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
       case ProfileImportMethod.webDav:
         await _webDav();
     }
+  }
+
+  Future<void> _addCustomNodes(BuildContext context) async {
+    final provider = context.read<ProfilesProvider>();
+    final entry = await AdaptiveDialog.show<LocalNodeInput>(
+      context: context,
+      builder: (_) => CustomNodeEditor(
+        onSave: (entry) async {
+          final saved = await provider.addProfileFromFile(
+            entry.title,
+            'manual',
+            entry.text,
+            review: _reviewPartial,
+            login: _vpnLogin,
+          );
+          if (saved || !mounted) return null;
+          return _profileFailure(provider, _zh);
+        },
+      ),
+    );
+    if (mounted && entry != null) _importResult(provider, true);
   }
 
   Future<(String, String)?> _vpnLogin(List<String> servers) async =>
@@ -503,6 +568,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                 onChanged: (value) => url = value.trim(),
                 autocorrect: false,
                 enableSuggestions: false,
+                enableIMEPersonalizedLearning: false,
                 decoration: InputDecoration(
                   labelText: zh ? '订阅地址或节点链接' : 'Subscription URL or node link',
                   hintText: 'https://…   ss://…   vmess://…',
@@ -571,6 +637,17 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
               const SizedBox(height: 8),
               SelectableText(
                 '${uri.scheme}://${uri.authority}',
+                textDirection: TextDirection.ltr,
+              ),
+            ] else if (payload.providerOrigins.isNotEmpty) ...[
+              Text(
+                zh
+                    ? '确认后将从以下服务器读取节点列表。'
+                    : 'Importing will fetch node lists from these servers.',
+              ),
+              const SizedBox(height: 8),
+              SelectableText(
+                payload.providerOrigins.join('\n'),
                 textDirection: TextDirection.ltr,
               ),
             ] else
@@ -738,9 +815,29 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     if (!success && provider.importIssue == ImportIssue.cancelled) return;
     _showSnackBar(
       success
-          ? (_zh ? '已导入配置' : 'Profile imported')
+          ? _profileSuccess(provider, _zh, refreshed: false)
           : _profileFailure(provider, _zh),
     );
+  }
+
+  static String _profileSuccess(
+    ProfilesProvider provider,
+    bool zh, {
+    required bool refreshed,
+  }) {
+    final String message;
+    if (!refreshed) {
+      message = zh ? '已导入配置' : 'Profile imported.';
+    } else if (provider.error != null) {
+      message = zh ? '配置已更新，部分规则集未能刷新，请查看规则诊断' : 'Profile updated. Some rule sets could not refresh. Check rule diagnostics.';
+    } else {
+      message = zh ? '配置已更新' : 'Profile updated.';
+    }
+    final count = provider.unverifiedNodes;
+    if (count == 0) return message;
+    return zh
+        ? '$message。原配置中有 $count 个节点跳过 TLS 证书校验，无法验证服务器身份。'
+        : '$message $count ${count == 1 ? 'node skips' : 'nodes skip'} TLS certificate verification. Server identity cannot be verified.';
   }
 
   static String _vlessFailure(int? number, VlessIssue? issue, bool chinese) {
@@ -865,6 +962,14 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         '订阅服务器 TLS 握手失败，请检查证书和系统时间',
         'TLS handshake failed. Check the certificate and system clock.',
       ),
+      ImportIssue.probeStatus => (
+        '配置中的 expected-status 与内核支持的 HTTP 200–399 不一致。已保留原配置。',
+        'The expected-status setting differs from the HTTP 200–399 range accepted by the engine. No changes were saved.',
+      ),
+      ImportIssue.nodeTls => (
+        '节点或插件的 TLS 校验选项不受支持，未保存配置。',
+        'Unsupported TLS verification setting in a node or plugin. The profile was not saved.',
+      ),
       ImportIssue.timeout => (
         '订阅下载超时，请稍后重试',
         'Subscription download timed out',
@@ -920,12 +1025,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     bool zh,
   ) {
     if (!success) return _profileFailure(provider, zh);
-    if (provider.error != null) {
-      return zh
-          ? '配置已更新，部分规则集未能刷新，请查看规则诊断'
-          : 'Profile updated. Some rule sets could not refresh. Check rule diagnostics.';
-    }
-    return zh ? '配置已更新' : 'Profile updated.';
+    return _profileSuccess(provider, zh, refreshed: true);
   }
 
   void _handleFileImport() async {
@@ -983,7 +1083,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
             : await provider.addProfileFromFile(
                 name,
                 'clipboard',
-                clipboardText,
+                data.text!,
                 review: _reviewPartial,
                 login: _vpnLogin,
               );
@@ -1005,6 +1105,38 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     final l10n = AppLocalizations.of(context);
 
     switch (action) {
+      case 'nodes':
+        if (profile.type != 'file' || profile.source != 'manual') return;
+        try {
+          final original = await provider.getProfileConfigContent(profile.id);
+          if (original == null || !mounted) return;
+          final nodes = await compute(ManualNodes.read, original);
+          if (!mounted) return;
+          final saved = await showAppBottomSheet<bool>(
+            context: context,
+            enableDrag: false,
+            builder: (_) => ManualNodesSheet(
+              nodes: nodes,
+              save: (text) => provider.saveProfileConfigContent(
+                profile.id,
+                text,
+                originalContent: original,
+              ),
+            ),
+          );
+          if (saved == true && mounted) {
+            _showSnackBar(_zh ? '节点已保存' : 'Nodes saved');
+          }
+        } catch (_) {
+          if (mounted) {
+            _showSnackBar(
+              _zh
+                  ? '该配置包含自定义内容，请使用配置编辑器。'
+                  : 'Use the profile editor to preserve custom settings.',
+            );
+          }
+        }
+        break;
       case 'webdav':
         await _webDav(profile);
         break;
@@ -1567,7 +1699,9 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                         maxLines: 1,
                       ),
                       const SizedBox(height: 20),
-
+                    ],
+                    if (isUrlType ||
+                        widget.profile.providerRefreshAt.isNotEmpty) ...[
                       // Auto update switch
                       Material(
                         color: colorScheme.surfaceContainerLow,
@@ -1589,7 +1723,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                       // Auto update interval (only show when auto update is enabled)
                       AppMotion.resize(
                         context,
-                        child: _autoUpdate
+                        child: _autoUpdate && isUrlType
                             ? Column(
                                 children: [
                                   TextField(

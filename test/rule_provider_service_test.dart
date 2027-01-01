@@ -54,6 +54,33 @@ void main() {
   RuleProviderService serviceWith(MockClient client) =>
       RuleProviderService(client: client, storageRoot: () async => support);
 
+  test(
+    'large inline lists retain the existing JSON cache fingerprint',
+    () async {
+      final service = serviceWith(
+        MockClient((_) async => throw StateError('offline')),
+      );
+      addTearDown(service.dispose);
+      final payload = List.generate(4200, (i) => 'example-$i.test');
+      final source = jsonEncode({
+        'rule-providers': {
+          'local': {'type': 'inline', 'behavior': 'domain', 'payload': payload},
+        },
+      });
+      final result = await service.prepare('profile', source);
+      expect(result.entryCount, payload.length);
+      final metadata = File(
+        '${support.path}/rule-providers/profile/local.meta.json',
+      );
+      final stored = jsonDecode(await metadata.readAsString());
+      expect(
+        stored['inlineFingerprint'],
+        sha256.convert(utf8.encode(jsonEncode(payload))).toString(),
+      );
+      expect((await service.prepare('profile', source)).paths, result.paths);
+    },
+  );
+
   const qxUrl = 'https://rules.test/private.conf?id=a%2Bb';
   const qxBody =
       '; comment\nhost,one.example,reject\nip6-cidr,2001:db8::/32,reject,no-resolve';

@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:io' show InternetAddress;
 
 import 'package:toml/toml.dart';
-import 'package:yaml/yaml.dart';
 
+import '../utils/bounded_bytes.dart';
 import 'module_routing.dart';
 import 'module_resolvers.dart';
 import 'profile_yaml.dart';
@@ -71,8 +71,7 @@ abstract final class RuleDocument {
 
   static void checkSize(String input) {
     if (input.length > maxBytes ||
-        (input.length > maxBytes ~/ 3 &&
-            utf8.encode(input).length > maxBytes) ||
+        (input.length > maxBytes ~/ 3 && utf8Length(input) > maxBytes) ||
         input.contains('\x00')) {
       throw const FormatException(
         'Invalid document or more than 2 MiB of rules',
@@ -106,7 +105,7 @@ abstract final class RuleDocument {
       data = ModuleRouting.read(lines, omitted);
     } else if (_yaml.hasMatch(first)) {
       data = profileYamlValue(
-        loadYaml(input),
+        loadProfileYaml(input),
         maxItems: 200000,
         maxText: maxBytes,
       );
@@ -307,7 +306,7 @@ abstract final class RuleDocument {
     };
     var text = const JsonEncoder.withIndent('  ').convert(document);
     if (text.length > maxBytes ||
-        (text.length > maxBytes ~/ 3 && utf8.encode(text).length > maxBytes)) {
+        (text.length > maxBytes ~/ 3 && utf8Length(text) > maxBytes)) {
       text = jsonEncode(document);
     }
     checkSize(text);

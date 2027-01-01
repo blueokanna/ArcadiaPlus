@@ -223,7 +223,8 @@ final class SubscriptionTransports {
         'udp-tunnel-ipv4' || 'udp-tunnel-ipv6' =>
           value is String && validAddress(value, key.endsWith('6') ? 16 : 4),
         'tls' || 'udp' || 'udp-over-tcp' || 'nodelay' => value is bool,
-        'skip-cert-verify' => value == false,
+        'skip-cert-verify' =>
+          value == false || type == 'anytls' && value == true,
         'udp-over-tcp-version' => value is int && (value == 1 || value == 2),
         'min-idle-session' => value is int && value >= 0 && value <= 32,
         'idle-session-check-interval' ||

@@ -222,8 +222,6 @@ class _ArcadiaPlusBootstrapState extends State<ArcadiaPlusBootstrap> {
     ]);
 
     if (!mounted) return;
-    // Resolve the stored background and navigation geometry before the first
-    // page is laid out. Image decoding stays asynchronous in the backdrop.
     final wallpaper = _wallpaper = WallpaperProvider();
     await _restoreAppearance('wallpaper', wallpaper.ready);
     if (!mounted) return;
@@ -394,6 +392,9 @@ class _ArcadiaPlusAppState extends State<ArcadiaPlusApp> {
             prepareEngine: context
                 .read<AppStateProvider>()
                 .prepareLatencyEngine,
+            onViewActivity: context
+                .read<AppStateProvider>()
+                .setLatencyViewActive,
           ),
           update: (_, state, provider) =>
               provider!..setCoreVersion(state.version),

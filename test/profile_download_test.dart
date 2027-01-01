@@ -136,6 +136,36 @@ void main() {
       }
     },
   );
+
+  test(
+    'cancelling a response interrupts an incomplete UTF-8 sequence',
+    () async {
+      final server = await _subscriptionServer();
+      final started = Completer<void>();
+      server.listen((request) async {
+        request.response
+          ..bufferOutput = false
+          ..add([0xe9, 0x9b]);
+        await request.response.flush();
+        started.complete();
+      });
+      final cancelled = Completer<void>();
+      final result = HttpOverrides.runWithHttpOverrides(
+        () => ProfileDownload.get(
+          Uri.http('127.0.0.1:${server.port}', '/subscription'),
+          abortTrigger: cancelled.future,
+        ),
+        _LoopbackHttpOverrides(),
+      );
+      final check = expectLater(
+        result,
+        throwsA(isA<http.RequestAbortedException>()),
+      );
+      await started.future.timeout(const Duration(seconds: 5));
+      cancelled.complete();
+      await check.timeout(const Duration(seconds: 5));
+    },
+  );
   test(
     'HTTP errors retain the status and discard subscription secrets',
     () async {
@@ -671,6 +701,81 @@ rules: ['RULE-SET,local-domains,REJECT']
     },
   );
 
+  test(
+    'reorder and manual edits roll back independently of the active profile',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('arcadia-order-');
+      addTearDown(() => directory.delete(recursive: true));
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(paths, (_) async => directory.path);
+      addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+      SharedPreferences.resetStatic();
+      final prefs = _ProfilePreferences();
+      SharedPreferencesStorePlatform.instance = prefs;
+      final storage = StorageService.instance;
+      await storage.init();
+      const original = '''proxies: [{name: first, type: http, server: edge.example, port: 8080}]
+proxy-groups: [{name: Proxy, type: select, proxies: [first]}]
+rules: ['MATCH,Proxy']
+''';
+      for (final id in ['imported', 'manual']) {
+        await storage.addProfile(
+          ProfileConfig(
+            id: id,
+            name: id,
+            type: 'file',
+            source: id == 'manual' ? id : 'local.yaml',
+          ),
+          content: original,
+        );
+      }
+      final provider = ProfilesProvider(validateConfig: (_) async => true);
+      addTearDown(provider.dispose);
+      await provider.loadProfiles();
+      expect(await provider.selectProfile('imported'), isTrue);
+      final reordered = ['manual', 'imported'];
+      prefs.rejectKey = 'flutter.profiles';
+      expect(await provider.saveProfileOrder(reordered), isFalse);
+      expect(provider.profiles.map((p) => p.id), ['imported', 'manual']);
+      expect((await storage.getProfiles()).map((p) => p.id), [
+        'imported',
+        'manual',
+      ]);
+      final saving = provider.saveProfileOrder(reordered);
+      reordered.clear();
+      expect(await saving, isTrue);
+      expect(await provider.saveProfileOrder(['manual']), isFalse);
+      final refreshed = (await storage.getProfiles())
+          .singleWhere((profile) => profile.id == 'imported')
+          .copyWith(name: 'Updated by another operation');
+      final updating = storage.updateProfile(refreshed);
+      final ordering = provider.saveProfileOrder(['manual', 'imported']);
+      await updating;
+      expect(await ordering, isTrue);
+      expect(provider.profiles.last.name, refreshed.name);
+      expect((await storage.getProfiles()).last.name, refreshed.name);
+      final edited = original.replaceAll('first', 'updated');
+      Future<bool> save() => provider.saveProfileConfigContent(
+        'manual',
+        edited,
+        originalContent: original,
+      );
+      prefs.rejectKey = 'flutter.profiles';
+      expect(await save(), isFalse);
+      expect(await storage.getProfileConfig('manual'), original);
+      expect(await save(), isTrue);
+      expect(await save(), isFalse);
+      expect(provider.error, contains('Reopen'));
+      await provider.loadProfiles();
+      expect(provider.profiles.map((p) => p.id), ['manual', 'imported']);
+      expect(provider.activeProfileId, 'imported');
+      expect(await storage.getProfileConfig('manual'), edited);
+      expect(await storage.getProfileConfig('imported'), original);
+    },
+  );
+
   test('preserves body encoding and subscription metadata', () async {
     final client = _Client(
       () async => http.StreamedResponse(
@@ -690,6 +795,36 @@ rules: ['RULE-SET,local-domains,REJECT']
     expect(response.headers['subscription-userinfo'], 'total=10');
     expect(client.closed, isTrue);
   });
+  test(
+    'UTF-8 spans chunks and the limit counts bytes before decoding',
+    () async {
+      http.StreamedResponse split() => http.StreamedResponse(
+        Stream.fromIterable([
+          [0xef],
+          [0xbb, 0xbf, 0xe9],
+          [0x9b],
+          [0xaa],
+        ]),
+        200,
+      );
+      expect(await ProfileDownload.readText(split(), 6), '雪');
+      await expectLater(
+        ProfileDownload.readText(split(), 5),
+        throwsA(isA<SubscriptionTooLarge>()),
+      );
+      final truncated = _Client(
+        () async => http.StreamedResponse(Stream.value([0xe9, 0x9b]), 200),
+      );
+      await expectLater(
+        ProfileDownload.get(uri, clientFactory: () => truncated),
+        throwsA(
+          isA<SubscriptionEncoding>().having((e) => e.source, 'source', isNull),
+        ),
+      );
+      expect(truncated.closed, isTrue);
+    },
+  );
+
   test('rejects oversized chunked responses and closes the client', () async {
     final client = _Client(
       () async => http.StreamedResponse(
@@ -705,6 +840,27 @@ rules: ['RULE-SET,local-domains,REJECT']
       throwsFormatException,
     );
     expect(client.closed, isTrue);
+  });
+  test('invalid and oversized chunks release the body subscription', () async {
+    for (final malformed in [false, true]) {
+      var cancelled = false;
+      final body = StreamController<List<int>>(
+        onCancel: () => cancelled = true,
+      );
+      final client = _Client(
+        () async => http.StreamedResponse(body.stream, 200),
+      );
+      body.add(malformed ? [0xff] : [65, 66]);
+      await expectLater(
+        ProfileDownload.get(uri, clientFactory: () => client, byteLimit: 1),
+        throwsA(
+          malformed ? isA<SubscriptionEncoding>() : isA<SubscriptionTooLarge>(),
+        ),
+      );
+      expect(cancelled, isTrue);
+      expect(client.closed, isTrue);
+      await body.close();
+    }
   });
   test('rejects advertised size before subscribing to the body', () async {
     var listened = false;

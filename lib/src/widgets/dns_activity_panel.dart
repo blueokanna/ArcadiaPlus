@@ -1,6 +1,7 @@
 import 'package:arcadia_expressive/material.dart';
 
 import 'adaptive_dialog.dart';
+import 'diagnostic_pager.dart';
 
 import '../rust/types.dart';
 import '../services/dns_activity_service.dart';
@@ -21,7 +22,6 @@ class DnsActivityPanel extends StatefulWidget {
 class _DnsActivityPanelState extends State<DnsActivityPanel> {
   late final _controller = DnsActivityController(reader: widget.reader);
   final _searchController = TextEditingController();
-  String _search = '';
   String _filter = 'all';
 
   @override
@@ -48,16 +48,9 @@ class _DnsActivityPanelState extends State<DnsActivityPanel> {
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, _) {
-        final rows = _controller.records
-            .where(
-              (row) =>
-                  (_search.isEmpty ||
-                      row.domain.toLowerCase().contains(_search)) &&
-                  (_filter != 'cache' || row.fromCache) &&
-                  (_filter != 'failed' || _failed(row)),
-            )
-            .take(widget.compact ? 6 : 80)
-            .toList(growable: false);
+        final rows = widget.compact
+            ? _controller.records.take(6).toList(growable: false)
+            : _controller.records;
         return Card.filled(
           clipBehavior: Clip.antiAlias,
           child: LayoutBuilder(
@@ -78,10 +71,7 @@ class _DnsActivityPanelState extends State<DnsActivityPanel> {
                           style: t.titleMedium,
                         ),
                       ),
-                      Text(
-                        '${_controller.records.length}',
-                        style: t.titleMedium,
-                      ),
+                      Text('${_controller.matched}', style: t.titleMedium),
                       IconButton(
                         onPressed: _controller.clearing
                             ? null
@@ -103,9 +93,10 @@ class _DnsActivityPanelState extends State<DnsActivityPanel> {
                     const SizedBox(height: 8),
                     TextField(
                       controller: _searchController,
-                      onChanged: (value) =>
-                          setState(() => _search = value.trim().toLowerCase()),
+                      maxLength: 253,
+                      onChanged: (value) => _controller.select(query: value),
                       decoration: InputDecoration(
+                        counterText: '',
                         hintText: zh ? '搜索域名' : 'Search domains',
                         prefixIcon: const Icon(Icons.search_rounded),
                         isDense: true,
@@ -124,9 +115,17 @@ class _DnsActivityPanelState extends State<DnsActivityPanel> {
                           ChoiceChip(
                             label: Text(label),
                             selected: _filter == key,
-                            onSelected: (_) => setState(() => _filter = key),
+                            onSelected: (_) {
+                              setState(() => _filter = key);
+                              _controller.select(filter: key);
+                            },
                           ),
                       ],
+                    ),
+                    DiagnosticPager(
+                      offset: _controller.offset,
+                      total: _controller.matched,
+                      onChange: (offset) => _controller.select(page: offset),
                     ),
                   ],
                   const SizedBox(height: 12),

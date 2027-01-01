@@ -21,7 +21,6 @@ final class RouteProbe {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(server.close);
       server.listen((stream) async {
-        var connected = false;
         String? start;
         try {
           final lines = ascii.decoder
@@ -32,14 +31,13 @@ final class RouteProbe {
               start ??= line;
               continue;
             }
-            if (!connected) {
+            if (start != null && start.startsWith('CONNECT ')) {
               final match = RegExp(r'^CONNECT (\S+) HTTP/1\.1$')
-                  .firstMatch(start!);
+                  .firstMatch(start);
               expect(match, isNotNull, reason: start);
               authorities.add(match![1]!);
               stream.write('HTTP/1.1 200 Connection established\r\n\r\n');
               await stream.flush();
-              connected = true;
               start = null;
             } else {
               expect(start, 'GET /route HTTP/1.1');
@@ -69,7 +67,11 @@ final class RouteProbe {
   }
 
   /// Issue one request at a time and check its authority as well as its route.
-  Future<String> via(String host, int targetPort) async {
+  Future<String> via(
+    String host,
+    int targetPort, {
+    List<String> hops = const [],
+  }) async {
     _authorities.clear();
     final client = HttpClient()..findProxy = (_) => 'PROXY 127.0.0.1:$port';
     try {
@@ -87,7 +89,7 @@ final class RouteProbe {
         200,
         reason: 'Routing $host:$targetPort returned $body',
       );
-      expect(_authorities, ['$host:$targetPort']);
+      expect(_authorities, [...hops, '$host:$targetPort']);
       return body;
     } finally {
       client.close(force: true);

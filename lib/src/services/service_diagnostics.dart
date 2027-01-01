@@ -4,6 +4,31 @@ abstract final class ServiceDiagnostics {
   static final _entries = <String>[];
   static List<String> get entries => List.unmodifiable(_entries);
 
+  // Parser and native errors may quote entire rules, URLs or node options.
+  // Only pass through known, source-free diagnostics to the startup log.
+  static String profileFailure(Object error) {
+    if (error is FormatException) {
+      final message = error.message;
+      if (RegExp(r'^Invalid profile syntax at line \d+, column \d+$')
+              .hasMatch(message) ||
+          message == 'Invalid profile metadata' ||
+          message == 'The engine rejected the profile or its rule sets.') {
+        return message;
+      }
+      if (message.startsWith('Required routing data unavailable:')) {
+        return 'Required routing data unavailable. Check the rule sets.';
+      }
+      return 'The active profile failed validation. Check its nodes and rules.';
+    }
+    if (error is StateError &&
+        (error.message == 'Active profile changed during startup' ||
+            error.message ==
+                'The profile changed while preparing rule sets.')) {
+      return error.message;
+    }
+    return 'Could not initialize the active profile. Check the configuration and local files.';
+  }
+
   static void failure(String detail) =>
       _record('ERROR', 'Service startup', detail);
 

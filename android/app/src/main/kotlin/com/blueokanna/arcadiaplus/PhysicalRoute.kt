@@ -19,6 +19,7 @@ internal class PhysicalRoutePublisher {
         var previous: PhysicalRoute? = null
     }
     private val owner = AtomicReference<Session?>()
+    private var idleDns: Pair<Long?, String>? = null
 
     // onCreate runs on the main thread. Only workers wait for a pending JNI
     // write, and its result belongs exclusively to the captured session.
@@ -31,8 +32,6 @@ internal class PhysicalRoutePublisher {
         if (token !== session.token || (initial && session.observed) ||
             (session.published && session.previous == route)) return true
         session.observed = true
-        // On delivery failure JNI revokes the old snapshot. Retry even if the
-        // next route equals the last one that was successfully published.
         session.published = send(route?.dns.orEmpty().take(16).joinToString(","))
         session.previous = route
         return session.published
@@ -41,7 +40,18 @@ internal class PhysicalRoutePublisher {
     @Synchronized fun detach(token: Any, send: (String) -> Unit) {
         val session = owner.get() ?: return
         if (token !== session.token || !owner.compareAndSet(session, null)) return
+        idleDns = null
         send("")
+    }
+
+    @Synchronized fun updateWhileIdle(
+        read: () -> Pair<Long?, String>, send: (String) -> Boolean,
+    ) {
+        if (owner.get() != null) return
+        val next = read()
+        if (owner.get() == null && next != idleDns) {
+            idleDns = next.takeIf { send(it.second) }
+        }
     }
 }
 
@@ -97,11 +107,7 @@ internal fun <N : Any> physicalUnderlay(
     transports: Map<N, Set<Int>>,
     validated: Set<N>,
 ): N? {
-    // A link still awaiting its capabilities may be the real default. Wait
-    // for that callback before inferring a route from the other candidates.
     if (links.any { it !in transports }) return null
-    // On API 26+ capabilities may precede LinkProperties. Do not select an
-    // old link during the interval before a possible replacement is ready.
     if (transports.any { (network, types) ->
             network !in links && (vpnTransports.isEmpty() || types.any { it in vpnTransports })
         }) return null

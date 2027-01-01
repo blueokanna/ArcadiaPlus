@@ -70,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '1.1.0';
 
   @override
-  int get rustContentHash => 969681871;
+  int get rustContentHash => -1789857903;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -131,6 +131,10 @@ abstract class RustLibApi extends BaseApi {
 
   Future<(BigInt, BigInt, BigInt, BigInt)> crateApiGetConnectionStats();
 
+  Future<ConnectionWindowDto> crateApiGetConnectionWindow({
+    required int offset,
+  });
+
   Future<List<ConnectionInfo>> crateApiGetConnections();
 
   Future<List<ConnectionDto>> crateApiGetConnectionsDto();
@@ -139,11 +143,21 @@ abstract class RustLibApi extends BaseApi {
 
   Future<DnsConfigDto> crateApiGetDnsConfig();
 
-  Future<DnsQuerySnapshot> crateApiGetDnsQueryEvents();
+  Future<DnsQuerySnapshot> crateApiGetDnsQueryWindow({
+    required int offset,
+    required String query,
+    required String filter,
+  });
 
   Future<ExternalControllerStatus> crateApiGetExternalControllerStatus();
 
   Future<GeneralSnapshot> crateApiGetGeneralSnapshot();
+
+  Future<LogWindowDto> crateApiGetLogWindow({
+    required int offset,
+    required String level,
+    required List<String> diagnostics,
+  });
 
   Future<List<String>> crateApiGetLogs({int? lines});
 
@@ -156,6 +170,13 @@ abstract class RustLibApi extends BaseApi {
   Future<RecursiveDnsStatus> crateApiGetRecursiveDnsStatus();
 
   Future<RpcServerStatus> crateApiGetRpcServerStatus();
+
+  Future<RuleWindowDto> crateApiGetRuleMatches({
+    required String needle,
+    required int offset,
+    required int limit,
+    required bool refresh,
+  });
 
   Future<List<RuleDto>> crateApiGetRules();
 
@@ -881,6 +902,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "get_connection_stats", argNames: []);
 
   @override
+  Future<ConnectionWindowDto> crateApiGetConnectionWindow({
+    required int offset,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_u_32(offset);
+          return wire.wire__crate__api__get_connection_window(port_, arg0);
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_connection_window_dto,
+          decodeErrorData: dco_decode_String,
+        ),
+        constMeta: kCrateApiGetConnectionWindowConstMeta,
+        argValues: [offset],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGetConnectionWindowConstMeta =>
+      const TaskConstMeta(
+        debugName: "get_connection_window",
+        argNames: ["offset"],
+      );
+
+  @override
   Future<List<ConnectionInfo>> crateApiGetConnections() {
     return handler.executeNormal(
       NormalTask(
@@ -965,25 +1013,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "get_dns_config", argNames: []);
 
   @override
-  Future<DnsQuerySnapshot> crateApiGetDnsQueryEvents() {
+  Future<DnsQuerySnapshot> crateApiGetDnsQueryWindow({
+    required int offset,
+    required String query,
+    required String filter,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
-          return wire.wire__crate__api__get_dns_query_events(port_);
+          var arg0 = cst_encode_u_32(offset);
+          var arg1 = cst_encode_String(query);
+          var arg2 = cst_encode_String(filter);
+          return wire.wire__crate__api__get_dns_query_window(
+            port_,
+            arg0,
+            arg1,
+            arg2,
+          );
         },
         codec: DcoCodec(
           decodeSuccessData: dco_decode_dns_query_snapshot,
           decodeErrorData: dco_decode_String,
         ),
-        constMeta: kCrateApiGetDnsQueryEventsConstMeta,
-        argValues: [],
+        constMeta: kCrateApiGetDnsQueryWindowConstMeta,
+        argValues: [offset, query, filter],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiGetDnsQueryEventsConstMeta =>
-      const TaskConstMeta(debugName: "get_dns_query_events", argNames: []);
+  TaskConstMeta get kCrateApiGetDnsQueryWindowConstMeta => const TaskConstMeta(
+    debugName: "get_dns_query_window",
+    argNames: ["offset", "query", "filter"],
+  );
 
   @override
   Future<ExternalControllerStatus> crateApiGetExternalControllerStatus() {
@@ -1029,6 +1091,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiGetGeneralSnapshotConstMeta =>
       const TaskConstMeta(debugName: "get_general_snapshot", argNames: []);
+
+  @override
+  Future<LogWindowDto> crateApiGetLogWindow({
+    required int offset,
+    required String level,
+    required List<String> diagnostics,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_u_32(offset);
+          var arg1 = cst_encode_String(level);
+          var arg2 = cst_encode_list_String(diagnostics);
+          return wire.wire__crate__api__get_log_window(port_, arg0, arg1, arg2);
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_log_window_dto,
+          decodeErrorData: dco_decode_String,
+        ),
+        constMeta: kCrateApiGetLogWindowConstMeta,
+        argValues: [offset, level, diagnostics],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGetLogWindowConstMeta => const TaskConstMeta(
+    debugName: "get_log_window",
+    argNames: ["offset", "level", "diagnostics"],
+  );
 
   @override
   Future<List<String>> crateApiGetLogs({int? lines}) {
@@ -1156,6 +1248,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiGetRpcServerStatusConstMeta =>
       const TaskConstMeta(debugName: "get_rpc_server_status", argNames: []);
+
+  @override
+  Future<RuleWindowDto> crateApiGetRuleMatches({
+    required String needle,
+    required int offset,
+    required int limit,
+    required bool refresh,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(needle);
+          var arg1 = cst_encode_u_32(offset);
+          var arg2 = cst_encode_u_32(limit);
+          var arg3 = cst_encode_bool(refresh);
+          return wire.wire__crate__api__get_rule_matches(
+            port_,
+            arg0,
+            arg1,
+            arg2,
+            arg3,
+          );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_rule_window_dto,
+          decodeErrorData: dco_decode_String,
+        ),
+        constMeta: kCrateApiGetRuleMatchesConstMeta,
+        argValues: [needle, offset, limit, refresh],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGetRuleMatchesConstMeta => const TaskConstMeta(
+    debugName: "get_rule_matches",
+    argNames: ["needle", "offset", "limit", "refresh"],
+  );
 
   @override
   Future<List<RuleDto>> crateApiGetRules() {
@@ -2858,6 +2988,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ConnectionWindowDto dco_decode_connection_window_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = dcoDecodeList(raw);
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return ConnectionWindowDto(
+      total: dco_decode_u_32(arr[0]),
+      offset: dco_decode_u_32(arr[1]),
+      rows: dco_decode_list_active_connection(arr[2]),
+    );
+  }
+
+  @protected
   DnsConfigDto dco_decode_dns_config_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = dcoDecodeList(raw);
@@ -2920,12 +3063,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   DnsQuerySnapshot dco_decode_dns_query_snapshot(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = dcoDecodeList(raw);
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return DnsQuerySnapshot(
       events: dco_decode_list_dns_query_event(arr[0]),
-      total: dco_decode_u_64(arr[1]),
-      dropped: dco_decode_u_64(arr[2]),
+      offset: dco_decode_u_32(arr[1]),
+      matched: dco_decode_u_32(arr[2]),
+      total: dco_decode_u_64(arr[3]),
+      dropped: dco_decode_u_64(arr[4]),
     );
   }
 
@@ -3085,6 +3230,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<UwpLoopbackEntry> dco_decode_list_uwp_loopback_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dcoDecodeList(raw).map(dco_decode_uwp_loopback_entry).toList();
+  }
+
+  @protected
+  LogWindowDto dco_decode_log_window_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = dcoDecodeList(raw);
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return LogWindowDto(
+      total: dco_decode_u_32(arr[0]),
+      offset: dco_decode_u_32(arr[1]),
+      lines: dco_decode_list_String(arr[2]),
+    );
   }
 
   @protected
@@ -3607,6 +3765,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ConnectionWindowDto sse_decode_connection_window_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_total = sse_decode_u_32(deserializer);
+    var var_offset = sse_decode_u_32(deserializer);
+    var var_rows = sse_decode_list_active_connection(deserializer);
+    return ConnectionWindowDto(
+      total: var_total,
+      offset: var_offset,
+      rows: var_rows,
+    );
+  }
+
+  @protected
   DnsConfigDto sse_decode_dns_config_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_enable = sse_decode_bool(deserializer);
@@ -3693,10 +3866,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   DnsQuerySnapshot sse_decode_dns_query_snapshot(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_events = sse_decode_list_dns_query_event(deserializer);
+    var var_offset = sse_decode_u_32(deserializer);
+    var var_matched = sse_decode_u_32(deserializer);
     var var_total = sse_decode_u_64(deserializer);
     var var_dropped = sse_decode_u_64(deserializer);
     return DnsQuerySnapshot(
       events: var_events,
+      offset: var_offset,
+      matched: var_matched,
       total: var_total,
       dropped: var_dropped,
     );
@@ -3967,6 +4144,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       ans_.add(sse_decode_uwp_loopback_entry(deserializer));
     }
     return ans_;
+  }
+
+  @protected
+  LogWindowDto sse_decode_log_window_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_total = sse_decode_u_32(deserializer);
+    var var_offset = sse_decode_u_32(deserializer);
+    var var_lines = sse_decode_list_String(deserializer);
+    return LogWindowDto(total: var_total, offset: var_offset, lines: var_lines);
   }
 
   @protected
@@ -4593,6 +4779,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_connection_window_dto(
+    ConnectionWindowDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.total, serializer);
+    sse_encode_u_32(self.offset, serializer);
+    sse_encode_list_active_connection(self.rows, serializer);
+  }
+
+  @protected
   void sse_encode_dns_config_dto(DnsConfigDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bool(self.enable, serializer);
@@ -4649,6 +4846,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_dns_query_event(self.events, serializer);
+    sse_encode_u_32(self.offset, serializer);
+    sse_encode_u_32(self.matched, serializer);
     sse_encode_u_64(self.total, serializer);
     sse_encode_u_64(self.dropped, serializer);
   }
@@ -4881,6 +5080,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     for (final item in self) {
       sse_encode_uwp_loopback_entry(item, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_log_window_dto(LogWindowDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.total, serializer);
+    sse_encode_u_32(self.offset, serializer);
+    sse_encode_list_String(self.lines, serializer);
   }
 
   @protected

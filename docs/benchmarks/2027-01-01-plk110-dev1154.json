@@ -1,0 +1,304 @@
+{
+  "scope": "A physical PLK110 running Android API 37. ADB installed and launched the ARM64 side-by-side Release APK, signed with the Android Debug test certificate. The standard app already on the device was preserved. The reported initial cold start is ActivityManager TotalTime. Test profiles used controlled loopback fixtures. The native rule benchmark ran in its own package with the same Rust bridge as the delivery APK. No root access or development VPN was needed.",
+  "installation": {
+    "model": "PLK110",
+    "apiLevel": 37,
+    "abi": "arm64-v8a",
+    "package": "com.blueokanna.arcadiaplus.dev1154",
+    "version": "1.1.5+4",
+    "apkSha256": "be156c4601ee61b826538ee3c500bee4b15e8cd67878031936c43c0c14adb83a",
+    "installedBytesVerified": true,
+    "existingPackagePresent": true,
+    "existingApkUnchanged": true,
+    "existingVpnCount": 1,
+    "sameVpnNetworks": true,
+    "launchState": "COLD",
+    "launchMs": 210
+  },
+  "navigation": {
+    "scope": "All five tabs reported the selected state. This home memory sample came from the existing process before the navigation pass. VmHWM is process lifetime peak RSS. Android meminfo PSS is sampled separately.",
+    "selectedTabs": [
+      "Home",
+      "Proxies",
+      "Profiles",
+      "Requests",
+      "Settings"
+    ],
+    "homeMemoryKiB": {
+      "VmHWM": 337220,
+      "VmRSS": 336988,
+      "RssAnon": 130296,
+      "RssFile": 203704,
+      "RssShmem": 2988,
+      "MeminfoPss": 212532,
+      "MeminfoRss": 383637
+    }
+  },
+  "urlImport": {
+    "recordedAtUtc": "2027-01-01T05:30:46.827714+00:00",
+    "getCount": 1,
+    "imported": true,
+    "fixtureRemoved": true,
+    "model": "PLK110",
+    "apiLevel": 37,
+    "abi": "arm64-v8a",
+    "apkSha256": "be156c4601ee61b826538ee3c500bee4b15e8cd67878031936c43c0c14adb83a",
+    "vpnNetworksAtStart": 0,
+    "originalApkUnchanged": true,
+    "sameVpnNetworks": true,
+    "developmentVpnStarted": false,
+    "apkVerifiedAfterTest": true
+  },
+  "nativeRules": {
+    "recordedAtUtc": "2027-01-01T05:32:44.027174+00:00",
+    "benchmarkApkSha256": "1e1f0a91d38e98777367e5a50f85f3eaa31dffbfd201c90f3c010a2e2f35ace2",
+    "bridgeSha256": "752e788c432c076ddedeb83e88e5b0663428e164f0f2675cbfd9197450767aa1",
+    "collectorSha256": "283a8494fbfd8a74dd5949d04b702cd2f8a8b3b6bac2340a6348d989c3f242f8",
+    "runs": [
+      {
+        "coldLaunchMs": 238,
+        "nativeParserVerified": true,
+        "noticePeakBytes": 240025600,
+        "firstDashboardPeakBytes": 279621632,
+        "dashboardPeakBytes": 292261888,
+        "providerPeakBytes": 302505984,
+        "initializedPeakBytes": 307453952,
+        "startedPeakBytes": 307716096,
+        "peakRssBytes": 310706176,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 75800,
+        "coreHeapBytes": 2627293,
+        "budgetBytes": 300000000,
+        "withinBudget": false,
+        "dashboardMemory": {
+          "rssBytes": 281292800,
+          "pssBytes": 116798464,
+          "RssAnonBytes": 88461312,
+          "RssFileBytes": 188510208,
+          "RssShmemBytes": 2805760
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 293462016,
+          "pssBytes": 129238016,
+          "RssAnonBytes": 100081664,
+          "RssFileBytes": 190128128,
+          "RssShmemBytes": 2805760
+        },
+        "providerMemory": {
+          "rssBytes": 303128576,
+          "pssBytes": 137379840,
+          "RssAnonBytes": 108195840,
+          "RssFileBytes": 192016384,
+          "RssShmemBytes": 2916352
+        },
+        "runningMemory": {
+          "rssBytes": 311402496,
+          "pssBytes": 145653760,
+          "RssAnonBytes": 110505984,
+          "RssFileBytes": 197980160,
+          "RssShmemBytes": 2916352
+        },
+        "stoppedMemory": {
+          "rssBytes": 311451648,
+          "pssBytes": 145698816,
+          "RssAnonBytes": 110485504,
+          "RssFileBytes": 198045696,
+          "RssShmemBytes": 2916352
+        },
+        "renderer": "Vulkan"
+      },
+      {
+        "coldLaunchMs": 203,
+        "nativeParserVerified": true,
+        "noticePeakBytes": 255193088,
+        "firstDashboardPeakBytes": 273444864,
+        "dashboardPeakBytes": 283541504,
+        "providerPeakBytes": 295895040,
+        "initializedPeakBytes": 300158976,
+        "startedPeakBytes": 300552192,
+        "peakRssBytes": 302583808,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 84658,
+        "coreHeapBytes": 2644027,
+        "budgetBytes": 300000000,
+        "withinBudget": false,
+        "dashboardMemory": {
+          "rssBytes": 274595840,
+          "pssBytes": 113729536,
+          "RssAnonBytes": 87908352,
+          "RssFileBytes": 183754752,
+          "RssShmemBytes": 2805760
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 285609984,
+          "pssBytes": 123878400,
+          "RssAnonBytes": 97296384,
+          "RssFileBytes": 184639488,
+          "RssShmemBytes": 2805760
+        },
+        "providerMemory": {
+          "rssBytes": 296968192,
+          "pssBytes": 134209536,
+          "RssAnonBytes": 106975232,
+          "RssFileBytes": 187064320,
+          "RssShmemBytes": 2916352
+        },
+        "runningMemory": {
+          "rssBytes": 303366144,
+          "pssBytes": 140607488,
+          "RssAnonBytes": 107716608,
+          "RssFileBytes": 192720896,
+          "RssShmemBytes": 2916352
+        },
+        "stoppedMemory": {
+          "rssBytes": 303419392,
+          "pssBytes": 140660736,
+          "RssAnonBytes": 107696128,
+          "RssFileBytes": 192798720,
+          "RssShmemBytes": 2916352
+        },
+        "renderer": "Vulkan"
+      },
+      {
+        "coldLaunchMs": 180,
+        "nativeParserVerified": true,
+        "noticePeakBytes": 255762432,
+        "firstDashboardPeakBytes": 272920576,
+        "dashboardPeakBytes": 283066368,
+        "providerPeakBytes": 303124480,
+        "initializedPeakBytes": 308760576,
+        "startedPeakBytes": 309022720,
+        "peakRssBytes": 312172544,
+        "entries": 150001,
+        "requests": 16,
+        "ruleHits": 16,
+        "providerMicros": 82204,
+        "coreHeapBytes": 2676680,
+        "budgetBytes": 300000000,
+        "withinBudget": false,
+        "dashboardMemory": {
+          "rssBytes": 274935808,
+          "pssBytes": 113250304,
+          "RssAnonBytes": 87457792,
+          "RssFileBytes": 183816192,
+          "RssShmemBytes": 2818048
+        },
+        "beforeProviderMemory": {
+          "rssBytes": 284557312,
+          "pssBytes": 123401216,
+          "RssAnonBytes": 96948224,
+          "RssFileBytes": 184455168,
+          "RssShmemBytes": 2818048
+        },
+        "providerMemory": {
+          "rssBytes": 304345088,
+          "pssBytes": 141451264,
+          "RssAnonBytes": 114479104,
+          "RssFileBytes": 186925056,
+          "RssShmemBytes": 2928640
+        },
+        "runningMemory": {
+          "rssBytes": 313274368,
+          "pssBytes": 150380544,
+          "RssAnonBytes": 117481472,
+          "RssFileBytes": 192843776,
+          "RssShmemBytes": 2928640
+        },
+        "stoppedMemory": {
+          "rssBytes": 313331712,
+          "pssBytes": 150450176,
+          "RssAnonBytes": 117473280,
+          "RssFileBytes": 192921600,
+          "RssShmemBytes": 2928640
+        },
+        "renderer": "Vulkan"
+      }
+    ],
+    "installedBenchmarkDigestVerified": true,
+    "removedBenchmark": true,
+    "model": "PLK110",
+    "apiLevel": 37,
+    "abi": "arm64-v8a",
+    "apkSha256": "be156c4601ee61b826538ee3c500bee4b15e8cd67878031936c43c0c14adb83a",
+    "vpnNetworksAtStart": 0,
+    "originalApkUnchanged": true,
+    "sameVpnNetworks": true,
+    "developmentVpnStarted": false,
+    "apkVerifiedAfterTest": true
+  },
+  "cleanup": {
+    "recordedAtUtc": "2027-01-01T05:47:43.820857+00:00",
+    "appStayedInstalled": true,
+    "benchmarkRemoved": true,
+    "fixtureProfilesRemoved": true,
+    "noFixtureDownloads": true,
+    "noLoopbackMappings": true,
+    "homeVisible": true,
+    "model": "PLK110",
+    "apiLevel": 37,
+    "abi": "arm64-v8a",
+    "apkSha256": "be156c4601ee61b826538ee3c500bee4b15e8cd67878031936c43c0c14adb83a",
+    "vpnNetworksAtStart": 0,
+    "originalApkUnchanged": true,
+    "sameVpnNetworks": true,
+    "developmentVpnStarted": false,
+    "apkVerifiedAfterTest": true
+  },
+  "https": {
+    "recordedAtUtc": "2027-01-01T05:34:36.406200+00:00",
+    "coldLaunchMs": 147,
+    "memoryKiB": {
+      "coldHome": {
+        "VmHWM": 255044,
+        "VmRSS": 255044,
+        "RssAnon": 83932,
+        "RssFile": 168328,
+        "RssShmem": 2784,
+        "MeminfoPss": 137732,
+        "MeminfoRss": 292582
+      },
+      "afterHttps": {
+        "VmHWM": 310396,
+        "VmRSS": 310160,
+        "RssAnon": 107208,
+        "RssFile": 200000,
+        "RssShmem": 2952,
+        "MeminfoPss": 193269,
+        "MeminfoRss": 357677
+      }
+    },
+    "https": [
+      {
+        "target": "www.gstatic.com",
+        "ms": 153,
+        "upstreams": 1
+      },
+      {
+        "target": "cp.cloudflare.com",
+        "ms": 581,
+        "upstreams": 1
+      }
+    ],
+    "urlImports": 1,
+    "profileReopened": true,
+    "fixtureRemoved": true,
+    "model": "PLK110",
+    "apiLevel": 37,
+    "abi": "arm64-v8a",
+    "apkSha256": "be156c4601ee61b826538ee3c500bee4b15e8cd67878031936c43c0c14adb83a",
+    "vpnNetworksAtStart": 0,
+    "originalApkUnchanged": true,
+    "sameVpnNetworks": true,
+    "developmentVpnStarted": false,
+    "apkVerifiedAfterTest": true
+  },
+  "coverageLimits": {
+    "systemVpn": "The parallel app’s system VPN stayed off during these checks.",
+    "documentAndPhoto": "The test driver did not find the staged file or photo in the device’s document pickers. Neither import path produced a completed device result.",
+    "protocols": "The separate ARM64 peer started on the phone. The physical VLESS REALITY Vision and Hysteria2 test did not complete the profile import interaction. The two successful public HTTPS probes used the HTTP CONNECT fixture."
+  }
+}

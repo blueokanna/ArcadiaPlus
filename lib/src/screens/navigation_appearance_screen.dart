@@ -7,6 +7,7 @@ import '../l10n/app_localizations.dart';
 import '../l10n/appearance_strings.dart';
 import '../providers/navigation_preferences.dart';
 import '../utils/animation_utils.dart';
+import '../utils/app_memory_policy.dart';
 import '../utils/navigation.dart';
 import '../utils/platform_utils.dart';
 import '../widgets/adaptive_list_tile.dart';
@@ -27,7 +28,8 @@ class NavigationAppearanceScreen extends StatelessWidget {
     final theme = Theme.of(context);
     final bottom =
         style.bottomOnWide || !PlatformUtils.shouldUseSideNavigation(context);
-    final translucent = style.effect != NavigationEffect.solid;
+    final material = style.effect == NavigationEffect.material;
+    final translucent = style.effect.translucent;
     void toggleWide(bool value) {
       AnimationUtils.selectionHaptic();
       prefs.update(style.copyWith(bottomOnWide: value));
@@ -77,7 +79,7 @@ class NavigationAppearanceScreen extends StatelessWidget {
                           SettingsPicker(
                             key: const ValueKey('navigation-effect'),
                             label: text.navigation,
-                            leading: Icons.auto_awesome_rounded,
+                            leading: Icons.space_dashboard_outlined,
                             value: style.effect.name,
                             options: {
                               for (final effect in NavigationEffect.values)
@@ -89,16 +91,36 @@ class NavigationAppearanceScreen extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (!ui.ImageFilter.isShaderFilterSupported &&
-                              style.effect == NavigationEffect.liquidGlass)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                              child: Text(
-                                text.fallback,
-                                style: theme.textTheme.bodySmall,
-                              ),
-                            ),
                           if (translucent) ...[
+                            ValueListenableBuilder<bool>(
+                              valueListenable: AppMemoryPolicy.underPressure,
+                              builder: (context, pressure, _) {
+                                final hint = MediaQuery.highContrastOf(context)
+                                    ? text.highContrast
+                                    : pressure
+                                    ? text.memoryWarning
+                                    : !ui.ImageFilter.isShaderFilterSupported &&
+                                          style.effect ==
+                                              NavigationEffect.liquidGlass
+                                    ? text.fallback
+                                    : null;
+                                if (hint == null) {
+                                  return const SizedBox.shrink();
+                                }
+                                return Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    0,
+                                    16,
+                                    12,
+                                  ),
+                                  child: Text(
+                                    hint,
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                );
+                              },
+                            ),
                             const Divider(height: 1),
                             AppearanceSlider(
                               key: const ValueKey('navigation-blur'),
@@ -127,19 +149,20 @@ class NavigationAppearanceScreen extends StatelessWidget {
                               onChangeEnd: prefs.flush,
                             ),
                           ],
-                          AppearanceSlider(
-                            key: const ValueKey('navigation-elasticity'),
-                            icon: Icons.swipe_rounded,
-                            label: text.elasticity,
-                            value: style.elasticity,
-                            max: 1,
-                            formatValue: AppearanceSlider.percent,
-                            onChanged: (value) => prefs.update(
-                              style.copyWith(elasticity: value),
-                              preview: true,
+                          if (!material)
+                            AppearanceSlider(
+                              key: const ValueKey('navigation-elasticity'),
+                              icon: Icons.swipe_rounded,
+                              label: text.elasticity,
+                              value: style.elasticity,
+                              max: 1,
+                              formatValue: AppearanceSlider.percent,
+                              onChanged: (value) => prefs.update(
+                                style.copyWith(elasticity: value),
+                                preview: true,
+                              ),
+                              onChangeEnd: prefs.flush,
                             ),
-                            onChangeEnd: prefs.flush,
-                          ),
                         ],
                       ),
                     ),

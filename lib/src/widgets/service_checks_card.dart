@@ -344,6 +344,9 @@ class _ServiceMark extends StatelessWidget {
           'assets/service_marks/$name.png',
           width: size,
           height: size,
+          cacheWidth: (size * MediaQuery.devicePixelRatioOf(context))
+              .ceil()
+              .clamp(1, service == DashboardService.google ? 32 : 64),
           color: tint,
           filterQuality: FilterQuality.low,
           excludeFromSemantics: true,

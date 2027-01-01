@@ -84,7 +84,10 @@ proxy-groups:
   - {name: chosen, type: select, proxies: [unavailable, retained]}
 rules: ['DOMAIN,blocked.invalid,REJECT', 'MATCH,chosen']
 ''';
-  final config = wire(SubscriptionContent.prepare(source));
+  // New imports must never silently lose a node. Existing profiles still
+  // need the converter's safe fallback for legacy invalid cipher keys.
+  expect(() => SubscriptionContent.prepare(source), throwsFormatException);
+  final config = wire(source);
   final document = jsonDecode(config) as Map;
   final nodes = document['outbounds'] as List;
   expect(nodes.where((node) => node['tag'] == 'unavailable'), isEmpty);
@@ -103,6 +106,7 @@ rules: ['DOMAIN,blocked.invalid,REJECT', 'MATCH,chosen']
     source.replaceFirst('type: select', 'type: relay'),
   ]) {
     expect(() => SubscriptionContent.prepare(invalid), throwsFormatException);
+    expect(() => wire(invalid), throwsException);
   }
 }
 

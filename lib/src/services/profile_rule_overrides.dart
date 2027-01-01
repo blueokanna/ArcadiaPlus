@@ -1,10 +1,8 @@
 import 'dart:convert';
 
-import 'package:yaml/yaml.dart';
-
+import 'profile_format.dart';
 import 'module_routing.dart';
 import 'module_resolvers.dart';
-import 'profile_yaml.dart';
 import 'rule_catalog.dart';
 import 'rule_document.dart';
 
@@ -29,11 +27,9 @@ abstract final class ProfileRuleOverrides {
     String source,
     String overrides, {
     Set<String>? providerNames,
+    bool rulesOmitted = false,
   }) {
-    final profile = profileYamlValue(loadYaml(source));
-    if (profile is! Map<String, dynamic>) {
-      throw const FormatException('The base profile must be a YAML mapping.');
-    }
+    final profile = ProfileFormat.document(source);
     if (overrides.trim().isEmpty) return profile;
     final local = _readOverrides(overrides);
     providerNames?.addAll(local.providers.keys);
@@ -125,7 +121,7 @@ abstract final class ProfileRuleOverrides {
       profile['dns'] = dns;
     }
     profile.remove('rule_providers');
-    if (baseRules == null || (baseRules as List).isEmpty) {
+    if (!rulesOmitted && (baseRules == null || (baseRules as List).isEmpty)) {
       profile[RuleCatalog.inheritDefaultRoutingKey] = true;
     }
     if (providers.isNotEmpty) profile['rule-providers'] = providers;

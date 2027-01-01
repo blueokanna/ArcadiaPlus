@@ -159,6 +159,7 @@ export class ArcadiaPlusPlugin implements FlutterPlugin, MethodCallHandler {
       case 'speed-tags':
       case 'speed-prepare':
       case 'speed-run':
+      case 'latency':
       case 'speed-cancel':
       case 'rules':
       case 'connections':
@@ -207,7 +208,7 @@ export class ArcadiaPlusPlugin implements FlutterPlugin, MethodCallHandler {
 
   private startVpn(call: MethodCall, result: MethodResult): void {
     if (!this.ensureSubscriber() || this.running || this.finishing || this.statusTimer !== -1 ||
-        this.pendingStop !== null || this.pendingStart !== null) {
+      this.pendingStop !== null || this.pendingStart !== null) {
       const outcome: VpnCommandResult = {
         success: false,
         error: 'another VPN session is active or changing state',
@@ -353,7 +354,7 @@ export class ArcadiaPlusPlugin implements FlutterPlugin, MethodCallHandler {
   private command(call: MethodCall, result: MethodResult): void {
     const session = this.argument(call, 'session');
     if (!session || session !== this.session || !this.running || this.finishing || this.pendingStop ||
-        !this.ensureSubscriber()) {
+      !this.ensureSubscriber()) {
       result.error('vpn_session', 'The VPN session is no longer available', null);
       return;
     }
@@ -361,7 +362,7 @@ export class ArcadiaPlusPlugin implements FlutterPlugin, MethodCallHandler {
     const pending: PendingCommand = {
       result: result,
       timer: setTimeout(() => this.settleCommand(request, '', 'VPN command timed out'),
-        call.method === 'speed-run' ? 55000 : 5000),
+        call.method === 'latency' ? 65000 : call.method === 'speed-run' ? 55000 : 5000),
     };
     this.commands.set(request, pending);
     this.sendCommand({

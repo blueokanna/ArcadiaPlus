@@ -121,6 +121,21 @@ class PhysicalRouteTest {
         assertEquals(listOf(""), sent)
     }
 
+    @Test fun idleDnsFollowsTheDefaultRouteAndYieldsToVpnOwnership() {
+        val routes = PhysicalRoutePublisher()
+        val token = Any()
+        val sent = mutableListOf<String>()
+        routes.updateWhileIdle({ 10L to "10.0.0.53" }, sent::add)
+        routes.updateWhileIdle({ 10L to "10.0.0.53" }, sent::add)
+        routes.updateWhileIdle({ 11L to "10.0.0.53" }, sent::add)
+        routes.attach(token)
+        routes.updateWhileIdle({ error("VPN owns DNS") }, sent::add)
+        routes.update(token, link, true, sent::add)
+        routes.detach(token) { sent.add(it) }
+        routes.updateWhileIdle({ 11L to "10.0.0.53" }, sent::add)
+        assertEquals(listOf("10.0.0.53", "10.0.0.53", "10.0.0.53", "", "10.0.0.53"), sent)
+    }
+
     @Test fun attachmentDoesNotWaitForNativeWritesOrInheritAnOldResult() {
         val routes = PhysicalRoutePublisher()
         val old = Any()

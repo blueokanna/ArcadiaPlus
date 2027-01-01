@@ -170,7 +170,7 @@ abstract final class RuleResource {
     }
     final transport = client ?? (clientFactory ?? MaintenanceHttp.client)();
     try {
-      final bytes = await (() async {
+      return await (() async {
         final request = http.Request('GET', dest)..followRedirects = false;
         request.headers['User-Agent'] =
             'Mozilla/5.0 (compatible; ArcadiaPlus/1.1)';
@@ -178,12 +178,11 @@ abstract final class RuleResource {
         if (response.statusCode != 200) {
           throw SubscriptionStatus(response.statusCode);
         }
-        return ProfileDownload.readBody(
+        return ProfileDownload.readText(
           response,
           index == null ? RuleDocument.maxBytes : 8 << 20,
         );
       })().timeout(ProfileDownload.timeout);
-      return utf8.decode(bytes);
     } finally {
       transport.close();
     }
