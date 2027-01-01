@@ -2,9 +2,10 @@ use ash::{Entry, Instance, vk};
 use std::ffi::CStr;
 use std::mem::size_of;
 use std::ptr::NonNull;
+use std::rc::Rc;
 use std::sync::Arc;
 
-use super::batch::Primitive;
+use super::batch::{Atlas, Batch, MAX_ATLAS_WORDS, MAX_SHAPES, Primitive, Primitives, Rect};
 use super::surface::{self, Target};
 
 struct InstanceOwner {
@@ -30,7 +31,6 @@ pub struct Device {
     pub queue: vk::Queue,
     pub queue_family: u32,
     pub physical: vk::PhysicalDevice,
-    pub incremental: bool,
     memory: vk::PhysicalDeviceMemoryProperties,
 }
 
@@ -99,6 +99,9 @@ impl Device {
                 continue;
             }
             let properties = unsafe { instance.raw.get_physical_device_properties(physical) };
+            if properties.device_type == vk::PhysicalDeviceType::CPU {
+                continue;
+            }
             let families = unsafe {
                 instance
                     .raw
@@ -119,7 +122,6 @@ impl Device {
                     let priority = match properties.device_type {
                         vk::PhysicalDeviceType::INTEGRATED_GPU => 3,
                         vk::PhysicalDeviceType::DISCRETE_GPU => 2,
-                        vk::PhysicalDeviceType::CPU => 0,
                         _ => 1,
                     };
                     candidates.push((priority, physical, index, extensions));
@@ -131,10 +133,6 @@ impl Device {
         let mut failure = vk::Result::ERROR_FEATURE_NOT_PRESENT;
         for (_, physical, queue_family, available) in candidates {
             let mut extensions = vec![ash::khr::swapchain::NAME.as_ptr()];
-            let incremental = supports(&available, ash::khr::incremental_present::NAME);
-            if incremental {
-                extensions.push(ash::khr::incremental_present::NAME.as_ptr());
-            }
             if supports(&available, ash::khr::portability_subset::NAME) {
                 extensions.push(ash::khr::portability_subset::NAME.as_ptr());
             }
@@ -157,7 +155,6 @@ impl Device {
                         queue,
                         queue_family,
                         physical,
-                        incremental,
                         memory,
                     });
                 }
@@ -169,6 +166,19 @@ impl Device {
 
     pub fn idle(&self) -> Result<(), vk::Result> {
         unsafe { self.raw.device_wait_idle() }
+    }
+
+    #[cfg(feature = "desktop")]
+    pub fn adapter_name(&self) -> String {
+        let properties = unsafe {
+            self.instance
+                .raw
+                .get_physical_device_properties(self.physical)
+        };
+        properties
+            .device_name_as_c_str()
+            .ok()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
     }
     pub fn surface(&self) -> vk::SurfaceKHR {
         self.instance.surface
@@ -251,13 +261,14 @@ impl Upload {
         Ok(upload)
     }
 
-    fn write(&mut self, data: &[u8]) -> Result<(), vk::Result> {
-        if data.len() > self.bytes {
+    fn write(&self, offset: usize, data: &[u8]) -> Result<(), vk::Result> {
+        if offset > self.bytes || data.len() > self.bytes - offset {
             return Err(vk::Result::ERROR_OUT_OF_HOST_MEMORY);
         }
-        // The frame's fence is signaled before its host-coherent range is reused.
         let pointer = self.mapped.ok_or(vk::Result::ERROR_MEMORY_MAP_FAILED)?;
-        unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), pointer.as_ptr(), data.len()) };
+        unsafe {
+            std::ptr::copy_nonoverlapping(data.as_ptr(), pointer.as_ptr().add(offset), data.len())
+        };
         Ok(())
     }
 
@@ -268,12 +279,13 @@ impl Upload {
     }
 
     fn replacement(&self, needed: usize, limit: usize) -> Result<Option<Self>, vk::Result> {
+        if needed <= self.bytes {
+            return Ok(None);
+        }
         let Some(bytes) = upload_capacity(needed, limit) else {
             return Err(vk::Result::ERROR_OUT_OF_HOST_MEMORY);
         };
-        (bytes > self.bytes)
-            .then(|| Self::new(self.device.clone(), bytes))
-            .transpose()
+        Self::new(self.device.clone(), bytes).map(Some)
     }
 }
 
@@ -283,7 +295,13 @@ fn upload_capacity(needed: usize, limit: usize) -> Option<usize> {
     if needed > limit || limit == 0 {
         return None;
     }
-    Some(needed.max(INITIAL_UPLOAD_BYTES).checked_next_power_of_two().unwrap_or(limit).min(limit))
+    Some(
+        needed
+            .max(INITIAL_UPLOAD_BYTES)
+            .checked_next_power_of_two()
+            .unwrap_or(limit)
+            .min(limit),
+    )
 }
 
 impl Drop for Upload {
@@ -299,6 +317,98 @@ impl Drop for Upload {
     }
 }
 
+pub struct AtlasUpload {
+    buffer: Rc<Upload>,
+    generation: u64,
+    written: usize,
+}
+
+impl AtlasUpload {
+    pub fn new(device: Arc<Device>) -> Result<Self, vk::Result> {
+        Ok(Self {
+            buffer: Rc::new(Upload::new(device, INITIAL_UPLOAD_BYTES)?),
+            generation: 0,
+            written: 0,
+        })
+    }
+
+    fn sync(&mut self, atlas: &Atlas) -> Result<(), vk::Result> {
+        let data = bytemuck::cast_slice(&atlas.words);
+        let limit = MAX_ATLAS_WORDS * size_of::<u32>();
+        let start = if atlas.generation != self.generation || data.len() < self.written {
+            let bytes =
+                upload_capacity(data.len(), limit).ok_or(vk::Result::ERROR_OUT_OF_HOST_MEMORY)?;
+            // A flight owns its atlas allocation until that flight's fence signals.
+            self.buffer = Rc::new(Upload::new(self.buffer.device.clone(), bytes)?);
+            0
+        } else if let Some(buffer) = self.buffer.replacement(data.len(), limit)? {
+            self.buffer = Rc::new(buffer);
+            0
+        } else {
+            self.written
+        };
+        // In-flight shaders only read words below the previous high-water mark.
+        self.buffer.write(start, &data[start..])?;
+        self.written = data.len();
+        self.generation = atlas.generation;
+        Ok(())
+    }
+}
+
+struct MappedPrimitives<'a> {
+    upload: &'a mut Upload,
+    count: usize,
+    replaced: bool,
+    error: Option<vk::Result>,
+}
+
+impl MappedPrimitives<'_> {
+    fn append(&mut self, primitive: Primitive) -> Result<(), vk::Result> {
+        let stride = size_of::<Primitive>();
+        let offset = self.count * stride;
+        if let Some(grown) = self
+            .upload
+            .replacement(offset + stride, MAX_SHAPES * stride)?
+        {
+            let source = self
+                .upload
+                .mapped
+                .ok_or(vk::Result::ERROR_MEMORY_MAP_FAILED)?;
+            let target = grown.mapped.ok_or(vk::Result::ERROR_MEMORY_MAP_FAILED)?;
+            // The owning flight has completed, and the prefix was written by this encoder.
+            unsafe { std::ptr::copy_nonoverlapping(source.as_ptr(), target.as_ptr(), offset) };
+            *self.upload = grown;
+            self.replaced = true;
+        }
+        let mapped = self
+            .upload
+            .mapped
+            .ok_or(vk::Result::ERROR_MEMORY_MAP_FAILED)?;
+        // vkMapMemory at offset zero supplies alignment for Primitive.
+        unsafe {
+            mapped
+                .cast::<Primitive>()
+                .as_ptr()
+                .add(self.count)
+                .write(primitive)
+        };
+        self.count += 1;
+        Ok(())
+    }
+}
+
+impl Primitives for MappedPrimitives<'_> {
+    fn clear(&mut self) {
+        self.count = 0;
+    }
+
+    fn push(&mut self, primitive: Primitive) {
+        if self.count < MAX_SHAPES && self.error.is_none() {
+            self.error = self.append(primitive).err();
+        }
+    }
+}
+
 pub struct Flight {
     device: Arc<Device>,
     pub command: vk::CommandBuffer,
@@ -308,27 +418,20 @@ pub struct Flight {
     commands: vk::CommandPool,
     descriptors: vk::DescriptorPool,
     shapes: Upload,
-    pixels: Upload,
-    limits: [usize; 2],
+    pixels: Rc<Upload>,
 }
 
 impl Flight {
     pub fn new(
         device: Arc<Device>,
         layout: vk::DescriptorSetLayout,
-        limits: [usize; 2],
+        atlas: &AtlasUpload,
     ) -> Result<Self, vk::Result> {
-        let limits = [
-            limits[0].checked_mul(size_of::<Primitive>()).ok_or(vk::Result::ERROR_OUT_OF_HOST_MEMORY)?,
-            limits[1].checked_mul(size_of::<u32>()).ok_or(vk::Result::ERROR_OUT_OF_HOST_MEMORY)?,
-        ];
-        let shapes = Upload::new(device.clone(), upload_capacity(0, limits[0]).ok_or(vk::Result::ERROR_INITIALIZATION_FAILED)?)?;
-        let pixels = Upload::new(device.clone(), upload_capacity(0, limits[1]).ok_or(vk::Result::ERROR_INITIALIZATION_FAILED)?)?;
+        let shapes = Upload::new(device.clone(), INITIAL_UPLOAD_BYTES)?;
         let mut frame = Self {
             device,
             shapes,
-            pixels,
-            limits,
+            pixels: atlas.buffer.clone(),
             command: vk::CommandBuffer::null(),
             available: vk::Semaphore::null(),
             fence: vk::Fence::null(),
@@ -388,28 +491,32 @@ impl Flight {
         unsafe { self.device.raw.get_fence_status(self.fence) }
     }
 
-    pub fn upload(&mut self, shapes: &[Primitive], pixels: &[u32]) -> Result<(), vk::Result> {
+    pub fn encode(
+        &mut self,
+        atlas: &mut Atlas,
+        pixels: &mut AtlasUpload,
+        damage: Rect,
+        draw: impl FnOnce(&mut Batch<'_>, Rect),
+    ) -> Result<u32, vk::Result> {
         unsafe {
             self.device
                 .raw
                 .reset_command_pool(self.commands, vk::CommandPoolResetFlags::empty())?;
         }
-        let shapes = bytemuck::cast_slice(shapes);
-        let pixels = bytemuck::cast_slice(pixels);
-        let new_shapes = self.shapes.replacement(shapes.len(), self.limits[0])?;
-        let new_pixels = self.pixels.replacement(pixels.len(), self.limits[1])?;
-        let rebind = new_shapes.is_some() || new_pixels.is_some();
-        if let Some(buffer) = new_shapes {
-            self.shapes = buffer;
-        }
-        if let Some(buffer) = new_pixels {
-            self.pixels = buffer;
-        }
-        if rebind {
+        let mut output = MappedPrimitives {
+            upload: &mut self.shapes,
+            count: 0,
+            replaced: false,
+            error: None,
+        };
+        draw(&mut Batch::new(atlas, &mut output, damage), damage);
+        let count = output.error.map_or(Ok(output.count as u32), Err)?;
+        pixels.sync(atlas)?;
+        if output.replaced || !Rc::ptr_eq(&self.pixels, &pixels.buffer) {
+            self.pixels = pixels.buffer.clone();
             self.bind_uploads();
         }
-        self.shapes.write(shapes)?;
-        self.pixels.write(pixels)
+        Ok(count)
     }
 }
 

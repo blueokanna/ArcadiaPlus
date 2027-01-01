@@ -15,7 +15,7 @@ import kotlin.math.floor
 
 internal class CanvasAccessibility(
     private val view: View,
-    private val read: () -> String?,
+    private val read: (Long) -> String?,
     private val activate: (String) -> Unit,
     private val scroll: (Boolean) -> Unit,
 ) : AccessibilityNodeProvider() {
@@ -24,7 +24,7 @@ internal class CanvasAccessibility(
 
     private val manager = view.context.getSystemService(AccessibilityManager::class.java)
     val enabled: Boolean get() = manager.isEnabled
-    private var source: String? = null
+    private var revision = 0L
     private var nodes = emptyList<Node>()
     private var nextId = 1
     private var focused: Int? = null
@@ -33,16 +33,14 @@ internal class CanvasAccessibility(
     private var back = false
 
     private fun update() {
-        val json = read()
-        if (source == json) return
-        source = json
+        val json = read(revision) ?: return
         val previous = nodes.associate { it.key to it.id }
-        val tree = json?.let(::JSONObject)
-        forward = tree?.optBoolean("scroll_forward") ?: false
-        back = tree?.optBoolean("scroll_back") ?: false
-        val items = tree?.getJSONArray("nodes")
-        nodes = List(items?.length() ?: 0) { index ->
-            val item = checkNotNull(items).getJSONObject(index)
+        val tree = JSONObject(json)
+        forward = tree.getBoolean("scroll_forward")
+        back = tree.getBoolean("scroll_back")
+        val items = tree.getJSONArray("nodes")
+        nodes = List(items.length()) { index ->
+            val item = items.getJSONObject(index)
             val bounds = item.getJSONArray("bounds")
             val key = item.getString("id")
             Node(previous[key] ?: nextId++, key, item.getString("label"),
@@ -52,6 +50,7 @@ internal class CanvasAccessibility(
                     ceil(bounds.getDouble(2)).toInt(), ceil(bounds.getDouble(3)).toInt(),
                 ))
         }
+        revision = tree.getLong("revision")
         if (nodes.none { it.id == focused }) focused = null
         if (nodes.none { it.id == hovered }) hovered = null
     }

@@ -17,11 +17,15 @@ void arcadia_app_close(ArcadiaAppHandle*);
 int32_t arcadia_app_poll(ArcadiaAppHandle*);
 char* arcadia_app_semantics(const ArcadiaAppHandle*);
 void arcadia_string_free(char*);
-bool arcadia_app_action(ArcadiaAppHandle*, const char*);
+int32_t arcadia_app_action(ArcadiaAppHandle*, const char*);
+char* arcadia_app_take_clipboard(ArcadiaAppHandle*);
 bool arcadia_app_back(ArcadiaAppHandle*);
-bool arcadia_app_input(ArcadiaAppHandle*, int32_t, float, float);
+int32_t arcadia_app_input(ArcadiaAppHandle*, int32_t, float, float);
 void arcadia_app_environment(ArcadiaAppHandle*, bool, bool, const char*);
 void arcadia_app_import(ArcadiaAppHandle*, int32_t, const char*);
+void arcadia_app_import_subscription(ArcadiaAppHandle*, const char*);
+void arcadia_app_import_clipboard(ArcadiaAppHandle*, const char*);
+void arcadia_app_scan_qr(ArcadiaAppHandle*, const char*);
 ArcadiaWorker* arcadia_harmony_open(void*, const ArcadiaAppHandle*, uint64_t, void (*)(uint64_t, uint32_t));
 void arcadia_harmony_close(ArcadiaWorker*);
 void arcadia_harmony_update(ArcadiaWorker*, uint32_t, uint32_t, float, float, bool);
@@ -194,14 +198,31 @@ napi_value semantics(napi_env env, napi_callback_info) {
     return result;
 }
 
+napi_value takeClipboard(napi_env env, napi_callback_info) {
+    std::lock_guard lock(surfaceLock);
+    auto text = arcadia_app_take_clipboard(app);
+    napi_value result = nullptr;
+    if (text != nullptr) {
+        napi_create_string_utf8(env, text, NAPI_AUTO_LENGTH, &result);
+        arcadia_string_free(text);
+    }
+    return result;
+}
+
+napi_value integer(napi_env env, int32_t value) {
+    napi_value result = nullptr;
+    napi_create_int32(env, value, &result);
+    return result;
+}
+
 napi_value action(napi_env env, napi_callback_info info) {
     size_t count = 1;
     napi_value arg = nullptr;
     std::string token;
     if (napi_get_cb_info(env, info, &count, &arg, nullptr, nullptr) != napi_ok || count != 1 ||
-        !readString(env, arg, token, 32 * 1024 * 1024)) return boolean(env, false);
+        !readString(env, arg, token, 32 * 1024 * 1024)) return integer(env, 0);
     std::lock_guard lock(surfaceLock);
-    return boolean(env, arcadia_app_action(app, token.c_str()));
+    return integer(env, arcadia_app_action(app, token.c_str()));
 }
 
 napi_value back(napi_env env, napi_callback_info) {
@@ -219,12 +240,12 @@ napi_value input(napi_env env, napi_callback_info info) {
         napi_get_value_int32(env, args[0], &kind) != napi_ok ||
         napi_get_value_double(env, args[1], &x) != napi_ok ||
         napi_get_value_double(env, args[2], &y) != napi_ok || !std::isfinite(x) || !std::isfinite(y)) {
-        return boolean(env, false);
+        return integer(env, 0);
     }
     std::lock_guard lock(surfaceLock);
-    const bool pick = arcadia_app_input(app, kind, static_cast<float>(x), static_cast<float>(y));
+    const auto action = arcadia_app_input(app, kind, static_cast<float>(x), static_cast<float>(y));
     updateSurface();
-    return boolean(env, pick);
+    return integer(env, action);
 }
 
 napi_value setVisible(napi_env env, napi_callback_info info) {
@@ -259,6 +280,39 @@ napi_value importProfile(napi_env env, napi_callback_info info) {
     return nullptr;
 }
 
+napi_value importSubscription(napi_env env, napi_callback_info info) {
+    size_t count = 1;
+    napi_value arg = nullptr;
+    std::string url;
+    if (napi_get_cb_info(env, info, &count, &arg, nullptr, nullptr) != napi_ok || count != 1 ||
+        !readString(env, arg, url, 32 * 1024)) return nullptr;
+    std::lock_guard lock(surfaceLock);
+    arcadia_app_import_subscription(app, url.c_str());
+    return nullptr;
+}
+
+napi_value importClipboard(napi_env env, napi_callback_info info) {
+    size_t count = 1;
+    napi_value arg = nullptr;
+    std::string text;
+    if (napi_get_cb_info(env, info, &count, &arg, nullptr, nullptr) != napi_ok || count != 1) return nullptr;
+    const bool valid = readString(env, arg, text, 16 * 1024 * 1024);
+    std::lock_guard lock(surfaceLock);
+    arcadia_app_import_clipboard(app, valid ? text.c_str() : nullptr);
+    return nullptr;
+}
+
+napi_value scanQr(napi_env env, napi_callback_info info) {
+    size_t count = 1;
+    napi_value arg = nullptr;
+    std::string text;
+    if (napi_get_cb_info(env, info, &count, &arg, nullptr, nullptr) != napi_ok) return nullptr;
+    const bool valid = count == 1 && readString(env, arg, text, 8192);
+    std::lock_guard lock(surfaceLock);
+    arcadia_app_scan_qr(app, valid ? text.c_str() : nullptr);
+    return nullptr;
+}
+
 void cleanup(void*) {
     std::lock_guard surfaceGuard(surfaceLock);
     closeApplication();
@@ -281,11 +335,15 @@ napi_value init(napi_env env, napi_value exports) {
         {"poll", nullptr, poll, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"semantics", nullptr, semantics, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"action", nullptr, action, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"takeClipboard", nullptr, takeClipboard, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"back", nullptr, back, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"input", nullptr, input, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"setVisible", nullptr, setVisible, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"detach", nullptr, detach, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"importProfile", nullptr, importProfile, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"importSubscription", nullptr, importSubscription, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"importClipboard", nullptr, importClipboard, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"scanQr", nullptr, scanQr, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(api) / sizeof(api[0]), api);
     return exports;

@@ -1,6 +1,11 @@
 pub mod batch;
 pub mod chart;
+#[cfg(feature = "desktop")]
+pub mod desktop;
 mod device;
+#[cfg(feature = "experimental-opengl")]
+mod gl;
+pub mod globe;
 pub mod motion;
 pub mod surface;
 mod swapchain;
@@ -9,42 +14,44 @@ pub mod text;
 use ash::vk;
 use std::sync::Arc;
 
-use batch::{Batch, Primitive, Rect};
-use device::{Device, Flight};
+use batch::{Atlas, Batch, Rect};
+use device::{AtlasUpload, Device, Flight};
 use surface::Target;
 use swapchain::{Layout, Swapchain, frame_rect};
 
 pub struct Graphics {
     swapchain: Option<Swapchain>,
     flights: [Flight; 2],
+    pixels: AtlasUpload,
     layout: Layout,
     device: Arc<Device>,
     next: usize,
     requested: [u32; 2],
     pending: bool,
-    filtered: Vec<Primitive>,
 }
 
 impl Graphics {
     /// The target's window must outlive this renderer, including swapchain teardown.
-    pub unsafe fn open(target: Target, limits: [usize; 2]) -> Result<Self, String> {
+    pub unsafe fn open(target: Target) -> Result<Self, String> {
         let device = unsafe { Device::open(target) }?;
         let layout = Layout::new(device.clone())
             .map_err(|error| format!("Create Vulkan bindings: {error}"))?;
+        let pixels = AtlasUpload::new(device.clone())
+            .map_err(|error| format!("Allocate Vulkan atlas: {error}"))?;
         let flight = || {
-            Flight::new(device.clone(), layout.descriptors, limits)
+            Flight::new(device.clone(), layout.descriptors, &pixels)
                 .map_err(|error| format!("Allocate Vulkan frame: {error}"))
         };
         let flights = [flight()?, flight()?];
         Ok(Self {
             swapchain: None,
             flights,
+            pixels,
             layout,
             device,
             next: 0,
             requested: [0; 2],
             pending: false,
-            filtered: Vec::new(),
         })
     }
 
@@ -53,9 +60,11 @@ impl Graphics {
             return Ok(None);
         }
         if requested != self.requested || self.swapchain.is_none() {
-            self.requested = requested;
             let caps = self.device.capabilities()?;
-            let extent = if caps.current_extent.width != u32::MAX
+            // On Android the surface can still report the old producer buffer
+            // dimensions after the View has rotated. Size the new buffers from the View.
+            let extent = if !cfg!(target_os = "android")
+                && caps.current_extent.width != u32::MAX
                 && caps.current_extent.height != u32::MAX
             {
                 caps.current_extent
@@ -75,7 +84,10 @@ impl Graphics {
             }
             self.swapchain = None;
             match Swapchain::new(self.device.clone(), &self.layout, extent, caps) {
-                Ok(swapchain) => self.swapchain = Some(swapchain),
+                Ok(swapchain) => {
+                    self.swapchain = Some(swapchain);
+                    self.requested = requested;
+                }
                 Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => return Ok(None),
                 Err(error) => return Err(error),
             }
@@ -103,7 +115,12 @@ impl Graphics {
     }
 
     /// Return true when the host should schedule another display callback.
-    pub fn paint(&mut self, batch: &Batch, clear: [f32; 4]) -> Result<bool, vk::Result> {
+    pub fn paint(
+        &mut self,
+        atlas: &mut Atlas,
+        clear: [f32; 4],
+        draw: impl FnOnce(&mut Batch<'_>, Rect),
+    ) -> Result<bool, vk::Result> {
         if !self.pending {
             return Ok(false);
         }
@@ -131,31 +148,20 @@ impl Graphics {
             Err(error) => return Err(error),
         };
         let image = &swap.images[index as usize];
-        let rect = image
-            .damage
-            .map(|damage| swapchain::scissor(damage, swap.extent));
-        self.filtered.clear();
-        if let Some(damage) = image.damage {
-            self.filtered.extend(
-                batch
-                    .shapes
-                    .iter()
-                    .copied()
-                    .filter(|item| item.bounds().intersection(damage.padded(1.0)).is_some()),
-            );
-        }
-        let pixels = batch
-            .damage_pixels(&mut self.filtered)
-            .ok_or(vk::Result::ERROR_VALIDATION_FAILED_EXT)?;
-        flight.upload(&self.filtered, pixels)?;
-        swap.record(
-            &self.layout,
-            flight,
-            index,
-            rect,
-            self.filtered.len() as u32,
-            clear,
+        let damage = image.damage.unwrap_or_else(|| frame_rect(swap.extent));
+        let rect = swapchain::scissor(damage, swap.extent);
+        let instances = flight.encode(
+            atlas,
+            &mut self.pixels,
+            Rect::new(
+                rect.offset.x as f32,
+                rect.offset.y as f32,
+                rect.extent.width as f32,
+                rect.extent.height as f32,
+            ),
+            draw,
         )?;
+        swap.record(&self.layout, flight, index, rect, instances, clear)?;
         let raw = &self.device.raw;
         let wait = [flight.available];
         let signal = [image.presented];
@@ -172,25 +178,12 @@ impl Graphics {
         self.next = (self.next + 1) % self.flights.len();
         let swaps = [swap.raw];
         let indices = [index];
-        let mut present = vk::PresentInfoKHR::default()
+        // The acquired image is repaired relative to its own old contents.
+        // Present the complete buffer so the compositor uses this frame at every pixel.
+        let present = vk::PresentInfoKHR::default()
             .swapchains(&swaps)
             .image_indices(&indices)
             .wait_semaphores(&signal);
-        let rectangles = rect.map(|rect| {
-            [vk::RectLayerKHR::default()
-                .offset(rect.offset)
-                .extent(rect.extent)]
-        });
-        let mut regions = rectangles
-            .as_ref()
-            .map(|pixels| [vk::PresentRegionKHR::default().rectangles(pixels)]);
-        let mut incremental;
-        if self.device.incremental
-            && let Some(regions) = regions.as_mut()
-        {
-            incremental = vk::PresentRegionsKHR::default().regions(regions);
-            present = present.push_next(&mut incremental);
-        }
         match unsafe {
             self.device
                 .swapchain

@@ -1,14 +1,15 @@
 use std::sync::{Arc, Mutex};
 
+use nextjson::NsonSerialize;
 use rust_lib_arcadiaplus::clock::MonotonicInstant;
-use serde::Serialize;
 
 use crate::model::Page;
 use crate::presentation::Button;
 use crate::renderer::batch::Rect;
 use crate::session::Snapshot;
 
-use super::Layout;
+use super::navigation::NavigationDrag;
+use super::{Layout, ViewPosition};
 
 #[derive(Default)]
 pub(crate) struct Viewport(Mutex<State>);
@@ -17,16 +18,20 @@ pub(crate) struct Viewport(Mutex<State>);
 struct State {
     snapshot: Option<Arc<Snapshot>>,
     presented: Option<Presented>,
+    presented_scrolls: [Option<f32>; Page::ALL.len()],
     gesture: Option<Gesture>,
     scroll: ScrollInput,
+    semantics_revision: u64,
 }
 
 struct Gesture {
     origin: [f32; 2],
     last_y: f32,
     time: MonotonicInstant,
+    velocity_sample: (f32, MonotonicInstant),
     inside_content: bool,
     dragging: bool,
+    navigation: Option<NavigationDrag>,
     pressed: Option<String>,
     velocity: f32,
 }
@@ -35,25 +40,70 @@ struct Gesture {
 pub(crate) struct ScrollInput {
     pub delta: f32,
     pub velocity: Option<f32>,
+    pub ended: bool,
 }
 
+pub(crate) struct FrameInput {
+    pub snapshot: Arc<Snapshot>,
+    pub scroll: ScrollInput,
+    pub pressed: Option<String>,
+    pub navigation: Option<f32>,
+}
+
+#[derive(Clone)]
 pub(crate) struct Presented {
     pub snapshot: Arc<Snapshot>,
     pub layout: Arc<Layout>,
     pub scale: f32,
-    pub scroll: f32,
+    pub view: ViewPosition,
+    pub selection: f32,
 }
 
 impl Presented {
     fn hit(&self, point: [f32; 2]) -> Option<&Button> {
-        self.layout.visible_buttons(&self.snapshot.document, self.scroll)
-            .find(|(button, rect)| button.enabled && rect.contains(point))
-            .map(|(button, _)| button)
+        self.layout.hit(&self.snapshot.document, self.view, point)
     }
 }
 
-#[derive(Serialize)]
+impl Gesture {
+    fn update(
+        &mut self,
+        point: [f32; 2],
+        scale: f32,
+        now: MonotonicInstant,
+        scroll: &mut ScrollInput,
+    ) {
+        let dx = point[0] - self.origin[0];
+        let dy = point[1] - self.origin[1];
+        if let Some(navigation) = &mut self.navigation {
+            navigation.update(point, scale);
+        }
+        if dx.abs().max(dy.abs()) > 8.0 * scale {
+            self.pressed = None;
+            self.dragging |= self.inside_content && dy.abs() >= dx.abs();
+        }
+        if !self.dragging {
+            return;
+        }
+        let (sample_y, sample_time) = self.velocity_sample;
+        let elapsed = now.saturating_duration_since(sample_time).as_seconds_f64() as f32;
+        if elapsed >= 0.016 {
+            let limit = 3200.0 * scale;
+            let speed = ((sample_y - point[1]) / elapsed).clamp(-limit, limit);
+            self.velocity = self.velocity * 0.35 + speed * 0.65;
+            self.velocity_sample = (point[1], now);
+        }
+        if point[1] != self.last_y {
+            scroll.delta += self.last_y - point[1];
+            self.last_y = point[1];
+            self.time = now;
+        }
+    }
+}
+
+#[derive(NsonSerialize)]
 pub(crate) struct Semantics {
+    revision: u64,
     dark: bool,
     surface: u32,
     scroll_back: bool,
@@ -61,7 +111,7 @@ pub(crate) struct Semantics {
     nodes: Vec<Node>,
 }
 
-#[derive(Serialize)]
+#[derive(NsonSerialize)]
 struct Node {
     id: String,
     label: String,
@@ -75,37 +125,83 @@ struct Node {
 impl Viewport {
     pub fn update(&self, snapshot: Snapshot) {
         let mut state = self.0.lock().unwrap_or_else(|error| error.into_inner());
-        if state.snapshot.as_ref().is_some_and(|old| old.document.page != snapshot.document.page) {
+        if state
+            .snapshot
+            .as_ref()
+            .is_some_and(|old| old.document.page != snapshot.document.page)
+        {
             state.gesture = None;
             state.scroll = ScrollInput::default();
         }
         state.snapshot = Some(Arc::new(snapshot));
     }
 
-    pub fn frame(&self) -> Option<(Arc<Snapshot>, ScrollInput, Option<String>)> {
+    pub fn frame(&self) -> Option<FrameInput> {
         let mut state = self.0.lock().unwrap_or_else(|error| error.into_inner());
         let snapshot = state.snapshot.clone()?;
         let scroll = std::mem::take(&mut state.scroll);
-        let pressed = state.gesture.as_ref().and_then(|gesture| gesture.pressed.clone());
-        Some((snapshot, scroll, pressed))
+        let pressed = state
+            .gesture
+            .as_ref()
+            .and_then(|gesture| gesture.pressed.clone());
+        let navigation = state
+            .gesture
+            .as_ref()
+            .and_then(|gesture| gesture.navigation?.preview());
+        Some(FrameInput {
+            snapshot,
+            scroll,
+            pressed,
+            navigation,
+        })
     }
 
     pub fn present(&self, presented: Presented) -> bool {
         let mut state = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        let page = presented.snapshot.document.page;
+        if state
+            .snapshot
+            .as_ref()
+            .is_some_and(|current| current.document.page != page)
+        {
+            return false;
+        }
+        if let Some(index) = page.destination_index() {
+            state.presented_scrolls[index] = Some(presented.view.scroll);
+        }
         let changed = state.presented.as_ref().is_none_or(|previous| {
             !Arc::ptr_eq(&previous.snapshot, &presented.snapshot)
                 || !Arc::ptr_eq(&previous.layout, &presented.layout)
-                || previous.scroll != presented.scroll
+                || previous.view != presented.view
         });
         state.presented = Some(presented);
+        if changed {
+            state.semantics_revision = state.semantics_revision.wrapping_add(1).max(1);
+        }
         changed
     }
 
+    pub fn presented_scroll(&self, page: Page) -> Option<f32> {
+        let index = page.destination_index()?;
+        self.0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .presented_scrolls[index]
+    }
+
     pub fn has_action(&self, page: Page, token: &str) -> bool {
-        self.0.lock().unwrap_or_else(|error| error.into_inner()).presented.as_ref()
-            .is_some_and(|frame| frame.snapshot.document.page == page
-                && frame.layout.visible_buttons(&frame.snapshot.document, frame.scroll)
-                    .any(|(button, _)| button.enabled && button.token == token))
+        self.0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .presented
+            .as_ref()
+            .is_some_and(|frame| {
+                frame.snapshot.document.page == page
+                    && frame
+                        .layout
+                        .visible_buttons(&frame.snapshot.document, frame.view)
+                        .any(|(button, _)| button.enabled && button.token == token)
+            })
     }
 
     // The hosts send surface pixels. Scroll sends its delta in y, and the two
@@ -115,54 +211,108 @@ impl Viewport {
             return None;
         }
         let mut guard = self.0.lock().unwrap_or_else(|error| error.into_inner());
-        let State { presented, gesture, scroll, .. } = &mut *guard;
-        let frame = presented.as_ref().filter(|frame| frame.snapshot.document.page == page)?;
+        let State {
+            snapshot,
+            presented,
+            gesture,
+            scroll,
+            ..
+        } = &mut *guard;
+        let frame = presented.as_ref()?;
+        let same_page = frame.snapshot.document.page == page;
+        let nav = &frame.snapshot.document.nav;
+        let same_strip = !nav.is_empty()
+            && snapshot.as_ref().is_some_and(|current| {
+                current.document.page == page && current.document.nav.len() == nav.len()
+            });
         let now = MonotonicInstant::now();
         match kind {
             0 => {
+                let on_strip = same_strip
+                    && frame
+                        .layout
+                        .rail
+                        .or(frame.layout.bar)
+                        .is_some_and(|rect| rect.contains(point));
+                let pressed = if on_strip {
+                    nav.iter()
+                        .zip(&frame.layout.navigation)
+                        .find_map(|(button, rect)| {
+                            (button.enabled && rect.contains(point)).then(|| button.token.clone())
+                        })
+                } else if same_page {
+                    frame.hit(point).map(|button| button.token.clone())
+                } else {
+                    return None;
+                };
+                scroll.ended |= gesture.as_ref().is_some_and(|gesture| gesture.dragging);
                 scroll.velocity = Some(0.0);
                 *gesture = Some(Gesture {
                     origin: point,
                     last_y: point[1],
                     time: now,
-                    inside_content: frame.layout.content.contains(point),
+                    velocity_sample: (point[1], now),
+                    inside_content: same_page && !on_strip && frame.layout.content.contains(point),
                     dragging: false,
-                    pressed: frame.hit(point).map(|button| button.token.clone()),
+                    navigation: if on_strip {
+                        NavigationDrag::begin(&frame.layout, point, frame.selection)
+                    } else {
+                        None
+                    },
+                    pressed,
                     velocity: 0.0,
                 });
             }
             1 => {
-                let touch = gesture.as_mut()?;
-                let [dx, dy] = [point[0] - touch.origin[0], point[1] - touch.origin[1]];
-                if dx.abs().max(dy.abs()) > 8.0 * frame.scale {
-                    touch.pressed = None;
-                    touch.dragging |= touch.inside_content && dy.abs() >= dx.abs();
-                }
-                if touch.dragging {
-                    let delta = touch.last_y - point[1];
-                    let elapsed = now.saturating_duration_since(touch.time).as_seconds_f64() as f32;
-                    let limit = 3200.0 * frame.scale;
-                    let speed = (delta / elapsed.max(0.004)).clamp(-limit, limit);
-                    touch.velocity = touch.velocity * 0.35 + speed * 0.65;
-                    scroll.delta += delta;
-                    touch.last_y = point[1];
-                    touch.time = now;
-                }
+                gesture.as_mut()?.update(point, frame.scale, now, scroll);
             }
             2 => {
-                let touch = gesture.take()?;
-                if touch.dragging && now.saturating_duration_since(touch.time).as_millis() < 85 {
-                    scroll.velocity = Some(touch.velocity);
+                let mut touch = gesture.take()?;
+                touch.update(point, frame.scale, now, scroll);
+                if touch.dragging {
+                    scroll.ended = true;
+                    let recent = now.saturating_duration_since(touch.time).as_millis() < 85;
+                    scroll.velocity = Some(if recent { touch.velocity } else { 0.0 });
+                    return None;
                 }
-                return touch.pressed.filter(|token| frame.hit(point).is_some_and(|button| button.token == *token));
+                if same_strip && let Some(drag) = touch.navigation {
+                    if let Some(position) = drag.preview() {
+                        return nav
+                            .get(position.round() as usize)
+                            .filter(|button| button.enabled)
+                            .map(|button| button.token.clone());
+                    }
+                    if !drag.is_tap() {
+                        return None;
+                    }
+                    return touch.pressed.filter(|token| {
+                        nav.iter()
+                            .zip(&frame.layout.navigation)
+                            .any(|(button, rect)| {
+                                button.enabled && button.token == *token && rect.contains(point)
+                            })
+                    });
+                }
+                if !same_page {
+                    return None;
+                }
+                return touch.pressed.filter(|token| {
+                    frame
+                        .hit(point)
+                        .is_some_and(|button| button.token == *token)
+                });
             }
             3 => {
-                *gesture = None;
+                scroll.ended |= gesture.take().is_some_and(|gesture| gesture.dragging);
                 scroll.velocity = Some(0.0);
             }
-            4..=6 => {
+            4..=6 if same_page => {
                 let step = 0.82 * frame.layout.content.h;
-                let delta = match kind { 5 => step, 6 => -step, _ => point[1] };
+                let delta = match kind {
+                    5 => step,
+                    6 => -step,
+                    _ => point[1],
+                };
                 scroll.delta += delta.clamp(-step, step);
                 scroll.velocity = Some(0.0);
             }
@@ -171,9 +321,14 @@ impl Viewport {
         None
     }
 
-    pub fn semantics(&self) -> Option<Semantics> {
-        let state = self.0.lock().unwrap_or_else(|error| error.into_inner());
-        let frame = state.presented.as_ref()?;
+    pub fn semantics_since(&self, previous: u64) -> Option<Semantics> {
+        let (frame, revision) = {
+            let state = self.0.lock().unwrap_or_else(|error| error.into_inner());
+            if state.semantics_revision == previous {
+                return None;
+            }
+            (state.presented.clone()?, state.semantics_revision)
+        };
         let doc = &frame.snapshot.document;
         let layout = &frame.layout;
         let mut nodes = Vec::new();
@@ -188,33 +343,66 @@ impl Viewport {
                 bounds: [rect.x, rect.y, rect.right(), rect.bottom()],
             });
         };
-        add("heading".into(), layout.heading, layout.heading_text(doc).into(), None, true);
+        add(
+            "heading".into(),
+            frame.view.chrome(layout.heading),
+            layout.heading_text(doc).into(),
+            None,
+            true,
+        );
         for (index, (button, rect)) in layout.heading_actions(doc).enumerate() {
-            add(format!("heading/{index}"), rect, button.label.clone(), Some(button), false);
+            add(
+                format!("heading/{index}"),
+                frame.view.chrome(rect),
+                button.label.clone(),
+                Some(button),
+                false,
+            );
         }
         for (card, geom) in doc.cards.iter().zip(&layout.cards) {
-            if let Some(rect) = geom.bounds.offset(0.0, -frame.scroll).intersection(layout.content) {
-                let label = std::iter::once(card.title.as_str())
-                    .chain(card.lines.iter().map(String::as_str))
-                    .filter(|line| !line.is_empty()).collect::<Vec<_>>().join(". ");
-                if !label.is_empty() {
-                    add(format!("card/{}", card.id), rect, label, None, false);
-                }
+            let Some(rect) = layout.visible_card(frame.view, geom.bounds) else {
+                continue;
+            };
+            let label = card.accessible_label();
+            if !label.is_empty() {
+                add(format!("card/{}", card.id), rect, label, None, false);
             }
             for (index, (button, rect)) in card.buttons.iter().zip(&geom.buttons).enumerate() {
-                if let Some(rect) = rect.offset(0.0, -frame.scroll).intersection(layout.content) {
-                    add(format!("card/{}/{index}", card.id), rect, button.label.clone(), Some(button), false);
+                if let Some(rect) = layout.visible_card(frame.view, *rect) {
+                    add(
+                        format!("card/{}/{index}", card.id),
+                        rect,
+                        button.label.clone(),
+                        Some(button),
+                        false,
+                    );
                 }
             }
         }
+        for (index, (button, rect)) in layout.footer_actions(doc).enumerate() {
+            add(
+                format!("footer/{index}"),
+                frame.view.chrome(rect),
+                button.label.clone(),
+                Some(button),
+                false,
+            );
+        }
         for (index, (button, &rect)) in doc.nav.iter().zip(&layout.navigation).enumerate() {
-            add(format!("navigation/{index}"), rect, button.label.clone(), Some(button), false);
+            add(
+                format!("navigation/{index}"),
+                rect,
+                button.label.clone(),
+                Some(button),
+                false,
+            );
         }
         Some(Semantics {
+            revision,
             dark: doc.dark,
             surface: doc.palette.surface,
-            scroll_back: frame.scroll > 0.0,
-            scroll_forward: frame.scroll < layout.scroll_limit,
+            scroll_back: frame.view.scroll > 0.0,
+            scroll_forward: frame.view.scroll < layout.scroll_limit,
             nodes,
         })
     }

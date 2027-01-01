@@ -1,7 +1,8 @@
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { display } from '@kit.ArkUI';
-import { settings } from '@kit.BasicServicesKit';
+import { BusinessError, pasteboard, settings } from '@kit.BasicServicesKit';
+import { scanBarcode, scanCore } from '@kit.ScanKit';
 import * as native from 'libarcadia_host.so';
 
 interface CanvasNode {
@@ -17,6 +18,53 @@ interface CanvasSemantics {
   nodes: CanvasNode[];
 }
 
+@CustomDialog
+struct SubscriptionDialog {
+  controller: CustomDialogController;
+  title: string = '';
+  cancelLabel: string = '';
+  importLabel: string = '';
+  submit: (url: string) => void = () => {};
+  @State private url: string = '';
+
+  build() {
+    Column({ space: 16 }) {
+      Text(this.title).fontSize(22).fontWeight(FontWeight.Medium);
+      TextInput({ placeholder: 'https://', text: this.url })
+        .maxLength(8192).type(InputType.URL).onChange((url: string) => this.url = url);
+      Row({ space: 8 }) {
+        Button(this.cancelLabel).onClick(() => this.controller.close());
+        Button(this.importLabel).enabled(this.url.trim().length > 0).onClick(() => {
+          this.controller.close();
+          this.submit(this.url);
+        });
+      }.width('100%').justifyContent(FlexAlign.End);
+    }.width('100%').padding(24).alignItems(HorizontalAlign.Start);
+  }
+}
+
+@CustomDialog
+struct PasteProfileDialog {
+  controller: CustomDialogController;
+  title: string = '';
+  cancelLabel: string = '';
+  submit: () => void = () => {};
+
+  build() {
+    Column({ space: 16 }) {
+      Text(this.title).fontSize(22).fontWeight(FontWeight.Medium);
+      Row({ space: 8 }) {
+        Button(this.cancelLabel).onClick(() => this.controller.close());
+        PasteButton().onClick((_event: ClickEvent, result: PasteButtonOnClickResult) => {
+          if (result !== PasteButtonOnClickResult.SUCCESS) return;
+          this.submit();
+          this.controller.close();
+        });
+      }.width('100%').justifyContent(FlexAlign.End);
+    }.width('100%').padding(24).alignItems(HorizontalAlign.Start);
+  }
+}
+
 @Entry
 @Component
 struct Index {
@@ -26,6 +74,7 @@ struct Index {
   @State private canvasFailed: boolean = false;
   private shown: boolean = false;
   private choosing: boolean = false;
+  private subscriptionDialog: CustomDialogController | undefined = undefined;
   private deadline: number = -1;
   private pointer: number = -1;
   private onDisplayChange = (_displayId: number): void => this.configure();
@@ -61,6 +110,7 @@ struct Index {
   aboutToDisappear(): void {
     this.shown = false;
     this.opened = false;
+    this.subscriptionDialog?.close();
     this.cancelDeadline();
     this.context().eventHub.off('arcadia.environment', this.onConfiguration);
     try { display.off('change', this.onDisplayChange); } catch (_) {}
@@ -112,9 +162,9 @@ struct Index {
 
   private activate(node: CanvasNode): void {
     if (node.token === null || !node.enabled) return;
-    const pick = native.action(node.token);
+    const action = native.action(node.token);
     this.read();
-    if (pick) this.pickProfile();
+    this.handleAction(action);
   }
 
   private cancelTouch(): void {
@@ -134,20 +184,90 @@ struct Index {
     if (touch === undefined) return;
     const kind = event.type === TouchType.Down ? 0 : event.type === TouchType.Move ? 1 : 2;
     const context = this.getUIContext();
-    const pick = native.input(kind, context.vp2px(touch.x), context.vp2px(touch.y));
+    const action = native.input(kind, context.vp2px(touch.x), context.vp2px(touch.y));
     if (kind === 2) {
       this.pointer = -1;
       this.read();
-      if (pick) this.pickProfile();
+      this.handleAction(action);
     }
   }
 
-  private async pickProfile(): Promise<void> {
+  private handleAction(action: number): void {
+    if (action === 1) this.pickProfile();
+    if (action === 7) this.pickProfile(true);
+    if (action === 8) this.scanQr();
+    if (action === 3) {
+      this.subscriptionDialog = new CustomDialogController({
+        builder: PasteProfileDialog({
+          title: this.local('Import from Clipboard', '从剪贴板导入'),
+          cancelLabel: this.local('Cancel', '取消'),
+          submit: () => { this.pasteProfile(); }
+        })
+      });
+      this.subscriptionDialog.open();
+    }
+    if (action === 4) {
+      const text = native.takeClipboard();
+      if (text !== undefined) {
+        pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text))
+          .catch(() => this.getUIContext().getPromptAction().showToast({ message: this.local('The clipboard is unavailable', '无法访问剪贴板') }));
+      }
+    }
+    if (action === 2) {
+      this.subscriptionDialog = new CustomDialogController({
+        builder: SubscriptionDialog({
+          title: this.local('Subscription URL', '订阅网址'),
+          cancelLabel: this.local('Cancel', '取消'),
+          importLabel: this.local('Import', '导入'),
+          submit: (url: string) => {
+            if (!this.opened) return;
+            native.importSubscription(url);
+            this.read();
+          }
+        })
+      });
+      this.subscriptionDialog.open();
+    }
+  }
+
+  private async pasteProfile(): Promise<void> {
+    let text: string = '';
+    try {
+      const data = await pasteboard.getSystemPasteboard().getData();
+      text = data.getPrimaryText();
+    } catch (_) {
+      text = '';
+    }
+    if (this.opened) {
+      native.importClipboard(text);
+      this.read();
+    }
+  }
+
+  private async scanQr(): Promise<void> {
+    if (this.choosing) return;
+    this.choosing = true;
+    try {
+      const result = await scanBarcode.startScanForResult(this.context(), {
+        scanTypes: [scanCore.ScanType.QR_CODE],
+        enableAlbum: false
+      });
+      if (this.opened) native.scanQr(result.originalValue);
+    } catch (error) {
+      if (this.opened && (error as BusinessError).code !== 1000500002) native.scanQr();
+    } finally {
+      this.choosing = false;
+      this.read();
+    }
+  }
+
+  private async pickProfile(imagesOnly: boolean = false): Promise<void> {
     if (this.choosing) return;
     this.choosing = true;
     try {
       const options = new picker.DocumentSelectOptions();
       options.maxSelectNumber = 1;
+      if (imagesOnly) options.fileSuffixFilters = [this.local('QR images', '二维码图片') + '|.png,.jpg,.jpeg'];
       const result = await new picker.DocumentViewPicker(this.context()).select(options);
       if (result.length === 0 || !this.opened) return;
       const file = await fileIo.open(result[0], fileIo.OpenMode.READ_ONLY);

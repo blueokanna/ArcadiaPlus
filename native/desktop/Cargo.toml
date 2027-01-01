@@ -6,6 +6,10 @@ rust-version = "1.97"
 license-file = "../../LICENSE"
 description = "ArcadiaPro desktop client"
 
+[features]
+default = ["experimental-opengl"]
+experimental-opengl = ["arcadia-native/experimental-opengl"]
+
 [dependencies]
 arcadia-native = { path = "..", features = ["desktop"] }
 

@@ -88,16 +88,18 @@ mod c_api {
     }
 
     #[unsafe(no_mangle)]
-    extern "C" fn arcadia_app_input(app: *mut Session, kind: i32, x: f32, y: f32) -> bool {
-        guarded(false, || unsafe { app.as_mut() }.is_some_and(|app| app.input(kind, x, y)))
+    extern "C" fn arcadia_app_input(app: *mut Session, kind: i32, x: f32, y: f32) -> i32 {
+        guarded(0, || {
+            unsafe { app.as_mut() }.map_or(0, |app| app.input(kind, x, y) as i32)
+        })
     }
 
     #[unsafe(no_mangle)]
     extern "C" fn arcadia_app_semantics(app: *const Session) -> *mut c_char {
         guarded(null_mut(), || {
             unsafe { app.as_ref() }
-                .and_then(|app| app.viewport.semantics())
-                .and_then(|semantics| serde_json::to_vec(&semantics).ok())
+                .and_then(|app| app.viewport.semantics_since(0))
+                .and_then(|semantics| nextjson::to_vec(&semantics).ok())
                 .and_then(|bytes| CString::new(bytes).ok())
                 .map_or(null_mut(), CString::into_raw)
         })
@@ -113,13 +115,50 @@ mod c_api {
     }
 
     #[unsafe(no_mangle)]
-    extern "C" fn arcadia_app_action(app: *mut Session, token: *const c_char) -> bool {
-        guarded(false, || {
+    extern "C" fn arcadia_app_action(app: *mut Session, token: *const c_char) -> i32 {
+        guarded(0, || {
             let Some((app, token)) = (unsafe { app.as_mut().zip(string(token)) }) else {
-                return false;
+                return 0;
             };
-            app.accessible_action(token)
+            app.accessible_action(token) as i32
         })
+    }
+
+    #[unsafe(no_mangle)]
+    extern "C" fn arcadia_app_take_clipboard(app: *mut Session) -> *mut c_char {
+        guarded(null_mut(), || {
+            unsafe { app.as_mut() }
+                .and_then(Session::take_clipboard)
+                .and_then(|text| CString::new(text).ok())
+                .map_or(null_mut(), CString::into_raw)
+        })
+    }
+
+    #[unsafe(no_mangle)]
+    extern "C" fn arcadia_app_import_subscription(app: *mut Session, url: *const c_char) {
+        guarded((), || {
+            if let Some(app) = unsafe { app.as_mut() } {
+                app.import_subscription(unsafe { string(url) }.map(str::to_owned));
+            }
+        });
+    }
+
+    #[unsafe(no_mangle)]
+    extern "C" fn arcadia_app_import_clipboard(app: *mut Session, text: *const c_char) {
+        guarded((), || {
+            if let Some(app) = unsafe { app.as_mut() } {
+                app.import_clipboard(unsafe { string(text) }.map(str::to_owned));
+            }
+        });
+    }
+
+    #[unsafe(no_mangle)]
+    extern "C" fn arcadia_app_scan_qr(app: *mut Session, text: *const c_char) {
+        guarded((), || {
+            if let Some(app) = unsafe { app.as_mut() } {
+                app.scan_qr(unsafe { string(text) }.map(str::to_owned));
+            }
+        });
     }
 
     #[unsafe(no_mangle)]

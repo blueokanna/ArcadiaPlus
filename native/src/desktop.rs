@@ -10,19 +10,18 @@ use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
-use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use winit::window::{CursorIcon, Theme, Window, WindowId};
 
+use crate::appearance::RendererPreference;
 use crate::engine::Source;
 use crate::model::Page;
-use crate::presentation::{Document, Tone};
-use crate::renderer::Graphics;
-use crate::renderer::batch::{Batch, MAX_GLYPH_PIXELS, MAX_SHAPES, Rect, rgba};
+use crate::presentation::{Document, HostAction, Tone};
+use crate::renderer::batch::{Atlas, Rect, rgba};
 use crate::renderer::chart::Chart;
-use crate::renderer::motion::Spring;
-use crate::renderer::surface::Target;
+use crate::renderer::desktop::Graphics;
 use crate::renderer::text::Text;
-use crate::screen::{self, Interaction, Layout};
+use crate::screen::navigation::{DestinationMotion, Indicator, NavigationDrag};
+use crate::screen::{self, Interaction, Layout, ViewPosition};
 use crate::session::Session;
 use accessibility::{Accessibility, ROOT};
 
@@ -212,8 +211,9 @@ struct Host {
     document: Option<Document>,
     layout: Option<Layout>,
     chart: Chart,
-    batch: Batch,
+    atlas: Atlas,
     text: Text,
+    clipboard: Option<arboard::Clipboard>,
     size: PhysicalSize<u32>,
     scale: f32,
     occluded: bool,
@@ -222,9 +222,11 @@ struct Host {
     frame_due: Option<MonotonicInstant>,
     last_frame: MonotonicInstant,
     scroll: f32,
-    home_scroll: f32,
-    entry: Spring,
-    indicator: Spring,
+    scroll_target: f32,
+    presented: Option<(Page, ViewPosition)>,
+    destination: DestinationMotion,
+    indicator: Indicator,
+    navigation_drag: Option<NavigationDrag>,
     pointer: Option<[f32; 2]>,
     hover: Option<String>,
     pressed: Option<String>,
@@ -251,25 +253,21 @@ impl Host {
             &window,
             wake.clone(),
         ));
-        let target = Target::Desktop(
-            window
-                .display_handle()
-                .map_err(|error| error.to_string())?
-                .as_raw(),
-            window
-                .window_handle()
-                .map_err(|error| error.to_string())?
-                .as_raw(),
-        );
+        let preference = RendererPreference::startup_override().unwrap_or_else(|| {
+            crate::engine::load_layout(&path)
+                .unwrap_or_default()
+                .renderer
+        });
         // Graphics is destroyed before the window, including on early return.
-        let graphics = unsafe { Graphics::open(target, [MAX_SHAPES, MAX_GLYPH_PIXELS]) }?;
-        let session = Session::new(
+        let graphics = unsafe { Graphics::open(&window, preference) }?;
+        let mut session = Session::new(
             path,
             Arc::new(move || {
                 let _ = wake.send_event(Event::Engine);
             }),
         )
         .map_err(|error| error.to_string())?;
+        session.set_renderer_description(graphics.description());
         let scale = window.scale_factor() as f32;
         let size = window.inner_size();
         window.set_visible(true);
@@ -282,8 +280,9 @@ impl Host {
             document: None,
             layout: None,
             chart: Chart::new(),
-            batch: Batch::default(),
+            atlas: Atlas::default(),
             text: Text::new(),
+            clipboard: None,
             size,
             scale,
             occluded: false,
@@ -292,9 +291,11 @@ impl Host {
             frame_due: None,
             last_frame: MonotonicInstant::now(),
             scroll: 0.0,
-            home_scroll: 0.0,
-            entry: Spring::at(1.0),
-            indicator: Spring::default(),
+            scroll_target: 0.0,
+            presented: None,
+            destination: DestinationMotion::default(),
+            indicator: Indicator::default(),
+            navigation_drag: None,
             pointer: None,
             hover: None,
             pressed: None,
@@ -324,23 +325,42 @@ impl Host {
             if let Some(old) = self.document.as_ref()
                 && old.page != document.page
             {
-                if old.page == Page::Overview {
-                    self.home_scroll = self.scroll;
-                }
-                (self.scroll, self.entry) = if document.page == Page::Overview {
-                    (self.home_scroll, Spring::at(1.0))
-                } else {
-                    (0.0, Spring::default())
-                };
+                let scroll = self
+                    .presented
+                    .filter(|(page, _)| *page == old.page)
+                    .map_or_else(
+                        || self.destination.saved_scroll(old.page),
+                        |(_, view)| view.scroll,
+                    );
+                self.scroll = self.destination.switch(old.page, document.page, scroll);
+                self.scroll_target = self.scroll;
                 self.last_frame = MonotonicInstant::now();
                 self.focus = None;
                 self.hover = None;
                 self.pressed = None;
+                self.navigation_drag = None;
             }
             let needs_layout = self
                 .document
                 .as_ref()
                 .is_none_or(|previous| !previous.same_layout(&document));
+            if !needs_layout
+                && let Some(damage) = self.layout.as_ref().zip(self.document.as_ref()).and_then(
+                    |(layout, previous)| {
+                        layout.changed_cards(
+                            previous,
+                            &document,
+                            self.view(),
+                            document
+                                .backdrop
+                                .as_ref()
+                                .map_or(0.0, |page| self.destination.saved_scroll(page.page)),
+                        )
+                    },
+                )
+            {
+                self.graphics.invalidate(damage);
+            }
             self.document = Some(document);
             if needs_layout {
                 self.layout = None;
@@ -357,6 +377,7 @@ impl Host {
             WindowEvent::RedrawRequested => self.frame()?,
             WindowEvent::Resized(size) => {
                 self.size = size;
+                self.navigation_drag = None;
                 self.layout = None;
                 self.invalidate();
             }
@@ -375,16 +396,27 @@ impl Host {
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
-                self.pointer = Some([position.x as f32, position.y as f32]);
-                self.update_hover();
+                let point = [position.x as f32, position.y as f32];
+                self.pointer = Some(point);
+                if let Some(drag) = &mut self.navigation_drag {
+                    drag.update(point, self.scale);
+                    if !drag.is_tap() {
+                        self.pressed = None;
+                        self.invalidate_navigation();
+                    }
+                } else {
+                    self.update_hover();
+                }
             }
             WindowEvent::CursorLeft { .. } => {
                 self.pointer = None;
                 self.pressed = None;
+                self.cancel_navigation_drag();
                 self.update_hover();
             }
             WindowEvent::Focused(false) => {
                 self.pressed = None;
+                self.cancel_navigation_drag();
                 self.invalidate();
             }
             WindowEvent::MouseInput {
@@ -393,30 +425,61 @@ impl Host {
                 ..
             } => {
                 if state == ElementState::Pressed {
+                    self.update_hover();
                     self.pressed.clone_from(&self.hover);
                     self.focus = None;
-                } else if let Some(token) = self
-                    .pressed
-                    .take()
-                    .filter(|token| Some(token) == self.hover.as_ref())
-                {
-                    self.activate(&token);
+                    self.navigation_drag =
+                        self.layout
+                            .as_ref()
+                            .zip(self.pointer)
+                            .and_then(|(layout, point)| {
+                                NavigationDrag::begin(layout, point, self.indicator.position())
+                            });
+                } else {
+                    let drag = self.navigation_drag.take();
+                    self.update_hover();
+                    let pressed = self.pressed.take();
+                    let token = if let Some(drag) = drag.filter(|drag| !drag.is_tap()) {
+                        drag.preview().and_then(|position| {
+                            self.document
+                                .as_ref()?
+                                .nav
+                                .get(position.round() as usize)
+                                .filter(|button| button.enabled && !button.selected)
+                                .map(|button| button.token.clone())
+                        })
+                    } else {
+                        pressed.filter(|token| Some(token) == self.hover.as_ref())
+                    };
+                    if let Some(token) = token {
+                        self.activate(&token);
+                    }
                 }
                 self.invalidate();
             }
-            WindowEvent::MouseWheel { delta, .. } => {
-                let pixels = match delta {
-                    MouseScrollDelta::LineDelta(_, y) => y * 38.0 * self.scale,
-                    MouseScrollDelta::PixelDelta(point) => point.y as f32,
-                };
-                self.scroll_by(-pixels);
-            }
+            WindowEvent::MouseWheel { delta, .. } => match delta {
+                MouseScrollDelta::LineDelta(_, y) if y.is_finite() => {
+                    self.scroll_wheel(-y * 38.0 * self.scale)
+                }
+                MouseScrollDelta::PixelDelta(point) if point.y.is_finite() => {
+                    self.scroll_by(-point.y as f32)
+                }
+                _ => {}
+            },
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                if self.navigate_with_key(&event.logical_key) {
+                    return Ok(());
+                }
                 match event.logical_key {
                     Key::Named(NamedKey::Tab) => self.focus_next(self.modifiers.shift_key()),
                     Key::Named(NamedKey::Escape) if !event.repeat => {
-                        if let Some(back) = self.document.as_ref().and_then(|doc| doc.back.as_ref()).map(|back| back.token.clone()) {
+                        if let Some(back) = self
+                            .document
+                            .as_ref()
+                            .and_then(|doc| doc.back.as_ref())
+                            .map(|back| back.token.clone())
+                        {
                             self.activate(&back);
                         }
                     }
@@ -438,10 +501,45 @@ impl Host {
     }
 
     fn activate(&mut self, token: &str) {
-        if self.session.action(token)
-            && let Some(path) = rfd::FileDialog::new().set_parent(&self.window).pick_file()
-        {
-            self.session.import(Some(Source::Path(path)));
+        match self.session.action(token) {
+            action @ (HostAction::PickProfile | HostAction::PickQrImage) => {
+                let dialog = rfd::FileDialog::new().set_parent(&self.window);
+                let dialog = if action == HostAction::PickQrImage {
+                    dialog.add_filter("QR images", &["png", "jpg", "jpeg"])
+                } else {
+                    dialog
+                };
+                if let Some(path) = dialog.pick_file() {
+                    self.session.import(Some(Source::Path(path)));
+                }
+            }
+            action @ (HostAction::SubscriptionUrl | HostAction::Clipboard) => {
+                let value = arboard::Clipboard::new()
+                    .and_then(|mut clipboard| clipboard.get_text())
+                    .ok();
+                if action == HostAction::Clipboard {
+                    self.session.import_clipboard(value);
+                } else {
+                    self.session.import_subscription(value);
+                }
+            }
+            HostAction::CopyText => {
+                if let Some(text) = self.session.take_clipboard() {
+                    let result = if let Some(clipboard) = &mut self.clipboard {
+                        clipboard.set_text(text)
+                    } else {
+                        arboard::Clipboard::new().and_then(|mut clipboard| {
+                            clipboard.set_text(text)?;
+                            self.clipboard = Some(clipboard);
+                            Ok(())
+                        })
+                    };
+                    if result.is_err() {
+                        self.session.clipboard_failed();
+                    }
+                }
+            }
+            HostAction::None => {}
         }
         self.read();
     }
@@ -451,6 +549,56 @@ impl Host {
         self.accessibility.dirty = true;
         if !self.occluded {
             self.window.request_redraw();
+        }
+    }
+
+    fn invalidate_navigation(&mut self) {
+        if let Some(area) = self.layout.as_ref().and_then(Layout::navigation_damage) {
+            self.graphics.invalidate(area);
+            if !self.occluded {
+                self.window.request_redraw();
+            }
+        }
+    }
+
+    fn cancel_navigation_drag(&mut self) {
+        if self.navigation_drag.take().is_some() {
+            self.invalidate_navigation();
+        }
+    }
+
+    fn navigate_with_key(&mut self, key: &Key) -> bool {
+        let Some((document, layout)) = self.document.as_ref().zip(self.layout.as_ref()) else {
+            return false;
+        };
+        let Some(focused) = document
+            .nav
+            .iter()
+            .position(|button| Some(&button.token) == self.focus.as_ref())
+        else {
+            return false;
+        };
+        let count = document.nav.len();
+        let vertical = layout.rail.is_some();
+        let index = match key {
+            Key::Named(NamedKey::ArrowUp) if vertical => (focused + count - 1) % count,
+            Key::Named(NamedKey::ArrowDown) if vertical => (focused + 1) % count,
+            Key::Named(NamedKey::ArrowLeft) if !vertical => (focused + count - 1) % count,
+            Key::Named(NamedKey::ArrowRight) if !vertical => (focused + 1) % count,
+            Key::Named(NamedKey::Home) => 0,
+            Key::Named(NamedKey::End) => count - 1,
+            _ => return false,
+        };
+        let token = document.nav[index].token.clone();
+        self.activate(&token);
+        self.focus = Some(token);
+        true
+    }
+
+    fn view(&self) -> ViewPosition {
+        ViewPosition {
+            x: self.destination.offset,
+            scroll: self.scroll.round(),
         }
     }
 
@@ -480,6 +628,7 @@ impl Host {
     fn scroll_by(&mut self, delta: f32) {
         if let Some(layout) = &self.layout {
             let position = (self.scroll + delta).clamp(0.0, layout.scroll_limit);
+            self.scroll_target = position;
             if self.scroll == position {
                 return;
             }
@@ -489,19 +638,38 @@ impl Host {
             if !self.occluded {
                 self.window.request_redraw();
             }
-            self.update_hover();
+        }
+    }
+
+    fn scroll_wheel(&mut self, delta: f32) {
+        let Some(layout) = &self.layout else { return };
+        if self
+            .document
+            .as_ref()
+            .is_some_and(|document| document.reduced_motion)
+        {
+            self.scroll_by(delta);
+            return;
+        }
+        if self.scroll_target == self.scroll {
+            self.last_frame = MonotonicInstant::now();
+        }
+        self.scroll_target = (self.scroll_target + delta).clamp(0.0, layout.scroll_limit);
+        if self.scroll_target != self.scroll && !self.occluded {
+            self.window.request_redraw();
         }
     }
 
     fn update_hover(&mut self) {
         let hovered = self.pointer.and_then(|point| {
             let (document, layout) = self.document.as_ref().zip(self.layout.as_ref())?;
-            layout.visible_buttons(document, self.scroll)
-                .find(|(button, rect)| button.enabled && rect.contains(point))
-                .map(|(button, _)| button.token.clone())
+            let (_, view) = self.presented.filter(|(page, _)| *page == document.page)?;
+            layout
+                .hit(document, view, point)
+                .map(|button| button.token.as_str())
         });
-        if self.hover != hovered {
-            self.hover = hovered;
+        if self.hover.as_deref() != hovered {
+            self.hover = hovered.map(str::to_owned);
             self.window.set_cursor(if self.hover.is_some() {
                 CursorIcon::Pointer
             } else {
@@ -519,7 +687,11 @@ impl Host {
             .nav
             .iter()
             .map(|button| (button, None))
-            .chain(layout.heading_actions(document).map(|(button, _)| (button, None)))
+            .chain(
+                layout
+                    .heading_actions(document)
+                    .map(|(button, _)| (button, None)),
+            )
             .chain(
                 document
                     .cards
@@ -531,6 +703,11 @@ impl Host {
                             .zip(&geometry.buttons)
                             .map(|(button, rect)| (button, Some(*rect)))
                     }),
+            )
+            .chain(
+                layout
+                    .footer_actions(document)
+                    .map(|(button, _)| (button, None)),
             )
             .filter(|(button, _)| button.enabled)
             .collect::<Vec<_>>();
@@ -586,83 +763,129 @@ impl Host {
         if self.layout.is_none() {
             let layout = Layout::build(document, &mut self.text, screen, scale)?;
             self.scroll = self.scroll.min(layout.scroll_limit);
+            self.scroll_target = self.scroll_target.min(layout.scroll_limit);
             self.layout = Some(layout);
             self.refresh = true;
         }
         let layout = self.layout.as_ref().expect("layout built before drawing");
-        self.accessibility
-            .publish(document, layout, self.scroll, self.focus.as_deref());
         let now = MonotonicInstant::now();
         let elapsed = now
             .saturating_duration_since(self.last_frame)
             .as_seconds_f64() as f32;
         self.last_frame = now;
-        let selected = document
-            .nav
-            .iter()
-            .position(|button| button.selected)
-            .unwrap_or(0);
-        let old_entry = self.entry.value;
-        let old_indicator = self.indicator.value;
-        let entering = self.entry.step(1.0, elapsed, 20.0, document.reduced_motion);
-        let navigating =
-            self.indicator
-                .step(selected as f32, elapsed, 22.0, document.reduced_motion);
-        if self.refresh {
+        // ArcadiaPlus swaps Windows destinations in place while animating the rail.
+        let (page_changed, entering) = self.destination.step(
+            layout.page_area.w,
+            elapsed,
+            document.reduced_motion || cfg!(windows),
+        );
+        let was_scroll = self.scroll.round();
+        let remaining = self.scroll_target - self.scroll;
+        self.scroll = if document.reduced_motion || remaining.abs() <= 0.25 {
+            self.scroll_target
+        } else {
+            self.scroll_target - remaining * (-25.0 * elapsed.min(0.05)).exp()
+        };
+        let view = self.view();
+        let scrolled = was_scroll != view.scroll;
+        let scrolling = self.scroll != self.scroll_target;
+        let settled = remaining != 0.0 && !scrolling;
+        let (selection_changed, navigating) = self.indicator.step(
+            document.selected_destination(),
+            self.navigation_drag.and_then(NavigationDrag::preview),
+            elapsed,
+            document.reduced_motion,
+        );
+        self.accessibility.dirty |= page_changed || scrolled;
+        if self.refresh || settled {
             self.graphics.invalidate(screen);
             self.refresh = false;
         } else {
-            if old_entry != self.entry.value {
+            if page_changed {
+                self.graphics.invalidate(layout.page_area);
+            } else if scrolled {
                 self.graphics.invalidate(layout.content);
             }
-            if old_indicator != self.indicator.value
-                && let Some(nav) = layout.navigation.first().zip(layout.navigation.last())
-            {
-                self.graphics
-                    .invalidate(nav.0.union(*nav.1).padded(2.0 * scale));
+            if selection_changed && let Some(nav) = layout.navigation_damage() {
+                self.graphics.invalidate(nav);
             }
         }
-        let entry_offset = (1.0 - self.entry.value).clamp(0.0, 1.0) * 12.0 * scale;
-        let card_offset = entry_offset - self.scroll;
-        let mut moving = entering || navigating;
-        if let Some(position) = document
+        let mut moving = entering || navigating || scrolling;
+        let backdrop_scroll = document
+            .backdrop
+            .as_ref()
+            .map_or(0.0, |page| self.destination.saved_scroll(page.page));
+        let (chart_document, chart_layout, chart_view) = layout
+            .underlay(document, backdrop_scroll)
+            .map_or((document, layout, view), |(document, layout, scroll)| {
+                (document, layout, ViewPosition { x: 0.0, scroll })
+            });
+        if let Some(position) = chart_document
             .cards
             .iter()
             .position(|card| card.tone == Tone::Chart)
         {
-            let bounds = layout.cards[position].bounds.offset(0.0, card_offset);
-            if bounds.intersection(layout.content).is_some() {
+            let bounds = chart_view.card(chart_layout.cards[position].bounds);
+            if bounds.intersection(chart_layout.content).is_some() {
                 let feed = self.session.chart.clone();
                 let (damage, animating) = self.chart.update(bounds, scale, feed, now);
-                if let Some(damage) = damage.and_then(|area| area.intersection(layout.content)) {
+                if let Some(damage) =
+                    damage.and_then(|area| area.intersection(chart_layout.content))
+                {
                     self.graphics.invalidate(damage);
                 }
                 moving |= animating;
             }
         }
+        let mut retry = false;
         if self.graphics.pending() {
-            self.batch.clear();
-            screen::paint(
-                &mut self.batch,
-                &mut self.text,
-                &self.chart,
-                document,
-                layout,
-                &Interaction {
-                    scroll: -card_offset,
-                    selection: self.indicator.value,
-                    hover: self.hover.as_deref(),
-                    pressed: self.pressed.as_deref(),
-                    focus: self.focus.as_deref(),
-                },
-            );
-            self.window.pre_present_notify();
-            moving |= self
+            let hovered = self
+                .pointer
+                .and_then(|point| layout.hit(document, view, point))
+                .map(|button| button.token.as_str());
+            if self.hover.as_deref() != hovered {
+                self.hover = hovered.map(str::to_owned);
+                self.window.set_cursor(if hovered.is_some() {
+                    CursorIcon::Pointer
+                } else {
+                    CursorIcon::Default
+                });
+            }
+            let interaction = Interaction {
+                view,
+                backdrop_scroll,
+                selection: self.indicator.position(),
+                navigation_preview: self.indicator.preview(),
+                hover: self.hover.as_deref(),
+                pressed: self.pressed.as_deref(),
+                focus: self.focus.as_deref(),
+            };
+            retry = self
                 .graphics
-                .paint(&self.batch, rgba(document.palette.surface, 1.0))
-                .map_err(|error| format!("Vulkan presentation failed: {error}"))?;
+                .paint(
+                    &mut self.atlas,
+                    rgba(document.palette.surface, 1.0),
+                    |batch, damage| {
+                        screen::paint(
+                            batch,
+                            &mut self.text,
+                            &self.chart,
+                            document,
+                            layout,
+                            &interaction,
+                            damage,
+                        );
+                        self.window.pre_present_notify();
+                    },
+                )
+                .map_err(|error| format!("Canvas presentation failed: {error}"))?;
         }
-        if moving {
+        if !retry {
+            self.presented = Some((document.page, view));
+            self.accessibility
+                .publish(document, layout, view, self.focus.as_deref());
+        }
+        if moving || retry {
             self.frame_due = Some(deadline);
         }
         Ok(())

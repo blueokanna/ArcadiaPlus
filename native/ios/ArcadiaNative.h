@@ -12,12 +12,16 @@ void arcadia_app_close(ArcadiaAppHandle *app);
 int32_t arcadia_app_poll(ArcadiaAppHandle *app);
 bool arcadia_app_dark(const ArcadiaAppHandle *app);
 bool arcadia_app_back(ArcadiaAppHandle *app);
-bool arcadia_app_input(ArcadiaAppHandle *app, int32_t kind, float x, float y);
+int32_t arcadia_app_input(ArcadiaAppHandle *app, int32_t kind, float x, float y);
 char *arcadia_app_semantics(const ArcadiaAppHandle *app);
 void arcadia_string_free(char *text);
-bool arcadia_app_action(ArcadiaAppHandle *app, const char *token);
+int32_t arcadia_app_action(ArcadiaAppHandle *app, const char *token);
+char *arcadia_app_take_clipboard(ArcadiaAppHandle *app);
 void arcadia_app_environment(ArcadiaAppHandle *app, bool dark, bool reduced, const char *locale);
 void arcadia_app_import(ArcadiaAppHandle *app, int32_t fd, const char *name);
+void arcadia_app_import_subscription(ArcadiaAppHandle *app, const char *url);
+void arcadia_app_import_clipboard(ArcadiaAppHandle *app, const char *text);
+void arcadia_app_scan_qr(ArcadiaAppHandle *app, const char *text);
 
 ArcadiaCanvasHandle *arcadia_ios_canvas_open(const ArcadiaAppHandle *app, void *layer);
 void arcadia_ios_canvas_close(ArcadiaCanvasHandle *canvas);

@@ -82,7 +82,7 @@ abstract class CompileArcadiaRust @Inject constructor(
             environment("ANDROID_NDK_HOME", ndkDirectory.get().asFile)
             environment("CARGO_TARGET_DIR", buildDirectory)
             commandLine(listOf("cargo", "ndk", "--platform", apiLevel.get().toString()) +
-                targets + listOf("build", "--locked", "--lib") + flags)
+                targets + listOf("rustc", "--locked", "--lib", "--crate-type", "cdylib") + flags)
         }.assertNormalExitValue()
         // The application's cdylib already links Corduit via the core rlib.
         // Keep the compatibility cdylib emitted by Cargo out of the APK.
@@ -113,7 +113,7 @@ androidComponents.onVariants { variant ->
         ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
         crateDirectory.set(crate)
         sources.from(fileTree(crate) { include("Cargo.toml", "Cargo.lock", "build.rs", "src/**") })
-        sources.from(fileTree(repository) { include("rust-toolchain.toml", ".cargo/config.toml", "rust/Cargo.toml", "rust/build.rs", "rust/src/**", "assets/fonts/*.ttf", "assets/Country.mmdb") })
+        sources.from(fileTree(repository) { include("rust-toolchain.toml", ".cargo/config.toml", "rust/Cargo.toml", "rust/build.rs", "rust/src/**", "assets/fonts/*.ttf", "assets/service_marks/*.png", "assets/Country.mmdb") })
         jniLibraries.set(layout.buildDirectory.dir("generated/arcadia/${variant.name}/jniLibs"))
     }
     variant.sources.jniLibs?.addGeneratedSourceDirectory(task, CompileArcadiaRust::jniLibraries)

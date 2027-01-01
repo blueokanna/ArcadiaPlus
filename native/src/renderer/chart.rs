@@ -1,5 +1,4 @@
 use rust_lib_arcadiaplus::clock::MonotonicInstant;
-use serde::Serialize;
 use tzcraft::Duration;
 
 use crate::appearance::Colors;
@@ -10,7 +9,7 @@ use super::batch::{Batch, Rect, rgba};
 use super::motion::Spring;
 use super::text::{Text, TextStyle};
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct ChartLayout {
     pub inline_min_width: u16,
     pub inline_height: u16,
@@ -19,8 +18,8 @@ pub struct ChartLayout {
 
 pub const LAYOUT: ChartLayout = ChartLayout {
     inline_min_width: 280,
-    inline_height: 176,
-    stacked_height: 296,
+    inline_height: 208,
+    stacked_height: 311,
 };
 
 impl ChartLayout {
@@ -40,7 +39,7 @@ impl ChartLayout {
 
 const INSET: f32 = 14.0;
 const GAP: f32 = 8.0;
-const PANEL_TOP: f32 = 43.0;
+const PANEL_TOP: f32 = 62.0;
 const PANEL_HEIGHT: f32 = 98.0;
 
 pub struct Chart {
@@ -176,7 +175,7 @@ impl Chart {
         let muted = rgba(colors.muted, 1.0);
         let inset = INSET * scale;
         batch.rounded(self.bounds, 28.0 * scale, rgba(colors.container, 1.0), clip);
-        let heading = [self.bounds.x + inset, self.bounds.y + 11.0 * scale];
+        let heading = [self.bounds.x + inset, self.bounds.y + 21.0 * scale];
         let primary = rgba(colors.primary, 1.0);
         arrow(
             batch,

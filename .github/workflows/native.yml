@@ -27,26 +27,35 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwayland-dev libxkbcommon-dev libx11-dev
+          sudo apt-get install -y libwayland-dev libxkbcommon-dev libx11-dev libegl-dev libgl-dev
       - name: Prepare the Apple Vulkan implementation
         if: runner.os == 'macOS'
         run: bash native/ios/fetch-moltenvk.sh
       - name: Test the Rust core
         run: cargo test --manifest-path rust/Cargo.toml --locked --no-default-features --features native --lib
-      - name: Verify the Vulkan client dependencies
+      - name: Verify the desktop client dependencies
         shell: bash
         working-directory: native/desktop
         run: |
           cargo tree --locked --edges normal,build --prefix none > "$RUNNER_TEMP/arcadiapro-desktop-deps.txt"
           grep -E '^ash v' "$RUNNER_TEMP/arcadiapro-desktop-deps.txt"
+          grep -E '^glutin v' "$RUNNER_TEMP/arcadiapro-desktop-deps.txt"
           if grep -E '^(wgpu[^ ]*|egui[^ ]*|gpui[^ ]*|calivene[^ ]*|flutter[^ ]*) v' "$RUNNER_TEMP/arcadiapro-desktop-deps.txt"; then
             exit 1
           fi
-      - name: Build the Vulkan desktop client
+          cargo tree --locked --no-default-features --edges normal,build --prefix none > "$RUNNER_TEMP/arcadiapro-vulkan-deps.txt"
+          grep -E '^ash v' "$RUNNER_TEMP/arcadiapro-vulkan-deps.txt"
+          if grep -E '^(glow|glutin[^ ]*) v' "$RUNNER_TEMP/arcadiapro-vulkan-deps.txt"; then
+            exit 1
+          fi
+      - name: Build the desktop client
         working-directory: native/desktop
         run: cargo build --locked --release
+      - name: Check the Vulkan-only build
+        working-directory: native/desktop
+        run: cargo check --locked --no-default-features
       - name: Verify rendering tests
-        run: cargo test --manifest-path native/Cargo.toml --features desktop --locked --lib
+        run: cargo test --manifest-path native/Cargo.toml --features desktop,experimental-opengl --locked --lib
 
   android:
     runs-on: ubuntu-latest
@@ -67,7 +76,7 @@ jobs:
         run: |
           cargo tree --manifest-path native/Cargo.toml --locked --target aarch64-linux-android --edges normal,build --prefix none > "$RUNNER_TEMP/arcadiapro-android-deps.txt"
           grep -E '^ash v' "$RUNNER_TEMP/arcadiapro-android-deps.txt"
-          if grep -E '^(wgpu[^ ]*|egui[^ ]*|gpui[^ ]*|calivene[^ ]*|flutter[^ ]*) v' "$RUNNER_TEMP/arcadiapro-android-deps.txt"; then
+          if grep -E '^(glow|glutin[^ ]*|wgpu[^ ]*|egui[^ ]*|gpui[^ ]*|calivene[^ ]*|flutter[^ ]*) v' "$RUNNER_TEMP/arcadiapro-android-deps.txt"; then
             exit 1
           fi
           python3 - <<'PY'

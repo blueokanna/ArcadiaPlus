@@ -2,9 +2,13 @@ export function open(directory: string, callback: (event: number) => void): bool
 export function environment(locale: string, dark: boolean, reduced: boolean, density: number, refreshRate: number): void;
 export function poll(): number;
 export function semantics(): string | undefined;
-export function action(token: string): boolean;
+export function action(token: string): number;
+export function takeClipboard(): string | undefined;
 export function back(): boolean;
-export function input(kind: number, x: number, y: number): boolean;
+export function input(kind: number, x: number, y: number): number;
 export function setVisible(visible: boolean): void;
 export function detach(): void;
 export function importProfile(fd: number, name: string): void;
+export function importSubscription(url: string): void;
+export function importClipboard(text: string): void;
+export function scanQr(text?: string): void;

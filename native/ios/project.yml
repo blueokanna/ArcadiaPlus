@@ -10,6 +10,7 @@ targets:
       - ArcadiaApp.swift
       - ArcadiaNative.h
       - VulkanView.swift
+      - QrScannerController.swift
       - Assets.xcassets
     dependencies:
       - framework: vendor/MoltenVK.xcframework
@@ -18,8 +19,11 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: ArcadiaPro
+        NSCameraUsageDescription: ArcadiaPro uses your camera to scan profile QR codes.
         UILaunchScreen: {}
         CADisableMinimumFrameDurationOnPhone: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.blueokanna.arcadiaplus.future

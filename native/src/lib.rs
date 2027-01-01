@@ -8,9 +8,11 @@
 mod appearance;
 #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
 mod canvas;
+mod diagnostics;
 mod engine;
 #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
 mod ffi;
+mod memory;
 mod model;
 mod presentation;
 mod renderer;

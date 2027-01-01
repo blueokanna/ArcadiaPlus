@@ -39,10 +39,10 @@ private final class CanvasElement: UIAccessibilityElement {
 final class VulkanView: UIView {
     override class var layerClass: AnyClass { CAMetalLayer.self }
     private let queue = DispatchQueue(label: "app.arcadiapro.vulkan", qos: .userInteractive)
-    private let app: OpaquePointer
     private let input: (Int32, Float, Float) -> Void
     private let activate: (String) -> Void
     private let back: () -> Bool
+    private let readSemantics: () -> Data?
     private let onError: () -> Void
     private var state: DrawState?
     private var link: CADisplayLink?
@@ -55,18 +55,18 @@ final class VulkanView: UIView {
     private var elements: [CanvasElement]?
 
     init(app: OpaquePointer, input: @escaping (Int32, Float, Float) -> Void, activate: @escaping (String) -> Void,
-         back: @escaping () -> Bool, onError: @escaping () -> Void) {
-        self.app = app
+         back: @escaping () -> Bool, semantics: @escaping () -> Data?, onError: @escaping () -> Void) {
         self.input = input
         self.activate = activate
         self.back = back
+        self.readSemantics = semantics
         self.onError = onError
         super.init(frame: .zero)
         if let layer = layer as? CAMetalLayer { state = DrawState(app: app, layer: layer) }
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("Use init(app:input:activate:back:onError:)") }
+    required init?(coder: NSCoder) { fatalError("Use init(app:input:activate:back:semantics:onError:)") }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -159,9 +159,7 @@ final class VulkanView: UIView {
     override var accessibilityElements: [Any]? {
         get {
             if let elements { return elements }
-            guard let bytes = arcadia_app_semantics(app) else { return nil }
-            defer { arcadia_string_free(bytes) }
-            guard let tree = try? JSONDecoder().decode(Semantics.self, from: Data(bytes: bytes, count: strlen(bytes))) else { return nil }
+            guard let data = readSemantics(), let tree = try? JSONDecoder().decode(Semantics.self, from: data) else { return nil }
             semantics = tree
             let scale = window?.screen.scale ?? contentScaleFactor
             elements = tree.nodes.compactMap { node in

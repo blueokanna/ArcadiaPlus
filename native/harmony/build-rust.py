@@ -60,8 +60,9 @@ def main():
         env = environment(find_ndk(args.ndk))
     except (OSError, ValueError) as error:
         parser.exit(1, f"HarmonyOS SDK: {error}\n")
-    command = ["cargo", "build", "--locked", "--lib", "--manifest-path", "native/Cargo.toml",
-               "--target", TARGET, "--target-dir", os.fspath(target_dir)]
+    command = ["cargo", "rustc", "--locked", "--lib", "--crate-type", "staticlib",
+               "--manifest-path", "native/Cargo.toml", "--target", TARGET,
+               "--target-dir", os.fspath(target_dir)]
     if not args.debug:
         command.append("--release")
     subprocess.run(command, cwd=ROOT, env=env, check=True)

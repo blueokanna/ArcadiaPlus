@@ -142,13 +142,17 @@ impl Swapchain {
         .into_iter()
         .find(|&mode| capabilities.supported_composite_alpha.contains(mode))
         .ok_or(vk::Result::ERROR_FEATURE_NOT_PRESENT)?;
-        let count = capabilities.min_image_count.saturating_add(1).min(
-            if capabilities.max_image_count == 0 {
-                u32::MAX
-            } else {
-                capabilities.max_image_count
-            },
-        );
+        let maximum = if capabilities.max_image_count == 0 {
+            u32::MAX
+        } else {
+            capabilities.max_image_count
+        };
+        let count = if cfg!(feature = "desktop") {
+            capabilities.min_image_count.saturating_add(1)
+        } else {
+            capabilities.min_image_count.max(2)
+        }
+        .min(maximum);
         let transform = if capabilities
             .supported_transforms
             .contains(vk::SurfaceTransformFlagsKHR::IDENTITY)
@@ -187,7 +191,7 @@ impl Swapchain {
         let attachments = [vk::AttachmentDescription::default()
             .format(format.format)
             .samples(vk::SampleCountFlags::TYPE_1)
-            .load_op(vk::AttachmentLoadOp::LOAD)
+            .load_op(vk::AttachmentLoadOp::CLEAR)
             .store_op(vk::AttachmentStoreOp::STORE)
             .initial_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
             .final_layout(vk::ImageLayout::PRESENT_SRC_KHR)];
@@ -245,9 +249,9 @@ impl Swapchain {
         layout: &Layout,
         flight: &Flight,
         index: u32,
-        damage: Option<vk::Rect2D>,
+        area: vk::Rect2D,
         instances: u32,
-        mut clear: [f32; 4],
+        clear: [f32; 4],
     ) -> Result<(), vk::Result> {
         let raw = &self.device.raw;
         let command = flight.command;
@@ -259,7 +263,7 @@ impl Swapchain {
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )
         }?;
-        if let Some(area) = damage {
+        {
             let old_layout = if image.initialized {
                 vk::ImageLayout::PRESENT_SRC_KHR
             } else {
@@ -276,26 +280,16 @@ impl Swapchain {
                 .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
                 .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
                 .subresource_range(color_range());
+            let clear_values = [vk::ClearValue {
+                color: vk::ClearColorValue {
+                    float32: super::batch::attachment_color(clear, self.srgb),
+                },
+            }];
             let render = vk::RenderPassBeginInfo::default()
                 .render_pass(self.pass)
                 .framebuffer(image.framebuffer)
-                .render_area(area);
-            if self.srgb {
-                for value in &mut clear[..3] {
-                    *value = if *value <= 0.04045 {
-                        *value / 12.92
-                    } else {
-                        ((*value + 0.055) / 1.055).powf(2.4)
-                    };
-                }
-            }
-            let attachments = [vk::ClearAttachment::default()
-                .aspect_mask(vk::ImageAspectFlags::COLOR)
-                .color_attachment(0)
-                .clear_value(vk::ClearValue {
-                    color: vk::ClearColorValue { float32: clear },
-                })];
-            let clear_rects = [vk::ClearRect::default().rect(area).layer_count(1)];
+                .render_area(area)
+                .clear_values(&clear_values);
             let viewport = vk::Viewport::default()
                 .width(self.extent.width as f32)
                 .height(self.extent.height as f32)
@@ -317,7 +311,6 @@ impl Swapchain {
                     &[barrier],
                 );
                 raw.cmd_begin_render_pass(command, &render, vk::SubpassContents::INLINE);
-                raw.cmd_clear_attachments(command, &attachments, &clear_rects);
                 if instances != 0 {
                     raw.cmd_bind_pipeline(command, vk::PipelineBindPoint::GRAPHICS, self.pipeline);
                     raw.cmd_set_viewport(command, 0, &[viewport]);

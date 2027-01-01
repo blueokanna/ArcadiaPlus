@@ -1,9 +1,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::engine::Source;
-use crate::model::{App, Language};
-use crate::presentation::{Action, Document};
+use rust_lib_arcadiaplus::clock::MonotonicInstant;
+use tzcraft::Duration;
+
+use crate::engine::{Command, Source};
+use crate::model::{App, Language, Page};
+use crate::presentation::{Action, Document, HostAction};
 #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
 use crate::screen::viewport::Viewport;
 
@@ -78,9 +81,16 @@ pub struct Session {
     dirty: bool,
     system_dark: bool,
     reduced_motion: bool,
+    warm_memory_sample: Option<MonotonicInstant>,
 }
 
 impl Session {
+    #[cfg(feature = "desktop")]
+    pub fn set_renderer_description(&mut self, description: String) {
+        self.app.renderer_description = description;
+        self.dirty = true;
+    }
+
     #[cfg(feature = "desktop")]
     pub fn shutdown(self) {
         self.app.shutdown();
@@ -96,15 +106,54 @@ impl Session {
             dirty: true,
             system_dark: false,
             reduced_motion: false,
+            warm_memory_sample: Some(MonotonicInstant::after(Duration::from_millis(900))),
         })
     }
 
-    pub fn action(&mut self, token: &str) -> bool {
-        let Ok(action) = serde_json::from_str::<Action>(token) else {
-            return false;
+    pub fn action(&mut self, token: &str) -> HostAction {
+        let Ok(action) = nextjson::from_str::<Action>(token) else {
+            return HostAction::None;
         };
         self.dirty = true;
         action.activate(&mut self.app)
+    }
+
+    pub fn take_clipboard(&mut self) -> Option<String> {
+        self.app
+            .clipboard_address
+            .take()
+            .map(|address| address.to_string())
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn android_vpn(&mut self, state: crate::model::AndroidVpn) {
+        use crate::model::AndroidVpn;
+
+        if self.app.vpn != state {
+            self.app.vpn = state;
+            self.dirty = true;
+            if state == AndroidVpn::Failed {
+                self.app.error(self.app.language.get(
+                    "Android could not start or stop the VPN",
+                    "Android 无法启动或停止 VPN",
+                ));
+            }
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn vpn_mtu(&self) -> Option<u16> {
+        self.app.vpn_mtu()
+    }
+
+    #[cfg(feature = "desktop")]
+    pub fn clipboard_failed(&mut self) {
+        self.app.error(
+            self.app
+                .language
+                .get("The clipboard is unavailable", "无法访问剪贴板"),
+        );
+        self.dirty = true;
     }
 
     pub fn environment(&mut self, system_dark: bool, reduced_motion: bool, locale: &str) {
@@ -131,6 +180,62 @@ impl Session {
         self.dirty = true;
     }
 
+    pub fn import_subscription(&mut self, url: Option<String>) {
+        if self.app.page != Page::Profiles || self.app.pending || self.app.running {
+            return;
+        }
+        if let Some(url) = url.filter(|url| !url.trim().is_empty()) {
+            self.app.command(Command::ImportSubscription(url));
+        } else {
+            let language = self.app.language;
+            self.app.error(if cfg!(feature = "desktop") {
+                language.get("Copy a subscription URL first", "请先复制订阅网址")
+            } else {
+                language.get("Enter a subscription URL", "请输入订阅网址")
+            });
+        }
+        self.dirty = true;
+    }
+
+    pub fn import_clipboard(&mut self, text: Option<String>) {
+        if self.app.page != Page::Profiles || self.app.pending || self.app.running {
+            return;
+        }
+        let Some(text) = text.filter(|text| !text.trim().is_empty()) else {
+            self.app.error(self.app.language.get(
+                "Copy a profile or subscription URL first",
+                "请先复制配置或订阅网址",
+            ));
+            self.dirty = true;
+            return;
+        };
+        if text.trim().split_once("://").is_some_and(|(scheme, rest)| {
+            (scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http"))
+                && !rest.chars().any(char::is_whitespace)
+        }) {
+            self.import_subscription(Some(text));
+        } else {
+            self.import(Some(Source::Text(text, "Clipboard")));
+        }
+    }
+
+    #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
+    pub fn scan_qr(&mut self, text: Option<String>) {
+        if self.app.page != Page::Profiles || self.app.pending || self.app.running {
+            return;
+        }
+        match text.map(crate::engine::QrCandidate::new) {
+            Some(Ok(candidate)) => self.app.review_qr(candidate),
+            Some(Err(error)) => self.app.error(&error),
+            None => self.app.error(
+                self.app
+                    .language
+                    .get("The QR scanner is unavailable", "无法使用二维码扫描器"),
+            ),
+        }
+        self.dirty = true;
+    }
+
     #[cfg(feature = "desktop")]
     pub fn read(&mut self) -> Update {
         let (snapshot, delay_ms) = self.refresh();
@@ -152,10 +257,11 @@ impl Session {
 
     #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
     pub fn back(&mut self) -> bool {
-        use crate::model::Page;
-        let Some(page) = self.app.parent.or_else(|| {
-            (self.app.page != Page::Overview).then_some(Page::Overview)
-        }) else {
+        let Some(page) = self
+            .app
+            .parent
+            .or_else(|| (self.app.page != Page::Overview).then_some(Page::Overview))
+        else {
             return false;
         };
         self.app.navigate(page);
@@ -164,18 +270,37 @@ impl Session {
     }
 
     #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
-    pub fn input(&mut self, kind: i32, x: f32, y: f32) -> bool {
-        self.viewport.input(self.app.page, kind, [x, y])
-            .is_some_and(|token| self.action(&token))
+    pub fn input(&mut self, kind: i32, x: f32, y: f32) -> HostAction {
+        self.viewport
+            .input(self.app.page, kind, [x, y])
+            .map_or(HostAction::None, |token| self.action(&token))
     }
 
     #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
-    pub fn accessible_action(&mut self, token: &str) -> bool {
-        self.viewport.has_action(self.app.page, token) && self.action(token)
+    pub fn accessible_action(&mut self, token: &str) -> HostAction {
+        if self.viewport.has_action(self.app.page, token) {
+            self.action(token)
+        } else {
+            HostAction::None
+        }
     }
 
     fn refresh(&mut self) -> (Option<Snapshot>, i32) {
         let (changed, delay) = self.app.refresh();
+        // The first model snapshot can predate Vulkan and font initialization.
+        // Resample once after startup, then let normal model updates refresh the gauges.
+        let mut delay = delay;
+        if self.app.page == Page::Overview
+            && let Some(due) = self.warm_memory_sample
+        {
+            let remaining = due.saturating_duration_since(MonotonicInstant::now());
+            if remaining.is_zero() {
+                self.warm_memory_sample = None;
+                self.dirty = true;
+            } else {
+                delay = Some(delay.map_or(remaining, |delay| delay.min(remaining)));
+            }
+        }
         let snapshot = if std::mem::take(&mut self.dirty) || changed {
             let dark = self.dark();
             let chart = ChartData::new(&self.app, dark, self.reduced_motion);

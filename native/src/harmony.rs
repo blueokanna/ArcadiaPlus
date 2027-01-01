@@ -226,7 +226,9 @@ extern "C" fn arcadia_harmony_open(
             .name("arcadiapro-vulkan".into())
             .spawn(move || {
                 guarded((), || {
-                    if let Err(message) = render(address, viewport, worker_signals, || notify(key, 2)) {
+                    if let Err(message) =
+                        render(address, viewport, worker_signals, || notify(key, 2))
+                    {
                         log::error!("{message}");
                         notify(key, 1);
                     }

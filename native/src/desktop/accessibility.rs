@@ -7,7 +7,7 @@ use winit::window::Window;
 use crate::presentation::{Button, Document, Tone};
 use crate::renderer::batch::Rect;
 
-use crate::screen::Layout;
+use crate::screen::{Layout, ViewPosition};
 
 pub(super) const ROOT: NodeId = NodeId(1);
 
@@ -37,7 +37,7 @@ impl Accessibility {
         &mut self,
         document: &Document,
         layout: &Layout,
-        scroll: f32,
+        view: ViewPosition,
         focus: Option<&str>,
     ) {
         if !std::mem::take(&mut self.dirty) {
@@ -107,47 +107,45 @@ impl Accessibility {
                 );
             }
             let heading = layout.heading_text(document);
-            add(2, Role::Heading, layout.heading, heading.into(), None);
+            add(
+                2,
+                Role::Heading,
+                view.chrome(layout.heading),
+                heading.into(),
+                None,
+            );
             for (index, (button, bounds)) in layout.heading_actions(document).enumerate() {
                 add(
                     3 + index as u64,
                     Role::Button,
-                    bounds,
+                    view.chrome(bounds),
                     button.label.clone(),
                     Some((button, None)),
                 );
             }
             for (index, (card, geometry)) in document.cards.iter().zip(&layout.cards).enumerate() {
                 let base = (index as u64 + 1) << 32;
-                if let Some(bounds) = geometry
-                    .bounds
-                    .offset(0.0, -scroll)
-                    .intersection(layout.content)
-                {
-                    let label = std::iter::once(card.title.as_str())
-                        .chain(card.lines.iter().map(String::as_str))
-                        .filter(|line| !line.is_empty())
-                        .collect::<Vec<_>>()
-                        .join(". ");
-                    if !label.is_empty() {
-                        add(
-                            base,
-                            if card.tone == Tone::Chart {
-                                Role::Image
-                            } else {
-                                Role::Label
-                            },
-                            bounds,
-                            label,
-                            None,
-                        );
-                    }
+                let Some(bounds) = layout.visible_card(view, geometry.bounds) else {
+                    continue;
+                };
+                let label = card.accessible_label();
+                if !label.is_empty() {
+                    add(
+                        base,
+                        if card.tone == Tone::Chart {
+                            Role::Image
+                        } else {
+                            Role::Label
+                        },
+                        bounds,
+                        label,
+                        None,
+                    );
                 }
                 for (index, (button, &original)) in
                     card.buttons.iter().zip(&geometry.buttons).enumerate()
                 {
-                    if let Some(bounds) = original.offset(0.0, -scroll).intersection(layout.content)
-                    {
+                    if let Some(bounds) = layout.visible_card(view, original) {
                         add(
                             base + index as u64 + 1,
                             Role::Button,
@@ -157,6 +155,15 @@ impl Accessibility {
                         );
                     }
                 }
+            }
+            for (index, (button, bounds)) in layout.footer_actions(document).enumerate() {
+                add(
+                    32 + index as u64,
+                    Role::Button,
+                    view.chrome(bounds),
+                    button.label.clone(),
+                    Some((button, None)),
+                );
             }
             nodes.push((navigation_id, navigation));
             nodes.push((ROOT, root));

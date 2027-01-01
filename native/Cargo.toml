@@ -10,20 +10,25 @@ description = "ArcadiaPro mobile application and direct Vulkan canvas"
 crate-type = ["rlib", "cdylib", "staticlib"]
 
 [features]
-desktop = ["dep:accesskit", "dep:accesskit_winit", "dep:ash-window", "dep:directories", "dep:rfd", "dep:sys-locale", "dep:winit"]
+desktop = ["dep:accesskit", "dep:accesskit_winit", "dep:arboard", "dep:ash-window", "dep:core-foundation", "dep:directories", "dep:rfd", "dep:security-framework-sys", "dep:sys-locale", "dep:system-configuration-sys", "dep:winit"]
+experimental-opengl = ["desktop", "dep:glow", "dep:glutin", "naga/glsl-out"]
 
 [dependencies]
-lib-arcadiaplus = { path = "../rust", default-features = false, features = ["native"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+lib-arcadiaplus = { path = "../rust", default-features = false, features = ["native", "heap-accounting"] }
 log = "0.4"
+quircs = "0.10.3"
 tempfile = "3"
-tokio = { version = "1", features = ["rt", "sync", "time"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 tzcraft = { version = "0.1.2", default-features = false }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+nextjson = { version = "0.1.6", default-features = false, features = ["derive"] }
 accesskit = { version = "0.25.2", optional = true }
 accesskit_winit = { version = "0.34.3", optional = true }
+arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"], optional = true }
 ash-window = { version = "0.13", optional = true }
 directories = { version = "6", optional = true }
+glow = { version = "0.18", optional = true }
+glutin = { version = "0.32", optional = true }
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"], optional = true }
 sys-locale = { version = "0.3", optional = true }
 winit = { version = "0.30", optional = true }
@@ -49,13 +54,20 @@ features = ["std", "taffy_tree", "flexbox"]
 
 [build-dependencies]
 naga = { version = "31", features = ["wgsl-in", "spv-out"] }
+png = "0.18"
 
 [target.'cfg(target_os = "android")'.dependencies]
 android_logger = "0.15"
 jni = "0.22.5"
+libc = "0.2"
 
 [target.'cfg(target_env = "ohos")'.dependencies]
 libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = { version = "0.9.4", optional = true }
+security-framework-sys = { version = "2.17.0", optional = true }
+system-configuration-sys = { version = "0.6.0", optional = true }
 
 [profile.dev]
 debug = "line-tables-only"
